@@ -95,6 +95,9 @@ check("小さすぎる値", () => expectError(pf.generate('{"widthMm":1e-50}'), 
 check("svg に文字列", () => expectError(pf.generate("{}", "<svg/>"), /must be a Uint8Array/));
 check("svg に配列", () => expectError(pf.generate("{}", [60, 115]), /must be a Uint8Array/));
 check("エラーを返したあとも使える（panic のあとは見ていない）", () => expectParts(pf.generate("{}"), [], [-85, -50, 0]));
+// 例外のあとの状態は保証しないので最後に置く（呼び出し側は Worker を作り直す）
+check("Uint8Array の検査を通るが読めない svg は例外", () =>
+  assert.throws(() => pf.generate("{}", Object.create(Uint8Array.prototype)), TypeError));
 
 if (failed > 0) {
   console.error(`${failed} 件失敗`);
