@@ -37,8 +37,9 @@ SHELL := /bin/sh
 # smoke はビルドの成果物を見るので、-j でも make wasm smoke と書いた順に動かす
 .NOTPARALLEL:
 
-# 成果物 $(1) が core のソースより古ければ、ビルドし直すよう $(2) を示して止める
-fresh = newer="$$(find core \( -name '*.go' -o -name go.mod -o -name go.sum \) -newer "$(1)" -print)" && \
+# 成果物 $(1) が core のソースより古ければ、ビルドし直すよう $(2) を示して止める。
+# mtime だけを見る（*_test.go を除く .go・go.mod・go.sum）
+fresh = newer="$$(find core \( \( -name '*.go' ! -name '*_test.go' \) -o -name go.mod -o -name go.sum \) -newer "$(1)" -print)" && \
 	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
 .PHONY: lint fmt vet go-build test wasm wasm-std smoke smoke-std clean
@@ -75,7 +76,8 @@ test:
 	$(call have,$(GO))
 	cd core && $(GO) test $(GO_TEST_FLAGS) ./...
 
-# wasm_exec.js はビルドした TinyGo の版に合わせて添える
+# wasm_exec.js はビルドした TinyGo の版に合わせて添える。
+# 元の wasm_exec.js は読み取り専用のことがある（GOTOOLCHAIN で取った Go、Nix の TinyGo など）ので、wasm・wasm-std ではモードを写さず書く
 wasm:
 	$(call require,TINYGO)
 	$(require_wasm_dir)
@@ -86,7 +88,7 @@ wasm:
 	mkdir -p -- $(WASM_DIR_SH) && \
 	out="$$(CDPATH= cd -- $(WASM_DIR_SH) && pwd)" && \
 	(cd core && $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
-	cp "$$root/targets/wasm_exec.js" "$$out/wasm_exec.js"
+	rm -f -- "$$out/wasm_exec.js" && cat "$$root/targets/wasm_exec.js" > "$$out/wasm_exec.js"
 
 # 標準 Go でもビルドできることを確かめる。成果物は smoke-std にだけ使い、wasm_exec.js もビルドした版のものを添える
 wasm-std:
@@ -95,7 +97,8 @@ wasm-std:
 	$(call have,$(GO))
 	mkdir -p bin
 	cd core && GOOS=js GOARCH=wasm $(GO) build -o ../bin/core-std.wasm ./cmd/wasm
-	cp "$$(cd core && $(GO) env GOROOT)/lib/wasm/wasm_exec.js" bin/wasm_exec-std.js
+	src="$$(cd core && $(GO) env GOROOT)/lib/wasm/wasm_exec.js" && \
+	rm -f -- bin/wasm_exec-std.js && cat "$$src" > bin/wasm_exec-std.js
 
 # smoke・smoke-std はビルドしない（make wasm smoke のように並べる）
 smoke:
