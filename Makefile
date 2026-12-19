@@ -3,7 +3,7 @@
 # 変数は make WASM_DIR=web/public/wasm のようにコマンドラインで上書きする。
 # WASM_DIR は環境変数からは受け付けない（別の用途で export された値の場所で、消したり上書きしたりしないため）。
 # MAKEFLAGS や上位の make から引数として渡った値は受け付ける（origin が command line になる）。
-# web の PR などから呼ぶときも export せず、make wasm WASM_DIR=web/public/wasm のように引数で渡す。
+# 上位の make から呼ぶときも export せず、$(MAKE) wasm WASM_DIR=web/public/wasm のように引数で渡す（web-wasm がその例）。
 # GO・TINYGO・NODE・NPM は PATH 上のコマンド名か絶対パスで渡す。
 # WASM_DIR の相対パスはリポジトリの最上位（make を動かす場所）を基準にする
 GO := go
