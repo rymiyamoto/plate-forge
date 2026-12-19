@@ -5,12 +5,19 @@ GO ?= go
 GO_TEST_FLAGS ?=
 TINYGO ?= tinygo
 NODE ?= node
-# WASM_DIR は消したり上書きしたりする場所を決めるので、WASM_DIRS のどれかを引数でだけ受ける（make wasm WASM_DIR=web/public/wasm）。
+# WASM_DIR は消したり上書きしたりする場所を決めるので、bin/wasm か web/public/wasm を引数でだけ受ける（make wasm WASM_DIR=web/public/wasm）。
 # ただし MAKEFLAGS で渡した WASM_DIR は引数と見分けられず、止められない
-WASM_DIRS := bin/wasm web/public/wasm
 WASM_DIR ?= bin/wasm
 # 検査しないターゲットでも、引数の値はレシピの環境へ書き出すときに展開されるので書き出さない
 unexport WASM_DIR
+# 利用者の値は展開せずに文字列で比べ、一致したときだけ定数を WASM_OUT に入れる（WASM_OUT は引数や環境変数で決めさせない）。
+# レシピは WASM_OUT だけを使う
+override WASM_OUT :=
+ifeq ($(value WASM_DIR),bin/wasm)
+override WASM_OUT := bin/wasm
+else ifeq ($(value WASM_DIR),web/public/wasm)
+override WASM_OUT := web/public/wasm
+endif
 # $ を含む値は make が展開して別のコマンドが走りうるので、展開する前に止める
 ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)),)
 $(error GO・GO_TEST_FLAGS・TINYGO・NODE に $$ は使えない)
@@ -27,10 +34,9 @@ IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f core/go.mod ]; } || \
 require = $(if $(strip $($(1))),,$(error $(1) が空))
 have = command -v $(1) >/dev/null || { echo "$(1) が見つからない" >&2; exit 1; }
 
-# 展開する前の値を、WASM_DIRS のどれかと文字列で完全に一致するか確かめる
 require_wasm_dir = \
 	$(if $(filter environment%,$(origin WASM_DIR)),$(error WASM_DIR は make の引数で渡す（make wasm WASM_DIR=...）)) \
-	$(if $(filter $(patsubst %,x%x,$(WASM_DIRS)),x$(value WASM_DIR)x),,$(error WASM_DIR は $(WASM_DIRS) のどれか))
+	$(if $(WASM_OUT),,$(error WASM_DIR は bin/wasm か web/public/wasm))
 # リンクの先に書いたり消したりしないよう、パス $(1) の各段がシンボリックリンクなら止める
 no_link = p= && for c in $(subst /, ,$(1)); do p="$${p:+$$p/}$$c"; \
 	[ ! -L "$$p" ] || { echo "$$p がシンボリックリンク" >&2; exit 1; }; done
@@ -91,11 +97,11 @@ wasm:
 	$(require_wasm_dir)
 	$(IN_ROOT)
 	$(call have,$(TINYGO))
-	$(call no_link,$(WASM_DIR))
+	$(call no_link,$(WASM_OUT))
 	root="$$($(TINYGO) env TINYGOROOT)" && \
 	{ [ -f "$$root/targets/wasm_exec.js" ] || { echo "TinyGo の wasm_exec.js が見つからない: $$root" >&2; exit 1; }; } && \
-	mkdir -p $(WASM_DIR) && \
-	out="$$(CDPATH= cd $(WASM_DIR) && pwd)" && \
+	mkdir -p "$(WASM_OUT)" && \
+	out="$$(CDPATH= cd "$(WASM_OUT)" && pwd)" && \
 	(cd core && GOTOOLCHAIN=local $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
 	$(call put_js,$$root/targets/wasm_exec.js,$$out/wasm_exec.js)
 
@@ -117,9 +123,9 @@ smoke:
 	$(require_wasm_dir)
 	$(IN_ROOT)
 	$(call have,$(NODE))
-	{ [ -f $(WASM_DIR)/core.wasm ] && [ -f $(WASM_DIR)/wasm_exec.js ] || { echo "先に make wasm を流す: $(WASM_DIR)" >&2; exit 1; }; }
-	$(call fresh,$(WASM_DIR)/core.wasm,wasm)
-	$(NODE) core/cmd/wasm/smoke.mjs $(WASM_DIR)/wasm_exec.js $(WASM_DIR)/core.wasm
+	{ [ -f "$(WASM_OUT)/core.wasm" ] && [ -f "$(WASM_OUT)/wasm_exec.js" ] || { echo "先に make wasm を流す: $(WASM_OUT)" >&2; exit 1; }; }
+	$(call fresh,$(WASM_OUT)/core.wasm,wasm)
+	$(NODE) core/cmd/wasm/smoke.mjs "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/core.wasm"
 
 smoke-std:
 	$(call require,NODE)
@@ -134,10 +140,10 @@ smoke-std:
 clean:
 	$(require_wasm_dir)
 	$(IN_ROOT)
-	$(call no_link,$(WASM_DIR))
+	$(call no_link,$(WASM_OUT))
 	$(call no_link,bin)
 	rm -f bin/core-std.wasm bin/wasm_exec-std.js bin/wasm_exec-std.js.tmp \
-		$(WASM_DIR)/core.wasm $(WASM_DIR)/wasm_exec.js $(WASM_DIR)/wasm_exec.js.tmp
-	for d in $(WASM_DIR) bin; do \
+		"$(WASM_OUT)/core.wasm" "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/wasm_exec.js.tmp"
+	for d in "$(WASM_OUT)" bin; do \
 		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
 	done
