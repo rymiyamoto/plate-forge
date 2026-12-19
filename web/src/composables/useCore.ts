@@ -3,8 +3,7 @@ import type { GenerateResult, PlateParams, WorkerRequest, WorkerResponse } from 
 
 // 初期化で Worker から何も届かない上限。progress が届くたびに数え直す
 const initIdleTimeoutMs = 15_000;
-// 初期化の全体の上限。core.wasm（253,882 B、gzip で約 99 KB）は約 50 kbit/s でも生で約 41 秒、gzip で約 16 秒。
-// 5 分あれば、同じ速さで生の今の約 7 倍（約 1.8 MB）まで読める
+// 初期化の全体の上限。約 50 kbit/s でも 5 分で約 1.8 MiB 読める
 const initTotalTimeoutMs = 5 * 60_000;
 // started は onmessage の最初で送るので、遅れるのは Worker のイベントループが generate の外で塞がっているとき
 const startTimeoutMs = 5_000;

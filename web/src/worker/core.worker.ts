@@ -37,7 +37,7 @@ let memory: WebAssembly.Memory | undefined;
 
 const progressIntervalMs = 250;
 
-// 終わらない応答を溜め続けないための上限（バイト）。今の core.wasm（253,882 B）の約 33 倍
+// 終わらない応答を溜め続けないための上限（バイト）
 const maxWasmBytes = 8 * 1024 * 1024;
 
 function tooLarge(limit: number): Error {
@@ -58,7 +58,7 @@ async function readWithProgress(res: Response): Promise<ArrayBuffer> {
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let loaded = 0;
-  // Date.now() は時計が戻ると止まり、アイドルの見張りで偽の失敗になる
+  // 最初のかたまりから送るため
   let lastPost = -Infinity;
   for (;;) {
     const { done, value } = await reader.read();

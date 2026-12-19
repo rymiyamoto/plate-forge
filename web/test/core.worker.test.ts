@@ -172,6 +172,25 @@ describe("読み込み", () => {
     expect(msg.kind === "init-error" && msg.message).toContain(`${8 * 1024 * 1024} バイト`);
   });
 
+  it("最初のかたまりから progress を送る", async () => {
+    let calls = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => calls++);
+    let n = 0;
+    env.fetch = async () =>
+      new Response(
+        new ReadableStream({
+          pull(c) {
+            if (n === 2) return c.close();
+            c.enqueue(n++ === 0 ? new Uint8Array(magic) : new Uint8Array(10));
+          },
+        }),
+      );
+    await load();
+    vi.restoreAllMocks();
+    const loaded = env.posted.flatMap((p) => (p.msg.kind === "progress" ? [p.msg.loaded] : []));
+    expect(loaded[0]).toBe(magic.length);
+  });
+
   it("時計が戻っても progress を送り続ける", async () => {
     // 呼ぶたびに 300 ms 進む。Date.now だけは 2 回目から 1 時間戻る
     let calls = 0;
