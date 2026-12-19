@@ -48,7 +48,7 @@ export type WorkerResponse =
 
 export const warningMessages: Record<string, string> = {
   exceeds_bed: "プレートが A1 mini のベッド（180 mm）より大きいです",
-  base_too_thin: "土台が 2.4 mm より薄いと反りやすくなります",
-  base_too_thick: "土台が 3.0 mm より厚いと色替えまでの時間が長くなります",
+  base_too_thin: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです",
+  base_too_thick: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです",
   svg_not_supported: "ロゴ（SVG）の押し出しにはまだ対応していないため、土台だけを作りました",
 };

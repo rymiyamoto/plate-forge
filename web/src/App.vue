@@ -11,8 +11,8 @@ watch(params, (p) => generate(p), { immediate: true });
 
 // 範囲の検査はコアに任せる（min や max では入力を止められない）
 const fields: { key: keyof PlateParams; label: string; step: number }[] = [
-  { key: "widthMm", label: "幅 (mm)", step: 1 },
-  { key: "heightMm", label: "高さ (mm)", step: 1 },
+  { key: "widthMm", label: "横 (mm)", step: 1 },
+  { key: "heightMm", label: "縦 (mm)", step: 1 },
   { key: "baseMm", label: "土台の厚さ (mm)", step: 0.1 },
   { key: "raiseMm", label: "盛り上げ (mm)", step: 0.1 },
 ];

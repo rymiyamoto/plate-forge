@@ -36,3 +36,11 @@ describe("警告", () => {
     expect(wrapper.find(".warnings").exists()).toBe(false);
   });
 });
+
+describe("入力欄", () => {
+  it("平面の大きさは横と縦、厚みは土台と盛り上げで書く", async () => {
+    const wrapper = await setup(false);
+    const labels = wrapper.findAll("label").map((l) => l.text());
+    expect(labels).toEqual(["横 (mm)", "縦 (mm)", "土台の厚さ (mm)", "盛り上げ (mm)"]);
+  });
+});
