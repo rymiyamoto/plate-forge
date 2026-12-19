@@ -37,10 +37,14 @@ func Float32Bytes(v []float32) []byte {
 // Recover は f の panic を "internal error: …" として onPanic に渡す。
 // 標準 Go では panic が JS へ抜けるとランタイムが止まり、以後の呼び出しがすべて失敗するので、エラーとして返すために使う
 func Recover[T any](f func() T, onPanic func(msg string) T) (res T) {
+	// GODEBUG=panicnil=1 では panic(nil) の recover が nil を返すので、戻り値でなく最後まで進んだかで見る
+	done := false
 	defer func() {
-		if r := recover(); r != nil {
-			res = onPanic(fmt.Sprintf("internal error: %v", r))
+		if !done {
+			res = onPanic(fmt.Sprintf("internal error: %v", recover()))
 		}
 	}()
-	return f()
+	res = f()
+	done = true
+	return res
 }
