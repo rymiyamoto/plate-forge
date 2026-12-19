@@ -56,10 +56,13 @@ export function useCore() {
   const failedJSON = ref<string>();
   // lastError が panic やタイムアウトによるもの。同じ入力でも次は通りうるので、再試行を出す
   const crashed = ref(false);
+  // 再試行を押してから、その結果か失敗が届くまで。別の入力を送るか fatal になったら下ろす
+  const retrying = ref(false);
   // fatal のあいだは要求が送られず失敗の文が消えないので、別の入力に変えたら出さない
-  const error = computed(() =>
-    fatal.value && failedJSON.value !== latestJSON.value ? undefined : lastError.value,
-  );
+  const error = computed(() => {
+    if (retrying.value || (fatal.value && failedJSON.value !== latestJSON.value)) return undefined;
+    return lastError.value;
+  });
   // 今の入力の結果を表示できていない（今の入力が失敗したか、fatal のあいだに入力が変わった）
   const stale = computed(
     () =>
@@ -136,6 +139,7 @@ export function useCore() {
 
   function fail(message: string) {
     stop();
+    retrying.value = false;
     fatal.value = message;
   }
 
@@ -150,6 +154,7 @@ export function useCore() {
     stop();
     lastError.value = `${message.replace(/[。.]$/, "")}。入力を変えるか、再試行してください`;
     crashed.value = true;
+    retrying.value = false;
     start();
   }
 
@@ -183,6 +188,7 @@ export function useCore() {
         const json = running?.paramsJSON;
         if (!finish(msg.id)) return;
         lastError.value = undefined;
+        retrying.value = false;
         result.value = msg.result;
         resultJSON.value = json;
         sendNext();
@@ -194,6 +200,7 @@ export function useCore() {
         failedJSON.value = json;
         lastError.value = msg.message;
         crashed.value = false;
+        retrying.value = false;
         sendNext();
         return;
       }
@@ -228,6 +235,7 @@ export function useCore() {
   function generate(params: PlateParams) {
     const paramsJSON = JSON.stringify(params);
     latestJSON.value = paramsJSON;
+    retrying.value = false;
     pending = { paramsJSON };
     sendNext();
   }
@@ -242,7 +250,7 @@ export function useCore() {
     if (!retryable.value || latestJSON.value === undefined) return;
     crashedJSON = undefined;
     crashed.value = false;
-    lastError.value = "再試行しています";
+    retrying.value = true;
     pending = { paramsJSON: latestJSON.value };
     sendNext();
   }
@@ -250,5 +258,5 @@ export function useCore() {
   start();
   onScopeDispose(stop);
 
-  return { version, result, error, fatal, stale, busy, retryable, loadedBytes, generate, retry };
+  return { version, result, error, fatal, stale, busy, retryable, retrying, loadedBytes, generate, retry };
 }

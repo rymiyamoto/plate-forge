@@ -371,9 +371,58 @@ describe("panic やタイムアウトのあとの再試行", () => {
     core.retry();
     expect(last().posted).toHaveLength(0);
     expect(core.retryable.value).toBe(false);
-    expect(core.error.value).toBe("再試行しています");
+    expect(core.retrying.value).toBe(true);
+    expect(core.error.value).toBeUndefined();
+    expect(core.stale.value).toBe(true);
     last().emit({ kind: "ready", version: "v" });
     expect(last().posted).toHaveLength(1);
+    expect(core.retrying.value).toBe(true);
+    last().emit({ kind: "result", id: lastSent().id, result });
+    expect(core.retrying.value).toBe(false);
+  });
+
+  function retryBeforeReady() {
+    const s = setup();
+    last().emit({ kind: "ready", version: "v" });
+    s.core.generate(params(1));
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    s.core.retry();
+    expect(s.core.retrying.value).toBe(true);
+    return s;
+  }
+
+  it("再試行のあと作り直しの初期化が止まったら、再試行中を下ろして fatal だけにする", () => {
+    const { core } = retryBeforeReady();
+    vi.advanceTimersByTime(15_000);
+    expect(core.fatal.value).toContain("15 秒進まなかった");
+    expect(core.retrying.value).toBe(false);
+    expect(core.error.value).not.toContain("再試行しています");
+  });
+
+  it("再試行のあと ready の前に入力を変えたら、再試行中を下ろす", () => {
+    const { core } = retryBeforeReady();
+    core.generate(params(2));
+    expect(core.retrying.value).toBe(false);
+    last().emit({ kind: "ready", version: "v" });
+    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toEqual([2]);
+  });
+
+  it("再試行がまた panic になったら、再試行中を下ろしてまた再試行を出す", () => {
+    const { core } = retryBeforeReady();
+    last().emit({ kind: "ready", version: "v" });
+    last().emit({ kind: "panic", id: lastSent().id, message: "y" });
+    expect(core.retrying.value).toBe(false);
+    expect(core.error.value).toContain("再試行してください");
+    last().emit({ kind: "ready", version: "v" });
+    expect(core.retryable.value).toBe(true);
+  });
+
+  it("再試行が入力エラーになったら、再試行中を下ろす", () => {
+    const { core } = retryBeforeReady();
+    last().emit({ kind: "ready", version: "v" });
+    last().emit({ kind: "input-error", id: lastSent().id, message: "generate: invalid params: widthMm is out of range" });
+    expect(core.retrying.value).toBe(false);
+    expect(core.error.value).toContain("out of range");
   });
 
   it("入力エラーのあと retry しても送らない", () => {

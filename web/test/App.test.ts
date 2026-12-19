@@ -18,6 +18,7 @@ async function setup(stale: boolean, extra: Record<string, unknown> = {}) {
     stale: ref(stale),
     busy: ref(false),
     retryable: ref(false),
+    retrying: ref(false),
     loadedBytes: ref(),
     generate: vi.fn(),
     retry: vi.fn(),
@@ -57,6 +58,13 @@ describe("エラーの再試行", () => {
   it("fatal のときは、再試行できても再試行のボタンは 1 つ", async () => {
     const wrapper = await setup(true, { fatal: ref("止まりました"), error: ref("止めました"), retryable: ref(true) });
     expect(wrapper.findAll("button")).toHaveLength(1);
+  });
+
+  it("再試行中はエラーの枠でなく、進み具合の表示に出す", async () => {
+    const wrapper = await setup(true, { retrying: ref(true), busy: ref(true) });
+    expect(wrapper.find("[role=alert]").exists()).toBe(false);
+    expect(wrapper.find(".meta").text()).toContain("再試行しています…");
+    expect(wrapper.find(".meta").text()).not.toContain("生成中");
   });
 
   it("入力エラーにはボタンを出さない", async () => {
