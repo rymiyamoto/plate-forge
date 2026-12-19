@@ -209,6 +209,7 @@ web-preview: build
 	$(call require,NPM)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
+	$(need_installed) && \
 	$(NPM) run preview --prefix ./web
 
 # web/.cloudflare/state（開発サーバーやプレビューのローカルのデータ）は作り直せないことがあるので残す
