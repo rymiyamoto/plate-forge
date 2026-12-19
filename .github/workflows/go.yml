@@ -6,12 +6,14 @@ on:
       - 'core/**'
       - 'Makefile'
       - '.github/workflows/go.yml'
+      - '.github/workflows/actions.lock'
   push:
     branches: [main]
     paths:
       - 'core/**'
       - 'Makefile'
       - '.github/workflows/go.yml'
+      - '.github/workflows/actions.lock'
 
 permissions:
   contents: read
