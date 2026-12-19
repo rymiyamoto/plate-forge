@@ -1,6 +1,4 @@
-// WASM の入口（globalThis.plateForge）の約束を Node で確かめる。
-// 使い方: node smoke.mjs <wasm_exec.js> <core.wasm>
-// wasm_exec.js はビルドした Go（TinyGo か標準 Go）に合ったものを渡す
+// node smoke.mjs <wasm_exec.js> <core.wasm>。wasm_exec.js はビルドした Go（TinyGo か標準 Go）に合ったものを渡す
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -12,12 +10,10 @@ if (!execJs || !wasmPath) {
   process.exit(2);
 }
 
-// wasm_exec.js は globalThis.Go を置くだけの CommonJS のスクリプト
 createRequire(import.meta.url)(resolve(execJs));
 const go = new globalThis.Go();
 const { instance } = await WebAssembly.instantiate(readFileSync(wasmPath), go.importObject);
 go.run(instance);
-// main が plateForge を置くまで待つ
 for (let i = 0; i < 100 && !globalThis.plateForge; i++) {
   await new Promise((r) => setTimeout(r, 10));
 }
@@ -44,7 +40,7 @@ function expectParts(r, wantWarnings, wantFirstVertex) {
   assert.equal(r.parts[0].name, "base");
   assert.equal(r.parts[0].filament, 1);
   assert.ok(r.parts[0].positions instanceof Float32Array);
-  // 直方体の 12 枚の三角形 × 3 頂点 × xyz
+  // 直方体の三角形 12 枚 × 3 頂点 × xyz
   assert.equal(r.parts[0].positions.length, 12 * 9);
   assert.deepEqual(Array.from(r.parts[0].positions.slice(0, 3)), wantFirstVertex);
   assert.deepEqual(Array.from(r.warnings), wantWarnings);
