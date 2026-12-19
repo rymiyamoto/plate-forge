@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+
+      - uses: acifani/setup-tinygo@v2
+        with:
+          tinygo-version: "0.40.1"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Go のテスト（標準 Go）
+        run: make test
+
+      - name: 標準 Go でも WASM がビルドできるか
+        run: make wasm-std
+
+      - name: npm ci
+        run: make web-install
+
+      - name: 配信用ビルド（TinyGo の WASM ＋ Vite）
+        run: make build
