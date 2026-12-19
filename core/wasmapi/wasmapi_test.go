@@ -80,3 +80,12 @@ func TestRecover(t *testing.T) {
 		}
 	}
 }
+
+// panicnil=1 では recover が nil を返すので、戻り値で判定すると panic(nil) を取りこぼす
+func TestRecoverPanicNil(t *testing.T) {
+	t.Setenv("GODEBUG", "panicnil=1")
+	got := Recover(func() string { panic(nil) }, func(msg string) string { return "panic: " + msg })
+	if got != "panic: internal error: <nil>" {
+		t.Errorf("got %q", got)
+	}
+}
