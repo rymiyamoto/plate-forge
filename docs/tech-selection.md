@@ -1,0 +1,125 @@
+# 技術選定メモ（2026-12-19）
+
+大枠（Go→WASM のコア＋Vue＋three.js、Cloudflare Workers 配信）は決定済み。ここでは残りの論点を決める。
+スパイクのコードは `spike/tech-selection` ブランチ（ed300d3）の `spike/wasm-core/`（ロゴのパス＋日本語テキスト → オフセット/ブーリアン → 押し出し → STL / 3MF）。
+
+## まとめ
+
+| 論点 | 推奨 | 状態 |
+| --- | --- | --- |
+| WASM ビルド | **TinyGo**（ネイティブのテストは標準 Go） | 推奨 |
+| オフセット・ブーリアン | **go-clipper2**（Boost ライセンス） | 推奨 |
+| 三角形分割 | **earcut の Go 移植**（ISC） | 推奨 |
+| ベジェの折れ線化・SVG パス | 自前（小さい） | 推奨 |
+| ロゴ入力 | v1 は **SVG のみ**。PNG/JPG は後から追加 | 決定 |
+| フォント | **x/image/font/sfnt**（TTF/OTF）。日本語フォント3本をセルフホスト（既定は M PLUS Rounded 1c Bold）、持ち込みも可 | 決定 |
+| 3MF の色分け | 1オブジェクト2パーツ＋`model_settings.config` でフィラメント番号を指定（案A） | 決定（実機確認済み） |
+| 配信 | Vite＋`@cloudflare/vite-plugin`、Workers Static Assets | 推奨 |
+| JS↔WASM | Web Worker 内で実行。数値は JSON、バイナリは Uint8Array/Float32Array | 推奨 |
+
+## 1. 標準 Go vs TinyGo（実測）
+
+同じコア（clipper2＋earcut＋sfnt）を両方でビルドし、170×100mm のプレート（ロゴ＋縁取り＋テキスト「プレートForge 漢字テスト」空白を除いて 14 文字、うち和文 9 文字）を 10 回生成した。
+
+- 計測条件: スパイク時、TinyGo 0.40.1 / Go 1.25 系 / Node 22。使ったフォントは記録していない。
+- 生成時間は 10 回の上側中央値（短い順に並べた 6 番目）。
+
+| | 生 | gzip | brotli | 初期化 | 生成（中央値） | メモリ |
+| --- | --- | --- | --- | --- | --- | --- |
+| 標準 Go 1.25 系 | 3.74 MiB | 1.03 MiB | 0.78 MiB | 41 ms | 25 ms | 32 MiB |
+| TinyGo 0.40.1 (`-opt=2`) | 0.61 MiB | 0.24 MiB | 0.19 MiB | 4 ms | 43 ms | 128 MiB |
+
+- 表はスパイク時の値。再計測時（TinyGo 0.42.0 / go1.27.5 / Node 26、コードはスパイクの ed300d3 のまま）はサイズが大きくなった（標準 Go 4.19 / 1.15 / 0.87 MiB、TinyGo 0.73 / 0.28 / 0.22 MiB、生 / gzip / brotli）。
+- 再計測時の生成時間は TinyGo のほうが速かった（中央値 TinyGo 20〜29 ms、標準 Go 25〜34 ms。フォントは HackGen-Bold と UDEVGothic-Bold の 2 種で、幅は両方を含む）。
+- 転送サイズ（gzip・brotli）は、スパイク時・再計測時のどちらでも TinyGo が標準 Go の約 1/4。生成時間はどちらも数十 ms で、体感の差は出ない。
+- TinyGo のメモリ 128 MiB の一因は、スパイクの `cmd/wasm` が呼び出しごとにフォント全体を Go 側へコピーしていること。キャッシュの有無だけを変えた再計測（TinyGo 0.42.0 / go1.27.5 / Node 26。`cmd/wasm` を §7 のようにフォントをキャッシュする版に変えたもので、コミットしていない）では、フォントが大きいほどキャッシュの効果が大きい。128 と 48 の差は版かフォントの違いで、キャッシュでは説明できない。
+  - UDEVGothic-Bold（3.7 MiB）: TinyGo 48 → 24 MiB、標準 Go 17.5 → 18.5 MiB（キャッシュなし → あり）
+  - HackGen-Bold（10.7 MiB）: TinyGo 192 → 48 MiB、標準 Go 46 → 33.5 MiB
+- **推奨は TinyGo**。コアは `syscall/js` に依存しない純粋な Go にしておき、ユニットテストとデバッグは標準 Go で回す。両方でビルドできる状態を CI で保つ。
+- 前提: TinyGo は版ごとに使える Go の範囲（下限と上限）が決まっている（スパイク時の 0.40.1 は Go 1.25 系まで、0.42.0 は Go 1.25 系〜1.27 系、0.45.0 は Go 1.26 系〜1.27 系）。CI と手元の Go をその範囲に固定する。Go を上げると TinyGo のビルドだけ落ちる。
+  - Go の版を固定するには `GOTOOLCHAIN=local`（またはそれに相当する設定）が要る。既定の `auto` だと、`go.mod` の `go` / `toolchain` 行が上がったときに標準 Go のビルドは失敗せずに新しい toolchain を自動で取りに行く（stderr に downloading と出るだけ）。`go.mod` の `go` / `toolchain` 行も TinyGo の範囲内に保つ。
+  - 0.34.0 以降の TinyGo は、その TinyGo をビルドした Go より新しい GOROOT も受け付けない（配布元のビルドによっては範囲が狭くなる）。
+  - CI で使う TinyGo と Go の版は core / web の PR で決める。
+- リフレクションを多用するライブラリは避ける。
+- 不採用: `tdewolff/canvas` は SVG・フォント・ブーリアンが全部入りで魅力的だが、WASM が大きい（スパイク時の計測で 10 MiB 超。再現はできていない。再計測時は標準 Go の最小のプログラムで 7.76 MiB）。Go 1.26 系以上が必須で、スパイク時の TinyGo 0.40.1 では通らなかった。再計測時（TinyGo 0.42.0 / go1.27.5）は最小のプログラムのビルドが 500 秒で終わらず、通るかは未確認。
+
+## 2. ジオメトリ
+
+- **go-clipper2**（`github.com/bolom009/go-clipper2`, Boost）: 和・差・積とオフセット。縁取り、土台への切り抜き、細すぎる線の検出（ノズル幅の半分だけ内側にオフセットして消える部分を警告）に使える。PolyTree は移植が未完成（README では実装済みだが、v1.3.0 の `PolyPathBase.AddChild` が渡された輪郭を捨て、ノードが座標を持たない）なので、外周と穴のひも付けは自前で行う（`spike/tech-selection` で実装済み）。
+- **earcut**（`github.com/rclancey/go-earcut`, ISC）: 穴付きポリゴンの三角形分割。
+- 押し出しは「上面＋底面＋側面」を自前で生成。土台と盛り上げ部は別メッシュのまま出す（3MF でパーツを分けるため）。
+
+## 3. ロゴ入力（決定: v1 は SVG のみ）
+
+- **SVG**: v1 の本命。`path / rect / circle / ellipse / polygon / polyline / g の transform / viewBox / fill-rule` をサポートする小さなパーサーを Go で書く。
+- **PNG などのラスタ**: potrace の Go 版（gotrace）は **GPL-2.0** で、このリポジトリの MIT と両立しない。対応するなら「しきい値で2値化 → marching squares → 単純化と平滑化」を Go で自前実装する（ロゴ程度なら十分）。
+- **決定（2026-12-19）: v1 は SVG のみ。** PNG/JPG は後から足す。ブラウザの canvas で画像を RGBA に展開して Go に渡し、トレース結果を SVG と同じポリゴン形式にするので、押し出し以降のコードは変わらない。
+
+## 4. フォント（決定）
+
+- `golang.org/x/image/font/sfnt` で TTF/OTF（CFF も可）のアウトラインを取り出す。カーニングのみで、シェーピングや縦書きはしない（横書きの日本語・英数字なら問題ない）。WOFF / WOFF2 は読めない。
+- 日本語フォントは 1 本あたり数 MiB あるので、OFL の太めのフォントを 3 本 TTF でセルフホストし、選ばれたときだけ取得してキャッシュする。ユーザーの TTF/OTF の持ち込みも受け付ける。
+- 3D プリントでは細いウェイトがつぶれやすいので、Bold 以上を基本にし、6mm 未満の日本語は警告する。
+- **決定（2026-12-19）: 3本とも同梱し、既定は M PLUS Rounded 1c Bold。**
+  - M PLUS Rounded 1c Bold（3.4 MiB）、Zen Maru Gothic Bold（3.6 MiB）、Noto Sans JP（配布版は可変フォントで 9.1 MiB。Bold のインスタンスを切り出して使う）
+  - いずれも SIL OFL 1.1。フォントと一緒に OFL.txt を置く。M PLUS Rounded 1c は google/fonts の該当ディレクトリに OFL.txt が無いので、フォントの name テーブル（ID 0）の著作権表示と OFL 1.1 の標準の本文を使う。生成物（STL/3MF）には OFL はかからない。
+  - Bold インスタンスの切り出しやサブセット化も改変にあたる。Noto Sans JP の Reserved Font Name は「Source」で名前に含まれないので改名は不要。Zen Maru Gothic と M PLUS Rounded 1c には Reserved Font Name がない。
+  - 選ばれたときだけ取得してキャッシュするので、他のフォントは初回表示の重さに影響しない。既定フォントは、初期状態に文字があると初回に読み込む（約 3.4 MiB。対策は §8 の未決）。
+
+## 5. 3MF の色分け（決定: 案A）
+
+スパイク（`spike/tech-selection` ブランチ、ed300d3）の `spike/wasm-core/core/threemf.go` で 3 種類を出力した。Mac の Bambu Studio で、開いたときに盛り上げ部が 2 番目のフィラメントになるものを採用する。
+
+- A: 1オブジェクト2パーツ＋`Metadata/model_settings.config` でパーツごとに `extruder` を指定
+- B: A に Bambu Studio のアプリ情報メタデータを追加
+- C: 3MF 標準の `<basematerials>` で色を付けるだけ
+
+**実機確認の結果（2026-12-19、Mac の Bambu Studio、A1 mini）**
+
+- A: 開いた時点で土台がフィラメント1、盛り上げ部がフィラメント2になる。「Bambu Lab 製ではないため形状とカラーのみ読み込む」という通知が出るだけ。→ **採用**
+- B: 色は A と同じく付くが、「古いバージョンの Bambu Studio で作成された」という誤解を招く通知が出る。→ 不採用
+- C: 「色を簡略化 → フィラメントマッチング」のダイアログを経由すれば 2 色になる。手順が増えるので Bambu 向けには不採用。他のスライサー向けの選択肢として残す。
+- 共通の課題: 「8 open edges」と表示された。スパイク後に UDEVGothic-Bold で再現した 8 本は T 字接合だった（実機で出た 8 本と同じ原因かは未確認）。同じ直線上に辺を持つ 2 つの小さな穴があり、earcut の三角形分割がその 2 つの穴の頂点を通る 1 本の長い辺を作る。底面は上面と同じ分割を逆向きで使うので、8 本のうち 4 本が上面、4 本が底面。HackGen-Bold では 0 本で、フォント依存。本実装では、辺上にある頂点でその辺を分割し、閉じたメッシュかどうかのテストを入れる。STL も同じメッシュなので同じ課題がある。
+
+## 6. 配信構成
+
+- Vite＋Vue＋`@cloudflare/vite-plugin`。SPA なので Static Assets の SPA のフォールバック（未定義のパスには index.html を返す）を有効にする。
+- Static Assets へのリクエストは無料かつ無制限で、ファイルは 1 つ 25 MiB まで。WASM とフォントはそのまま置ける。
+- 後で API（共有リンク・OGP）を足すときは API 用の Worker（`syumai/workers-go`）を使い、API（`/api/*`）を API 用の Worker に通し、残りは静的アセットのままにする（共有リンクのパスの扱いは §8 の未決）。
+  - `/api/*` へのリクエストは API 用の Worker が動くので Workers のリクエストとして数えられる（Paid は課金、Free は日ごとの上限あり。超えたときの挙動は §8 の未決）。
+- モノレポ構成案: `core/`（Go）、`web/`（Vue）、`worker/`（後で workers-go）。
+
+## 7. JS↔WASM の受け渡し
+
+- WASM は **Web Worker** の中で動かし、UI を止めない。
+- 入口は `generate(paramsJSON, svgBytes)` のような 1 関数。パラメータは JSON、SVG とフォントはバイト列、PNG はブラウザの canvas で RGBA に展開したもの（PNG は v1 の後）。どれも `Uint8Array`（`js.CopyBytesToGo`）で渡す。
+- フォントは読み込み時に 1 回だけ Go 側に渡してキャッシュする（生成のたびにフォント全体をコピーしない）。
+- プレビュー用にはパーツごとの頂点配列（`Float32Array`）を返して three.js の `BufferGeometry` に直接渡す。STL / 3MF / G-code の断片はダウンロード時に生成する。結果は Transferable で Web Worker からメインスレッドに渡す。
+
+## 8. 実装時の注意
+
+- TinyGo 0.42 以前の wasm では recover が効かない（0.42.0 で確認）。0.43.0 で WebAssembly でも panic の recover に対応した（リリースノート）ので、CI で使う版で確かめ直す。方針は版によらず次のとおり。
+  - 入力の検証で panic を起こさない。recover に頼るコードを書かない（標準 Go のテストでは検出できない）。
+  - panic の検知: TinyGo では、呼び出しが例外（RuntimeError）を投げ、`go.exited` は false のまま。panic のあとも同じインスタンスが呼び出しに答え続ける（状態が壊れている可能性がある）ので作り直す。スタック溢れのあとの挙動は一定しない（以後答え続ける／一部の呼び出しだけ失敗する／すべて失敗する／溢れた呼び出し自体が戻らない）。どれでも作り直し、戻らない場合はタイムアウトで検知する。
+  - 標準 Go では、panic した呼び出しは例外を投げずに戻り、`go.exited` が true になる（以後の呼び出しは「Go program has already exited」）。例外での検知は TinyGo の挙動に頼っているので、標準 Go のビルドでは `go.exited` を見る。
+- 生成の呼び出しは Web Worker 内で try/catch し、入力エラーと panic（例外）を別の種類（例 `{kind: "panic"}`）にして postMessage で返す（標準 Go のビルドでは `go.exited` を見る）。入力エラーは戻り値で返すので、それ以外の例外（RuntimeError、RangeError など）はすべて panic として扱う。生成ごとにタイムアウトを設ける（無限ループや極端に遅い入力）。
+  - タイムアウトは Web Worker が処理を始めた時点から数える。Web Worker は生成を始める直前に `{kind: "started"}` を postMessage し、メインスレッドはそれを受けてからタイマーを張る（Web Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）。
+  - まだ始まっていない要求は 1 件だけ持ち、新しい要求で上書きする。新しい要求が来ても、実行中の要求は terminate しない（タイムアウトのときだけ止める）。
+  - メインスレッドは panic とタイムアウトのときだけ Web Worker を terminate して作り直し、フォントを渡し直す。入力エラーでは作り直さない。
+  - 作り直したあと、同じ入力を自動で送り直さない（同じ panic やタイムアウトを繰り返す）。未着手の新しい要求があれば、それは送る（落ちた入力と同じ内容なら送らない）。
+- TinyGo では `js.FuncOf` の中の再帰が溢れやすい。既定のスタックは 64 KiB（`targets/wasm.json` の `default-stack-size`）で、深さはおよそ 64 KiB ÷ 1 段の使用量（0.42.0 で 16 B/段なら約 4000 段、260 B/段なら約 250 段）。標準 Go では数千段でも通る。TinyGo のスタックより先にエンジンのスタックが尽きると RangeError になる（深さはブラウザごとに違う）。再帰を避けるか `-stack-size` を指定し（`-stack-size` はエンジンのスタックの RangeError には効かない）、TinyGo のビルド物でも深い入力を試す。
+- TinyGo と標準 Go の wasm_exec.js は互換がない（取り違えると読み込みで落ちる）。CI では TinyGo のビルド物を同じ版の wasm_exec.js で Node 上で動かして確かめる。
+- Web Worker から返す `Float32Array` は WASM のメモリのビューを transfer しない（コピーしてから渡す）。
+- ブラウザ（特にモバイル）の Web Worker でもメモリを計測する（WASM のメモリは縮まない）。
+- SPA のフォールバックがあると、存在しないアセット（デプロイで消えた古い版のフォントや WASM）へのリクエストに期待と違う応答が返りうる。API 用の Worker の有無にかかわらず、フォントと WASM は Content-Type かマジックバイトで確かめる。
+  - API 用の Worker がないあいだは、200 で index.html が返る。
+- （未決）API 用の Worker を足したとき、アセットにないリクエストや共有リンク（OGP）のパスが API 用の Worker に渡るか SPA のフォールバックになるかは、公式ドキュメントの図と本文で説明が食い違う（`run_worker_first` を配列で指定したときのナビゲーション判定。https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/ の「Advanced routing control」の本文と、ルーティングの判定の図）。API 用の Worker を足す PR で実際のデプロイで確かめて決める。Free の日ごとの上限を超えたときの挙動（429・Error 1027、fail-open なら API 用の Worker を飛ばす）も合わせて確かめる。共有リンクは、人が開いたときはアプリが起動し、クローラーにはページごとのメタタグ付きの HTML が返るようにする。確かめるときは、ブラウザで開く場合、ページからの fetch でアセットにないフォントや WASM を取る場合（`Sec-Fetch-Mode: cors`）、`Sec-Fetch-Mode` を付けない取得（クローラー相当）の 3 つで見る。
+- フォントと WASM の取得失敗（オフライン・途中で切れる・404・SPA のフォールバックの index.html が返る）と Web Worker の初期化の失敗を UI に出す。初期化の失敗は Web Worker 側から postMessage で返すか、タイムアウトを設ける。フォントのファイル名に版を入れ、古いキャッシュが残らないようにする。
+- 持ち込みフォント: 可変フォントは fvar の既定インスタンスのウェイトになる（Bold とは限らない）。TTC は別の読み方が要る。WOFF / WOFF2 は読めない。sfnt が読み込みで弾く TTF/OTF もある（unsupported cmap encodings、invalid kern table、invalid head table を macOS の同梱フォントで確認）。読み込みの失敗を UI に出す。
+- （未決）持ち込みフォントに限らず、字形のない文字（絵文字・外字など）は sfnt で .notdef（豆腐の箱）になり、そのまま押し出される。`GlyphIndex` が 0 を返すことで検知できる。.notdef が空のフォントでは文字が黙って消える。警告するか。
+- （未決）既定フォントを初回に読み込まないよう、初期状態に文字を入れないか、文字を入れたときに読み込むか。
+- SVG の非対応要素（`<style>` の class、stroke だけの線、`<use>`、`clipPath`、`<text>`、`<image>`）は黙って落とさず警告する。プレートの範囲で切り取った（積をとった）あとの面積が 0 より大きい形状が 0 個ならエラーにする（プレートの外に置いた SVG は、fill-rule の適用後は面積があっても切り取ると 0 になる）。一部だけはみ出して面積が減ったら警告する。
+- 実機確認は A1 mini（Mac の Bambu Studio）だけ。単色機での 2 パーツ 3MF の扱いと、他のスライサーは未確認。
+- 色替えを層の高さで入れるときは、（土台の厚み − 初層の高さ）が積層ピッチで割り切れる必要がある（例: 初層 0.2 mm・ピッチ 0.2 mm・土台 2.6 mm なら 2 層目以降が 12 層）。判定の前に、積層ピッチ > 0 と土台 ≥ 初層を確かめる（ピッチ 0 は 0 除算で panic し、土台が初層より薄いと負の余りで、誤った警告にも誤った通過にもなる。初層 0.2 mm・ピッチ 0.2 mm で土台 0 は割り切れると判定される）。浮動小数点の剰余では誤判定する（2.6−0.2 を 0.2 で割った余りが 0 にならない）ので、それぞれを四捨五入（`math.Round(v*1000)`）で µm の整数にしてから引き算・剰余を取る（切り捨てでは 2.01 が 2009 になる）。
+- ベッドサイズ（A1 mini は 180×180 mm）を超えるときは警告する。
+- （未決）多色ではプライムタワーの分の余白も見るか。
