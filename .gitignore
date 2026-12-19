@@ -155,3 +155,12 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# plate-forge
+*.wasm
+/bin/
+.dev.vars
+.wrangler/
+# make wasm の成果物（core.wasm と TinyGo の版に合わせた wasm_exec.js）
+web/public/wasm/
+.cloudflare/
