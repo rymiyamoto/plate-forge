@@ -5,18 +5,20 @@ GO ?= go
 GO_TEST_FLAGS ?=
 TINYGO ?= tinygo
 NODE ?= node
-# WASM_DIR は消したり上書きしたりする場所を決めるので、bin/wasm か web/public/wasm を引数でだけ受ける（make wasm WASM_DIR=web/public/wasm）。
-# ただし MAKEFLAGS で渡した WASM_DIR は引数と見分けられず、止められない
+# WASM_DIR は消したり上書きしたりする場所を決めるので、WASM_DIR_BIN か WASM_DIR_WEB を引数でだけ受ける
+# （make wasm WASM_DIR=web/public/wasm）。許可リストの中の値なら MAKEFLAGS 経由でも通る。
+# 許可リストは引数や make -e の環境変数で広げられないよう override にする。web からは WASM_DIR_WEB を参照する
+override WASM_DIR_BIN := bin/wasm
+override WASM_DIR_WEB := web/public/wasm
 WASM_DIR ?= bin/wasm
 # 検査しないターゲットでも、引数の値はレシピの環境へ書き出すときに展開されるので書き出さない
 unexport WASM_DIR
-# 利用者の値は展開せずに文字列で比べ、一致したときだけ定数を WASM_OUT に入れる（WASM_OUT は引数や環境変数で決めさせない）。
-# レシピは WASM_OUT だけを使う
+# 利用者の値は展開せずに文字列で比べ、一致したときだけ定数を WASM_OUT に入れる。レシピは WASM_OUT だけを使う
 override WASM_OUT :=
-ifeq ($(value WASM_DIR),bin/wasm)
-override WASM_OUT := bin/wasm
-else ifeq ($(value WASM_DIR),web/public/wasm)
-override WASM_OUT := web/public/wasm
+ifeq ($(value WASM_DIR),$(WASM_DIR_BIN))
+override WASM_OUT := $(WASM_DIR_BIN)
+else ifeq ($(value WASM_DIR),$(WASM_DIR_WEB))
+override WASM_OUT := $(WASM_DIR_WEB)
 endif
 # $ を含む値は make が展開して別のコマンドが走りうるので、展開する前に止める
 ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)),)
@@ -36,7 +38,7 @@ have = command -v $(1) >/dev/null || { echo "$(1) が見つからない" >&2; ex
 
 require_wasm_dir = \
 	$(if $(filter environment%,$(origin WASM_DIR)),$(error WASM_DIR は make の引数で渡す（make wasm WASM_DIR=...）)) \
-	$(if $(WASM_OUT),,$(error WASM_DIR は bin/wasm か web/public/wasm))
+	$(if $(WASM_OUT),,$(error WASM_DIR は $(WASM_DIR_BIN) か $(WASM_DIR_WEB)))
 # リンクの先に書いたり消したりしないよう、パス $(1) の各段がシンボリックリンクなら止める
 no_link = p= && for c in $(subst /, ,$(1)); do p="$${p:+$$p/}$$c"; \
 	[ ! -L "$$p" ] || { echo "$$p がシンボリックリンク" >&2; exit 1; }; done
