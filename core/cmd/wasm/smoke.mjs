@@ -40,7 +40,6 @@ function expectParts(r, wantWarnings, wantFirstVertex) {
   assert.equal(r.parts[0].name, "base");
   assert.equal(r.parts[0].filament, 1);
   assert.ok(r.parts[0].positions instanceof Float32Array);
-  // 直方体の三角形 12 枚 × 3 頂点 × xyz
   assert.equal(r.parts[0].positions.length, 12 * 9);
   assert.deepEqual(Array.from(r.parts[0].positions.slice(0, 3)), wantFirstVertex);
   assert.deepEqual(Array.from(r.warnings), wantWarnings);

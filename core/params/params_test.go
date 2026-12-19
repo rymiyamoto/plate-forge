@@ -88,7 +88,6 @@ func TestParse(t *testing.T) {
 		{`{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0}`, Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0}},
 		{"{\"baseMm\": 2.5e0}\n", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM}},
 		{"\t{\r\n\"raiseMm\"\t:\n0 ,\"baseMm\":-0.5E-1}\r\n", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: -0.05, RaiseMM: 0}},
-		// 数値の直後の空白（数値の終わりの判定に使う）
 		{"{\"baseMm\":2\t}", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
 		{"{\"baseMm\":2\n}", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
 		{"{\"baseMm\":2\r,\"raiseMm\":0 }", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: 0}},
@@ -244,7 +243,6 @@ func FuzzParse(f *testing.F) {
 			return
 		}
 
-		// 読めた値は、JSON に戻して読み直しても同じになる
 		b, err := json.Marshal(map[string]float64{
 			"widthMm": p.WidthMM, "heightMm": p.HeightMM, "baseMm": p.BaseMM, "raiseMm": p.RaiseMM,
 		})
@@ -283,7 +281,7 @@ func sameBits(a, b Params) bool {
 		math.Float64bits(a.RaiseMM) == math.Float64bits(b.RaiseMM)
 }
 
-// parseWithEncodingJSON は Parse と同じ厳密さで encoding/json を使って読む。差分のファズの基準
+// parseWithEncodingJSON は差分のファズの基準
 func parseWithEncodingJSON(data []byte) (Params, error) {
 	p := Default()
 	fields := map[string]*float64{

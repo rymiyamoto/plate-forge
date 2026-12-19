@@ -1,4 +1,4 @@
-// Package params はプレートの寸法を読み、検査する。単位はすべて mm
+// Package params の単位はすべて mm
 package params
 
 import "fmt"
@@ -16,7 +16,7 @@ const (
 	maxDimMM = 1000.0
 )
 
-// Params はプレートの寸法。BaseMM は 1 色目の土台の厚さ、RaiseMM は 2 色目の盛り上げの高さ
+// BaseMM は 1 色目の土台の厚さ、RaiseMM は 2 色目の盛り上げの高さ
 type Params struct {
 	WidthMM  float64
 	HeightMM float64
@@ -36,10 +36,7 @@ const (
 	WarnBaseTooThick = "base_too_thick"
 )
 
-// Parse は JSON のオブジェクトを読む。省略した項目は Default の値になる。
-// JS の NaN は JSON.stringify で null になるので、null や綴りの誤りを既定値で黙って埋めずにエラーにする。
-// encoding/json を使うと TinyGo の WASM が約 4 倍になる（TinyGo 0.42.0 で 0.25 MB → 1.08 MB）ので、この形だけを読む。
-// 受け付ける範囲は encoding/json より狭く、エスケープを含むキーはエラーにする
+// 省略した項目は Default の値になる。JS の NaN は JSON.stringify で null になるので、null や綴りの誤りはエラーにする。encoding/json は TinyGo の WASM を約 4 倍にする（0.42.0 で 0.25 MB → 1.08 MB）ので使わない
 func Parse(data []byte) (Params, error) {
 	p := Default()
 	fields := map[string]*float64{
@@ -66,7 +63,6 @@ func Parse(data []byte) (Params, error) {
 	return p, nil
 }
 
-// Validate は範囲の外ならエラーを、刷れるが仕上がりが悪くなりそうなら警告コードを返す
 func (p Params) Validate() (warnings []string, err error) {
 	// NaN も弾くため、範囲の中にあることを肯定形で確かめる
 	for _, f := range []struct {

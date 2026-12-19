@@ -1,4 +1,4 @@
-# GitHub Actions は Dependabot で更新する。actions を上げる PR で .github/workflows/actions.lock（gh actions-lock）も再生成されるため
+# actions を上げる PR では actions.lock も再生成される
 version: 2
 updates:
   - package-ecosystem: github-actions

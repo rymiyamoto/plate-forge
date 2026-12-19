@@ -1,6 +1,6 @@
 //go:build js && wasm
 
-// Command wasm は globalThis.plateForge にコアの API を置く。Web Worker で動かす前提。
+// Web Worker で動かす前提。
 //
 //	generate(paramsJSON: string, svg?: Uint8Array) =>
 //	  { parts: { name: string, filament: number, positions: Float32Array }[], warnings: string[] }
