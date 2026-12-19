@@ -44,8 +44,7 @@ func (r *reader) expect(c byte) error {
 	return nil
 }
 
-// object は最上位のオブジェクトを読み、キーごとに value を呼ぶ。value はキーの後ろの値を読み進める。
-// 同じキーが 2 度出たらエラーにする。オブジェクトの後ろは空白しか許さない
+// value はキーの後ろの値を読み進める
 func (r *reader) object(value func(key string) error) error {
 	r.skipSpace()
 	if b, ok := r.peek(); !ok || b != '{' {
@@ -95,7 +94,7 @@ func (r *reader) object(value func(key string) error) error {
 	return nil
 }
 
-// string はキーを読む。キーは 4 つの固定の ASCII なので、エスケープは受け付けない
+// キーは 4 つの固定の ASCII なので、エスケープは受け付けない
 func (r *reader) string() (string, error) {
 	if b, ok := r.peek(); !ok || b != '"' {
 		return "", r.errorf("expected a string")
@@ -119,8 +118,7 @@ func (r *reader) string() (string, error) {
 	}
 }
 
-// number は JSON の数値の文法を確かめてから strconv.ParseFloat に渡す（ParseFloat は 0x・inf・_ なども受け付けるため）。
-// 値の後ろ（空白を除く）が , か } か終わりでなければ、数値の書き方の誤りとして同じ文言にする
+// ParseFloat は 0x・inf・_ なども受け付けるので、先に JSON の数値の文法を確かめる
 func (r *reader) number(key string) (float64, error) {
 	notNumber := fmt.Errorf("%s must be a number", key)
 	start := r.pos

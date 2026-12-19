@@ -1,4 +1,3 @@
-# Go コアのテストと検査。GO・GO_TEST_FLAGS は引数でも環境変数でも渡せる。
 # GO は PATH 上のコマンド名か絶対パス（レシピは core で動くので相対パスは不可）
 GO ?= go
 GO_TEST_FLAGS ?=
