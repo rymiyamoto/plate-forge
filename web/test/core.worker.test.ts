@@ -126,6 +126,74 @@ describe("読み込み", () => {
     expect(await load()).toEqual({ kind: "ready", version: "test" });
   });
 
+  it("Content-Length が 8 MiB より大きくても 8 MiB で止める", async () => {
+    let sent = 0;
+    env.fetch = async () =>
+      new Response(
+        new ReadableStream({
+          pull(c) {
+            if (sent >= 16 << 20) return c.error(new Error("テストのストリームが 16 MiB に達した"));
+            sent += 1 << 20;
+            c.enqueue(new Uint8Array(1 << 20));
+          },
+        }),
+        { headers: { "Content-Length": String(100 << 20) } },
+      );
+    const msg = await load();
+    expect(msg.kind === "init-error" && msg.message).toContain(`${8 * 1024 * 1024} バイト`);
+  });
+
+  function noBody(size: number, headers: Record<string, string> = {}) {
+    let read = false;
+    const res = {
+      ok: true,
+      status: 200,
+      body: null,
+      headers: new Headers(headers),
+      arrayBuffer: async () => {
+        read = true;
+        return new Uint8Array([...magic, ...new Uint8Array(size)]).buffer;
+      },
+    };
+    return { res: res as unknown as Response, wasRead: () => read };
+  }
+
+  it("body のない応答は、Content-Length が上限を超えていれば読まずに止める", async () => {
+    const r = noBody(0, { "Content-Length": String(9 << 20) });
+    env.fetch = async () => r.res;
+    const msg = await load();
+    expect(msg.kind === "init-error" && msg.message).toContain(`${8 * 1024 * 1024} バイト`);
+    expect(r.wasRead()).toBe(false);
+  });
+
+  it("body のない応答は、読んだ大きさが上限を超えていれば止める", async () => {
+    env.fetch = async () => noBody(9 << 20).res;
+    const msg = await load();
+    expect(msg.kind === "init-error" && msg.message).toContain(`${8 * 1024 * 1024} バイト`);
+  });
+
+  it("時計が戻っても progress を送り続ける", async () => {
+    // 呼ぶたびに 300 ms 進む。Date.now だけは 2 回目から 1 時間戻る
+    let calls = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => ++calls * 300);
+    let wallCalls = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => 1e12 + ++wallCalls * 300 - (wallCalls > 1 ? 3_600_000 : 0));
+    let n = 0;
+    env.fetch = async () =>
+      new Response(
+        new ReadableStream({
+          pull(c) {
+            if (n === 4) return c.close();
+            c.enqueue(n++ === 0 ? new Uint8Array(magic) : new Uint8Array(10));
+          },
+        }),
+      );
+    await load();
+    vi.restoreAllMocks();
+    // 読み終えたときの 1 回のほか、途中でも送り続けている
+    expect(env.posted.filter((p) => p.msg.kind === "progress").length).toBeGreaterThanOrEqual(4);
+  });
+
   it("Content-Length がなければ 8 MiB で止める", async () => {
     let sent = 0;
     env.fetch = async () =>

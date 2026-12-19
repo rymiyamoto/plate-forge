@@ -37,19 +37,29 @@ let memory: WebAssembly.Memory | undefined;
 
 const progressIntervalMs = 250;
 
-// 終わらない応答を溜め続けないための上限（バイト）。今の core.wasm（約 1.2 MB）の数倍
+// 終わらない応答を溜め続けないための上限（バイト）。今の core.wasm（253,882 B）の約 33 倍
 const maxWasmBytes = 8 * 1024 * 1024;
 
+function tooLarge(limit: number): Error {
+  return new Error(`応答が大きすぎます（${limit} バイトを超えました）`);
+}
+
 async function readWithProgress(res: Response): Promise<ArrayBuffer> {
-  if (!res.body) return res.arrayBuffer();
   // Content-Length は圧縮後の大きさなので、圧縮されていないときだけ使う
   const encoding = res.headers.get("Content-Encoding");
   const length = Number(res.headers.get("Content-Length"));
-  const limit = (!encoding || encoding === "identity") && length > 0 ? length : maxWasmBytes;
+  const limit = (!encoding || encoding === "identity") && length > 0 ? Math.min(length, maxWasmBytes) : maxWasmBytes;
+  if (!res.body) {
+    if (length > limit) throw tooLarge(limit);
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength > limit) throw tooLarge(limit);
+    return buf;
+  }
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let loaded = 0;
-  let lastPost = 0;
+  // Date.now() は時計が戻ると止まり、アイドルの見張りで偽の失敗になる
+  let lastPost = -Infinity;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -57,9 +67,9 @@ async function readWithProgress(res: Response): Promise<ArrayBuffer> {
     loaded += value.byteLength;
     if (loaded > limit) {
       void reader.cancel();
-      throw new Error(`応答が大きすぎます（${limit} バイトを超えました）`);
+      throw tooLarge(limit);
     }
-    const now = Date.now();
+    const now = performance.now();
     if (now - lastPost >= progressIntervalMs) {
       lastPost = now;
       post({ kind: "progress", loaded });
