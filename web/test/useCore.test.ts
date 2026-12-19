@@ -340,3 +340,85 @@ describe("そのほかの応答", () => {
     expect(last().terminated).toBe(true);
   });
 });
+
+describe("panic やタイムアウトのあとの再試行", () => {
+  it("panic のあと、再試行で同じ入力を一度だけ送る", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    const json = lastSent().paramsJSON;
+    last().emit({ kind: "started", id: lastSent().id });
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    expect(core.error.value).toMatch(/入力を変えるか、再試行してください$/);
+    last().emit({ kind: "ready", version: "v" });
+    expect(last().posted).toHaveLength(0);
+    expect(core.retryable.value).toBe(true);
+    core.retry();
+    core.retry();
+    expect(last().posted.map((m) => m.paramsJSON)).toEqual([json]);
+    expect(core.retryable.value).toBe(false);
+    expect(workers()).toHaveLength(2);
+  });
+
+  it("作り直しの ready の前に押しても、ready のあとで送る", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "started", id: lastSent().id });
+    vi.advanceTimersByTime(10_000);
+    expect(core.error.value).toContain("10 秒で終わらなかった");
+    expect(core.retryable.value).toBe(true);
+    core.retry();
+    expect(last().posted).toHaveLength(0);
+    last().emit({ kind: "ready", version: "v" });
+    expect(last().posted).toHaveLength(1);
+  });
+
+  it("成功したら再試行を出さない", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    last().emit({ kind: "ready", version: "v" });
+    core.retry();
+    last().emit({ kind: "result", id: lastSent().id, result });
+    expect(core.error.value).toBeUndefined();
+    expect(core.retryable.value).toBe(false);
+  });
+
+  it("panic のあとの入力が入力エラーになったら再試行を出さない", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(2));
+    last().emit({ kind: "input-error", id: lastSent().id, message: "generate: invalid params: widthMm is out of range" });
+    expect(core.retryable.value).toBe(false);
+  });
+
+  it("作り直しの ready の前に入力を変えたら再試行を出さない", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    core.generate(params(2));
+    expect(core.busy.value).toBe(false);
+    expect(core.retryable.value).toBe(false);
+  });
+
+  it("入力エラーや、入力を変えたあとは再試行を出さない", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "input-error", id: lastSent().id, message: "generate: invalid params: widthMm is out of range" });
+    expect(core.retryable.value).toBe(false);
+    core.generate(params(2));
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(3));
+    expect(core.retryable.value).toBe(false);
+    core.retry();
+    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toEqual([3]);
+  });
+});

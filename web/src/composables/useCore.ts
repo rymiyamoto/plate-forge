@@ -3,7 +3,8 @@ import type { GenerateResult, PlateParams, WorkerRequest, WorkerResponse } from 
 
 // 初期化で Worker から何も届かない上限。progress が届くたびに数え直す
 const initIdleTimeoutMs = 15_000;
-// 初期化の全体の上限。core.wasm（約 1.2 MB）は GPRS 相当（約 50 kbit/s）でも 3〜4 分で読み終わる
+// 初期化の全体の上限。core.wasm（253,882 B、gzip で約 99 KB）は約 50 kbit/s でも生で約 41 秒、gzip で約 16 秒。
+// 5 分あれば、同じ速さで生の今の約 7 倍（約 1.8 MB）まで読める
 const initTotalTimeoutMs = 5 * 60_000;
 // started は onmessage の最初で送るので、遅れるのは Worker のイベントループが generate の外で塞がっているとき
 const startTimeoutMs = 5_000;
@@ -54,6 +55,8 @@ export function useCore() {
   const resultJSON = ref<string>();
   const latestJSON = ref<string>();
   const failedJSON = ref<string>();
+  // lastError が panic やタイムアウトによるもの。同じ入力でも次は通りうるので、再試行を出す
+  const crashed = ref(false);
   // fatal のあいだは要求が送られず失敗の文が消えないので、別の入力に変えたら出さない
   const error = computed(() =>
     fatal.value && failedJSON.value !== latestJSON.value ? undefined : lastError.value,
@@ -63,6 +66,11 @@ export function useCore() {
     () =>
       (Boolean(lastError.value) && failedJSON.value === latestJSON.value) ||
       (Boolean(fatal.value) && resultJSON.value !== latestJSON.value),
+  );
+  const retryable = computed(
+    () =>
+      Boolean(fatal.value) ||
+      (crashed.value && !busy.value && Boolean(lastError.value) && failedJSON.value === latestJSON.value),
   );
 
   let worker: Worker | undefined;
@@ -141,7 +149,8 @@ export function useCore() {
     crashedJSON = running.paramsJSON;
     failedJSON.value = running.paramsJSON;
     stop();
-    lastError.value = message;
+    lastError.value = `${message.replace(/[。.]$/, "")}。入力を変えるか、再試行してください`;
+    crashed.value = true;
     start();
   }
 
@@ -185,6 +194,7 @@ export function useCore() {
         if (!finish(msg.id)) return;
         failedJSON.value = json;
         lastError.value = msg.message;
+        crashed.value = false;
         sendNext();
         return;
       }
@@ -223,13 +233,21 @@ export function useCore() {
     sendNext();
   }
 
+  // fatal なら Worker を作り直す。panic やタイムアウトなら、送らずにおいた今の入力を一度だけ送る
   function retry() {
-    stop();
-    start();
+    if (fatal.value) {
+      stop();
+      start();
+      return;
+    }
+    if (!retryable.value || latestJSON.value === undefined) return;
+    crashedJSON = undefined;
+    pending = { paramsJSON: latestJSON.value };
+    sendNext();
   }
 
   start();
   onScopeDispose(stop);
 
-  return { version, result, error, fatal, stale, busy, loadedBytes, generate, retry };
+  return { version, result, error, fatal, stale, busy, retryable, loadedBytes, generate, retry };
 }

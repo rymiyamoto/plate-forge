@@ -5,7 +5,7 @@ import { useCore } from "./composables/useCore";
 import { defaultParams, warningMessages, type PlateParams } from "./core/types";
 
 const params = reactive<PlateParams>({ ...defaultParams });
-const { version, result, error, fatal, stale, busy, loadedBytes, generate, retry } = useCore();
+const { version, result, error, fatal, stale, busy, retryable, loadedBytes, generate, retry } = useCore();
 
 watch(params, (p) => generate(p), { immediate: true });
 
@@ -30,7 +30,10 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
         <p>{{ fatal }}</p>
         <button type="button" @click="retry">再試行</button>
       </div>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <div v-if="error" class="error" role="alert">
+        <p>{{ error }}</p>
+        <button v-if="retryable && !fatal" type="button" @click="retry">再試行</button>
+      </div>
       <ul v-if="!stale && result?.warnings.length" class="warnings">
         <li v-for="w in result.warnings" :key="w">{{ warningMessages[w] ?? w }}</li>
       </ul>

@@ -8,7 +8,7 @@ const core = vi.hoisted(() => ({}) as Record<string, unknown>);
 
 vi.mock("../src/composables/useCore", () => ({ useCore: () => core }));
 
-async function setup(stale: boolean) {
+async function setup(stale: boolean, extra: Record<string, unknown> = {}) {
   const result: GenerateResult = { parts: [], warnings: ["svg_not_supported"] };
   Object.assign(core, {
     version: ref("v"),
@@ -17,9 +17,11 @@ async function setup(stale: boolean) {
     fatal: ref(),
     stale: ref(stale),
     busy: ref(false),
+    retryable: ref(false),
     loadedBytes: ref(),
     generate: vi.fn(),
     retry: vi.fn(),
+    ...extra,
   });
   const { default: App } = await import("../src/App.vue");
   return mount(App, { global: { stubs: { PlatePreview: true } } });
@@ -42,5 +44,18 @@ describe("入力欄", () => {
     const wrapper = await setup(false);
     const labels = wrapper.findAll("label").map((l) => l.text());
     expect(labels).toEqual(["横 (mm)", "縦 (mm)", "土台の厚さ (mm)", "盛り上げ (mm)"]);
+  });
+});
+
+describe("エラーの再試行", () => {
+  it("再試行できるエラーにはボタンを出し、押すと retry を呼ぶ", async () => {
+    const wrapper = await setup(true, { error: ref("止めました。入力を変えるか、再試行してください"), retryable: ref(true) });
+    await wrapper.get("button").trigger("click");
+    expect(core.retry).toHaveBeenCalledOnce();
+  });
+
+  it("入力エラーにはボタンを出さない", async () => {
+    const wrapper = await setup(true, { error: ref("widthMm is out of range") });
+    expect(wrapper.find("button").exists()).toBe(false);
   });
 });
