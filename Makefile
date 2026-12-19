@@ -12,6 +12,9 @@ NODE := node
 NPM := npm
 # make wasm の出力先。core.wasm と、それを動かす TinyGo の版に合った wasm_exec.js を置く
 WASM_DIR ?= bin/wasm
+# make はコマンドラインの変数をレシピの環境へ書き出し、そのときに値を展開する（WASM_DIR='$(shell ...)' がどのターゲットでも走る）。
+# レシピは WASM_DIR を環境から読まず、下位の make にも引数で渡すので、環境には書き出さない
+unexport WASM_DIR
 
 # make はリポジトリの最上位で動かす（別の場所からは make -C <repo>）。レシピはカレントディレクトリからの相対パスで動く。
 # MAKEFILE_LIST の文字列からこの Makefile の場所を割り出すことはしない。
@@ -39,8 +42,7 @@ WASM_DIR_SH = '$(subst $(SQ),$(SQ)\$(SQ)$(SQ),$(WASM_DIR))'
 #   - 空のもの
 #   - ~ で始まるもの。シェルによっては（zsh の make WASM_DIR=~/x など）展開されないまま届き、リポジトリ直下に ~ ができる
 # どれも $(WASM_DIR) を展開する前に、展開しない $(value WASM_DIR) で確かめる（展開すると、値に書かれた $(shell ...) などが止まる前に走る）。
-# WASM_DIR を使わないターゲット（test・lint・wasm-std・smoke-std）では確かめず、
-# 引数に書いた $(...) は make がレシピの環境へ書き出すときに展開する
+# WASM_DIR を使わないターゲット（test・lint・wasm-std・smoke-std）では確かめない（unexport WASM_DIR により、そこでも値は展開されない）
 require_wasm_dir = \
 	$(if $(filter environment%,$(origin WASM_DIR)),$(error WASM_DIR は make の引数で渡す（make wasm WASM_DIR=...）)) \
 	$(if $(findstring $$,$(value WASM_DIR)),$(error WASM_DIR に $$ は使えない)) \
@@ -51,7 +53,7 @@ require_wasm_dir = \
 # 複数行のレシピは && でつなぎ、途中の失敗で止める
 SHELL := /bin/sh
 
-.PHONY: test lint wasm wasm-std smoke smoke-std clean web-install web-wasm web-dev web-typecheck build web-preview
+.PHONY: test lint wasm wasm-std smoke smoke-std clean web-install web-wasm web-dev web-typecheck build web-preview web-clean
 
 # Go コアのテスト（標準 Go）
 test:
@@ -129,7 +131,8 @@ web-install:
 	$(NPM) ci --prefix web
 
 # TinyGo の WASM を web/public/wasm に作る。
-# WASM_DIR はここで引数として渡す（コマンドラインで別の WASM_DIR を渡しても、下位の make ではこちらが勝つ）
+# WASM_DIR はここで引数として渡す。コマンドラインで別の WASM_DIR を渡しても、下位の make ではこちらの値が勝ち、
+# 上位で渡した値は（unexport WASM_DIR により）レシピの環境へ書き出すときに展開されない
 web-wasm:
 	$(IN_ROOT)
 	$(MAKE) wasm WASM_DIR=$(WEB_WASM_DIR)
@@ -163,3 +166,15 @@ web-preview: build
 	$(call require,NPM)
 	$(IN_ROOT)
 	$(NPM) run preview --prefix web
+
+# web の成果物を消す。make wasm が作る名前のファイルと、Vite の Cloudflare プラグインの出力（output・types）だけ消し、
+# 空になったディレクトリは rmdir する。web/.cloudflare がシンボリックリンクなら、リンク先の中を消さないよう止める。
+# 開発サーバーが作る web/.cloudflare/state（ローカルの KV などのデータ）は、作り直せないことがあるので残す
+web-clean:
+	$(IN_ROOT)
+	{ [ ! -L web/.cloudflare ] || { echo "web/.cloudflare がシンボリックリンクなので消さない" >&2; exit 1; }; } && \
+	rm -f -- $(WEB_WASM_DIR)/core.wasm $(WEB_WASM_DIR)/wasm_exec.js && \
+	rm -rf -- web/.cloudflare/output web/.cloudflare/types && \
+	for d in $(WEB_WASM_DIR) web/public web/.cloudflare; do \
+		[ ! -d "$$d" ] || [ -L "$$d" ] || [ -n "$$(ls -A -- "$$d")" ] || rmdir -- "$$d" || exit 1; \
+	done
