@@ -67,7 +67,7 @@ func (r *reader) object(value func(key string) error) error {
 			}
 			r.skipSpace()
 			if seen[key] {
-				return fmt.Errorf("duplicate key %q", key)
+				return fmt.Errorf("duplicate key %.32q", key)
 			}
 			seen[key] = true
 			if err := value(key); err != nil {
@@ -162,6 +162,7 @@ func (r *reader) number(key string) (float64, error) {
 			return 0, notNumber
 		}
 	}
+	mantissa := r.data[start:r.pos]
 	if b, ok := r.peek(); ok && (b == 'e' || b == 'E') {
 		r.pos++
 		if b, ok := r.peek(); ok && (b == '+' || b == '-') {
@@ -175,7 +176,8 @@ func (r *reader) number(key string) (float64, error) {
 		return 0, notNumber
 	}
 	v, err := strconv.ParseFloat(string(r.data[start:r.pos]), 64)
-	if errors.Is(err, strconv.ErrRange) {
+	// ParseFloat はアンダーフローを 0 にしてエラーを返さない
+	if errors.Is(err, strconv.ErrRange) || (v == 0 && bytes.ContainsAny(mantissa, "123456789")) {
 		return 0, fmt.Errorf("%s is out of range", key)
 	}
 	if err != nil {

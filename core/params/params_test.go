@@ -91,7 +91,10 @@ func TestParse(t *testing.T) {
 		{"{\"baseMm\":2\t}", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
 		{"{\"baseMm\":2\n}", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
 		{"{\"baseMm\":2\r,\"raiseMm\":0 }", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: 0}},
-		{`{"widthMm":1e-400}`, Params{WidthMM: 0, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
+		{`{"raiseMm":0e-400}`, Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 0}},
+		{`{"raiseMm":-0.000e-999}`, Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 0}},
+		{`{"raiseMm":5e-324}`, Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 5e-324}},
+		{`{"baseMm":2}` + strings.Repeat(" ", 4096-len(`{"baseMm":2}`)), Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
 	}
 	for _, tt := range ok {
 		got, err := Parse([]byte(tt.in))
@@ -185,6 +188,12 @@ func TestParseErrorMessages(t *testing.T) {
 		{`{"widthMm":null }`, "widthMm must be a number, got null"},
 		{`{"widthMm":1e400}`, "widthMm is out of range"},
 		{`{"widthMm":-1e400}`, "widthMm is out of range"},
+		{`{"widthMm":1e-400}`, "widthMm is out of range"},
+		{`{"raiseMm":-0.0001e-400}`, "raiseMm is out of range"},
+		{`{"raiseMm":2e-324}`, "raiseMm is out of range"},
+		{`{"` + strings.Repeat("a", 100) + `":1}`, `unknown key "` + strings.Repeat("a", 32) + `"`},
+		{`{"baseMm":2}` + strings.Repeat(" ", 4097-len(`{"baseMm":2}`)), "params must be at most 4096 bytes"},
+		{strings.Repeat("x", 8<<20), "params must be at most 4096 bytes"},
 		{`{} {}`, "unexpected data after the JSON object"},
 	} {
 		_, err := Parse([]byte(tt.in))
@@ -208,6 +217,8 @@ func FuzzParse(f *testing.F) {
 		`{"widthMm":1e39}`,
 		`{"widthMm":-0}`,
 		`{"raiseMm":1e-300}`,
+		`{"raiseMm":1e-400}`,
+		`{"raiseMm":0e-400}`,
 		`{"widthMm":1,"widthMm":2}`,
 		`{"widthMm":null}`,
 		`{"x":1}`,
@@ -283,6 +294,9 @@ func sameBits(a, b Params) bool {
 
 // parseWithEncodingJSON は差分のファズの基準
 func parseWithEncodingJSON(data []byte) (Params, error) {
+	if len(data) > 4096 {
+		return Params{}, fmt.Errorf("too large")
+	}
 	p := Default()
 	fields := map[string]*float64{
 		"widthMm":  &p.WidthMM,
@@ -317,6 +331,10 @@ func parseWithEncodingJSON(data []byte) (Params, error) {
 		}
 		if err := json.Unmarshal(raw, dst); err != nil {
 			return Params{}, err
+		}
+		mantissa, _, _ := bytes.Cut(bytes.ToLower(raw), []byte("e"))
+		if *dst == 0 && bytes.ContainsAny(mantissa, "123456789") {
+			return Params{}, fmt.Errorf("underflow")
 		}
 	}
 	if _, err := dec.Token(); err != nil {
