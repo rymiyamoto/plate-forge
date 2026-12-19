@@ -12,7 +12,7 @@ type Part struct {
 	Name string
 	// Filament は Bambu Studio の extruder 番号に合わせて 1 始まり
 	Filament int
-	// Positions は mesh.Box と同じ並び。xy の中心が原点なので、3MF に書くときは正の象限へ動かす
+	// Positions は mesh.Box と同じ並びで、底面が z=0、xy の中心が原点。3MF に書くときは正の象限へ動かす
 	Positions []float32
 }
 

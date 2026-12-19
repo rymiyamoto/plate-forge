@@ -1,6 +1,7 @@
-# Go コアのテストと検査。make GO=... GO_TEST_FLAGS=-race のように引数で上書きする
-GO := go
-GO_TEST_FLAGS :=
+# Go コアのテストと検査。GO・GO_TEST_FLAGS は引数でも環境変数でも渡せる。
+# GO は PATH 上のコマンド名か絶対パス（レシピは core で動くので相対パスは不可）
+GO ?= go
+GO_TEST_FLAGS ?=
 
 # レシピはカレントディレクトリからの相対パスで動くので、リポジトリの最上位以外では止める
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
@@ -12,6 +13,7 @@ IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f core/go.mod ]; } || \
 # 空のままだと "cd core && test ./..." がシェル組み込みの test になり、黙って成功する
 require = $(if $(strip $($(1))),,$(error $(1) が空))
 
+# 複数行のレシピは && でつなぐ（macOS の make 3.81 は -e を付けられない）
 SHELL := /bin/sh
 
 .PHONY: lint fmt vet test

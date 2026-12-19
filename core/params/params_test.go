@@ -59,7 +59,7 @@ func TestValidate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := DefaultParams()
+			p := Default()
 			tt.mod(&p)
 			warns, err := p.Validate()
 			if (err != nil) != tt.wantErr {
@@ -72,8 +72,8 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-func TestParseParams(t *testing.T) {
-	def := DefaultParams()
+func TestParse(t *testing.T) {
+	def := Default()
 	ok := []struct {
 		in   string
 		want Params
@@ -85,13 +85,13 @@ func TestParseParams(t *testing.T) {
 		{"{\"baseMm\": 2.5e0}\n", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM}},
 	}
 	for _, tt := range ok {
-		got, err := ParseParams([]byte(tt.in))
+		got, err := Parse([]byte(tt.in))
 		if err != nil {
-			t.Errorf("ParseParams(%s): %v", tt.in, err)
+			t.Errorf("Parse(%s): %v", tt.in, err)
 			continue
 		}
 		if got != tt.want {
-			t.Errorf("ParseParams(%s) = %+v, want %+v", tt.in, got, tt.want)
+			t.Errorf("Parse(%s) = %+v, want %+v", tt.in, got, tt.want)
 		}
 	}
 
@@ -115,13 +115,13 @@ func TestParseParams(t *testing.T) {
 		`{}x`,
 		`{}]`,
 	} {
-		if p, err := ParseParams([]byte(in)); err == nil {
-			t.Errorf("ParseParams(%s) = %+v, want error", in, p)
+		if p, err := Parse([]byte(in)); err == nil {
+			t.Errorf("Parse(%s) = %+v, want error", in, p)
 		}
 	}
 }
 
-func FuzzParseParams(f *testing.F) {
+func FuzzParse(f *testing.F) {
 	for _, s := range []string{
 		`{}`,
 		`{"widthMm":120,"heightMm":80,"baseMm":2.6,"raiseMm":0}`,
@@ -130,13 +130,16 @@ func FuzzParseParams(f *testing.F) {
 		`{"raiseMm":1e-300}`,
 		`{"widthMm":1,"widthMm":2}`,
 		`{"widthMm":null}`,
+		`{"x":1}`,
+		`{"widthMm":120,"x":1}`,
+		`{"widthMm":120,"WidthMm":1}`,
 		`null`,
 		`{} {}`,
 	} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		p, err := ParseParams(data)
+		p, err := Parse(data)
 		if err != nil {
 			if p != (Params{}) {
 				t.Fatalf("error %v with non-zero params %+v", err, p)
@@ -151,7 +154,7 @@ func FuzzParseParams(f *testing.F) {
 		if err != nil {
 			t.Fatalf("marshal %+v: %v", p, err)
 		}
-		if q, err := ParseParams(b); err != nil || q != p {
+		if q, err := Parse(b); err != nil || q != p {
 			t.Fatalf("round trip of %+v = %+v, %v", p, q, err)
 		}
 

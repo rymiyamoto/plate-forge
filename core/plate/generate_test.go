@@ -10,7 +10,7 @@ import (
 
 func TestGenerateBase(t *testing.T) {
 	for _, p := range []params.Params{
-		params.DefaultParams(),
+		params.Default(),
 		{WidthMM: 1, HeightMM: 179.5, BaseMM: 0.2},
 		{WidthMM: 300, HeightMM: 0.5, BaseMM: 10, RaiseMM: 0},
 	} {
@@ -51,7 +51,7 @@ func TestGenerateWarnings(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := params.DefaultParams()
+			p := params.Default()
 			if tt.mod != nil {
 				tt.mod(&p)
 			}
@@ -67,7 +67,7 @@ func TestGenerateWarnings(t *testing.T) {
 }
 
 func TestGenerateInvalid(t *testing.T) {
-	p := params.DefaultParams()
+	p := params.Default()
 	p.HeightMM = -1
 	res, err := Generate(p, nil)
 	if err == nil {

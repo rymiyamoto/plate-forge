@@ -29,8 +29,8 @@ type Params struct {
 	RaiseMM  float64
 }
 
-// DefaultParams は A1 mini でうまく刷れた値を返す
-func DefaultParams() Params {
+// Default は A1 mini でうまく刷れた値を返す
+func Default() Params {
 	return Params{WidthMM: 170, HeightMM: 100, BaseMM: 2.6, RaiseMM: 1.6}
 }
 
@@ -41,10 +41,10 @@ const (
 	WarnBaseTooThick = "base_too_thick"
 )
 
-// ParseParams は JSON のオブジェクトを読む。省略した項目は DefaultParams の値になる。
+// Parse は JSON のオブジェクトを読む。省略した項目は Default の値になる。
 // JS の NaN は JSON.stringify で null になるので、null や綴りの誤りを既定値で黙って埋めずにエラーにする
-func ParseParams(data []byte) (Params, error) {
-	p := DefaultParams()
+func Parse(data []byte) (Params, error) {
+	p := Default()
 	fields := map[string]*float64{
 		"widthMm":  &p.WidthMM,
 		"heightMm": &p.HeightMM,
