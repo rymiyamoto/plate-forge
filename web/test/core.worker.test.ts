@@ -159,6 +159,21 @@ describe("生成", () => {
     expect(send().map((m) => m.kind)).toEqual(["started", "input-error"]);
   });
 
+  it("接頭辞のあとにコロンが続かない error は入力エラー", async () => {
+    await load();
+    env.generate = () => ({ error: "generate: internal errors in params" });
+    expect(send()[1]).toMatchObject({ kind: "input-error", message: "generate: internal errors in params" });
+  });
+
+  it("go.exited なら、戻り値が入力エラーでも panic", async () => {
+    await load();
+    env.generate = () => {
+      env.exited = true;
+      return { error: "generate: invalid params: widthMm must be a number" };
+    };
+    expect(send()[1]).toMatchObject({ kind: "panic", message: expect.stringContaining("Go のプログラムが終了しました") });
+  });
+
   it("generate: internal error: で始まる error は panic", async () => {
     await load();
     env.generate = () => ({ error: "generate: internal error: index out of range" });
