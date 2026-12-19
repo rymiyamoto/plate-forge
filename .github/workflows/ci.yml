@@ -48,7 +48,7 @@ jobs:
       - run: make vet
 
   go-build:
-    name: go build（ネイティブ）
+    name: go build (native)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -80,7 +80,7 @@ jobs:
       - run: make test GO_TEST_FLAGS=-race
 
   wasm-std:
-    name: 標準 Go での WASM ビルドと入口の確認
+    name: WASM build and entry check (standard Go)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -101,7 +101,7 @@ jobs:
       - run: make smoke-std
 
   tinygo:
-    name: TinyGo での WASM ビルドと入口の確認
+    name: WASM build and entry check (TinyGo)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
