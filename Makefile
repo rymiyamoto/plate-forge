@@ -102,10 +102,10 @@ override put_js = rm -f -- "$(2)" "$(2).tmp" && cat "$(1)" > "$(2).tmp" && mv -f
 wasm:
 	$(call require,TINYGO)
 	$(require_wasm_dir)
-	$(need_out)
-	$(IN_ROOT)
-	$(call have,$(TINYGO))
-	$(call no_link,$(WASM_OUT))
+	$(need_out) && \
+	$(IN_ROOT) && \
+	$(call have,$(TINYGO)) && \
+	$(call no_link,$(WASM_OUT)) && \
 	root="$$($(TINYGO) env TINYGOROOT)" && \
 	{ [ -f "$$root/targets/wasm_exec.js" ] || { echo "TinyGo の wasm_exec.js が見つからない: $$root" >&2; exit 1; }; } && \
 	mkdir -p "$(WASM_OUT)" && \
@@ -116,9 +116,9 @@ wasm:
 # 標準 Go でもビルドできることを確かめる。成果物は smoke-std にだけ使い、wasm_exec.js もビルドした版のものを添える
 wasm-std:
 	$(call require,GO)
-	$(IN_ROOT)
-	$(call have,$(GO))
-	$(call no_link,bin)
+	$(IN_ROOT) && \
+	$(call have,$(GO)) && \
+	$(call no_link,bin) && \
 	goroot="$$(cd ./core && $(GO) env GOROOT)" && \
 	{ [ -n "$$goroot" ] && [ -f "$$goroot/lib/wasm/wasm_exec.js" ] || { echo "Go の wasm_exec.js が見つからない: $$goroot" >&2; exit 1; }; } && \
 	mkdir -p bin && \
@@ -129,31 +129,31 @@ wasm-std:
 smoke:
 	$(call require,NODE)
 	$(require_wasm_dir)
-	$(need_out)
-	$(IN_ROOT)
-	$(call have,$(NODE))
-	{ [ -f "$(WASM_OUT)/core.wasm" ] && [ -f "$(WASM_OUT)/wasm_exec.js" ] || { echo "先に make wasm を流す: $(WASM_OUT)" >&2; exit 1; }; }
-	$(call fresh,$(WASM_OUT)/core.wasm,wasm)
+	$(need_out) && \
+	$(IN_ROOT) && \
+	$(call have,$(NODE)) && \
+	{ [ -f "$(WASM_OUT)/core.wasm" ] && [ -f "$(WASM_OUT)/wasm_exec.js" ] || { echo "先に make wasm を流す: $(WASM_OUT)" >&2; exit 1; }; } && \
+	$(call fresh,$(WASM_OUT)/core.wasm,wasm) && \
 	$(NODE) core/cmd/wasm/smoke.mjs "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/core.wasm"
 
 smoke-std:
 	$(call require,NODE)
-	$(IN_ROOT)
-	$(call have,$(NODE))
-	[ -f bin/core-std.wasm ] && [ -f bin/wasm_exec-std.js ] || { echo "先に make wasm-std を流す" >&2; exit 1; }
-	$(call fresh,bin/core-std.wasm,wasm-std)
+	$(IN_ROOT) && \
+	$(call have,$(NODE)) && \
+	{ [ -f bin/core-std.wasm ] && [ -f bin/wasm_exec-std.js ] || { echo "先に make wasm-std を流す" >&2; exit 1; }; } && \
+	$(call fresh,bin/core-std.wasm,wasm-std) && \
 	$(NODE) core/cmd/wasm/smoke.mjs bin/wasm_exec-std.js bin/core-std.wasm
 
 # make が作る名前のファイルだけ消し、WASM_DIR と bin が空なら rmdir する。
 # mkdir -p で作った途中のディレクトリは、前からあったものと見分けられないので残す
 clean:
 	$(require_wasm_dir)
-	$(need_out)
-	$(IN_ROOT)
-	$(call no_link,$(WASM_OUT))
-	$(call no_link,bin)
+	$(need_out) && \
+	$(IN_ROOT) && \
+	$(call no_link,$(WASM_OUT)) && \
+	$(call no_link,bin) && \
 	rm -f bin/core-std.wasm bin/wasm_exec-std.js bin/wasm_exec-std.js.tmp \
-		"$(WASM_OUT)/core.wasm" "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/wasm_exec.js.tmp"
+		"$(WASM_OUT)/core.wasm" "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/wasm_exec.js.tmp" && \
 	for d in "$(WASM_OUT)" bin; do \
 		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
 	done
