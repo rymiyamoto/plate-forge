@@ -29,6 +29,9 @@ func Default() Params {
 	return Params{WidthMM: 170, HeightMM: 100, BaseMM: 2.6, RaiseMM: 1.6}
 }
 
+// 正しい入力は JSON.stringify で 200 バイトに満たない。巨大な入力を読み進めない
+const maxParamsBytes = 4096
+
 // 警告コード。UI が文言に置き換える
 const (
 	WarnExceedsBed   = "exceeds_bed"
@@ -38,6 +41,9 @@ const (
 
 // 省略した項目は Default の値になる。JS の NaN は JSON.stringify で null になるので、null や綴りの誤りはエラーにする。encoding/json は TinyGo の WASM を約 4 倍にする（0.42.0 で 0.25 MB → 1.08 MB）ので使わない
 func Parse(data []byte) (Params, error) {
+	if len(data) > maxParamsBytes {
+		return Params{}, fmt.Errorf("params must be at most %d bytes", maxParamsBytes)
+	}
 	p := Default()
 	fields := map[string]*float64{
 		"widthMm":  &p.WidthMM,
@@ -49,7 +55,7 @@ func Parse(data []byte) (Params, error) {
 	if err := r.object(func(key string) error {
 		dst, ok := fields[key]
 		if !ok {
-			return fmt.Errorf("unknown key %q", key)
+			return fmt.Errorf("unknown key %.32q", key)
 		}
 		v, err := r.number(key)
 		if err != nil {
