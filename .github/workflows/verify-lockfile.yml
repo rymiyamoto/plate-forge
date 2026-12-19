@@ -1,4 +1,3 @@
-# リポジトリの設定ではロックの無い uses: が止まらないので、actions.lock とのずれをここで落とす
 name: verify-lockfile
 
 on:
