@@ -15,7 +15,7 @@ web/         Vue＋three.js のプレビュー画面。コアは src/worker/ の
 ## 手元で動かす
 
 必要なもの: Go 1.26〜1.27（go.mod が 1.26、TinyGo 0.42 が 1.27 まで）、[TinyGo](https://tinygo.org/getting-started/install/) 0.42.0、Node.js 26、GNU Make。
-TinyGo は、技術選定で WASM のサイズや速さを測り直し、panic を recover できないことやスタックの溢れ方を確かめた 0.42.0 にそろえている（0.43.0 から recover が効くなど挙動が変わるので、上げるときは確かめ直す）。
+TinyGo は、[技術選定](docs/tech-selection.md)で WASM のサイズや速さを測り直し、panic を recover できないことやスタックの溢れ方を確かめた 0.42.0 にそろえている（0.43.0 から recover が効くなど挙動が変わるので、上げるときは確かめ直す）。
 make はリポジトリの最上位で実行する（別の場所からは `make -C <repo>`）。
 
 ```sh
