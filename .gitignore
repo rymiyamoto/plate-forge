@@ -159,3 +159,9 @@ vite.config.ts.timestamp-*
 # plate-forge
 *.wasm
 /bin/
+# make web-wasm の出力（core.wasm と wasm_exec.js）
+/web/public/wasm/
+# Cloudflare（Vite プラグイン v2 のビルド出力と型、ローカルの秘密の値、Wrangler の状態）
+.cloudflare
+.dev.vars
+.wrangler

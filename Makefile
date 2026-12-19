@@ -1,14 +1,15 @@
-# Go コアのテストと検査、WASM のビルド。WASM は TinyGo で作り、テストは標準 Go で回す
+# Go コアのテストと検査、WASM のビルド、web（Vite）の開発とビルド。WASM は TinyGo で作り、テストは標準 Go で回す
 #
 # 変数は make WASM_DIR=web/public/wasm のようにコマンドラインで上書きする。
 # WASM_DIR は環境変数からは受け付けない（別の用途で export された値の場所で、消したり上書きしたりしないため）。
 # MAKEFLAGS や上位の make から引数として渡った値は受け付ける（origin が command line になる）。
 # web の PR などから呼ぶときも export せず、make wasm WASM_DIR=web/public/wasm のように引数で渡す。
-# GO・TINYGO・NODE は PATH 上のコマンド名か絶対パスで渡す。
+# GO・TINYGO・NODE・NPM は PATH 上のコマンド名か絶対パスで渡す。
 # WASM_DIR の相対パスはリポジトリの最上位（make を動かす場所）を基準にする
 GO := go
 TINYGO := tinygo
 NODE := node
+NPM := npm
 # make wasm の出力先。core.wasm と、それを動かす TinyGo の版に合った wasm_exec.js を置く
 WASM_DIR ?= bin/wasm
 
@@ -50,7 +51,7 @@ require_wasm_dir = \
 # 複数行のレシピは && でつなぎ、途中の失敗で止める
 SHELL := /bin/sh
 
-.PHONY: test lint wasm wasm-std smoke smoke-std clean
+.PHONY: test lint wasm wasm-std smoke smoke-std clean web-install web-wasm web-dev web-typecheck build web-preview
 
 # Go コアのテスト（標準 Go）
 test:
@@ -112,3 +113,53 @@ clean:
 	for d in "$$dir" bin; do \
 		[ ! -d "$$d" ] || [ -L "$$d" ] || [ -n "$$(ls -A -- "$$d")" ] || rmdir -- "$$d" || exit 1; \
 	done
+
+# web 側が WASM を読む場所（web/public/ は Vite がそのまま配信する）
+WEB_WASM_DIR := web/public/wasm
+
+# npm は --prefix web で web/ を対象にする（スクリプトは web/ をカレントディレクトリにして動く）
+WEB_DEPS = command -v $(NPM) >/dev/null || { echo "$(NPM) が見つからない" >&2; exit 1; }
+WEB_INSTALLED = [ -d web/node_modules ] || { echo "web/node_modules がない。先に make web-install を実行する" >&2; exit 1; }
+
+# web の依存を package-lock.json のとおりに入れる
+web-install:
+	$(call require,NPM)
+	$(IN_ROOT)
+	$(WEB_DEPS)
+	$(NPM) ci --prefix web
+
+# TinyGo の WASM を web/public/wasm に作る。
+# WASM_DIR はここで引数として渡す（コマンドラインで別の WASM_DIR を渡しても、下位の make ではこちらが勝つ）
+web-wasm:
+	$(IN_ROOT)
+	$(MAKE) wasm WASM_DIR=$(WEB_WASM_DIR)
+
+# Vite の開発サーバー
+web-dev: web-wasm
+	$(call require,NPM)
+	$(IN_ROOT)
+	$(WEB_DEPS)
+	$(WEB_INSTALLED)
+	$(NPM) run dev --prefix web
+
+# web の型検査（vue-tsc）。WASM は要らない
+web-typecheck:
+	$(call require,NPM)
+	$(IN_ROOT)
+	$(WEB_DEPS)
+	$(WEB_INSTALLED)
+	$(NPM) run typecheck --prefix web
+
+# 配信用のビルド（型検査のあと Vite でビルドし、web/.cloudflare/output に出す）
+build: web-wasm
+	$(call require,NPM)
+	$(IN_ROOT)
+	$(WEB_DEPS)
+	$(WEB_INSTALLED)
+	$(NPM) run build --prefix web
+
+# 配信用のビルドを Cloudflare の Workers のランタイムで開く（vite preview）
+web-preview: build
+	$(call require,NPM)
+	$(IN_ROOT)
+	$(NPM) run preview --prefix web
