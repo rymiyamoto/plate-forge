@@ -23,6 +23,9 @@ for (let i = 0; i < 100 && !globalThis.plateForge; i++) {
 }
 const pf = globalThis.plateForge;
 assert.ok(pf, "plateForge が置かれていない");
+// 書き出す名前は TinyGo が memory、標準 Go が mem
+const memory = instance.exports.memory ?? instance.exports.mem;
+assert.ok(memory instanceof WebAssembly.Memory, "WASM のメモリが見つからない");
 
 let failed = 0;
 function check(name, fn) {
@@ -51,6 +54,8 @@ function expectError(r, pattern) {
   assert.equal(r.parts, undefined);
   assert.equal(typeof r.error, "string");
   assert.match(r.error, pattern);
+  // recover した panic を、期待どおりのエラーとして通さない
+  assert.doesNotMatch(r.error, /internal error/);
 }
 
 check("version", () => assert.equal(typeof pf.version(), "string"));
@@ -62,6 +67,18 @@ check("svg に Uint8Array", () =>
   expectParts(pf.generate("{}", new Uint8Array([60, 115])), ["svg_not_supported"], [-85, -50, 0]));
 check("svg に null", () => expectParts(pf.generate("{}", null), [], [-85, -50, 0]));
 check("svg に undefined", () => expectParts(pf.generate("{}", undefined), [], [-85, -50, 0]));
+check("positions は WASM のメモリのビューではない", () => {
+  const { positions } = pf.generate("{}").parts[0];
+  // ビューだと、次の呼び出しやメモリの拡張で中身が変わったり、Worker から転送できなかったりする
+  assert.ok(positions.buffer !== memory.buffer, "positions.buffer が WASM のメモリと同じ");
+});
+check("positions を転送できる", () => {
+  const { positions } = pf.generate("{}").parts[0];
+  const moved = structuredClone(positions, { transfer: [positions.buffer] });
+  assert.equal(positions.length, 0, "転送元が切り離されていない");
+  assert.equal(moved.length, 12 * 9);
+  assert.deepEqual(Array.from(moved.slice(0, 3)), [-85, -50, 0]);
+});
 
 check("引数なし", () => expectError(pf.generate(), /paramsJSON/));
 check("文字列でない", () => expectError(pf.generate({}), /paramsJSON/));
@@ -73,19 +90,17 @@ check("大文字小文字違い", () => expectError(pf.generate('{"WIDTHMM":10}'
 check("小文字だけ", () => expectError(pf.generate('{"widthmm":10}'), /unknown key/));
 check("重複キー", () => expectError(pf.generate('{"widthMm":1,"widthMm":2}'), /duplicate key/));
 check("項目が null（JS の NaN）", () =>
-  expectError(pf.generate(JSON.stringify({ widthMm: NaN })), /widthMm must be a number/));
+  expectError(pf.generate(JSON.stringify({ widthMm: NaN })), /^generate: invalid params: widthMm must be a number/));
 check("後ろの余計なデータ", () => expectError(pf.generate("{} {}"), /unexpected data/));
-check("負の値", () => expectError(pf.generate('{"heightMm":-1}'), /heightMm must be between/));
-check("巨大な値", () => expectError(pf.generate('{"widthMm":1e39}'), /widthMm must be between/));
+check("負の値", () => expectError(pf.generate('{"heightMm":-1}'), /^generate: invalid params: heightMm must be between/));
+check("巨大な値", () => expectError(pf.generate('{"widthMm":1e39}'), /^generate: invalid params: widthMm must be between/));
 check("float64 にも入らない値", () => expectError(pf.generate('{"widthMm":1e400}'), /invalid params/));
-check("小さすぎる値", () => expectError(pf.generate('{"widthMm":1e-50}'), /widthMm must be between/));
-check("svg に文字列", () => expectError(pf.generate("{}", "<svg/>"), /Uint8Array/));
-check("svg に配列", () => expectError(pf.generate("{}", [60, 115]), /Uint8Array/));
-check("エラーのあとも使える", () => expectParts(pf.generate("{}"), [], [-85, -50, 0]));
+check("小さすぎる値", () => expectError(pf.generate('{"widthMm":1e-50}'), /^generate: invalid params: widthMm must be between/));
+check("svg に文字列", () => expectError(pf.generate("{}", "<svg/>"), /must be a Uint8Array/));
+check("svg に配列", () => expectError(pf.generate("{}", [60, 115]), /must be a Uint8Array/));
+check("エラーを返したあとも使える（panic のあとは見ていない）", () => expectParts(pf.generate("{}"), [], [-85, -50, 0]));
 
 if (failed > 0) {
   console.error(`${failed} 件失敗`);
   process.exit(1);
 }
-// Go 側の main は戻らないので、明示的に終える
-process.exit(0);

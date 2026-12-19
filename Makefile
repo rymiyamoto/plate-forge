@@ -1,13 +1,13 @@
 # Go コアのテストと検査、WASM のビルド。WASM は TinyGo で作り、テストは標準 Go で回す
 #
-# 変数は make WASM_DIR=web/public/wasm のようにコマンドラインで上書きする。
+# 変数は make WASM_DIR=web/public/wasm のようにコマンドラインで上書きする。WASM_DIR だけは環境変数でも渡せる（空なら止まる）。
 # GO・TINYGO・NODE は PATH 上のコマンド名か絶対パスで渡す。
 # WASM_DIR の相対パスはリポジトリの最上位（make を動かす場所）を基準にする
 GO := go
 TINYGO := tinygo
 NODE := node
 # make wasm の出力先。core.wasm と、それを動かす TinyGo の版に合った wasm_exec.js を置く
-WASM_DIR := bin/wasm
+WASM_DIR ?= bin/wasm
 
 # make はリポジトリの最上位で動かす（別の場所からは make -C <repo>）。レシピはカレントディレクトリからの相対パスで動く。
 # MAKEFILE_LIST の文字列からこの Makefile の場所を割り出すことはしない。
@@ -29,6 +29,8 @@ require = $(if $(strip $($(1))),,$(error $(1) が空))
 # WASM_DIR はシェルに単引用符で渡し、` や " をシェルに解釈させない（中の ' は '\'' にする）
 SQ := '
 WASM_DIR_SH = '$(subst $(SQ),$(SQ)\$(SQ)$(SQ),$(WASM_DIR))'
+# ~ で始まると、シェルによっては（zsh の make WASM_DIR=~/x など）展開されないまま届き、リポジトリ直下に ~ ができる
+require_wasm_dir = $(call require,WASM_DIR)$(if $(filter ~%,$(firstword $(WASM_DIR))),$(error WASM_DIR が ~ で始まっている。絶対パスで渡す))
 
 # macOS の GNU Make 3.81 は .SHELLFLAGS を読まず -e を付けられないので、
 # 複数行のレシピは && でつなぎ、途中の失敗で止める
@@ -55,7 +57,7 @@ lint:
 # TinyGo で WASM をビルドし、wasm_exec.js を添える
 wasm:
 	$(call require,TINYGO)
-	$(call require,WASM_DIR)
+	$(require_wasm_dir)
 	$(IN_ROOT)
 	command -v $(TINYGO) >/dev/null || { echo "$(TINYGO) が見つからない" >&2; exit 1; }
 	root="$$($(TINYGO) env TINYGOROOT)" && \
@@ -85,8 +87,13 @@ smoke-std: wasm-std
 	$(IN_ROOT)
 	$(NODE) core/cmd/wasm/smoke.mjs "$$(cd core && $(GO) env GOROOT)/lib/wasm/wasm_exec.js" bin/core-std.wasm
 
-# WASM_DIR は外の場所（web 側など）を指しうるので、ディレクトリごとではなく make wasm が作ったファイルだけ消す
+# WASM_DIR は外の場所（web 側など）を指しうるので、ディレクトリごとは消さない。
+# make が作ったファイルだけを消し、空になったディレクトリだけ rmdir する
 clean:
+	$(require_wasm_dir)
 	$(IN_ROOT)
-	rm -rf bin
-	dir=$(WASM_DIR_SH) && { [ -z "$$dir" ] || rm -f -- "$$dir/core.wasm" "$$dir/wasm_exec.js"; }
+	dir=$(WASM_DIR_SH) && \
+	rm -f -- bin/core-std.wasm "$$dir/core.wasm" "$$dir/wasm_exec.js" && \
+	for d in "$$dir" bin; do \
+		[ ! -d "$$d" ] || [ -n "$$(ls -A -- "$$d")" ] || rmdir -- "$$d" || exit 1; \
+	done

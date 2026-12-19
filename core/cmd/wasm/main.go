@@ -11,7 +11,9 @@
 //	version(): string
 //
 // paramsJSON の読み方は plate.ParseParams のとおり（省略した項目は既定値、それ以外の崩れた入力はエラー）。
-// TinyGo のビルドでは、内部の panic は戻り値でなく例外になる（generate の中の説明を参照）
+// 次の場合は戻り値でなく例外になるので、呼び出し側は例外も受ける（generate の中の説明を参照）:
+//   - TinyGo のビルドで、内部で panic したとき
+//   - JS 側で TypeError などを投げる入力（Object.create(Uint8Array.prototype) は Uint8Array の検査を通るが、length を読むと投げる）
 package main
 
 import (
@@ -48,6 +50,10 @@ func generate(_ js.Value, args []js.Value) (result any) {
 		return errorResult("generate: paramsJSON (string) is required")
 	}
 	p, err := plate.ParseParams([]byte(args[0].String()))
+	if err == nil {
+		// Generate の中でも検査するが、値の誤りもここで invalid params として返し、エラー文の形をそろえる
+		_, err = p.Validate()
+	}
 	if err != nil {
 		return errorResult("generate: invalid params: " + err.Error())
 	}
@@ -91,7 +97,7 @@ func errorResult(msg string) any {
 }
 
 // WASM はリトルエンディアンで、Float32Array は実行環境のバイト順で読む。
-// ブラウザも Node も実質すべてリトルエンディアンなので、バイト列のまま渡せる
+// 対象はリトルエンディアンの環境（ブラウザと主な Node）なので、バイト列のまま渡す
 func float32Array(v []float32) js.Value {
 	b := make([]byte, len(v)*4)
 	for i, f := range v {
