@@ -1,5 +1,5 @@
 // Package plate はプレートの各色の立体を組み立てる。
-// 標準 Go でテストし TinyGo で WASM にするため、syscall/js には依存させない
+// TinyGo で WASM にするため、syscall/js には依存させない
 package plate
 
 import (
@@ -10,13 +10,9 @@ import (
 // Part はプレートの 1 色分の立体
 type Part struct {
 	Name string
-	// Filament は 1 始まり。Bambu Studio の 3MF でパーツに割り当てる extruder 番号に合わせている
+	// Filament は Bambu Studio の extruder 番号に合わせて 1 始まり
 	Filament int
-	// Positions はインデックスなしの三角形の並び（頂点ごとに x, y, z、単位は mm）。
-	// Z が上・底面が z=0・単位 mm・三角形は外から見て反時計回り、は 3MF と同じ。
-	// xy の中心を原点にしているので、3MF に書くときは build の transform で正の象限へ動かす。
-	// three.js の既定は Y が上なので、表示する側で向きを変える（回転で変える。y と z を入れ替えるだけだと鏡映になり、表裏が逆になる）。
-	// 反時計回りが表面なのは three.js も同じ
+	// Positions は mesh.Box と同じ並び。xy の中心が原点なので、3MF に書くときは正の象限へ動かす
 	Positions []float32
 }
 
@@ -25,16 +21,14 @@ const PartBase = "base"
 // WarnSVGNotSupported は、SVG をまだ押し出していないことを表す警告コード。実装したら消す
 const WarnSVGNotSupported = "svg_not_supported"
 
-// Result は Generate の出力。Warnings は警告がなければ空（nil ではない）
+// Result の Warnings は、警告がなければ nil でなく空
 type Result struct {
 	Parts    []Part
 	Warnings []string
 }
 
-// Generate はプレートのメッシュを作る。
-//
-// TODO: 土台の上にロゴ（SVG）と文字を押し出す。
-// 今は UI からプレビューまでの流れを通すため、土台だけを作る
+// Generate はプレートの立体を作る。
+// TODO: 土台の上にロゴ（SVG）と文字を押し出す。今は土台だけ
 func Generate(p params.Params, svg []byte) (Result, error) {
 	warnings, err := p.Validate()
 	if err != nil {
