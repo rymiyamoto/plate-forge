@@ -34,6 +34,12 @@ WASM_DIR_SH = '$(subst $(SQ),$(SQ)\$(SQ)$(SQ),$(WASM_DIR))'
 
 # 複数行のレシピは && でつなぐ（macOS の make 3.81 は -e を付けられない）
 SHELL := /bin/sh
+# smoke はビルドの成果物を見るので、-j でも make wasm smoke と書いた順に動かす
+.NOTPARALLEL:
+
+# 成果物 $(1) が core のソースより古ければ、ビルドし直すよう $(2) を示して止める
+fresh = newer="$$(find core \( -name '*.go' -o -name go.mod -o -name go.sum \) -newer "$(1)" -print)" && \
+	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
 .PHONY: lint fmt vet go-build test wasm wasm-std smoke smoke-std clean
 
@@ -82,13 +88,14 @@ wasm:
 	(cd core && $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
 	cp "$$root/targets/wasm_exec.js" "$$out/wasm_exec.js"
 
-# 標準 Go でもビルドできることを確かめる。成果物は smoke-std にだけ使う
+# 標準 Go でもビルドできることを確かめる。成果物は smoke-std にだけ使い、wasm_exec.js もビルドした版のものを添える
 wasm-std:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
 	mkdir -p bin
 	cd core && GOOS=js GOARCH=wasm $(GO) build -o ../bin/core-std.wasm ./cmd/wasm
+	cp "$$(cd core && $(GO) env GOROOT)/lib/wasm/wasm_exec.js" bin/wasm_exec-std.js
 
 # smoke・smoke-std はビルドしない（make wasm smoke のように並べる）
 smoke:
@@ -98,16 +105,16 @@ smoke:
 	$(call have,$(NODE))
 	dir=$(WASM_DIR_SH) && \
 	{ [ -f "$$dir/core.wasm" ] && [ -f "$$dir/wasm_exec.js" ] || { echo "先に make wasm を流す: $$dir" >&2; exit 1; }; } && \
+	$(call fresh,$$dir/core.wasm,wasm) && \
 	$(NODE) core/cmd/wasm/smoke.mjs "$$dir/wasm_exec.js" "$$dir/core.wasm"
 
 smoke-std:
-	$(call require,GO)
 	$(call require,NODE)
 	$(IN_ROOT)
-	$(call have,$(GO))
 	$(call have,$(NODE))
-	[ -f bin/core-std.wasm ] || { echo "先に make wasm-std を流す" >&2; exit 1; }
-	$(NODE) core/cmd/wasm/smoke.mjs "$$(cd core && $(GO) env GOROOT)/lib/wasm/wasm_exec.js" bin/core-std.wasm
+	[ -f bin/core-std.wasm ] && [ -f bin/wasm_exec-std.js ] || { echo "先に make wasm-std を流す" >&2; exit 1; }
+	$(call fresh,bin/core-std.wasm,wasm-std)
+	$(NODE) core/cmd/wasm/smoke.mjs bin/wasm_exec-std.js bin/core-std.wasm
 
 # make が作る名前のファイルだけ消し、WASM_DIR と bin が空なら rmdir する（リンクなら rmdir しない）。
 # mkdir -p で作った途中のディレクトリは、前からあったものと見分けられないので残す
@@ -116,7 +123,7 @@ clean:
 	$(IN_ROOT)
 	dir=$(WASM_DIR_SH) && \
 	while case "$$dir" in */) true ;; *) false ;; esac; do dir="$${dir%/}"; done && \
-	rm -f -- bin/core-std.wasm "$$dir/core.wasm" "$$dir/wasm_exec.js" && \
+	rm -f -- bin/core-std.wasm bin/wasm_exec-std.js "$$dir/core.wasm" "$$dir/wasm_exec.js" && \
 	for d in "$$dir" bin; do \
 		[ ! -d "$$d" ] || [ -L "$$d" ] || [ -n "$$(ls -A -- "$$d")" ] || rmdir -- "$$d" || exit 1; \
 	done
