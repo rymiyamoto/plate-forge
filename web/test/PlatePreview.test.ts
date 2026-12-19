@@ -71,6 +71,18 @@ describe("WebGL のコンテキスト", () => {
     expect(wrapper.text()).toContain("戻るのを待っています");
   });
 
+  it("戻らない案内を出したあとに戻り、また失われたら待つ案内から出す", async () => {
+    const { wrapper, canvas } = setup();
+    canvas.dispatchEvent(new Event("webglcontextlost"));
+    vi.advanceTimersByTime(10_000);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain("戻りません");
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    canvas.dispatchEvent(new Event("webglcontextlost"));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain("戻るのを待っています");
+  });
+
   it("外したあとはタイマーが残らない", () => {
     const { wrapper, canvas } = setup();
     canvas.dispatchEvent(new Event("webglcontextlost"));

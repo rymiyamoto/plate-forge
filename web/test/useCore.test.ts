@@ -299,6 +299,16 @@ describe("済んだタイマー", () => {
 });
 
 describe("そのほかの応答", () => {
+  it("init-error のあと retry して ready になれば、5 分進めても前の起動の見張りで fatal にならない", () => {
+    const { core } = setup();
+    last().emit({ kind: "init-error", message: "読めない" });
+    core.retry();
+    last().emit({ kind: "ready", version: "v" });
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(core.fatal.value).toBeUndefined();
+    expect(workers()).toHaveLength(2);
+  });
+
   it("init-error を受けたら fatal にして Worker を止める", () => {
     const { core } = setup();
     last().emit({ kind: "init-error", message: "読めない" });
