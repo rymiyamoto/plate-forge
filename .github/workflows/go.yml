@@ -1,9 +1,17 @@
-name: CI
+name: Go
 
 on:
+  pull_request:
+    paths:
+      - 'core/**'
+      - 'Makefile'
+      - '.github/workflows/go.yml'
   push:
     branches: [main]
-  pull_request:
+    paths:
+      - 'core/**'
+      - 'Makefile'
+      - '.github/workflows/go.yml'
 
 permissions:
   contents: read
