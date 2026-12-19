@@ -21,7 +21,7 @@ ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value N
 $(error GO・GO_TEST_FLAGS・TINYGO・NODE に $$ は使えない)
 endif
 
-# レシピは最上位からの相対パスで動く。守りの補助は引数や make -e で差し替えられないよう override にする
+# 守りの補助は引数や make -e で差し替えられないよう override にする
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
 $(error リポジトリの最上位で make か make -C <repo> として実行する（別の Makefile を先に読ませない）)
 endif
@@ -44,8 +44,7 @@ unexport CDPATH
 # smoke は成果物を読むので、-j でも書いた順に動かす
 .NOTPARALLEL:
 
-# 成果物 $(1) が core の .go（テストを除く）・go.mod・go.sum・ディレクトリより古ければ止める。mtime だけを見るので、
-# core の下でファイルを足したり消したりしても古いとみなす
+# mtime だけを見るので、core の下でファイルを足したり消したりしても古いとみなす
 override fresh = newer="$$(find core \( -type d -o \( -name '*.go' ! -name '*_test.go' \) -o -name go.mod -o -name go.sum \) \
 	-newer "$(1)" -print)" && \
 	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
@@ -102,7 +101,7 @@ wasm:
 	(cd ./core && GOTOOLCHAIN=local $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
 	$(call put_js,$$root/targets/wasm_exec.js,$$out/wasm_exec.js)
 
-# 標準 Go でもビルドできることを確かめる（smoke-std にだけ使う）
+# smoke-std にだけ使う
 wasm-std:
 	$(call require,GO)
 	$(IN_ROOT) && \
@@ -133,7 +132,7 @@ smoke-std:
 	$(call fresh,bin/core-std.wasm,wasm-std) && \
 	$(NODE) core/cmd/wasm/smoke.mjs bin/wasm_exec-std.js bin/core-std.wasm
 
-# make が作る名前だけ消し、空になったディレクトリを rmdir する（mkdir -p の途中のディレクトリは残す）
+# mkdir -p の途中のディレクトリは残す
 clean:
 	$(require_wasm_dir)
 	$(need_out) && \

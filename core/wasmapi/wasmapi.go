@@ -20,8 +20,7 @@ func ParseParams(paramsJSON string) (params.Params, error) {
 	return p, nil
 }
 
-// Float32Bytes はリトルエンディアンで並べる。Float32Array は実行環境のバイト順で読むので、
-// 対象はリトルエンディアンの環境（ブラウザと主な Node）に限る
+// Float32Array は実行環境のバイト順で読むので、対象はリトルエンディアンの環境（ブラウザと主な Node）に限る
 func Float32Bytes(v []float32) []byte {
 	b := make([]byte, len(v)*4)
 	for i, f := range v {
@@ -34,8 +33,7 @@ func Float32Bytes(v []float32) []byte {
 	return b
 }
 
-// Recover は f の panic を "internal error: …" として onPanic に渡す。
-// 標準 Go では panic が JS へ抜けるとランタイムが止まり、以後の呼び出しがすべて失敗するので、エラーとして返すために使う
+// 標準 Go では panic が JS へ抜けるとランタイムが止まり、以後の呼び出しがすべて失敗する
 func Recover[T any](f func() T, onPanic func(msg string) T) (res T) {
 	// GODEBUG=panicnil=1 では panic(nil) の recover が nil を返すので、戻り値でなく最後まで進んだかで見る。runtime.Goexit は止められない
 	done := false
