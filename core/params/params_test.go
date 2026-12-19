@@ -87,7 +87,6 @@ func TestParse(t *testing.T) {
 		{`{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0}`, Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0}},
 		{"{\"baseMm\": 2.5e0}\n", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM}},
 		{"\t{\r\n\"raiseMm\"\t:\n0 ,\"baseMm\":-0.5E-1}\r\n", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: -0.05, RaiseMM: 0}},
-		{`{"width\u004dm":1,"\u0068eightMm":2}`, Params{WidthMM: 1, HeightMM: 2, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
 		{`{"widthMm":1e-400}`, Params{WidthMM: 0, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
 	}
 	for _, tt := range ok {
@@ -139,6 +138,8 @@ func TestParse(t *testing.T) {
 		`{"widthMm":true}`,
 		`{"widthMm":nul}`,
 		`{"widthMm\u0000":1}`,
+		`{"width\u004dm":1}`,
+		`{"widthMm\/":1}`,
 		`{"width\x4dm":1}`,
 		`{"width\u004":1}`,
 		"{\"width\tMm\":1}",
@@ -148,6 +149,27 @@ func TestParse(t *testing.T) {
 	} {
 		if p, err := Parse([]byte(in)); err == nil {
 			t.Errorf("Parse(%s) = %+v, want error", in, p)
+		}
+	}
+}
+
+// WASM の入口とその呼び出し側がエラー文で分類するので、文言を固定する
+func TestParseErrorMessages(t *testing.T) {
+	for _, tt := range []struct{ in, want string }{
+		{`null`, "params must be a JSON object"},
+		{`[]`, "params must be a JSON object"},
+		{`{"width":1}`, `unknown key "width"`},
+		{`{"widthMm":1,"widthMm":2}`, `duplicate key "widthMm"`},
+		{`{"widthMm":null}`, "widthMm must be a number, got null"},
+		{`{"heightMm":"1"}`, "heightMm must be a number"},
+		{`{"baseMm":-}`, "baseMm must be a number"},
+		{`{"baseMm":1.}`, "baseMm must be a number"},
+		{`{"raiseMm":1e}`, "raiseMm must be a number"},
+		{`{} {}`, "unexpected data after the JSON object"},
+	} {
+		_, err := Parse([]byte(tt.in))
+		if err == nil || err.Error() != tt.want {
+			t.Errorf("Parse(%s): err = %v, want %q", tt.in, err, tt.want)
 		}
 	}
 }
@@ -177,13 +199,14 @@ func FuzzParse(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		p, err := Parse(data)
 
-		// encoding/json で同じ厳密さで読んだ結果と、受理・拒否と値が一致する
+		// 受理したものは encoding/json でも同じ値で受理される。
+		// 逆向きは、エスケープしたキーを受け付けない分だけ狭いので、\ を含まない入力に限って比べる
 		want, wantErr := parseWithEncodingJSON(data)
-		if (err == nil) != (wantErr == nil) {
-			t.Fatalf("Parse(%q): err = %v, encoding/json: %v", data, err, wantErr)
+		if err == nil && (wantErr != nil || !sameBits(p, want)) {
+			t.Fatalf("Parse(%q) = %+v, encoding/json: %+v, %v", data, p, want, wantErr)
 		}
-		if err == nil && !sameBits(p, want) {
-			t.Fatalf("Parse(%q) = %+v, encoding/json: %+v", data, p, want)
+		if err != nil && wantErr == nil && !bytes.Contains(data, []byte(`\`)) {
+			t.Fatalf("Parse(%q): %v, encoding/json accepted %+v", data, err, want)
 		}
 
 		if err != nil {
