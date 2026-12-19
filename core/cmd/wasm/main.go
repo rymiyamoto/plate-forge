@@ -13,7 +13,6 @@
 package main
 
 import (
-	"fmt"
 	"syscall/js"
 
 	"github.com/rymiyamoto/plate-forge/core/plate"
@@ -30,15 +29,15 @@ func main() {
 	select {}
 }
 
-func generate(_ js.Value, args []js.Value) (result any) {
-	// 標準 Go では panic が JS へ抜けるとランタイムが止まり、以後の呼び出しがすべて失敗するので error で返す。
-	// TinyGo 0.42 は wasm で recover できず、この defer は効かない
-	defer func() {
-		if r := recover(); r != nil {
-			result = errorResult(fmt.Sprintf("generate: internal error: %v", r))
-		}
-	}()
+func generate(_ js.Value, args []js.Value) any {
+	// TinyGo 0.42 は wasm で recover できず、panic はそのまま例外になる
+	return wasmapi.Recover(
+		func() any { return generateJS(args) },
+		func(msg string) any { return errorResult("generate: " + msg) },
+	)
+}
 
+func generateJS(args []js.Value) any {
 	if len(args) < 1 || args[0].Type() != js.TypeString {
 		return errorResult("generate: paramsJSON (string) is required")
 	}
