@@ -16,6 +16,7 @@ import (
 	"syscall/js"
 
 	"github.com/rymiyamoto/plate-forge/core/plate"
+	"github.com/rymiyamoto/plate-forge/core/wasmapi"
 )
 
 const version = "0.0.0"
@@ -39,7 +40,7 @@ func generate(_ js.Value, args []js.Value) (result any) {
 	if len(args) < 1 || args[0].Type() != js.TypeString {
 		return errorResult("generate: paramsJSON (string) is required")
 	}
-	p, err := parseParams(args[0].String())
+	p, err := wasmapi.ParseParams(args[0].String())
 	if err != nil {
 		return errorResult("generate: " + err.Error())
 	}
@@ -84,7 +85,7 @@ func errorResult(msg string) any {
 
 // float32Array は WASM のメモリのビューでなく、転送できる新しい配列を返す
 func float32Array(v []float32) js.Value {
-	b := float32Bytes(v)
+	b := wasmapi.Float32Bytes(v)
 	u8 := js.Global().Get("Uint8Array").New(len(b))
 	js.CopyBytesToJS(u8, b)
 	return js.Global().Get("Float32Array").New(u8.Get("buffer"))

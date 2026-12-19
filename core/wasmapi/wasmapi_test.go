@@ -1,4 +1,4 @@
-package main
+package wasmapi
 
 import (
 	"encoding/binary"
@@ -10,7 +10,7 @@ import (
 )
 
 func TestParseParams(t *testing.T) {
-	p, err := parseParams(`{"widthMm":200}`)
+	p, err := ParseParams(`{"widthMm":200}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestParseParams(t *testing.T) {
 		`{"widthMm":1e39}`,
 		`{"raiseMm":1e-300}`,
 	} {
-		p, err := parseParams(in)
+		p, err := ParseParams(in)
 		if err == nil || !strings.HasPrefix(err.Error(), "invalid params: ") {
 			t.Errorf("%q: err = %v, want invalid params", in, err)
 		}
@@ -42,7 +42,7 @@ func TestParseParams(t *testing.T) {
 
 func TestFloat32Bytes(t *testing.T) {
 	v := []float32{0, float32(math.Copysign(0, -1)), 1, -85, 2.6, float32(math.Inf(1)), math.MaxFloat32, math.SmallestNonzeroFloat32}
-	b := float32Bytes(v)
+	b := Float32Bytes(v)
 	if len(b) != len(v)*4 {
 		t.Fatalf("len = %d", len(b))
 	}
@@ -51,7 +51,7 @@ func TestFloat32Bytes(t *testing.T) {
 			t.Errorf("%d: %#x, want %#x", i, got, math.Float32bits(f))
 		}
 	}
-	if len(float32Bytes(nil)) != 0 {
+	if len(Float32Bytes(nil)) != 0 {
 		t.Error("nil should give no bytes")
 	}
 }

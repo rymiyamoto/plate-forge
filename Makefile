@@ -33,7 +33,7 @@ WASM_DIR_SH = '$(subst $(SQ),$(SQ)\$(SQ)$(SQ),$(WASM_DIR))'
 # 複数行のレシピは && でつなぐ（macOS の make 3.81 は -e を付けられない）
 SHELL := /bin/sh
 
-.PHONY: lint fmt vet test wasm wasm-std smoke smoke-std clean
+.PHONY: lint fmt vet build test wasm wasm-std smoke smoke-std clean
 
 lint: fmt vet
 
@@ -51,6 +51,12 @@ vet:
 	$(IN_ROOT)
 	cd core && $(GO) vet ./...
 	cd core && GOOS=js GOARCH=wasm $(GO) vet ./...
+
+# vet は通っても、タグの無いファイルが main パッケージに混ざるとネイティブのビルドが壊れるので見張る
+build:
+	$(call require,GO)
+	$(IN_ROOT)
+	cd core && $(GO) build ./...
 
 test:
 	$(call require,GO)
