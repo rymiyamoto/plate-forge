@@ -19,7 +19,7 @@ const PartBase = "base"
 // SVG を実装したら消す
 const WarnSVGNotSupported = "svg_not_supported"
 
-// 警告がなくても Warnings は nil でなく空にする
+// JS に null でなく空の配列で渡すため、警告がなくても空のスライスにする
 type Result struct {
 	Parts    []Part
 	Warnings []string

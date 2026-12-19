@@ -38,7 +38,8 @@ const (
 	WarnBaseTooThick = "base_too_thick"
 )
 
-// 省略した項目は Default の値になる。JS の NaN は JSON.stringify で null になるので、null や綴りの誤りはエラーにする。encoding/json は TinyGo の WASM を約 4 倍にする（0.42.0 で 0.25 MB → 1.08 MB）ので使わない
+// JS の NaN は JSON.stringify で null になるので、null や綴りの誤りはエラーにする。
+// encoding/json は TinyGo の WASM を約 4 倍にする（0.42.0 で 0.25 MB → 1.08 MB）ので使わない
 func Parse(data []byte) (Params, error) {
 	if len(data) > maxParamsBytes {
 		return Params{}, fmt.Errorf("params must be at most %d bytes", maxParamsBytes)
