@@ -168,11 +168,14 @@ web-preview: build
 	$(NPM) run preview --prefix web
 
 # web の成果物を消す。make wasm が作る名前のファイルと、Vite の Cloudflare プラグインの出力（output・types）だけ消し、
-# 空になったディレクトリは rmdir する。web/.cloudflare がシンボリックリンクなら、リンク先の中を消さないよう止める。
-# 開発サーバーが作る web/.cloudflare/state（ローカルの KV などのデータ）は、作り直せないことがあるので残す
+# 空になったディレクトリは rmdir する。
+# web/public・web/public/wasm・web/.cloudflare のどれかがシンボリックリンクなら、リンク先の中を消さないよう止める。
+# 開発サーバーやプレビューが作る web/.cloudflare/state（ローカルの KV などのデータ）は、作り直せないことがあるので残す
 web-clean:
 	$(IN_ROOT)
-	{ [ ! -L web/.cloudflare ] || { echo "web/.cloudflare がシンボリックリンクなので消さない" >&2; exit 1; }; } && \
+	for d in web/public $(WEB_WASM_DIR) web/.cloudflare; do \
+		[ ! -L "$$d" ] || { echo "$$d がシンボリックリンクなので消さない" >&2; exit 1; }; \
+	done && \
 	rm -f -- $(WEB_WASM_DIR)/core.wasm $(WEB_WASM_DIR)/wasm_exec.js && \
 	rm -rf -- web/.cloudflare/output web/.cloudflare/types && \
 	for d in $(WEB_WASM_DIR) web/public web/.cloudflare; do \
