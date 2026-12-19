@@ -1,6 +1,7 @@
 package params
 
 import (
+	"encoding/json"
 	"math"
 	"slices"
 	"testing"
@@ -10,8 +11,7 @@ func TestValidate(t *testing.T) {
 	nan, inf := math.NaN(), math.Inf(1)
 	below := func(v float64) float64 { return math.Nextafter(v, math.Inf(-1)) }
 	above := func(v float64) float64 { return math.Nextafter(v, math.Inf(1)) }
-	// 境界は定数を使わずリテラルで書き、境界ちょうどとそのすぐ隣の float64 を試す。
-	// 定数を少しでも動かすと、どちらかの側が落ちる
+	// 定数を少しでも動かしたら落ちるよう、境界はリテラルで書き、すぐ隣の float64 も試す
 	tests := []struct {
 		name     string
 		mod      func(*Params)
@@ -119,4 +119,59 @@ func TestParseParams(t *testing.T) {
 			t.Errorf("ParseParams(%s) = %+v, want error", in, p)
 		}
 	}
+}
+
+func FuzzParseParams(f *testing.F) {
+	for _, s := range []string{
+		`{}`,
+		`{"widthMm":120,"heightMm":80,"baseMm":2.6,"raiseMm":0}`,
+		`{"widthMm":1e39}`,
+		`{"widthMm":-0}`,
+		`{"raiseMm":1e-300}`,
+		`{"widthMm":1,"widthMm":2}`,
+		`{"widthMm":null}`,
+		`null`,
+		`{} {}`,
+	} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		p, err := ParseParams(data)
+		if err != nil {
+			if p != (Params{}) {
+				t.Fatalf("error %v with non-zero params %+v", err, p)
+			}
+			return
+		}
+
+		// 読めた値は、JSON に戻して読み直しても同じになる
+		b, err := json.Marshal(map[string]float64{
+			"widthMm": p.WidthMM, "heightMm": p.HeightMM, "baseMm": p.BaseMM, "raiseMm": p.RaiseMM,
+		})
+		if err != nil {
+			t.Fatalf("marshal %+v: %v", p, err)
+		}
+		if q, err := ParseParams(b); err != nil || q != p {
+			t.Fatalf("round trip of %+v = %+v, %v", p, q, err)
+		}
+
+		warns, err := p.Validate()
+		if err != nil {
+			return
+		}
+		if warns == nil {
+			t.Fatal("warnings is nil")
+		}
+		for _, v := range []float64{p.WidthMM, p.HeightMM, p.BaseMM} {
+			if !(v >= 0.1 && v <= 1000) {
+				t.Fatalf("Validate accepted %+v", p)
+			}
+		}
+		if !(p.RaiseMM == 0 || (p.RaiseMM >= 0.1 && p.RaiseMM <= 1000)) {
+			t.Fatalf("Validate accepted raiseMm %g", p.RaiseMM)
+		}
+		if exceeds := p.WidthMM > 180 || p.HeightMM > 180; exceeds != slices.Contains(warns, WarnExceedsBed) {
+			t.Fatalf("exceeds_bed = %v for %+v", !exceeds, p)
+		}
+	})
 }
