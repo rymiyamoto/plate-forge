@@ -7,6 +7,7 @@ on:
       - 'Makefile'
       - '.node-version'
       - '.github/workflows/wasm.yml'
+      - '.github/workflows/actions.lock'
   push:
     branches: [main]
     paths:
@@ -14,6 +15,7 @@ on:
       - 'Makefile'
       - '.node-version'
       - '.github/workflows/wasm.yml'
+      - '.github/workflows/actions.lock'
 
 permissions:
   contents: read
