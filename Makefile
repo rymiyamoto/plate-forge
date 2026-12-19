@@ -1,12 +1,15 @@
 # Go コアのテストと検査、WASM のビルド。GO・GO_TEST_FLAGS・TINYGO・NODE は引数でも環境変数でも渡せる。
 # WASM_DIR は消したり上書きしたりする場所を決めるので、引数でだけ受ける（make wasm WASM_DIR=web/public/wasm）。
+# ただし MAKEFLAGS で渡した WASM_DIR は引数と見分けられず、止められない。
 # GO・TINYGO は PATH 上のコマンド名か絶対パス（core に移って動かすので相対パスは不可）。
-# TinyGo は GO でなく PATH 上の go を使う
+# TinyGo は GO でなく PATH 上の go を使い、GOTOOLCHAIN=local で go.mod による toolchain の取得をさせない
 GO ?= go
 GO_TEST_FLAGS ?=
 TINYGO ?= tinygo
 NODE ?= node
 WASM_DIR ?= bin/wasm
+# 検査しないターゲットでも、引数の値はレシピの環境へ書き出すときに展開されるので書き出さない
+unexport WASM_DIR
 # $ を含む値は make が展開して別のコマンドが走りうるので、展開する前に止める
 ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)),)
 $(error GO・GO_TEST_FLAGS・TINYGO・NODE に $$ は使えない)
@@ -38,8 +41,8 @@ SHELL := /bin/sh
 .NOTPARALLEL:
 
 # 成果物 $(1) が core のソースより古ければ、ビルドし直すよう $(2) を示して止める。
-# mtime だけを見る（*_test.go を除く .go・go.mod・go.sum）
-fresh = newer="$$(find core \( \( -name '*.go' ! -name '*_test.go' \) -o -name go.mod -o -name go.sum \) -newer "$(1)" -print)" && \
+# mtime だけを見る（*_test.go を除く .go・go.mod・go.sum と、ファイルの削除を映すディレクトリ）。toolchain やビルドのフラグの変更は見ない
+fresh = newer="$$(find core \( -type d -o \( -name '*.go' ! -name '*_test.go' \) -o -name go.mod -o -name go.sum \) -newer "$(1)" -print)" && \
 	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
 .PHONY: lint fmt vet go-build test wasm wasm-std smoke smoke-std clean
@@ -77,8 +80,11 @@ test:
 	cd core && $(GO) test $(GO_TEST_FLAGS) ./...
 
 # wasm_exec.js $(1) を $(2) に置く。元は読み取り専用のことがある（GOTOOLCHAIN で取った Go、Nix の TinyGo など）ので
-# モードを写さず書き、途中で失敗しても半端なものや古いものが $(2) に残らないよう、先に消して一時ファイルから mv する
-put_js = rm -f -- "$(2)" "$(2).tmp" && cat "$(1)" > "$(2).tmp" && mv -f -- "$(2).tmp" "$(2)"
+# モードを写さず書き、途中で失敗しても半端なものや古いものが $(2) に残らないよう、先に消して一時ファイルから mv する。
+# 置き先がコピー元そのもの（WASM_DIR=<TINYGOROOT>/targets など）なら、消す前に止める。wasm はビルドの前にも確かめる
+not_src = { [ ! "$(1)" -ef "$(2)" ] || { echo "$(2) はコピー元の wasm_exec.js そのもの" >&2; exit 1; }; }
+put_js = $(call not_src,$(1),$(2)) && \
+	rm -f -- "$(2)" "$(2).tmp" && cat "$(1)" > "$(2).tmp" && mv -f -- "$(2).tmp" "$(2)"
 
 # wasm_exec.js はビルドした TinyGo の版に合わせて添える
 wasm:
@@ -90,7 +96,8 @@ wasm:
 	{ [ -f "$$root/targets/wasm_exec.js" ] || { echo "TinyGo の wasm_exec.js が見つからない: $$root" >&2; exit 1; }; } && \
 	mkdir -p -- $(WASM_DIR_SH) && \
 	out="$$(CDPATH= cd -- $(WASM_DIR_SH) && pwd)" && \
-	(cd core && $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
+	$(call not_src,$$root/targets/wasm_exec.js,$$out/wasm_exec.js) && \
+	(cd core && GOTOOLCHAIN=local $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
 	$(call put_js,$$root/targets/wasm_exec.js,$$out/wasm_exec.js)
 
 # 標準 Go でもビルドできることを確かめる。成果物は smoke-std にだけ使い、wasm_exec.js もビルドした版のものを添える
@@ -124,7 +131,8 @@ smoke-std:
 	$(NODE) core/cmd/wasm/smoke.mjs bin/wasm_exec-std.js bin/core-std.wasm
 
 # make が作る名前のファイルだけ消し、WASM_DIR と bin が空なら rmdir する（リンクなら rmdir しない）。
-# mkdir -p で作った途中のディレクトリは、前からあったものと見分けられないので残す
+# mkdir -p で作った途中のディレクトリは、前からあったものと見分けられないので残す。
+# WASM_DIR に TinyGo の targets を指すと、そこの wasm_exec.js も消す（clean は TinyGo が無くても動かすので確かめない）
 clean:
 	$(require_wasm_dir)
 	$(IN_ROOT)
