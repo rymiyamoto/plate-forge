@@ -25,33 +25,35 @@ ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value N
 $(error GO・GO_TEST_FLAGS・TINYGO・NODE に $$ は使えない)
 endif
 
+# 守りに使う補助の変数・マクロは、引数や make -e で差し替えられないよう override で定義する
 # レシピはカレントディレクトリからの相対パスで動くので、リポジトリの最上位以外では止める
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
 $(error リポジトリの最上位で make か make -C <repo> として実行する（別の Makefile を先に読ませない）)
 endif
-IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f core/go.mod ]; } || \
+override IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f core/go.mod ]; } || \
 	{ echo "リポジトリの最上位で実行する（make -C <repo>）: $$(pwd)" >&2; exit 1; }
 
 # 空のままだと "cd core && test ./..." がシェル組み込みの test になり、黙って成功する
-require = $(if $(strip $($(1))),,$(error $(1) が空))
-have = command -v $(1) >/dev/null || { echo "$(1) が見つからない" >&2; exit 1; }
+override require = $(if $(strip $($(1))),,$(error $(1) が空))
+override have = command -v $(1) >/dev/null || { echo "$(1) が見つからない" >&2; exit 1; }
 
-require_wasm_dir = \
+override need_out = [ -n "$(WASM_OUT)" ] || { echo "WASM_OUT が空" >&2; exit 1; }
+override require_wasm_dir = \
 	$(if $(filter environment%,$(origin WASM_DIR)),$(error WASM_DIR は make の引数で渡す（make wasm WASM_DIR=...）)) \
 	$(if $(WASM_OUT),,$(error WASM_DIR は $(WASM_DIR_BIN) か $(WASM_DIR_WEB)))
 # リンクの先に書いたり消したりしないよう、パス $(1) の各段がシンボリックリンクなら止める
-no_link = p= && for c in $(subst /, ,$(1)); do p="$${p:+$$p/}$$c"; \
+override no_link = p= && for c in $(subst /, ,$(1)); do p="$${p:+$$p/}$$c"; \
 	[ ! -L "$$p" ] || { echo "$$p がシンボリックリンク" >&2; exit 1; }; done
 
 # 複数行のレシピは && でつなぐ（macOS の make 3.81 は -e を付けられない）
-SHELL := /bin/sh
+override SHELL := /bin/sh
 # smoke はビルドの成果物を見るので、-j でも make wasm smoke と書いた順に動かす
 .NOTPARALLEL:
 
 # 成果物 $(1) が core のソースより古ければ、ビルドし直すよう $(2) を示して止める。toolchain やビルドのフラグの変更は見ない。
 # mtime だけを見る（*_test.go を除く .go・go.mod・go.sum と、ファイルの削除を映す .go のあるディレクトリ。
 # .go のあるディレクトリにファイルを足したり消したりすると、ファズのコーパスやエディタの一時ファイルでも古いと判断する）
-fresh = newer="$$(find core \( \( -type d -newer "$(1)" -exec sh -c 'for f in "$$1"/*.go; do [ -e "$$f" ] && exit 0; done; exit 1' _ {} \; \) \
+override fresh = newer="$$(find core \( \( -type d -newer "$(1)" -exec sh -c 'for f in "$$1"/*.go; do [ -e "$$f" ] && exit 0; done; exit 1' _ {} \; \) \
 	-o \( \( \( -name '*.go' ! -name '*_test.go' \) -o -name go.mod -o -name go.sum \) -newer "$(1)" \) \) -print)" && \
 	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
@@ -91,12 +93,13 @@ test:
 
 # wasm_exec.js $(1) を $(2) に置く。元は読み取り専用のことがある（Nix の TinyGo など）ので
 # モードを写さず書き、途中で失敗しても半端なものや古いものが $(2) に残らないよう、先に消して一時ファイルから mv する
-put_js = rm -f -- "$(2)" "$(2).tmp" && cat "$(1)" > "$(2).tmp" && mv -f -- "$(2).tmp" "$(2)"
+override put_js = rm -f -- "$(2)" "$(2).tmp" && cat "$(1)" > "$(2).tmp" && mv -f -- "$(2).tmp" "$(2)"
 
 # wasm_exec.js はビルドした TinyGo の版に合わせて添える
 wasm:
 	$(call require,TINYGO)
 	$(require_wasm_dir)
+	$(need_out)
 	$(IN_ROOT)
 	$(call have,$(TINYGO))
 	$(call no_link,$(WASM_OUT))
@@ -123,6 +126,7 @@ wasm-std:
 smoke:
 	$(call require,NODE)
 	$(require_wasm_dir)
+	$(need_out)
 	$(IN_ROOT)
 	$(call have,$(NODE))
 	{ [ -f "$(WASM_OUT)/core.wasm" ] && [ -f "$(WASM_OUT)/wasm_exec.js" ] || { echo "先に make wasm を流す: $(WASM_OUT)" >&2; exit 1; }; }
@@ -141,6 +145,7 @@ smoke-std:
 # mkdir -p で作った途中のディレクトリは、前からあったものと見分けられないので残す
 clean:
 	$(require_wasm_dir)
+	$(need_out)
 	$(IN_ROOT)
 	$(call no_link,$(WASM_OUT))
 	$(call no_link,bin)
