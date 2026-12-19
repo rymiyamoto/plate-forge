@@ -1,0 +1,9 @@
+# GitHub Actions は Dependabot で更新する。actions を上げる PR で .github/workflows/actions.lock（gh actions-lock）も再生成されるため
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

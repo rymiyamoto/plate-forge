@@ -47,6 +47,10 @@ WASM（`core.wasm`）と `wasm_exec.js` はビルドのたびに作るので、�
   ```
   （土台の厚さ − 初層の高さ）が積層ピッチで割り切れるようにすると、色替えが層の境目にそろう（例: 初層 0.2 mm・ピッチ 0.2 mm・土台 2.6 mm）。
 
+## 開発
+
+- workflow の `uses:` を変えたら `gh actions-lock` を流し、`.github/workflows/actions.lock` もコミットする（忘れると workflow が動かない。CI の verify-lockfile でも検査する）
+
 ## ライセンス
 
 [MIT](LICENSE)
