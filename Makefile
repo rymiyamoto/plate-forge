@@ -47,6 +47,9 @@ override no_link = p= && for c in $(subst /, ,$(1)); do p="$${p:+$$p/}$$c"; \
 
 # 複数行のレシピは && でつなぐ（macOS の make 3.81 は -e を付けられない）
 override SHELL := /bin/sh
+override .SHELLFLAGS := -c
+# 環境変数の CDPATH があると cd core が別の場所に入りうる
+unexport CDPATH
 # smoke はビルドの成果物を見るので、-j でも make wasm smoke と書いた順に動かす
 .NOTPARALLEL:
 
@@ -66,8 +69,8 @@ fmt:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	gofmt="$$(cd core && $(GO) env GOROOT)/bin/gofmt" && \
-	out="$$(cd core && "$$gofmt" -l .)" && \
+	gofmt="$$(cd ./core && $(GO) env GOROOT)/bin/gofmt" && \
+	out="$$(cd ./core && "$$gofmt" -l .)" && \
 	{ [ -z "$$out" ] || { echo "gofmt にかけていないファイルがある:" >&2; echo "$$out" >&2; exit 1; }; }
 
 # コアは WASM にもするので、js/wasm 向けでも vet する
@@ -75,21 +78,21 @@ vet:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	cd core && $(GO) vet ./...
-	cd core && GOOS=js GOARCH=wasm $(GO) vet ./...
+	cd ./core && $(GO) vet ./...
+	cd ./core && GOOS=js GOARCH=wasm $(GO) vet ./...
 
 # vet は通っても、タグの無いファイルが main パッケージに混ざるとネイティブのビルドが壊れるので見張る
 go-build:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	cd core && $(GO) build ./...
+	cd ./core && $(GO) build ./...
 
 test:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	cd core && $(GO) test $(GO_TEST_FLAGS) ./...
+	cd ./core && $(GO) test $(GO_TEST_FLAGS) ./...
 
 # wasm_exec.js $(1) を $(2) に置く。元は読み取り専用のことがある（Nix の TinyGo など）ので
 # モードを写さず書き、途中で失敗しても半端なものや古いものが $(2) に残らないよう、先に消して一時ファイルから mv する
@@ -106,8 +109,8 @@ wasm:
 	root="$$($(TINYGO) env TINYGOROOT)" && \
 	{ [ -f "$$root/targets/wasm_exec.js" ] || { echo "TinyGo の wasm_exec.js が見つからない: $$root" >&2; exit 1; }; } && \
 	mkdir -p "$(WASM_OUT)" && \
-	out="$$(CDPATH= cd "$(WASM_OUT)" && pwd)" && \
-	(cd core && GOTOOLCHAIN=local $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
+	out="$$(cd "./$(WASM_OUT)" && pwd)" && \
+	(cd ./core && GOTOOLCHAIN=local $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
 	$(call put_js,$$root/targets/wasm_exec.js,$$out/wasm_exec.js)
 
 # 標準 Go でもビルドできることを確かめる。成果物は smoke-std にだけ使い、wasm_exec.js もビルドした版のものを添える
@@ -116,10 +119,10 @@ wasm-std:
 	$(IN_ROOT)
 	$(call have,$(GO))
 	$(call no_link,bin)
-	goroot="$$(cd core && $(GO) env GOROOT)" && \
+	goroot="$$(cd ./core && $(GO) env GOROOT)" && \
 	{ [ -n "$$goroot" ] && [ -f "$$goroot/lib/wasm/wasm_exec.js" ] || { echo "Go の wasm_exec.js が見つからない: $$goroot" >&2; exit 1; }; } && \
 	mkdir -p bin && \
-	(cd core && GOOS=js GOARCH=wasm $(GO) build -o ../bin/core-std.wasm ./cmd/wasm) && \
+	(cd ./core && GOOS=js GOARCH=wasm $(GO) build -o ../bin/core-std.wasm ./cmd/wasm) && \
 	$(call put_js,$$goroot/lib/wasm/wasm_exec.js,bin/wasm_exec-std.js)
 
 # smoke・smoke-std はビルドしない（make wasm smoke のように並べる）
