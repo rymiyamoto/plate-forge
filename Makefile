@@ -5,12 +5,15 @@
 GO := go
 
 # make -f で別のディレクトリから呼ばれても、この Makefile の場所で動くようにする。
-# パスの空白で単語に分かれないよう、include より前の MAKEFILE_LIST を丸ごと使う。
-# $(strip) が続いた空白を 1 つに潰すので、空白が 2 つ続くパスでは Makefile が見つからずに止まる。
+# MAKEFILE_LIST は単語に分けず、空白もそのままに単引用符で囲んでシェルに渡す（先頭に付く空白 1 つはシェルで外す）。
+# パスに含まれる ` や " はシェルに解釈させない。$ は make 自身が読み込むときに展開してしまい、ここでは防げない。
+# 展開後の場所に Makefile が無ければ止まる。
 # シンボリックリンクの Makefile だと別のディレクトリに cd してしまうので、core/go.mod があるかで確かめて止める
-MAKEFILE_PATH := $(strip $(MAKEFILE_LIST))
-IN_ROOT = { [ -f "$(MAKEFILE_PATH)" ] || { echo "Makefile の場所がわからない: $(MAKEFILE_PATH)" >&2; exit 1; }; } && \
-	CDPATH= cd -P -- "$$(dirname -- "$(MAKEFILE_PATH)")" && \
+SQ := '
+MAKEFILE_LIST_SH = '$(subst $(SQ),$(SQ)\$(SQ)$(SQ),$(value MAKEFILE_LIST))'
+IN_ROOT = mk=$(MAKEFILE_LIST_SH) && mk="$${mk\# }" && \
+	{ [ -f "$$mk" ] || { echo "Makefile の場所がわからない: $$mk" >&2; exit 1; }; } && \
+	CDPATH= cd -P -- "$$(dirname -- "$$mk")" && \
 	{ [ -f core/go.mod ] || { echo "リポジトリの最上位でない: $$(pwd)" >&2; exit 1; }; }
 
 # 空の変数のまま進むと、たとえば "cd core && test ./..." がシェル組み込みの test になって黙って成功する
@@ -22,12 +25,14 @@ SHELL := /bin/sh
 
 .PHONY: test lint
 
-test: ## Go コアのテスト（標準 Go）
+# Go コアのテスト（標準 Go）
+test:
 	$(call require,GO)
 	$(IN_ROOT) && cd core && $(GO) test ./...
 
+# gofmt と go vet。コアは WASM にもするので、js/wasm 向けでも vet する。
 # gofmt は go.mod による toolchain の切り替えに揃えるため、core の中で調べた GOROOT のものを使う
-lint: ## gofmt と go vet。コアは WASM にもするので、js/wasm 向けでも vet する
+lint:
 	$(call require,GO)
 	$(IN_ROOT) && \
 	gofmt="$$(cd core && $(GO) env GOROOT)/bin/gofmt" && \
