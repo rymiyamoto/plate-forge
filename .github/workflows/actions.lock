@@ -10,7 +10,6 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'github/gh-actions-lock@verify/v0.5.1'
     '.github/workflows/wasm.yml':
-        - 'acifani/setup-tinygo@v3.0.2'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
         - 'actions/setup-node@v7.2.0'
@@ -23,11 +22,6 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
 dependencies:
-    'acifani/setup-tinygo@v3.0.2':
-        ref: 'v3.0.2'
-        commit: 'sha1-38000e61e8dc05c6bb81e674cb8cbc5e4bfc7d99'
-        owner_id: 10241582
-        repo_id: 424746263
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
