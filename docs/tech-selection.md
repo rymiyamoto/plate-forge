@@ -102,7 +102,7 @@
   - 入力の検証で panic を起こさない。正しさを recover に頼らない（TinyGo では効かず、標準 Go のテストでは検出できない）。
   - 入口の `wasmapi.Recover` は、標準 Go のビルドで panic を error に変え、Go のランタイムを止めないためだけに置いている。
   - panic の検知: TinyGo では、呼び出しが例外（RuntimeError）を投げ、`go.exited` は false のまま。panic のあとも同じインスタンスが呼び出しに答え続ける（状態が壊れている可能性がある）ので作り直す。スタック溢れのあとの挙動は一定しない（以後答え続ける／一部の呼び出しだけ失敗する／すべて失敗する／溢れた呼び出し自体が戻らない）。どれでも作り直し、戻らない場合はタイムアウトで検知する。
-  - 標準 Go では、入口の `wasmapi.Recover` が panic を `{error: "generate: internal error: …"}` として返し、`go.exited` は false のまま。recover の外で panic したときは、呼び出しが例外を投げずに戻り、`go.exited` が true になる（以後の呼び出しは「Go program has already exited」）。例外での検知は TinyGo の挙動に頼っているので、標準 Go のビルドでは `generate: internal error:` の接頭辞と `go.exited` も見る。
+  - 標準 Go では、入口の `wasmapi.Recover` が panic を `{error: "generate: internal error: …"}` として返し、`go.exited` は false のまま。recover の外で panic したときは、呼び出しが例外を投げずに戻り値 undefined で戻り、`go.exited` が true になる（以後の呼び出しは「Go program has already exited」）。戻り値を読む前に `go.exited` を見る。例外での検知は TinyGo の挙動に頼っているので、標準 Go のビルドでは `generate: internal error:` の接頭辞と `go.exited` も見る。
 - 生成の呼び出しは Web Worker 内で try/catch し、入力エラーと panic（例外）を別の種類（例 `{kind: "panic"}`）にして postMessage で返す。入力エラーは戻り値で返すので、それ以外の例外（RuntimeError、RangeError など）はすべて panic として扱う。`error` が `generate: internal error:` で始まるときと `go.exited` が true のときも panic として扱う。生成ごとにタイムアウトを設ける（無限ループや極端に遅い入力）。
   - タイムアウトは Web Worker が処理を始めた時点から数える。Web Worker は生成を始める直前に `{kind: "started"}` を postMessage し、メインスレッドはそれを受けてからタイマーを張る（Web Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）。
   - まだ始まっていない要求は 1 件だけ持ち、新しい要求で上書きする。新しい要求が来ても、実行中の要求は terminate しない（タイムアウトのときだけ止める）。
