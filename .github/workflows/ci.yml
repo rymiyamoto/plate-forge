@@ -32,7 +32,7 @@ jobs:
       - run: make fmt
 
   vet:
-    name: go vet（ネイティブと js/wasm）
+    name: go vet (native and js/wasm)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
