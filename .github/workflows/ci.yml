@@ -81,3 +81,42 @@ jobs:
 
       - name: TinyGo での WASM ビルドと入口の確認
         run: make smoke
+
+  web:
+    name: web の型検査とビルド
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # web が読む WASM は TinyGo で作るので、tinygo のジョブと同じ版をそろえる
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+          cache: false
+
+      - name: 使う Go の版
+        run: go version
+
+      - uses: acifani/setup-tinygo@38000e61e8dc05c6bb81e674cb8cbc5e4bfc7d99 # v3.0.2
+        with:
+          tinygo-version: "0.42.0"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: npm ci
+        run: make web-install
+
+      - name: 型検査
+        run: make web-typecheck
+
+      # TinyGo の WASM を web/public/wasm に作ってから Vite でビルドする
+      - name: 配信用のビルド
+        run: make build
