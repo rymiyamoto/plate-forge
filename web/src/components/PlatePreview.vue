@@ -28,7 +28,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.5);
 sun.position.set(100, -150, 300);
 scene.add(sun);
-// GridHelper は XZ 平面に敷かれる
+// XZ 平面に敷かれるので、Z が上のコアに合わせて回す
 const bed = new THREE.GridHelper(bedMm, bedMm / 10, 0x8c959f, 0xc8d1da);
 bed.rotation.x = Math.PI / 2;
 scene.add(bed);

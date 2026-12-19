@@ -5,7 +5,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 export default defineConfig({
   plugins: [vue(), cloudflare()],
   worker: {
-    // core.worker.ts は importScripts を使うクラシックな Worker
+    // core.worker.ts が importScripts を使うクラシックな Worker のため
     format: "iife",
   },
   build: {

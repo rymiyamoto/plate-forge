@@ -198,7 +198,7 @@ web-preview: build
 	$(need_installed) && \
 	$(NPM) run preview --prefix ./web
 
-# web/.cloudflare/state は開発サーバーのローカルのデータで、作り直せないことがあるので残す
+# 開発サーバーのローカルのデータ（web/.cloudflare/state）は作り直せないことがあるので残す
 web-clean:
 	$(IN_ROOT) && \
 	$(call no_link,$(WASM_DIR_WEB)) && \

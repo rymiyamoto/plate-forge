@@ -5,7 +5,7 @@ import type { GenerateResult, PlateParams, WorkerRequest, WorkerResponse } from 
 const initIdleTimeoutMs = 15_000;
 // 初期化の全体の上限。約 50 kbit/s でも 5 分で約 1.8 MiB 読める
 const initTotalTimeoutMs = 5 * 60_000;
-// started は onmessage の最初で送るので、遅れるのは Worker のイベントループが generate の外で塞がっているとき
+// Worker は onmessage の最初で started を送るので、遅れるのは Worker のイベントループが generate の外で塞がっているとき
 const startTimeoutMs = 5_000;
 // 生成の上限。started から数える（Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）
 const generateTimeoutMs = 10_000;
@@ -54,7 +54,7 @@ export function useCore() {
   const resultJSON = ref<string>();
   const latestJSON = ref<string>();
   const failedJSON = ref<string>();
-  // lastError が panic やタイムアウトによるもの。同じ入力でも次は通りうるので、再試行を出す
+  // panic やタイムアウトによる失敗。同じ入力でも次は通りうるので、再試行を出す
   const crashed = ref(false);
   // 再試行を押してから、その結果か失敗が届くまで。別の入力を送るか fatal になったら下ろす
   const retrying = ref(false);

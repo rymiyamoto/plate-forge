@@ -45,7 +45,7 @@ function tooLarge(limit: number): Error {
 }
 
 async function readWithProgress(res: Response): Promise<ArrayBuffer> {
-  // Content-Length は圧縮後の大きさなので、圧縮されていないときだけ使う
+  // 圧縮されていると Content-Length は圧縮後の大きさになるので、圧縮されていないときだけ使う
   const encoding = res.headers.get("Content-Encoding");
   const length = Number(res.headers.get("Content-Length"));
   const limit = (!encoding || encoding === "identity") && length > 0 ? Math.min(length, maxWasmBytes) : maxWasmBytes;
@@ -116,7 +116,7 @@ async function load(): Promise<string> {
   const { instance } = await WebAssembly.instantiate(buf, go.importObject);
   const mem = instance.exports.memory ?? instance.exports.mem;
   if (mem instanceof WebAssembly.Memory) memory = mem;
-  // main は select {} で終わらないので run は待たない。_start は同期で走り、投げたら run が reject する
+  // Go の main が select {} で終わらないので run は待たない。_start は同期で走り、投げたら run が reject する
   let runError: unknown;
   go.run(instance).catch((e: unknown) => {
     runError = e;
