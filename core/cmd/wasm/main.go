@@ -51,8 +51,11 @@ func generateJS(args []js.Value) any {
 		if !args[1].InstanceOf(js.Global().Get("Uint8Array")) {
 			return errorResult("generate: svg must be a Uint8Array")
 		}
-		svg = make([]byte, args[1].Get("length").Int())
-		js.CopyBytesToGo(svg, args[1])
+		// 送り出し済み（detached）の配列は長さ 0 で、CopyBytesToGo に渡すと例外になる
+		if n := args[1].Get("length").Int(); n > 0 {
+			svg = make([]byte, n)
+			js.CopyBytesToGo(svg, args[1])
+		}
 	}
 
 	res, err := plate.Generate(p, svg)
