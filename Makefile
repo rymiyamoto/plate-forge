@@ -1,6 +1,7 @@
 # Go コアのテストと検査、WASM のビルド。GO・GO_TEST_FLAGS・TINYGO・NODE は引数でも環境変数でも渡せる。
 # WASM_DIR は消したり上書きしたりする場所を決めるので、引数でだけ受ける（make wasm WASM_DIR=web/public/wasm）。
-# GO・TINYGO・NODE は PATH 上のコマンド名か絶対パス（レシピは core で動くので相対パスは不可）
+# GO・TINYGO は PATH 上のコマンド名か絶対パス（core に移って動かすので相対パスは不可）。
+# TinyGo は GO でなく PATH 上の go を使う
 GO ?= go
 GO_TEST_FLAGS ?=
 TINYGO ?= tinygo
@@ -20,6 +21,7 @@ IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f core/go.mod ]; } || \
 
 # 空のままだと "cd core && test ./..." がシェル組み込みの test になり、黙って成功する
 require = $(if $(strip $($(1))),,$(error $(1) が空))
+have = command -v $(1) >/dev/null || { echo "$(1) が見つからない" >&2; exit 1; }
 
 # WASM_DIR は展開する前に、環境変数から来たもの・$ を含むもの・空・~ で始まるもの（シェルが展開していない）を止める
 require_wasm_dir = \
@@ -41,6 +43,7 @@ lint: fmt vet
 fmt:
 	$(call require,GO)
 	$(IN_ROOT)
+	$(call have,$(GO))
 	gofmt="$$(cd core && $(GO) env GOROOT)/bin/gofmt" && \
 	out="$$(cd core && "$$gofmt" -l .)" && \
 	{ [ -z "$$out" ] || { echo "gofmt にかけていないファイルがある:" >&2; echo "$$out" >&2; exit 1; }; }
@@ -49,6 +52,7 @@ fmt:
 vet:
 	$(call require,GO)
 	$(IN_ROOT)
+	$(call have,$(GO))
 	cd core && $(GO) vet ./...
 	cd core && GOOS=js GOARCH=wasm $(GO) vet ./...
 
@@ -56,11 +60,13 @@ vet:
 build:
 	$(call require,GO)
 	$(IN_ROOT)
+	$(call have,$(GO))
 	cd core && $(GO) build ./...
 
 test:
 	$(call require,GO)
 	$(IN_ROOT)
+	$(call have,$(GO))
 	cd core && $(GO) test $(GO_TEST_FLAGS) ./...
 
 # wasm_exec.js はビルドした TinyGo の版に合わせて添える
@@ -68,7 +74,7 @@ wasm:
 	$(call require,TINYGO)
 	$(require_wasm_dir)
 	$(IN_ROOT)
-	command -v $(TINYGO) >/dev/null || { echo "$(TINYGO) が見つからない" >&2; exit 1; }
+	$(call have,$(TINYGO))
 	root="$$($(TINYGO) env TINYGOROOT)" && \
 	{ [ -f "$$root/targets/wasm_exec.js" ] || { echo "TinyGo の wasm_exec.js が見つからない: $$root" >&2; exit 1; }; } && \
 	mkdir -p -- $(WASM_DIR_SH) && \
@@ -80,18 +86,27 @@ wasm:
 wasm-std:
 	$(call require,GO)
 	$(IN_ROOT)
+	$(call have,$(GO))
 	mkdir -p bin
 	cd core && GOOS=js GOARCH=wasm $(GO) build -o ../bin/core-std.wasm ./cmd/wasm
 
-smoke: wasm
+# smoke・smoke-std はビルドしない（make wasm smoke のように並べる）
+smoke:
 	$(call require,NODE)
+	$(require_wasm_dir)
 	$(IN_ROOT)
-	dir=$(WASM_DIR_SH) && $(NODE) core/cmd/wasm/smoke.mjs "$$dir/wasm_exec.js" "$$dir/core.wasm"
+	$(call have,$(NODE))
+	dir=$(WASM_DIR_SH) && \
+	{ [ -f "$$dir/core.wasm" ] && [ -f "$$dir/wasm_exec.js" ] || { echo "先に make wasm を流す: $$dir" >&2; exit 1; }; } && \
+	$(NODE) core/cmd/wasm/smoke.mjs "$$dir/wasm_exec.js" "$$dir/core.wasm"
 
-smoke-std: wasm-std
+smoke-std:
 	$(call require,GO)
 	$(call require,NODE)
 	$(IN_ROOT)
+	$(call have,$(GO))
+	$(call have,$(NODE))
+	[ -f bin/core-std.wasm ] || { echo "先に make wasm-std を流す" >&2; exit 1; }
 	$(NODE) core/cmd/wasm/smoke.mjs "$$(cd core && $(GO) env GOROOT)/lib/wasm/wasm_exec.js" bin/core-std.wasm
 
 # make が作る名前のファイルだけ消し、空のディレクトリを rmdir する。シンボリックリンクはたどらない
