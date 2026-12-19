@@ -28,7 +28,14 @@
     "vue-tsc": "^3.4.3"
   },
   "allowScripts": {
-    "workerd": true,
-    "fsevents": false
+    "fsevents": false,
+    "workerd@1.20261216.1": true
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": ">=11.18.0",
+      "onFail": "error"
+    }
   }
 }
