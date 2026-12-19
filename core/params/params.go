@@ -1,12 +1,7 @@
 // Package params はプレートの寸法を読み、検査する。単位はすべて mm
 package params
 
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-)
+import "fmt"
 
 // Bambu Lab A1 mini のベッドと、そこで確かめた土台の厚さの推奨範囲
 const (
@@ -42,7 +37,8 @@ const (
 )
 
 // Parse は JSON のオブジェクトを読む。省略した項目は Default の値になる。
-// JS の NaN は JSON.stringify で null になるので、null や綴りの誤りを既定値で黙って埋めずにエラーにする
+// JS の NaN は JSON.stringify で null になるので、null や綴りの誤りを既定値で黙って埋めずにエラーにする。
+// encoding/json を使うと TinyGo の WASM が約 4 倍になる（TinyGo 0.42.0 で 0.26 MB → 1.08 MB）ので、この形だけを読む
 func Parse(data []byte) (Params, error) {
 	p := Default()
 	fields := map[string]*float64{
@@ -51,43 +47,20 @@ func Parse(data []byte) (Params, error) {
 		"baseMm":   &p.BaseMM,
 		"raiseMm":  &p.RaiseMM,
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	if tok, err := dec.Token(); err != nil {
-		return Params{}, err
-	} else if tok != json.Delim('{') {
-		return Params{}, fmt.Errorf("params must be a JSON object")
-	}
-	seen := map[string]bool{}
-	for dec.More() {
-		tok, err := dec.Token()
-		if err != nil {
-			return Params{}, err
-		}
-		key, _ := tok.(string)
+	r := reader{data: data}
+	if err := r.object(func(key string) error {
 		dst, ok := fields[key]
 		if !ok {
-			return Params{}, fmt.Errorf("unknown key %q", key)
+			return fmt.Errorf("unknown key %q", key)
 		}
-		if seen[key] {
-			return Params{}, fmt.Errorf("duplicate key %q", key)
+		v, err := r.number(key)
+		if err != nil {
+			return err
 		}
-		seen[key] = true
-		var raw json.RawMessage
-		if err := dec.Decode(&raw); err != nil {
-			return Params{}, err
-		}
-		if string(raw) == "null" {
-			return Params{}, fmt.Errorf("%s must be a number, got null", key)
-		}
-		if err := json.Unmarshal(raw, dst); err != nil {
-			return Params{}, fmt.Errorf("%s: %w", key, err)
-		}
-	}
-	if _, err := dec.Token(); err != nil {
+		*dst = v
+		return nil
+	}); err != nil {
 		return Params{}, err
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return Params{}, fmt.Errorf("unexpected data after the JSON object")
 	}
 	return p, nil
 }
