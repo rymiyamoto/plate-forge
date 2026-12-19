@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PlatePart } from "../core/types";
 
-const props = defineProps<{ parts: PlatePart[] }>();
+// stale: parts が前の入力の結果（今の入力は失敗した）
+const props = defineProps<{ parts: PlatePart[]; stale?: boolean }>();
 
 // フィラメント番号ごとのプレビューの色
 const filamentColors: Record<number, number> = { 1: 0xf2f2f2, 2: 0x2b6cb0 };
@@ -116,17 +117,34 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="container" class="preview">
+  <div ref="container" class="preview" :class="{ stale: stale && parts.length > 0 }">
     <p v-if="webglError" class="error" role="alert">{{ webglError }}</p>
+    <p v-else-if="stale && parts.length > 0" class="stale-note">前の入力の結果を表示しています</p>
   </div>
 </template>
 
 <style scoped>
 .preview {
+  position: relative;
   width: 100%;
   height: 100%;
   min-height: 320px;
   overflow: hidden;
+}
+.preview.stale :deep(canvas) {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+.stale-note {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  margin: 0;
+  padding: 4px 8px;
+  background: #fff8c5;
+  border: 1px solid #d4a72c;
+  border-radius: 4px;
+  font-size: 0.875rem;
 }
 .error {
   color: #cf222e;

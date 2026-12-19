@@ -79,9 +79,16 @@ export function useCore() {
     fatal.value = message;
   }
 
-  // panic とタイムアウト。Worker を作り直し、落ちた入力は送り直さない
+  // panic とタイムアウト。Worker を作り直し、落ちた入力は送り直さない。
+  // 作り直しは落ちた要求 1 件につき 1 回で、落ちた入力は送り直さないので、ユーザーの入力なしには繰り返さない。
+  // 生成していないときに落ちたら（Worker の中の非同期の例外など）、作り直しても同じように落ちて
+  // 取得と作り直しを際限なく繰り返しうるので、初期化の失敗と同じく retry を待つ
   function crash(message: string) {
-    crashedJSON = running?.paramsJSON;
+    if (!running) {
+      fail(`${message}（生成していないときにコアが止まったため、自動では作り直しません）`);
+      return;
+    }
+    crashedJSON = running.paramsJSON;
     stop();
     error.value = message;
     start();

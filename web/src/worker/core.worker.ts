@@ -2,8 +2,9 @@
 // Go のコア（TinyGo の WASM）をメインスレッドの外で動かす。
 // wasm_exec.js をそのまま importScripts で読むため、クラシックな Worker にしている
 // （バンドルすると wasm_exec.js の Node 判定が崩れる）。
-// import 文を書くと、開発サーバーが変換後に export {} を残し、クラシックな Worker では構文エラーになる。
-// 型も import 文でなく import() の型で参照する
+// 開発サーバーはこのファイルを ES モジュールとして変換するので、型の import を書くと export {} が、値の import を書くと import 文が残り、
+// どちらもクラシックな Worker では構文エラーになる（本番のビルドは IIFE にまとめるので通る）。
+// そのため import 文は書かず、型は import() の型で参照する
 type GenerateResult = import("../core/types").GenerateResult;
 type PlatePart = import("../core/types").PlatePart;
 type WorkerRequest = import("../core/types").WorkerRequest;
@@ -21,6 +22,11 @@ declare const self: DedicatedWorkerGlobalScope & { plateForge?: CoreApi };
 // クラシックな Worker では開発サーバーが import.meta を置き換えないので、import.meta.env.BASE_URL は使えない
 const wasmExecUrl = "/wasm/wasm_exec.js";
 const wasmUrl = "/wasm/core.wasm";
+// 取得の失敗の多くは、開発中に WASM を作っていないか、公開版で古いページが消えた版のファイルを読もうとしたとき
+const loadHint = "開発中なら make web-wasm で web/public/wasm を作ってから再試行し、公開版ならページを再読み込みして新しい版にしてください";
+// コア（core/cmd/wasm/main.go）は recover できた panic を、この接頭辞の error として戻り値で返す。
+// 標準 Go のビルドや recover が効く版の TinyGo（0.43 以上）ではこちらで返るので、入力エラーではなく panic として扱う
+const internalErrorPrefix = "generate: internal error";
 
 function post(msg: WorkerResponse, transfer: Transferable[] = []) {
   self.postMessage(msg, transfer);
@@ -47,12 +53,12 @@ async function fetchWasm(): Promise<ArrayBuffer> {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     buf = await res.arrayBuffer();
   } catch (e) {
-    throw new Error(`${wasmUrl} を取得できませんでした: ${describe(e)}`);
+    throw new Error(`${wasmUrl} を取得できませんでした（${describe(e)}）。${loadHint}`);
   }
   const type = res.headers.get("Content-Type") ?? "なし";
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
   if (head.length < 4 || head[0] !== 0x00 || head[1] !== 0x61 || head[2] !== 0x73 || head[3] !== 0x6d) {
-    throw new Error(`${wasmUrl} が WASM ではありません（Content-Type: ${type}）。ページを再読み込みしてください`);
+    throw new Error(`${wasmUrl} が WASM ではありません（Content-Type: ${type}）。${loadHint}`);
   }
   return buf;
 }
@@ -62,7 +68,7 @@ async function load(): Promise<string> {
   try {
     self.importScripts(wasmExecUrl);
   } catch (e) {
-    throw new Error(`${wasmExecUrl} を読み込めませんでした: ${describe(e)}`);
+    throw new Error(`${wasmExecUrl} を読み込めませんでした（${describe(e)}）。${loadHint}`);
   }
   if (typeof Go !== "function") throw new Error(`${wasmExecUrl} が Go を定義しませんでした`);
   const buf = await fetchWasm();
@@ -112,7 +118,9 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     // 標準 Go のビルドでは panic しても投げずに戻り、go.exited が true になる
     if (go.exited) throw new Error("Go のプログラムが終了しました（panic）");
     if (raw !== null && typeof raw === "object" && "error" in raw) {
-      post({ kind: "input-error", id, message: String((raw as { error: unknown }).error) });
+      const message = String((raw as { error: unknown }).error);
+      if (message.startsWith(internalErrorPrefix)) throw new Error(message);
+      post({ kind: "input-error", id, message });
       return;
     }
     const result = toResult(raw);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, watch } from "vue";
+import { computed, reactive, watch } from "vue";
 import PlatePreview from "./components/PlatePreview.vue";
 import { useCore } from "./composables/useCore";
 import { defaultParams, warningMessages, type PlateParams } from "./core/types";
@@ -8,6 +8,10 @@ const params = reactive<PlateParams>({ ...defaultParams });
 const { version, result, error, fatal, busy, generate, retry } = useCore();
 
 watch(params, (p) => generate(p), { immediate: true });
+
+// 直近の要求が失敗したあいだ、表示している結果は前の入力のもの。
+// 警告は今の入力のものに見えるので隠し、プレビューは前の結果だとわかるようにする
+const stale = computed(() => Boolean(error.value || fatal.value));
 
 // 範囲の検査はコアに任せる（入力欄の min や max では入力を止められない）
 const fields: { key: keyof PlateParams; label: string; step: number }[] = [
@@ -31,7 +35,7 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
         <button type="button" @click="retry">再試行</button>
       </div>
       <p v-else-if="error" class="error" role="alert">{{ error }}</p>
-      <ul v-if="result?.warnings.length" class="warnings">
+      <ul v-if="!stale && result?.warnings.length" class="warnings">
         <li v-for="w in result.warnings" :key="w">{{ warningMessages[w] ?? w }}</li>
       </ul>
       <p class="meta">
@@ -39,7 +43,7 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
       </p>
     </aside>
     <main class="view">
-      <PlatePreview :parts="result?.parts ?? []" />
+      <PlatePreview :parts="result?.parts ?? []" :stale="stale" />
     </main>
   </div>
 </template>
