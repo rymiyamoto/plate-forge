@@ -8,7 +8,10 @@ import (
 
 func TestValidate(t *testing.T) {
 	nan, inf := math.NaN(), math.Inf(1)
-	// 境界は定数を使わずに書く。定数を書き換えたらここで気づけるように
+	below := func(v float64) float64 { return math.Nextafter(v, math.Inf(-1)) }
+	above := func(v float64) float64 { return math.Nextafter(v, math.Inf(1)) }
+	// 境界は定数を使わずリテラルで書き、境界ちょうどとそのすぐ隣の float64 を試す。
+	// 定数を少しでも動かすと、どちらかの側が落ちる
 	tests := []struct {
 		name     string
 		mod      func(*Params)
@@ -22,25 +25,32 @@ func TestValidate(t *testing.T) {
 		{name: "Inf height", mod: func(p *Params) { p.HeightMM = inf }, wantErr: true},
 		{name: "huge width", mod: func(p *Params) { p.WidthMM = 1e39 }, wantErr: true},
 		{name: "tiny width", mod: func(p *Params) { p.WidthMM = 1e-50 }, wantErr: true},
-		{name: "width below min", mod: func(p *Params) { p.WidthMM = 0.09 }, wantErr: true},
+		{name: "width below min", mod: func(p *Params) { p.WidthMM = below(0.1) }, wantErr: true},
 		{name: "width at min", mod: func(p *Params) { p.WidthMM = 0.1 }},
 		{name: "height at max", mod: func(p *Params) { p.HeightMM = 1000 }, wantWarn: []string{WarnExceedsBed}},
-		{name: "height above max", mod: func(p *Params) { p.HeightMM = 1000.1 }, wantErr: true},
+		{name: "height above max", mod: func(p *Params) { p.HeightMM = above(1000) }, wantErr: true},
 		{name: "zero base", mod: func(p *Params) { p.BaseMM = 0 }, wantErr: true},
 		{name: "NaN base", mod: func(p *Params) { p.BaseMM = nan }, wantErr: true},
 		{name: "huge base", mod: func(p *Params) { p.BaseMM = 1e39 }, wantErr: true},
+		{name: "base below min dim", mod: func(p *Params) { p.BaseMM = below(0.1) }, wantErr: true},
+		{name: "base above max dim", mod: func(p *Params) { p.BaseMM = above(1000) }, wantErr: true},
 		{name: "negative raise", mod: func(p *Params) { p.RaiseMM = -1 }, wantErr: true},
 		{name: "NaN raise", mod: func(p *Params) { p.RaiseMM = nan }, wantErr: true},
 		{name: "Inf raise", mod: func(p *Params) { p.RaiseMM = inf }, wantErr: true},
-		{name: "raise above max", mod: func(p *Params) { p.RaiseMM = 1001 }, wantErr: true},
 		{name: "zero raise", mod: func(p *Params) { p.RaiseMM = 0 }},
+		{name: "smallest positive raise", mod: func(p *Params) { p.RaiseMM = above(0) }, wantErr: true},
+		{name: "tiny raise", mod: func(p *Params) { p.RaiseMM = 1e-300 }, wantErr: true},
+		{name: "raise below min", mod: func(p *Params) { p.RaiseMM = below(0.1) }, wantErr: true},
+		{name: "raise at min", mod: func(p *Params) { p.RaiseMM = 0.1 }},
+		{name: "raise at max", mod: func(p *Params) { p.RaiseMM = 1000 }},
+		{name: "raise above max", mod: func(p *Params) { p.RaiseMM = above(1000) }, wantErr: true},
 		{name: "fits bed exactly", mod: func(p *Params) { p.WidthMM, p.HeightMM = 180, 180 }},
-		{name: "width exceeds bed", mod: func(p *Params) { p.WidthMM = 180.1 }, wantWarn: []string{WarnExceedsBed}},
-		{name: "height exceeds bed", mod: func(p *Params) { p.HeightMM = 180.1 }, wantWarn: []string{WarnExceedsBed}},
+		{name: "width exceeds bed", mod: func(p *Params) { p.WidthMM = above(180) }, wantWarn: []string{WarnExceedsBed}},
+		{name: "height exceeds bed", mod: func(p *Params) { p.HeightMM = above(180) }, wantWarn: []string{WarnExceedsBed}},
 		{name: "base at min", mod: func(p *Params) { p.BaseMM = 2.4 }},
-		{name: "base below min", mod: func(p *Params) { p.BaseMM = 2.39 }, wantWarn: []string{WarnBaseTooThin}},
+		{name: "base below min", mod: func(p *Params) { p.BaseMM = below(2.4) }, wantWarn: []string{WarnBaseTooThin}},
 		{name: "base at max", mod: func(p *Params) { p.BaseMM = 3.0 }},
-		{name: "base above max", mod: func(p *Params) { p.BaseMM = 3.01 }, wantWarn: []string{WarnBaseTooThick}},
+		{name: "base above max", mod: func(p *Params) { p.BaseMM = above(3.0) }, wantWarn: []string{WarnBaseTooThick}},
 		{
 			name:     "several warnings",
 			mod:      func(p *Params) { p.WidthMM, p.BaseMM = 200, 1 },
@@ -125,6 +135,40 @@ func TestGenerateBase(t *testing.T) {
 			t.Fatalf("%+v: parts = %+v", p, res.Parts)
 		}
 		checkBox(t, res.Parts[0].Positions, p.WidthMM, p.HeightMM, p.BaseMM)
+	}
+}
+
+func TestGenerateWarnings(t *testing.T) {
+	tests := []struct {
+		name string
+		mod  func(*Params)
+		svg  []byte
+		want []string
+	}{
+		{name: "nil svg", svg: nil, want: []string{}},
+		{name: "empty svg", svg: []byte{}, want: []string{}},
+		{name: "svg is not supported yet", svg: []byte("<svg/>"), want: []string{WarnSVGNotSupported}},
+		{
+			name: "params warnings come first",
+			mod:  func(p *Params) { p.WidthMM = 200 },
+			svg:  []byte("<svg/>"),
+			want: []string{WarnExceedsBed, WarnSVGNotSupported},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := DefaultParams()
+			if tt.mod != nil {
+				tt.mod(&p)
+			}
+			res, err := Generate(p, tt.svg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Warnings == nil || !slices.Equal(res.Warnings, tt.want) {
+				t.Fatalf("warnings = %#v, want %#v", res.Warnings, tt.want)
+			}
+		})
 	}
 }
 

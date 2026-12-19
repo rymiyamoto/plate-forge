@@ -58,7 +58,8 @@ check("既定値", () => expectParts(pf.generate("{}"), [], [-85, -50, 0]));
 check("一部の項目だけ", () => expectParts(pf.generate('{"widthMm":120}'), [], [-60, -50, 0]));
 check("警告", () =>
   expectParts(pf.generate('{"widthMm":200,"baseMm":2}'), ["exceeds_bed", "base_too_thin"], [-100, -50, 0]));
-check("svg に Uint8Array", () => expectParts(pf.generate("{}", new Uint8Array([60, 115])), [], [-85, -50, 0]));
+check("svg に Uint8Array", () =>
+  expectParts(pf.generate("{}", new Uint8Array([60, 115])), ["svg_not_supported"], [-85, -50, 0]));
 check("svg に null", () => expectParts(pf.generate("{}", null), [], [-85, -50, 0]));
 check("svg に undefined", () => expectParts(pf.generate("{}", undefined), [], [-85, -50, 0]));
 

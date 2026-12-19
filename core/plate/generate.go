@@ -6,15 +6,16 @@ type Part struct {
 	// Filament は 1 始まり。Bambu Studio の 3MF でパーツに割り当てる extruder 番号に合わせている
 	Filament int
 	// Positions はインデックスなしの三角形の並び（頂点ごとに x, y, z、単位は mm）。
-	// three.js の BufferGeometry にそのまま渡せる形で、三角形は外から見て反時計回り（three.js の表面と同じ向き）
+	// Z が上・底面が z=0・単位 mm・三角形は外から見て反時計回り、は 3MF と同じ。
+	// xy の中心を原点にしているので、3MF に書くときは build の transform で正の象限へ動かす。
+	// three.js の既定は Y が上なので、表示する側で向きを変える（回転で変える。y と z を入れ替えるだけだと鏡映になり、表裏が逆になる）。
+	// 反時計回りが表面なのは three.js も同じ
 	Positions []float32
 }
 
-const (
-	PartBase   = "base"
-	PartRaised = "raised"
-)
+const PartBase = "base"
 
+// Result は Generate の出力。Warnings は警告がなければ空（nil ではない）
 type Result struct {
 	Parts    []Part
 	Warnings []string
@@ -29,7 +30,9 @@ func Generate(p Params, svg []byte) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	_ = svg
+	if len(svg) > 0 {
+		warnings = append(warnings, WarnSVGNotSupported)
+	}
 	base := Part{
 		Name:      PartBase,
 		Filament:  1,
