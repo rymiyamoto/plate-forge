@@ -160,12 +160,15 @@ clean:
 		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
 	done
 
-override need_installed = [ -d web/node_modules ] || { echo "web/node_modules がない。先に make web-install を実行する" >&2; exit 1; }
+# npm ci はリンク先の中を消し、vue-tsc や Vite は node_modules の中にキャッシュを書くので、リンクなら止める
+override need_installed = $(call no_link,web/node_modules) && \
+	{ [ -d web/node_modules ] || { echo "web/node_modules がない。先に make web-install を実行する" >&2; exit 1; }; }
 
 web-install:
 	$(call require,NPM)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
+	$(call no_link,web/node_modules) && \
 	$(NPM) ci --prefix ./web
 
 # WASM_DIR の検査は wasm に任せる。コマンドラインの WASM_DIR より、ここで渡す値が勝つ
