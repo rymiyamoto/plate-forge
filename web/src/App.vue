@@ -9,9 +9,6 @@ const { version, result, error, fatal, stale, busy, generate, retry } = useCore(
 
 watch(params, (p) => generate(p), { immediate: true });
 
-// stale のあいだ（useCore を参照）、警告は今の入力のものに見えるので隠し、プレビューは前の結果だとわかるようにする。
-// 生成していないときにコアが止まっただけなら、表示中の結果は今の入力のものなので、fatal の文だけを出す
-
 // 範囲の検査はコアに任せる（入力欄の min や max では入力を止められない）
 const fields: { key: keyof PlateParams; label: string; step: number }[] = [
   { key: "widthMm", label: "幅 (mm)", step: 1 },
@@ -33,7 +30,7 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
         <p>{{ fatal }}</p>
         <button type="button" @click="retry">再試行</button>
       </div>
-      <p v-else-if="error" class="error" role="alert">{{ error }}</p>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
       <ul v-if="!stale && result?.warnings.length" class="warnings">
         <li v-for="w in result.warnings" :key="w">{{ warningMessages[w] ?? w }}</li>
       </ul>

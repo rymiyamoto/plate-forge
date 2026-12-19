@@ -21,17 +21,30 @@ interface Running extends Request {
 export function useCore() {
   const version = ref<string>();
   const result = shallowRef<GenerateResult>();
-  // 直近の要求の失敗。次に成功したら消す
-  const error = ref<string>();
+  // 直近の要求の失敗（入力エラー・panic・タイムアウト）。次に成功したら消す
+  const lastError = ref<string>();
   // Worker を使えない（初期化の失敗）。retry で作り直すまで要求を送らない
   const fatal = ref<string>();
   const busy = ref(false);
-  // result を作った入力と、最後に頼まれた入力。fatal のあいだに入力を変えると、表示中の結果は前の入力のものになる
+  // result を作った入力、最後に頼まれた入力、lastError を起こした入力
   const resultJSON = ref<string>();
   const latestJSON = ref<string>();
-  // 表示中の結果が今の入力のものではない（直近の要求が失敗したか、fatal のあいだに入力が変わった）
+  const failedJSON = ref<string>();
+  // 入力を表示中の結果のものに戻したら、失敗の文は今の入力にも結果にも当てはまらないので出さない。
+  // ふだんは戻した入力がまた送られ、成功して lastError が消えるが、fatal のあいだは送られず、再試行まで残ってしまうため
+  // （前に成功した入力がのちに panic やタイムアウトになったときは、今の入力の失敗なので出す）
+  const error = computed(() =>
+    latestJSON.value === resultJSON.value && failedJSON.value !== latestJSON.value ? undefined : lastError.value,
+  );
+  // 表示中の結果が今の入力のものではないとき true。そのあいだ、画面は警告を隠し（今の入力のものに見えるため）、
+  // プレビューに前の入力の結果だと示す。次の 2 つのとき:
+  //   - 今の入力が失敗した（失敗した入力から変えたなら、その要求は送られて結果を待つところなので含めない）
+  //   - fatal のあいだに入力を変えた（要求が送られないので、結果は前の入力のまま）
+  // 生成していないときにコアが止まっただけなら、表示中の結果は今の入力のものなので含めず、fatal の文だけを出す
   const stale = computed(
-    () => Boolean(error.value) || (Boolean(fatal.value) && resultJSON.value !== latestJSON.value),
+    () =>
+      (Boolean(lastError.value) && failedJSON.value === latestJSON.value) ||
+      (Boolean(fatal.value) && resultJSON.value !== latestJSON.value),
   );
 
   let worker: Worker | undefined;
@@ -96,8 +109,9 @@ export function useCore() {
       return;
     }
     crashedJSON = running.paramsJSON;
+    failedJSON.value = running.paramsJSON;
     stop();
-    error.value = message;
+    lastError.value = message;
     start();
   }
 
@@ -124,17 +138,20 @@ export function useCore() {
       case "result": {
         const json = running?.paramsJSON;
         if (!finish(msg.id)) return;
-        error.value = undefined;
+        lastError.value = undefined;
         result.value = msg.result;
         resultJSON.value = json;
         sendNext();
         return;
       }
-      case "input-error":
+      case "input-error": {
+        const json = running?.paramsJSON;
         if (!finish(msg.id)) return;
-        error.value = msg.message;
+        failedJSON.value = json;
+        lastError.value = msg.message;
         sendNext();
         return;
+      }
       case "panic":
         if (!running || msg.id !== running.id) return;
         crash(`コアの内部でエラーが起きたため作り直しました: ${msg.message}`);
