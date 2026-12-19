@@ -1,4 +1,4 @@
-# GO・GO_TEST_FLAGS・TINYGO・NODE は引数でも環境変数でも渡せる。GO・TINYGO はコマンド名か絶対パス
+# GO・TINYGO はコマンド名か絶対パス
 GO ?= go
 GO_TEST_FLAGS ?=
 TINYGO ?= tinygo

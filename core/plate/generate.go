@@ -1,5 +1,4 @@
-// Package plate はプレートの各色の立体を組み立てる。
-// TinyGo で WASM にするため、syscall/js には依存させない
+// Package plate は TinyGo で WASM にするので syscall/js に依存させない
 package plate
 
 import (
@@ -7,7 +6,6 @@ import (
 	"github.com/rymiyamoto/plate-forge/core/params"
 )
 
-// Part はプレートの 1 色分の立体
 type Part struct {
 	Name string
 	// Filament は Bambu Studio の extruder 番号に合わせて 1 始まり
@@ -18,7 +16,7 @@ type Part struct {
 
 const PartBase = "base"
 
-// WarnSVGNotSupported は、SVG をまだ押し出していないことを表す警告コード。実装したら消す
+// WarnSVGNotSupported は SVG を実装したら消す
 const WarnSVGNotSupported = "svg_not_supported"
 
 // Result の Warnings は、警告がなければ nil でなく空
@@ -27,7 +25,6 @@ type Result struct {
 	Warnings []string
 }
 
-// Generate はプレートの立体を作る。
 // TODO: 土台の上にロゴ（SVG）と文字を押し出す。今は土台だけ
 func Generate(p params.Params, svg []byte) (Result, error) {
 	warnings, err := p.Validate()
