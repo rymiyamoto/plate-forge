@@ -1,26 +1,14 @@
 # Go コアのテストと検査、WASM のビルド、web（Vite）の開発とビルド。WASM は TinyGo で作り、テストは標準 Go で回す
-#
-# 変数は make WASM_DIR=web/public/wasm のようにコマンドラインで上書きする。
-# WASM_DIR は環境変数からは受け付けない（別の用途で export された値の場所で、消したり上書きしたりしないため）。
-# MAKEFLAGS や上位の make から引数として渡った値は受け付ける（origin が command line になる）。
-# 上位の make から呼ぶときも export せず、$(MAKE) wasm WASM_DIR=web/public/wasm のように引数で渡す。
-# GO・TINYGO・NODE・NPM は PATH 上のコマンド名か絶対パスで渡す。
-# WASM_DIR の相対パスはリポジトリの最上位（make を動かす場所）を基準にする
+# WASM_DIR は make の引数で渡す。別の用途で export された場所を消さないよう、環境変数からは受け付けない
 GO := go
 TINYGO := tinygo
 NODE := node
 NPM := npm
-# make wasm の出力先。core.wasm と、それを動かす TinyGo の版に合った wasm_exec.js を置く
 WASM_DIR ?= bin/wasm
 # レシピの環境へ書き出すときに値が展開され、WASM_DIR='$(shell ...)' がどのターゲットでも走るのを防ぐ
 unexport WASM_DIR
 
-# make はリポジトリの最上位で動かす（別の場所からは make -C <repo>）。レシピはカレントディレクトリからの相対パスで動く。
-# MAKEFILE_LIST の文字列からこの Makefile の場所を割り出すことはしない。
-# make の版によって先頭の空白の扱いが違い、パスの $ も make が展開してしまうので、パスの解釈を誤ると別の場所に作用しうるため。
-# 代わりに、ここまでに読み込んだのがカレントディレクトリの Makefile だけであることを確かめ、違えば止める。
-# -f で別の場所の Makefile を指したとき、MAKEFILES 環境変数や前に置いた -f で別の Makefile が先に読まれたときも止まる。
-# この Makefile より後ろに -f で足したものは見ていない
+# レシピはカレントディレクトリからの相対パスで動くので、最上位の Makefile だけを読んだときに限る
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
 $(error リポジトリの最上位で make か make -C <repo> として実行する（別の Makefile を先に読ませない）)
 endif
@@ -35,13 +23,8 @@ require = $(if $(strip $($(1))),,$(error $(1) が空))
 # WASM_DIR はシェルに単引用符で渡し、` や " をシェルに解釈させない（中の ' は '\'' にする）
 SQ := '
 WASM_DIR_SH = '$(subst $(SQ),$(SQ)\$(SQ)$(SQ),$(WASM_DIR))'
-# wasm・clean（と wasm を経由する smoke）では、次の WASM_DIR を止める:
-#   - 環境変数から来たもの
-#   - $ を含むもの。make が展開してしまい、別の場所に作用する
-#   - 空のもの
-#   - ~ で始まるもの。シェルによっては（zsh の make WASM_DIR=~/x など）展開されないまま届き、リポジトリ直下に ~ ができる
-# どれも $(WASM_DIR) を展開する前に、展開しない $(value WASM_DIR) で確かめる（展開すると、値に書かれた $(shell ...) などが止まる前に走る）。
-# WASM_DIR を使わないターゲット（test・lint・wasm-std・smoke-std）では確かめない
+# 値に書かれた $(shell ...) が先に走らないよう、展開しない $(value) で確かめる。
+# ~ は zsh などで展開されないまま届き、リポジトリ直下に ~ ができる
 require_wasm_dir = \
 	$(if $(filter environment%,$(origin WASM_DIR)),$(error WASM_DIR は make の引数で渡す（make wasm WASM_DIR=...）)) \
 	$(if $(findstring $$,$(value WASM_DIR)),$(error WASM_DIR に $$ は使えない)) \
@@ -54,7 +37,6 @@ SHELL := /bin/sh
 
 .PHONY: test lint wasm wasm-std smoke smoke-std clean web-install web-wasm web-dev web-typecheck web-test build web-preview web-clean
 
-# Go コアのテスト（標準 Go）
 test:
 	$(call require,GO)
 	$(IN_ROOT)
@@ -121,7 +103,6 @@ WEB_WASM_DIR := web/public/wasm
 WEB_DEPS = command -v $(NPM) >/dev/null || { echo "$(NPM) が見つからない" >&2; exit 1; }
 WEB_INSTALLED = [ -d web/node_modules ] || { echo "web/node_modules がない。先に make web-install を実行する" >&2; exit 1; }
 
-# web の依存を入れる
 web-install:
 	$(call require,NPM)
 	$(IN_ROOT)
@@ -133,7 +114,6 @@ web-wasm:
 	$(IN_ROOT)
 	$(MAKE) wasm WASM_DIR=$(WEB_WASM_DIR)
 
-# Vite の開発サーバー
 web-dev: web-wasm
 	$(call require,NPM)
 	$(IN_ROOT)
@@ -141,7 +121,6 @@ web-dev: web-wasm
 	$(WEB_INSTALLED)
 	$(NPM) run dev --prefix web
 
-# web の型検査
 web-typecheck:
 	$(call require,NPM)
 	$(IN_ROOT)
@@ -149,7 +128,6 @@ web-typecheck:
 	$(WEB_INSTALLED)
 	$(NPM) run typecheck --prefix web
 
-# web の単体テスト（Vitest）
 web-test:
 	$(call require,NPM)
 	$(IN_ROOT)
@@ -157,7 +135,7 @@ web-test:
 	$(WEB_INSTALLED)
 	$(NPM) run test --prefix web
 
-# 配信用のビルド（web/.cloudflare/output）
+# 出力は web/.cloudflare/output。型検査は web-typecheck で別に流す
 build: web-wasm
 	$(call require,NPM)
 	$(IN_ROOT)
