@@ -11,7 +11,7 @@ GO := go
 # -f で別の場所の Makefile を指したとき、MAKEFILES 環境変数や前に置いた -f で別の Makefile が先に読まれたときも止まる。
 # この Makefile より後ろに -f で足したものは見ていない
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
-$(error リポジトリの最上位で実行する（make -C <repo>）。-f は使えない)
+$(error リポジトリの最上位で make か make -C <repo> として実行する（別の Makefile を先に読ませない）)
 endif
 
 # シンボリックリンクの Makefile をほかのディレクトリに置いて呼ぶと、そのディレクトリで動いてしまうので止める

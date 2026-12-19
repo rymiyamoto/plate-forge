@@ -26,13 +26,17 @@ jobs:
           persist-credentials: false
 
       # go.mod の go 行と同じ系列（1.26.x）の最新パッチで確かめる。
-      # check-latest がないと、ランナーに入っている古いパッチがそのまま使われうる
+      # check-latest がないと、ランナーに入っている古いパッチがそのまま使われうる。
+      # 一覧を取れなかったときは、ランナーのパッチのまま続く（次の go version で見る）
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: core/go.mod
           check-latest: true
           # 外部の依存がなく go.sum が無いので、キャッシュの鍵を作れない
           cache: false
+
+      - name: 使う Go の版
+        run: go version
 
       - name: gofmt と go vet
         run: make lint
