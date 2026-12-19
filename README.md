@@ -49,7 +49,7 @@ WASM（`core.wasm`）と `wasm_exec.js` はビルドのたびに作るので、�
 
 ## 開発
 
-- workflow の `uses:` を変えたら `gh actions-lock` を流し、`.github/workflows/actions.lock` もコミットする（忘れると workflow が動かない。CI の verify-lockfile でも検査する）
+- workflow の `uses:` を変えたら `gh actions-lock` でロックを作り直してコミットする（ロックとのずれは CI の verify-lockfile で落とす）
 
 ## ライセンス
 
