@@ -158,5 +158,4 @@ vite.config.ts.timestamp-*
 
 # go test -c の成果物
 /core/**/*.test
-*.wasm
 /bin/
