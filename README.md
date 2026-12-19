@@ -51,7 +51,7 @@ WASM（`core.wasm`）と `wasm_exec.js` はビルドのたびに作るので、�
 
 - workflow の `uses:` を変えたら `gh actions-lock` でロックを作り直してコミットする（ロックとのずれは CI の verify-lockfile で落とす）
 - TinyGo を上げるときは wasm.yml と web-build.yml の版と sha256 を両方直す（gh actions-lock も Dependabot も見ない）
-- web の依存の install スクリプトは承認制。止まったら変更内容を見て `npm approve-scripts <pkg>` で承認し直す
+- web の依存の install スクリプトは承認制。`make web-install` が止まったら変更内容を見て、`npm ci --prefix ./web --ignore-scripts` → `npm approve-scripts --prefix ./web <pkg>`（古い版の項目は置き換わる）→ `make web-install` で承認し直す
 
 ## ライセンス
 
