@@ -54,6 +54,11 @@ describe("エラーの再試行", () => {
     expect(core.retry).toHaveBeenCalledOnce();
   });
 
+  it("fatal のときは、再試行できても再試行のボタンは 1 つ", async () => {
+    const wrapper = await setup(true, { fatal: ref("止まりました"), error: ref("止めました"), retryable: ref(true) });
+    expect(wrapper.findAll("button")).toHaveLength(1);
+  });
+
   it("入力エラーにはボタンを出さない", async () => {
     const wrapper = await setup(true, { error: ref("widthMm is out of range") });
     expect(wrapper.find("button").exists()).toBe(false);

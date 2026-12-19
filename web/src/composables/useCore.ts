@@ -241,6 +241,8 @@ export function useCore() {
     }
     if (!retryable.value || latestJSON.value === undefined) return;
     crashedJSON = undefined;
+    crashed.value = false;
+    lastError.value = "再試行しています";
     pending = { paramsJSON: latestJSON.value };
     sendNext();
   }

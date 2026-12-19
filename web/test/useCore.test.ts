@@ -370,8 +370,33 @@ describe("panic やタイムアウトのあとの再試行", () => {
     expect(core.retryable.value).toBe(true);
     core.retry();
     expect(last().posted).toHaveLength(0);
+    expect(core.retryable.value).toBe(false);
+    expect(core.error.value).toBe("再試行しています");
     last().emit({ kind: "ready", version: "v" });
     expect(last().posted).toHaveLength(1);
+  });
+
+  it("入力エラーのあと retry しても送らない", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "input-error", id: lastSent().id, message: "generate: invalid params: widthMm is out of range" });
+    core.retry();
+    expect(last().posted).toHaveLength(1);
+    expect(core.busy.value).toBe(false);
+  });
+
+  it("fatal の retry は Worker を作り直すだけで、panic で止めた入力は送らない", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    last().onmessageerror?.();
+    expect(core.fatal.value).toBeDefined();
+    core.retry();
+    last().emit({ kind: "ready", version: "v" });
+    expect(workers()).toHaveLength(3);
+    expect(last().posted).toHaveLength(0);
   });
 
   it("成功したら再試行を出さない", () => {
