@@ -8,7 +8,7 @@ import (
 	"github.com/rymiyamoto/plate-forge/core/params"
 )
 
-// 値の誤りも JSON の誤りと同じ invalid params として返す
+// Worker が入力エラーとして扱うよう、値の誤りも JSON の誤りと同じ invalid params にする
 func ParseParams(paramsJSON string) (params.Params, error) {
 	p, err := params.Parse([]byte(paramsJSON))
 	if err == nil {

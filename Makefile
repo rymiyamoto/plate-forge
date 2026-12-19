@@ -4,7 +4,7 @@ GO_TEST_FLAGS ?=
 TINYGO ?= tinygo
 NODE ?= node
 NPM ?= npm
-# 消す場所を決めるので、WASM_DIR_BIN か WASM_DIR_WEB を引数でだけ受ける（web は WASM_DIR_WEB を参照する）
+# 消す場所を決めるので、WASM_DIR_BIN か WASM_DIR_WEB を引数でだけ受ける
 override WASM_DIR_BIN := bin/wasm
 override WASM_DIR_WEB := web/public/wasm
 WASM_DIR ?= bin/wasm
@@ -133,7 +133,7 @@ smoke-std:
 	$(call fresh,bin/core-std.wasm,wasm-std) && \
 	$(NODE) core/cmd/wasm/smoke.mjs bin/wasm_exec-std.js bin/core-std.wasm
 
-# mkdir -p の途中のディレクトリは残す
+# mkdir -p で作った途中のディレクトリは、前からあったものと区別できないので残す
 clean:
 	$(require_wasm_dir)
 	$(need_out) && \
