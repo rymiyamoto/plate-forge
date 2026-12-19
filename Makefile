@@ -3,7 +3,7 @@ GO ?= go
 GO_TEST_FLAGS ?=
 TINYGO ?= tinygo
 NODE ?= node
-# WASM_DIR は消す場所を決めるので、WASM_DIR_BIN か WASM_DIR_WEB を引数でだけ受ける（web は WASM_DIR_WEB を参照する）
+# 消す場所を決めるので、WASM_DIR_BIN か WASM_DIR_WEB を引数でだけ受ける（web は WASM_DIR_WEB を参照する）
 override WASM_DIR_BIN := bin/wasm
 override WASM_DIR_WEB := web/public/wasm
 WASM_DIR ?= bin/wasm
@@ -86,7 +86,7 @@ test:
 # 元が読み取り専用でも上書きできるようモードを写さず、失敗しても半端なものを $(2) に残さない
 override put_js = rm -f -- "$(2)" "$(2).tmp" && cat "$(1)" > "$(2).tmp" && mv -f -- "$(2).tmp" "$(2)"
 
-# TinyGo は GO でなく PATH の go を使う。GOTOOLCHAIN=local で go.mod による toolchain の取得をさせない
+# TinyGo には GO でなく PATH の go が使われる。GOTOOLCHAIN=local で go.mod による toolchain の取得をさせない
 wasm:
 	$(call require,TINYGO)
 	$(require_wasm_dir)

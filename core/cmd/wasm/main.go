@@ -7,7 +7,7 @@
 //	  | { error: string }
 //	version(): string
 //
-// paramsJSON は省略した項目が既定値になり、null・知らないキーなどはエラーになる。
+// paramsJSON で省略した項目は既定値になり、null・知らないキーなどはエラーになる。
 // TinyGo の panic と、JS 側で投げる入力（Object.create(Uint8Array.prototype) など）は例外になる。
 // 例外のあとはメモリの状態を保証しないので、呼び出し側は Worker を作り直す
 package main
@@ -47,7 +47,7 @@ func generateJS(args []js.Value) any {
 	}
 	var svg []byte
 	if len(args) > 1 && !args[1].IsUndefined() && !args[1].IsNull() {
-		// CopyBytesToGo は Uint8Array 以外だと panic する
+		// Uint8Array 以外を CopyBytesToGo に渡すと panic する
 		if !args[1].InstanceOf(js.Global().Get("Uint8Array")) {
 			return errorResult("generate: svg must be a Uint8Array")
 		}
@@ -87,7 +87,7 @@ func errorResult(msg string) any {
 	return o
 }
 
-// float32Array は WASM のメモリのビューでなく、転送できる新しい配列を返す
+// WASM のメモリのビューでなく、転送できる新しい配列を返す
 func float32Array(v []float32) js.Value {
 	b := wasmapi.Float32Bytes(v)
 	u8 := js.Global().Get("Uint8Array").New(len(b))
