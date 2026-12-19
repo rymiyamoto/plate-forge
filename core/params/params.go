@@ -38,7 +38,7 @@ const (
 
 // Parse は JSON のオブジェクトを読む。省略した項目は Default の値になる。
 // JS の NaN は JSON.stringify で null になるので、null や綴りの誤りを既定値で黙って埋めずにエラーにする。
-// encoding/json を使うと TinyGo の WASM が約 4 倍になる（TinyGo 0.42.0 で 0.26 MB → 1.08 MB）ので、この形だけを読む。
+// encoding/json を使うと TinyGo の WASM が約 4 倍になる（TinyGo 0.42.0 で 0.25 MB → 1.08 MB）ので、この形だけを読む。
 // 受け付ける範囲は encoding/json より狭く、エスケープを含むキーはエラーにする
 func Parse(data []byte) (Params, error) {
 	p := Default()

@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -153,7 +154,7 @@ func TestParse(t *testing.T) {
 	}
 }
 
-// WASM の入口とその呼び出し側がエラー文で分類するので、文言を固定する
+// smoke と画面がこの文言を使うので固定する。オフセット付きの構文エラーは接頭辞 invalid JSON だけを固定する
 func TestParseErrorMessages(t *testing.T) {
 	for _, tt := range []struct{ in, want string }{
 		{`null`, "params must be a JSON object"},
@@ -165,11 +166,30 @@ func TestParseErrorMessages(t *testing.T) {
 		{`{"baseMm":-}`, "baseMm must be a number"},
 		{`{"baseMm":1.}`, "baseMm must be a number"},
 		{`{"raiseMm":1e}`, "raiseMm must be a number"},
+		{`{"widthMm":01}`, "widthMm must be a number"},
+		{`{"widthMm":-01}`, "widthMm must be a number"},
+		{`{"widthMm":0x10}`, "widthMm must be a number"},
+		{`{"widthMm":1_0}`, "widthMm must be a number"},
+		{`{"widthMm":12a}`, "widthMm must be a number"},
+		{`{"widthMm":1.5.5}`, "widthMm must be a number"},
+		{`{"widthMm":1e5e5}`, "widthMm must be a number"},
+		{`{"widthMm":1 2}`, "widthMm must be a number"},
+		{`{"widthMm":nullx}`, "widthMm must be a number"},
+		{`{"widthMm":null }`, "widthMm must be a number, got null"},
+		{`{"widthMm":1e400}`, "widthMm is out of range"},
+		{`{"widthMm":-1e400}`, "widthMm is out of range"},
 		{`{} {}`, "unexpected data after the JSON object"},
 	} {
 		_, err := Parse([]byte(tt.in))
 		if err == nil || err.Error() != tt.want {
 			t.Errorf("Parse(%s): err = %v, want %q", tt.in, err, tt.want)
+		}
+	}
+
+	for _, in := range []string{`{`, `{"widthMm" 1}`, `{"widthMm":1,}`, `{"wid\th":1}`} {
+		_, err := Parse([]byte(in))
+		if err == nil || !strings.HasPrefix(err.Error(), "invalid JSON") {
+			t.Errorf("Parse(%s): err = %v, want invalid JSON …", in, err)
 		}
 	}
 }

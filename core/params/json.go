@@ -119,8 +119,10 @@ func (r *reader) string() (string, error) {
 	}
 }
 
-// number は JSON の数値の文法を確かめてから strconv.ParseFloat に渡す（ParseFloat は 0x・inf・_ なども受け付けるため）
+// number は JSON の数値の文法を確かめてから strconv.ParseFloat に渡す（ParseFloat は 0x・inf・_ なども受け付けるため）。
+// 値の後ろ（空白を除く）が , か } か終わりでなければ、数値の書き方の誤りとして同じ文言にする
 func (r *reader) number(key string) (float64, error) {
+	notNumber := fmt.Errorf("%s must be a number", key)
 	start := r.pos
 	digits := func() int {
 		n := 0
@@ -129,6 +131,20 @@ func (r *reader) number(key string) (float64, error) {
 			n++
 		}
 		return n
+	}
+	ends := func() bool {
+		i := r.pos
+		for i < len(r.data) && (r.data[i] == ' ' || r.data[i] == '\t' || r.data[i] == '\n' || r.data[i] == '\r') {
+			i++
+		}
+		return i == len(r.data) || r.data[i] == ',' || r.data[i] == '}'
+	}
+	if bytes.HasPrefix(r.data[r.pos:], []byte("null")) {
+		r.pos += 4
+		if ends() {
+			return 0, fmt.Errorf("%s must be a number, got null", key)
+		}
+		return 0, notNumber
 	}
 	if b, ok := r.peek(); ok && b == '-' {
 		r.pos++
@@ -139,15 +155,13 @@ func (r *reader) number(key string) (float64, error) {
 		r.pos++
 	case ok && '1' <= b && b <= '9':
 		digits()
-	case start == r.pos && bytes.HasPrefix(r.data[r.pos:], []byte("null")):
-		return 0, fmt.Errorf("%s must be a number, got null", key)
 	default:
-		return 0, fmt.Errorf("%s must be a number", key)
+		return 0, notNumber
 	}
 	if b, ok := r.peek(); ok && b == '.' {
 		r.pos++
 		if digits() == 0 {
-			return 0, fmt.Errorf("%s must be a number", key)
+			return 0, notNumber
 		}
 	}
 	if b, ok := r.peek(); ok && (b == 'e' || b == 'E') {
@@ -156,12 +170,18 @@ func (r *reader) number(key string) (float64, error) {
 			r.pos++
 		}
 		if digits() == 0 {
-			return 0, fmt.Errorf("%s must be a number", key)
+			return 0, notNumber
 		}
 	}
+	if !ends() {
+		return 0, notNumber
+	}
 	v, err := strconv.ParseFloat(string(r.data[start:r.pos]), 64)
+	if errors.Is(err, strconv.ErrRange) {
+		return 0, fmt.Errorf("%s is out of range", key)
+	}
 	if err != nil {
-		return 0, fmt.Errorf("%s: %w", key, err)
+		return 0, notNumber
 	}
 	return v, nil
 }
