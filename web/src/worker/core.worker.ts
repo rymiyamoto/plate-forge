@@ -24,8 +24,8 @@ const wasmExecUrl = "/wasm/wasm_exec.js";
 const wasmUrl = "/wasm/core.wasm";
 // wasm_exec.js と core.wasm は名前が固定なので、デプロイで消えることはない。無いのは make web-wasm を流さずに
 // 開発サーバーを起こしたかビルドしたときくらいで、そのときは SPA のフォールバックで index.html が 200 で返る。
-// 公開版での失敗は、通信が途中で切れたときや、デプロイの最中に古い版と新しい版が混ざったとき。
-// ファイル名に版を入れていないので、古いページが新しい core.wasm を読む（またはその逆の）版の食い違いは検知しない。
+// 公開版での取得の失敗は、通信が途中で切れたときくらい。
+// 版の食い違い（wasm_exec.js と core.wasm の TinyGo の版が違う）は名前で区別できず、instantiate の LinkError になる（loadHint は付かない）。
 // デプロイで消えるのはハッシュ付きの Worker のスクリプトのほうで、その失敗は useCore の onerror で扱う
 const loadHint = "開発中なら make web-wasm で web/public/wasm を作ってから再試行してください。公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください";
 // コア（core/cmd/wasm/main.go）は recover できた panic を、この接頭辞の error として戻り値で返す。

@@ -4,7 +4,7 @@ import type { GenerateResult, PlateParams, WorkerRequest, WorkerResponse } from 
 // 初期化（wasm_exec.js と core.wasm の取得、WASM の準備）で、Worker から何も届かないまま待つ上限。
 // Worker は取得の進み（progress）を送り、届くたびに数え直すので、取得が止まったときに切れる
 const initIdleTimeoutMs = 15_000;
-// 初期化の全体の上限。core.wasm は約 1.2 MB で、2G 相当の回線（約 50 kbit/s、6 KB/s ほど）でも 3〜4 分で読み終わる。
+// 初期化の全体の上限。core.wasm は約 1.2 MB で、GPRS 相当の回線（約 50 kbit/s）でも 3〜4 分で読み終わる。
 // それより遅い応答（少しずつ進み続けるもの）は使えないものとみなして止め、再試行を出す
 const initTotalTimeoutMs = 5 * 60_000;
 // 要求を送ってから Worker が started を返すまでの上限。
@@ -13,19 +13,19 @@ const initTotalTimeoutMs = 5 * 60_000;
 const startTimeoutMs = 5_000;
 // 1 回の生成の上限。Worker が started を送ってから数える（無限ループや極端に遅い入力を止める）
 const generateTimeoutMs = 10_000;
-// タイマーが期限からこれ以上遅れて呼ばれたら、メインスレッドが塞がっていたとみなす（ms）。
-// そのあいだに Worker の応答（started や result）が届いていても、どちらが先に処理されるかは決まっていない
-// （Chrome で一定しない）ので、すぐには切らず、この時間だけ待って届いた応答を先に処理させてから見直す
-const lateToleranceMs = 1_000;
+// タイマーが期限からこれ（ms）より遅れたら、メインスレッドが塞がっていたとみなし、
+// 届いている Worker の応答を先に処理させるため reviewDelayMs だけ待って 1 回だけ見直す（応答とタイマーの順は決まっていない）
+const lateThresholdMs = 50;
+const reviewDelayMs = 200;
 
-// 期限が来たら onExpire を呼ぶ。メインスレッドが塞がって遅れたときは、上のとおり見直しを挟む
 function setDeadline(ms: number, onExpire: () => void): { cancel(): void } {
-  let due = Date.now() + ms;
+  const due = Date.now() + ms;
+  let reviewed = false;
   let id: ReturnType<typeof setTimeout>;
   const tick = () => {
-    if (Date.now() - due > lateToleranceMs) {
-      due = Date.now() + lateToleranceMs;
-      id = setTimeout(tick, lateToleranceMs);
+    if (!reviewed && Date.now() - due > lateThresholdMs) {
+      reviewed = true;
+      id = setTimeout(tick, reviewDelayMs);
       return;
     }
     onExpire();
@@ -111,7 +111,7 @@ export function useCore() {
       ev.preventDefault();
       const msg = ev.message || "Worker の読み込みか実行に失敗しました";
       if (ready) crash(msg);
-      else fail(`コアを起動できませんでした: ${msg}。${reloadHint}`);
+      else fail(`コアを起動できませんでした: ${msg.replace(/[。.]$/, "")}。${reloadHint}`);
     };
     w.onmessageerror = () => {
       if (w === worker) crash("Worker からの応答を受け取れませんでした");
