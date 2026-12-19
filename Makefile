@@ -101,7 +101,6 @@ wasm:
 	(cd ./core && GOTOOLCHAIN=local $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
 	$(call put_js,$$root/targets/wasm_exec.js,$$out/wasm_exec.js)
 
-# smoke-std にだけ使う
 wasm-std:
 	$(call require,GO)
 	$(IN_ROOT) && \
