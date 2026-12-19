@@ -1,0 +1,260 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { effectScope } from "vue";
+import { useCore } from "../src/composables/useCore";
+import type { PlateParams, WorkerRequest, WorkerResponse } from "../src/core/types";
+
+class FakeWorker {
+  static instances: FakeWorker[] = [];
+  onmessage?: (ev: { data: WorkerResponse }) => void;
+  onerror?: (ev: { message: string; preventDefault(): void }) => void;
+  onmessageerror?: () => void;
+  posted: WorkerRequest[] = [];
+  terminated = false;
+  constructor() {
+    FakeWorker.instances.push(this);
+  }
+  postMessage(msg: WorkerRequest) {
+    this.posted.push(msg);
+  }
+  terminate() {
+    this.terminated = true;
+  }
+  emit(msg: WorkerResponse) {
+    this.onmessage?.({ data: msg });
+  }
+}
+
+const params = (widthMm: number | string): PlateParams =>
+  ({ widthMm, heightMm: 100, baseMm: 2.6, raiseMm: 1.6 }) as PlateParams;
+const result = { parts: [], warnings: ["exceeds_bed"] };
+const workers = () => FakeWorker.instances;
+const last = () => workers()[workers().length - 1]!;
+const lastSent = () => last().posted[last().posted.length - 1]!;
+
+function setup() {
+  const scope = effectScope();
+  const core = scope.run(() => useCore())!;
+  return { core, scope };
+}
+
+beforeEach(() => {
+  FakeWorker.instances = [];
+  vi.stubGlobal("Worker", FakeWorker);
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("要求の送り方", () => {
+  it("ready の前は送らず、同時に 1 件だけ送り、未着手は最新の 1 件だけ送る", () => {
+    const { core } = setup();
+    core.generate(params(1));
+    expect(last().posted).toHaveLength(0);
+    last().emit({ kind: "ready", version: "v" });
+    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toEqual([1]);
+    core.generate(params(2));
+    core.generate(params(3));
+    expect(last().posted).toHaveLength(1);
+    last().emit({ kind: "started", id: lastSent().id });
+    last().emit({ kind: "result", id: lastSent().id, result });
+    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toEqual([1, 3]);
+    expect(core.busy.value).toBe(true);
+  });
+
+  it("古い id の応答は捨てる", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "result", id: 999, result });
+    expect(core.result.value).toBeUndefined();
+    expect(core.busy.value).toBe(true);
+  });
+});
+
+describe("入力エラー", () => {
+  it("失敗した入力のあいだは stale、別の入力を送ったら結果が届くまで失敗の文を出す", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(200));
+    last().emit({ kind: "result", id: lastSent().id, result });
+    core.generate(params(""));
+    last().emit({ kind: "input-error", id: lastSent().id, message: "bad" });
+    expect(core.error.value).toBe("bad");
+    expect(core.stale.value).toBe(true);
+    expect(workers()).toHaveLength(1);
+
+    core.generate(params(120));
+    expect(core.stale.value).toBe(false);
+    expect(core.error.value).toBe("bad");
+    last().emit({ kind: "result", id: lastSent().id, result });
+    expect(core.error.value).toBeUndefined();
+  });
+});
+
+describe("作り直し", () => {
+  it("panic で作り直し、落ちた入力は送り直さず、それ以外の未着手は送る", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(999));
+    core.generate(params(5));
+    const first = last();
+    first.emit({ kind: "panic", id: lastSent().id, message: "RuntimeError: unreachable" });
+    expect(first.terminated).toBe(true);
+    expect(workers()).toHaveLength(2);
+    expect(core.error.value).toContain("作り直しました");
+    expect(core.stale.value).toBe(false);
+    last().emit({ kind: "ready", version: "v" });
+    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toEqual([5]);
+  });
+
+  it("落ちた入力と同じ未着手の要求は送らない", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(999));
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    core.generate(params(999));
+    last().emit({ kind: "ready", version: "v" });
+    expect(last().posted).toHaveLength(0);
+    expect(core.stale.value).toBe(true);
+  });
+
+  it("started が 5 秒来なければ作り直す", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    vi.advanceTimersByTime(4_999);
+    expect(workers()).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(workers()).toHaveLength(2);
+    expect(core.error.value).toContain("生成を始めなかった");
+  });
+
+  it("started から 10 秒で生成を止めて作り直す", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    vi.advanceTimersByTime(4_000);
+    last().emit({ kind: "started", id: lastSent().id });
+    vi.advanceTimersByTime(9_999);
+    expect(workers()).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(workers()).toHaveLength(2);
+    expect(core.error.value).toContain("10 秒");
+  });
+
+  it("生成していないときに落ちたら作り直さず fatal にし、retry で 1 回だけ作り直す", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    last().onerror?.({ message: "boom", preventDefault() {} });
+    expect(workers()).toHaveLength(1);
+    expect(core.fatal.value).toContain("自動では作り直しません");
+    core.retry();
+    expect(workers()).toHaveLength(2);
+  });
+});
+
+describe("メインスレッドが塞がったときのタイマー", () => {
+  it("期限から遅れたら 1 回だけ見直し、そのあいだに届いた started を先に受ける", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    // タイマーを進めずに時計だけ進め、メインスレッドが 7 秒塞がったことにする
+    vi.setSystemTime(Date.now() + 7_000);
+    vi.advanceTimersByTime(5_000);
+    expect(workers()).toHaveLength(1);
+    last().emit({ kind: "started", id: lastSent().id });
+    vi.advanceTimersByTime(1_000);
+    expect(workers()).toHaveLength(1);
+    expect(core.busy.value).toBe(true);
+  });
+
+  it("見直しのあとも応答がなければ、遅れていても切る", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    vi.setSystemTime(Date.now() + 7_000);
+    vi.advanceTimersByTime(5_000);
+    vi.setSystemTime(Date.now() + 7_000);
+    vi.advanceTimersByTime(200);
+    expect(workers()).toHaveLength(2);
+  });
+});
+
+describe("初期化", () => {
+  it("15 秒何も届かなければ fatal、progress が届くたびに数え直す", () => {
+    const { core } = setup();
+    vi.advanceTimersByTime(14_000);
+    last().emit({ kind: "progress", loaded: 1024 });
+    expect(core.loadedBytes.value).toBe(1024);
+    vi.advanceTimersByTime(14_000);
+    expect(core.fatal.value).toBeUndefined();
+    vi.advanceTimersByTime(1_000);
+    expect(core.fatal.value).toContain("15 秒進まなかった");
+    expect(last().terminated).toBe(true);
+  });
+
+  it("進み続けても 5 分で止める", () => {
+    const { core } = setup();
+    for (let t = 0; t < 5 * 60_000 - 10_000; t += 10_000) {
+      vi.advanceTimersByTime(10_000);
+      last().emit({ kind: "progress", loaded: t });
+    }
+    expect(core.fatal.value).toBeUndefined();
+    vi.advanceTimersByTime(10_000);
+    expect(core.fatal.value).toContain("5 分");
+  });
+
+  it("ready の前の onerror は再読み込みを勧め、句点を重ねない", () => {
+    const { core } = setup();
+    last().onerror?.({ message: "Uncaught SyntaxError: Unexpected token '<'.", preventDefault() {} });
+    expect(core.fatal.value).toMatch(/'<'。新しい版/);
+    expect(core.fatal.value).toContain("ページを再読み込み");
+  });
+});
+
+describe("fatal のあいだの表示", () => {
+  function failThenFatal() {
+    const s = setup();
+    last().emit({ kind: "ready", version: "v" });
+    s.core.generate(params(200));
+    last().emit({ kind: "result", id: lastSent().id, result });
+    s.core.generate(params(""));
+    last().emit({ kind: "input-error", id: lastSent().id, message: "bad" });
+    last().onerror?.({ message: "boom", preventDefault() {} });
+    return s.core;
+  }
+
+  it("失敗した入力のままなら失敗の文と stale を出す", () => {
+    const core = failThenFatal();
+    expect(core.fatal.value).toBeDefined();
+    expect(core.error.value).toBe("bad");
+    expect(core.stale.value).toBe(true);
+  });
+
+  it("結果の入力へ戻すと stale も失敗の文も消える", () => {
+    const core = failThenFatal();
+    core.generate(params(200));
+    expect(core.stale.value).toBe(false);
+    expect(core.error.value).toBeUndefined();
+  });
+
+  it("第 3 の入力では stale だが、前の失敗の文は出さない", () => {
+    const core = failThenFatal();
+    core.generate(params(120));
+    expect(core.stale.value).toBe(true);
+    expect(core.error.value).toBeUndefined();
+  });
+
+  it("生成していないときに落ちただけなら stale にしない", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(200));
+    last().emit({ kind: "result", id: lastSent().id, result });
+    last().onerror?.({ message: "boom", preventDefault() {} });
+    expect(core.fatal.value).toBeDefined();
+    expect(core.stale.value).toBe(false);
+  });
+});
