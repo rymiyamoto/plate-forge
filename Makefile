@@ -1,6 +1,9 @@
 # Go コアのテストと検査、WASM のビルド。WASM は TinyGo で作り、テストは標準 Go で回す
 #
-# 変数は make WASM_DIR=web/public/wasm のようにコマンドラインで上書きする。WASM_DIR は環境変数からは受け付けない（別の用途で export された値の場所で、消したり上書きしたりしないため）。
+# 変数は make WASM_DIR=web/public/wasm のようにコマンドラインで上書きする。
+# WASM_DIR は環境変数からは受け付けない（別の用途で export された値の場所で、消したり上書きしたりしないため）。
+# MAKEFLAGS や上位の make から引数として渡った値は受け付ける（origin が command line になる）。
+# web の PR などから呼ぶときも export せず、make wasm WASM_DIR=web/public/wasm のように引数で渡す。
 # GO・TINYGO・NODE は PATH 上のコマンド名か絶対パスで渡す。
 # WASM_DIR の相対パスはリポジトリの最上位（make を動かす場所）を基準にする
 GO := go
@@ -29,14 +32,17 @@ require = $(if $(strip $($(1))),,$(error $(1) が空))
 # WASM_DIR はシェルに単引用符で渡し、` や " をシェルに解釈させない（中の ' は '\'' にする）
 SQ := '
 WASM_DIR_SH = '$(subst $(SQ),$(SQ)\$(SQ)$(SQ),$(WASM_DIR))'
-# 次の WASM_DIR は止める:
+# 次の WASM_DIR は止める。どれも $(WASM_DIR) を展開する前に、展開しない $(value WASM_DIR) で確かめる
+# （展開すると、値に書かれた $(shell ...) などが止まる前に走る）:
 #   - 環境変数から来たもの
-#   - ~ で始まるもの。シェルによっては（zsh の make WASM_DIR=~/x など）展開されないまま届き、リポジトリ直下に ~ ができる
 #   - $ を含むもの。make が展開してしまい、別の場所に作用する
-require_wasm_dir = $(call require,WASM_DIR) \
+#   - 空のもの
+#   - ~ で始まるもの。シェルによっては（zsh の make WASM_DIR=~/x など）展開されないまま届き、リポジトリ直下に ~ ができる
+require_wasm_dir = \
 	$(if $(filter environment%,$(origin WASM_DIR)),$(error WASM_DIR は make の引数で渡す（make wasm WASM_DIR=...）)) \
-	$(if $(filter ~%,$(firstword $(value WASM_DIR))),$(error WASM_DIR が ~ で始まっている。絶対パスで渡す)) \
-	$(if $(findstring $$,$(value WASM_DIR)),$(error WASM_DIR に $$ は使えない))
+	$(if $(findstring $$,$(value WASM_DIR)),$(error WASM_DIR に $$ は使えない)) \
+	$(if $(strip $(value WASM_DIR)),,$(error WASM_DIR が空)) \
+	$(if $(filter ~%,$(firstword $(value WASM_DIR))),$(error WASM_DIR が ~ で始まっている。絶対パスで渡す))
 
 # macOS の GNU Make 3.81 は .SHELLFLAGS を読まず -e を付けられないので、
 # 複数行のレシピは && でつなぎ、途中の失敗で止める
@@ -99,6 +105,7 @@ clean:
 	$(require_wasm_dir)
 	$(IN_ROOT)
 	dir=$(WASM_DIR_SH) && \
+	while case "$$dir" in */) true ;; *) false ;; esac; do dir="$${dir%/}"; done && \
 	rm -f -- bin/core-std.wasm "$$dir/core.wasm" "$$dir/wasm_exec.js" && \
 	for d in "$$dir" bin; do \
 		[ ! -d "$$d" ] || [ -L "$$d" ] || [ -n "$$(ls -A -- "$$d")" ] || rmdir -- "$$d" || exit 1; \
