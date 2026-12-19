@@ -1,7 +1,10 @@
 package params
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
 	"math"
 	"slices"
 	"testing"
@@ -83,6 +86,9 @@ func TestParse(t *testing.T) {
 		{`{"widthMm":120}`, Params{WidthMM: 120, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
 		{`{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0}`, Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0}},
 		{"{\"baseMm\": 2.5e0}\n", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM}},
+		{"\t{\r\n\"raiseMm\"\t:\n0 ,\"baseMm\":-0.5E-1}\r\n", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: -0.05, RaiseMM: 0}},
+		{`{"width\u004dm":1,"\u0068eightMm":2}`, Params{WidthMM: 1, HeightMM: 2, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
+		{`{"widthMm":1e-400}`, Params{WidthMM: 0, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
 	}
 	for _, tt := range ok {
 		got, err := Parse([]byte(tt.in))
@@ -114,6 +120,31 @@ func TestParse(t *testing.T) {
 		`{} {}`,
 		`{}x`,
 		`{}]`,
+		`{"widthMm":1,}`,
+		`{,}`,
+		`{"widthMm" 1}`,
+		`{"widthMm":1 "heightMm":2}`,
+		`{'widthMm':1}`,
+		`{widthMm:1}`,
+		`{"widthMm":01}`,
+		`{"widthMm":+1}`,
+		`{"widthMm":.5}`,
+		`{"widthMm":1.}`,
+		`{"widthMm":1e}`,
+		`{"widthMm":-}`,
+		`{"widthMm":0x10}`,
+		`{"widthMm":1_0}`,
+		`{"widthMm":NaN}`,
+		`{"widthMm":Infinity}`,
+		`{"widthMm":true}`,
+		`{"widthMm":nul}`,
+		`{"widthMm\u0000":1}`,
+		`{"width\x4dm":1}`,
+		`{"width\u004":1}`,
+		"{\"width\tMm\":1}",
+		"\xef\xbb\xbf{}",
+		"{}\x00",
+		"{\f}",
 	} {
 		if p, err := Parse([]byte(in)); err == nil {
 			t.Errorf("Parse(%s) = %+v, want error", in, p)
@@ -135,11 +166,26 @@ func FuzzParse(f *testing.F) {
 		`{"widthMm":120,"WidthMm":1}`,
 		`null`,
 		`{} {}`,
+		`{"width\u004dm":1}`,
+		`{"\ud83d\ude00":1}`,
+		`{"widthMm":-0.0e+00}`,
+		`{"widthMm":01}`,
+		"\t{ \"baseMm\" : 2 }\n",
 	} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		p, err := Parse(data)
+
+		// encoding/json で同じ厳密さで読んだ結果と、受理・拒否と値が一致する
+		want, wantErr := parseWithEncodingJSON(data)
+		if (err == nil) != (wantErr == nil) {
+			t.Fatalf("Parse(%q): err = %v, encoding/json: %v", data, err, wantErr)
+		}
+		if err == nil && !sameBits(p, want) {
+			t.Fatalf("Parse(%q) = %+v, encoding/json: %+v", data, p, want)
+		}
+
 		if err != nil {
 			if p != (Params{}) {
 				t.Fatalf("error %v with non-zero params %+v", err, p)
@@ -177,4 +223,58 @@ func FuzzParse(f *testing.F) {
 			t.Fatalf("exceeds_bed = %v for %+v", !exceeds, p)
 		}
 	})
+}
+
+func sameBits(a, b Params) bool {
+	return math.Float64bits(a.WidthMM) == math.Float64bits(b.WidthMM) &&
+		math.Float64bits(a.HeightMM) == math.Float64bits(b.HeightMM) &&
+		math.Float64bits(a.BaseMM) == math.Float64bits(b.BaseMM) &&
+		math.Float64bits(a.RaiseMM) == math.Float64bits(b.RaiseMM)
+}
+
+// parseWithEncodingJSON は Parse と同じ厳密さで encoding/json を使って読む。差分のファズの基準
+func parseWithEncodingJSON(data []byte) (Params, error) {
+	p := Default()
+	fields := map[string]*float64{
+		"widthMm":  &p.WidthMM,
+		"heightMm": &p.HeightMM,
+		"baseMm":   &p.BaseMM,
+		"raiseMm":  &p.RaiseMM,
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if tok, err := dec.Token(); err != nil {
+		return Params{}, err
+	} else if tok != json.Delim('{') {
+		return Params{}, fmt.Errorf("not an object")
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return Params{}, err
+		}
+		key, _ := tok.(string)
+		dst, ok := fields[key]
+		if !ok || seen[key] {
+			return Params{}, fmt.Errorf("unknown or duplicate key %q", key)
+		}
+		seen[key] = true
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return Params{}, err
+		}
+		if string(raw) == "null" {
+			return Params{}, fmt.Errorf("null")
+		}
+		if err := json.Unmarshal(raw, dst); err != nil {
+			return Params{}, err
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return Params{}, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return Params{}, fmt.Errorf("trailing data")
+	}
+	return p, nil
 }
