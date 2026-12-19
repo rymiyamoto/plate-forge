@@ -171,6 +171,19 @@ describe("メインスレッドが塞がったときのタイマー", () => {
     expect(core.busy.value).toBe(true);
   });
 
+  it("100 ms の遅れでも見直す", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    vi.setSystemTime(Date.now() + 100);
+    vi.advanceTimersByTime(5_000);
+    expect(workers()).toHaveLength(1);
+    last().emit({ kind: "started", id: lastSent().id });
+    vi.advanceTimersByTime(1_000);
+    expect(workers()).toHaveLength(1);
+    expect(core.busy.value).toBe(true);
+  });
+
   it("見直しのあとも応答がなければ、遅れていても切る", () => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
@@ -256,5 +269,64 @@ describe("fatal のあいだの表示", () => {
     last().onerror?.({ message: "boom", preventDefault() {} });
     expect(core.fatal.value).toBeDefined();
     expect(core.stale.value).toBe(false);
+  });
+});
+
+describe("済んだタイマー", () => {
+  it("ready→started→result のあと 60 秒進めても fatal にならず作り直さない", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "started", id: lastSent().id });
+    last().emit({ kind: "result", id: lastSent().id, result });
+    vi.advanceTimersByTime(60_000);
+    expect(core.fatal.value).toBeUndefined();
+    expect(core.error.value).toBeUndefined();
+    expect(workers()).toHaveLength(1);
+  });
+
+  it("panic で作り直して ready のあと 60 秒進めても fatal にならず、Worker は 2 つ", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "started", id: lastSent().id });
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    last().emit({ kind: "ready", version: "v" });
+    vi.advanceTimersByTime(60_000);
+    expect(core.fatal.value).toBeUndefined();
+    expect(workers()).toHaveLength(2);
+  });
+});
+
+describe("そのほかの応答", () => {
+  it("init-error を受けたら fatal にして Worker を止める", () => {
+    const { core } = setup();
+    last().emit({ kind: "init-error", message: "読めない" });
+    expect(core.fatal.value).toBe("読めない");
+    expect(last().terminated).toBe(true);
+  });
+
+  it("ready のあとの progress は無視する", () => {
+    const { core } = setup();
+    last().emit({ kind: "progress", loaded: 10 });
+    last().emit({ kind: "ready", version: "v" });
+    expect(core.loadedBytes.value).toBeUndefined();
+    last().emit({ kind: "progress", loaded: 20 });
+    expect(core.loadedBytes.value).toBeUndefined();
+  });
+
+  it("onmessageerror は生成中なら作り直す", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().onmessageerror?.();
+    expect(workers()).toHaveLength(2);
+    expect(core.error.value).toContain("受け取れませんでした");
+  });
+
+  it("スコープを閉じたら Worker を止める", () => {
+    const { scope } = setup();
+    scope.stop();
+    expect(last().terminated).toBe(true);
   });
 });

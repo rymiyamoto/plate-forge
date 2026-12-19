@@ -118,12 +118,22 @@ describe("読み込み", () => {
     expect(msg.kind === "init-error" && msg.message).toContain("大きすぎます（10 バイト");
   });
 
+  it("圧縮された応答では Content-Length を上限に使わない", async () => {
+    env.fetch = async () =>
+      new Response(withMemory, {
+        headers: { "Content-Encoding": "gzip", "Content-Length": "10" },
+      });
+    expect(await load()).toEqual({ kind: "ready", version: "test" });
+  });
+
   it("Content-Length がなければ 8 MiB で止める", async () => {
     let sent = 0;
     env.fetch = async () =>
       new Response(
         new ReadableStream({
           pull(c) {
+            // 上限が効かなくても溜め続けないよう、9 MiB を超えたらこちらで打ち切る
+            if (sent >= 9 << 20) return c.error(new Error("テストのストリームが 9 MiB を超えた"));
             sent += 1 << 20;
             c.enqueue(new Uint8Array(1 << 20));
           },
@@ -163,13 +173,13 @@ describe("生成", () => {
     expect(send()[1]).toMatchObject({ kind: "panic", message: "RuntimeError: unreachable" });
   });
 
-  it("go.exited なら panic", async () => {
+  it("正しい形の結果でも go.exited なら panic", async () => {
     await load();
     env.generate = () => {
       env.exited = true;
-      return {};
+      return plate(new Float32Array([1, 2, 3]));
     };
-    expect(send()[1]?.kind).toBe("panic");
+    expect(send()[1]).toMatchObject({ kind: "panic", message: expect.stringContaining("Go のプログラムが終了しました") });
   });
 
   it("戻り値の形が違えば panic", async () => {
