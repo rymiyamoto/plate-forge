@@ -6,9 +6,9 @@ type Part struct {
 	// Filament は 1 始まり。Bambu Studio の 3MF でパーツに割り当てる extruder 番号に合わせている
 	Filament int
 	// Positions はインデックスなしの三角形の並び（頂点ごとに x, y, z、単位は mm）。
-	// 座標系は Z が上で、底面を z=0 に置き、xy の中心を原点にする。3MF と Bambu Studio に合わせている。
-	// three.js の既定は Y が上なので、表示する側で向きを変える。
-	// 三角形は外から見て反時計回り（three.js の表面と同じ向き）で、BufferGeometry にそのまま渡せる
+	// Z が上・底面が z=0・単位 mm・三角形は外から見て反時計回り、は 3MF と同じ。
+	// xy の中心を原点にしているので、3MF に書くときは build の transform で正の象限へ動かす。
+	// three.js の既定は Y が上なので、表示する側で向きを変える（反時計回りが表面なのは three.js も同じ）
 	Positions []float32
 }
 

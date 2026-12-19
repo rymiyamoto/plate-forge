@@ -120,7 +120,8 @@ func (p Params) Validate() (warnings []string, err error) {
 			return nil, fmt.Errorf("%s must be between %g and %g mm: %g", f.name, minDimMM, maxDimMM, f.v)
 		}
 	}
-	// 0 は盛り上げなし（土台だけ）。0 と minDimMM の間は float32 で 0 に潰れうるので弾く
+	// 0 は盛り上げなし（土台だけ）。それ以外は下限を寸法の下限（minDimMM）とそろえる。
+	// 極端に小さい値は float32 で 0 にも潰れる
 	if !(p.RaiseMM == 0 || (p.RaiseMM >= minDimMM && p.RaiseMM <= maxDimMM)) {
 		return nil, fmt.Errorf("raiseMm must be 0 or between %g and %g mm: %g", minDimMM, maxDimMM, p.RaiseMM)
 	}
