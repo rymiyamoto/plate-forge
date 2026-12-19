@@ -52,7 +52,7 @@ require_wasm_dir = \
 # 複数行のレシピは && でつなぎ、途中の失敗で止める
 SHELL := /bin/sh
 
-.PHONY: test lint wasm wasm-std smoke smoke-std clean web-install web-wasm web-dev web-typecheck build web-preview web-clean
+.PHONY: test lint wasm wasm-std smoke smoke-std clean web-install web-wasm web-dev web-typecheck web-test build web-preview web-clean
 
 # Go コアのテスト（標準 Go）
 test:
@@ -148,6 +148,14 @@ web-typecheck:
 	$(WEB_DEPS)
 	$(WEB_INSTALLED)
 	$(NPM) run typecheck --prefix web
+
+# web の単体テスト（Vitest）
+web-test:
+	$(call require,NPM)
+	$(IN_ROOT)
+	$(WEB_DEPS)
+	$(WEB_INSTALLED)
+	$(NPM) run test --prefix web
 
 # 配信用のビルド（web/.cloudflare/output）
 build: web-wasm
