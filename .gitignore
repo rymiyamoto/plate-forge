@@ -162,3 +162,4 @@ vite.config.ts.timestamp-*
 # make wasm・wasm-std の成果物
 *.wasm
 /bin/
+/web/public/wasm/
