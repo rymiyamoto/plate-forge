@@ -2,15 +2,41 @@ import { computed, onScopeDispose, ref, shallowRef } from "vue";
 import type { GenerateResult, PlateParams, WorkerRequest, WorkerResponse } from "../core/types";
 
 // 初期化（wasm_exec.js と core.wasm の取得、WASM の準備）で、Worker から何も届かないまま待つ上限。
-// core.wasm は 1 MB ほどあり、遅い回線では取得だけで長くかかるので、全体の時間では切らない。
-// Worker は取得の進み（progress）を送り、届くたびに数え直すので、取得が止まったときだけ切れる
+// Worker は取得の進み（progress）を送り、届くたびに数え直すので、取得が止まったときに切れる
 const initIdleTimeoutMs = 15_000;
+// 初期化の全体の上限。core.wasm は約 1.2 MB で、2G 相当の回線（約 50 kbit/s、6 KB/s ほど）でも 3〜4 分で読み終わる。
+// それより遅い応答（少しずつ進み続けるもの）は使えないものとみなして止め、再試行を出す
+const initTotalTimeoutMs = 5 * 60_000;
 // 要求を送ってから Worker が started を返すまでの上限。
 // Worker は onmessage の最初で started を送るので、これが遅れるのは Worker のイベントループが generate の外の処理で
-// 塞がっているときで、そのままでは生成のタイマーも張られず止まり続ける。メインスレッドが混んでいる分も見込んで長めにとる
+// 塞がっているときで、そのままでは生成のタイマーも張られず止まり続ける。メインスレッドが塞がった分は setDeadline が見直す
 const startTimeoutMs = 5_000;
 // 1 回の生成の上限。Worker が started を送ってから数える（無限ループや極端に遅い入力を止める）
 const generateTimeoutMs = 10_000;
+// タイマーが期限からこれ以上遅れて呼ばれたら、メインスレッドが塞がっていたとみなす（ms）。
+// そのあいだに Worker の応答（started や result）が届いていても、どちらが先に処理されるかは決まっていない
+// （Chrome で一定しない）ので、すぐには切らず、この時間だけ待って届いた応答を先に処理させてから見直す
+const lateToleranceMs = 1_000;
+
+// 期限が来たら onExpire を呼ぶ。メインスレッドが塞がって遅れたときは、上のとおり見直しを挟む
+function setDeadline(ms: number, onExpire: () => void): { cancel(): void } {
+  let due = Date.now() + ms;
+  let id: ReturnType<typeof setTimeout>;
+  const tick = () => {
+    if (Date.now() - due > lateToleranceMs) {
+      due = Date.now() + lateToleranceMs;
+      id = setTimeout(tick, lateToleranceMs);
+      return;
+    }
+    onExpire();
+  };
+  id = setTimeout(tick, ms);
+  return { cancel: () => clearTimeout(id) };
+}
+
+// Worker のスクリプト（ハッシュ付きの名前）は、新しい版を公開すると消える。古いページが読もうとすると
+// SPA のフォールバックで index.html が返り、構文エラーになる。再試行しても同じ URL なので、再読み込みを勧める
+const reloadHint = "新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください";
 
 interface Request {
   paramsJSON: string;
@@ -18,7 +44,7 @@ interface Request {
 
 interface Running extends Request {
   id: number;
-  timer?: ReturnType<typeof setTimeout>;
+  timer?: { cancel(): void };
 }
 
 // コアの Web Worker とのやりとり。
@@ -58,7 +84,8 @@ export function useCore() {
 
   let worker: Worker | undefined;
   let ready = false;
-  let initTimer: ReturnType<typeof setTimeout> | undefined;
+  let initTimer: { cancel(): void } | undefined;
+  let initTotalTimer: { cancel(): void } | undefined;
   let running: Running | undefined;
   let pending: Request | undefined;
   // 作り直しの原因になった入力。同じ内容の未着手の要求は送らない（同じ panic やタイムアウトを繰り返す）
@@ -84,28 +111,35 @@ export function useCore() {
       ev.preventDefault();
       const msg = ev.message || "Worker の読み込みか実行に失敗しました";
       if (ready) crash(msg);
-      else fail(`コアを起動できませんでした: ${msg}`);
+      else fail(`コアを起動できませんでした: ${msg}。${reloadHint}`);
     };
     w.onmessageerror = () => {
       if (w === worker) crash("Worker からの応答を受け取れませんでした");
     };
     armInitTimer();
+    initTotalTimer = setDeadline(initTotalTimeoutMs, () =>
+      fail(`コアの読み込みが ${initTotalTimeoutMs / 60_000} 分で終わらなかったため止めました`),
+    );
   }
 
   function armInitTimer() {
-    clearTimeout(initTimer);
-    initTimer = setTimeout(
-      () => fail(`コアの読み込みが ${initIdleTimeoutMs / 1000} 秒進まなかったため止めました`),
-      initIdleTimeoutMs,
+    initTimer?.cancel();
+    initTimer = setDeadline(initIdleTimeoutMs, () =>
+      fail(`コアの読み込みが ${initIdleTimeoutMs / 1000} 秒進まなかったため止めました`),
     );
+  }
+
+  function clearInitTimers() {
+    initTimer?.cancel();
+    initTotalTimer?.cancel();
   }
 
   function stop() {
     worker?.terminate();
     worker = undefined;
     ready = false;
-    clearTimeout(initTimer);
-    if (running) clearTimeout(running.timer);
+    clearInitTimers();
+    running?.timer?.cancel();
     running = undefined;
     busy.value = false;
     loadedBytes.value = undefined;
@@ -141,7 +175,7 @@ export function useCore() {
         armInitTimer();
         return;
       case "ready":
-        clearTimeout(initTimer);
+        clearInitTimers();
         loadedBytes.value = undefined;
         ready = true;
         version.value = msg.version;
@@ -154,10 +188,9 @@ export function useCore() {
         return;
       case "started":
         if (!running || msg.id !== running.id) return;
-        clearTimeout(running.timer);
-        running.timer = setTimeout(
-          () => crash(`生成が ${generateTimeoutMs / 1000} 秒で終わらなかったため止めました`),
-          generateTimeoutMs,
+        running.timer?.cancel();
+        running.timer = setDeadline(generateTimeoutMs, () =>
+          crash(`生成が ${generateTimeoutMs / 1000} 秒で終わらなかったため止めました`),
         );
         return;
       case "result": {
@@ -186,7 +219,7 @@ export function useCore() {
 
   function finish(id: number): boolean {
     if (!running || id !== running.id) return false;
-    clearTimeout(running.timer);
+    running.timer?.cancel();
     running = undefined;
     busy.value = false;
     return true;
@@ -201,9 +234,8 @@ export function useCore() {
     const msg: WorkerRequest = { kind: "generate", id: running.id, paramsJSON: req.paramsJSON };
     worker.postMessage(msg);
     // started が届いたら、生成のタイマーに張り替える
-    running.timer = setTimeout(
-      () => crash(`コアが ${startTimeoutMs / 1000} 秒たっても生成を始めなかったため作り直しました`),
-      startTimeoutMs,
+    running.timer = setDeadline(startTimeoutMs, () =>
+      crash(`コアが ${startTimeoutMs / 1000} 秒たっても生成を始めなかったため作り直しました`),
     );
   }
 

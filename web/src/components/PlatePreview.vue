@@ -16,6 +16,11 @@ const container = ref<HTMLDivElement>();
 const webglError = ref<string>();
 // WebGL のコンテキストが失われているあいだ（GPU のリセットやタブの多さでブラウザが取り上げる）。戻るまで描けない
 const contextLost = ref(false);
+// 失われてからこの時間（ms）戻らなければ、再読み込みを勧める。
+// ブラウザは GPU を作り直せばふつう数秒で戻す想定で、その数倍待っても戻らなければ、戻らないものとみなす
+const contextLostHintMs = 10_000;
+const contextLostLong = ref(false);
+let contextLostTimer: ReturnType<typeof setTimeout> | undefined;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9edf2);
@@ -81,12 +86,16 @@ function rebuild(parts: PlatePart[]) {
 
 function onContextLost() {
   contextLost.value = true;
+  clearTimeout(contextLostTimer);
+  contextLostTimer = setTimeout(() => (contextLostLong.value = true), contextLostHintMs);
 }
 
 // three.js は戻ったときに自分の状態を作り直すが、描き直しはしないので、ここで描く
 // （three.js のリスナーが先に登録されているので、こちらはその後に呼ばれる）
 function onContextRestored() {
   contextLost.value = false;
+  contextLostLong.value = false;
+  clearTimeout(contextLostTimer);
   render();
 }
 
@@ -124,6 +133,7 @@ watch(() => props.parts, rebuild);
 
 onBeforeUnmount(() => {
   observer?.disconnect();
+  clearTimeout(contextLostTimer);
   renderer?.domElement.removeEventListener("webglcontextlost", onContextLost);
   renderer?.domElement.removeEventListener("webglcontextrestored", onContextRestored);
   controls?.dispose();
@@ -136,7 +146,11 @@ onBeforeUnmount(() => {
 <template>
   <div ref="container" class="preview" :class="{ stale: stale && parts.length > 0 }">
     <p v-if="webglError" class="error" role="alert">{{ webglError }}</p>
-    <p v-else-if="contextLost" class="stale-note">3D の表示が一時的に使えなくなりました。戻るのを待っています</p>
+    <p v-else-if="contextLost" class="stale-note">
+      3D の表示が一時的に使えなくなりました。<template v-if="contextLostLong"
+        >戻らないので、ページを再読み込みしてください</template
+      ><template v-else>戻るのを待っています</template>
+    </p>
     <p v-else-if="stale && parts.length > 0" class="stale-note">前の入力の結果を表示しています</p>
   </div>
 </template>

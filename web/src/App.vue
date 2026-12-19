@@ -36,7 +36,7 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
       </ul>
       <p class="meta">
         core {{ version ?? "読み込み中…"
-        }}<span v-if="version === undefined && loadedBytes !== undefined"> {{ Math.round(loadedBytes / 1024) }} KB</span
+        }}<span v-if="version === undefined && loadedBytes !== undefined">（{{ Math.round(loadedBytes / 1024) }} KiB）</span
         ><span v-if="busy">・生成中…</span>
       </p>
     </aside>

@@ -22,9 +22,11 @@ declare const self: DedicatedWorkerGlobalScope & { plateForge?: CoreApi };
 // クラシックな Worker では開発サーバーが import.meta を置き換えないので、import.meta.env.BASE_URL は使えない
 const wasmExecUrl = "/wasm/wasm_exec.js";
 const wasmUrl = "/wasm/core.wasm";
-// 取得の失敗の多くは、開発中に make web-wasm を流していないか、公開版でファイルが無い・置き換えの途中（デプロイの最中、
-// 通信が途中で切れた）のとき。ファイルが無いと SPA のフォールバックで index.html が 200 で返る。
-// ファイル名に版を入れていないので、古いページが新しい core.wasm を読む（またはその逆の）版の食い違いは検知しない
+// wasm_exec.js と core.wasm は名前が固定なので、デプロイで消えることはない。無いのは make web-wasm を流さずに
+// 開発サーバーを起こしたかビルドしたときくらいで、そのときは SPA のフォールバックで index.html が 200 で返る。
+// 公開版での失敗は、通信が途中で切れたときや、デプロイの最中に古い版と新しい版が混ざったとき。
+// ファイル名に版を入れていないので、古いページが新しい core.wasm を読む（またはその逆の）版の食い違いは検知しない。
+// デプロイで消えるのはハッシュ付きの Worker のスクリプトのほうで、その失敗は useCore の onerror で扱う
 const loadHint = "開発中なら make web-wasm で web/public/wasm を作ってから再試行してください。公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください";
 // コア（core/cmd/wasm/main.go）は recover できた panic を、この接頭辞の error として戻り値で返す。
 // 標準 Go のビルドや recover が効く版の TinyGo（0.43 以上）ではこちらで返るので、入力エラーではなく panic として扱う
@@ -51,8 +53,16 @@ let memory: WebAssembly.Memory | undefined;
 // 送りすぎないよう間を空ける（ms）
 const progressIntervalMs = 250;
 
+// Content-Length がない（または圧縮されていて展開後の大きさとは比べられない）ときの上限（バイト）。
+// 今の core.wasm は約 1.2 MB で、その数倍をとる。終わらない応答で読み込んだものを溜め続けないため
+const maxWasmBytes = 8 * 1024 * 1024;
+
 async function readWithProgress(res: Response): Promise<ArrayBuffer> {
   if (!res.body) return res.arrayBuffer();
+  // reader が返すのは展開後のバイトで、Content-Length は圧縮後の大きさなので、圧縮されていないときだけ上限に使う
+  const encoding = res.headers.get("Content-Encoding");
+  const length = Number(res.headers.get("Content-Length"));
+  const limit = (!encoding || encoding === "identity") && length > 0 ? length : maxWasmBytes;
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let loaded = 0;
@@ -62,6 +72,10 @@ async function readWithProgress(res: Response): Promise<ArrayBuffer> {
     if (done) break;
     chunks.push(value);
     loaded += value.byteLength;
+    if (loaded > limit) {
+      void reader.cancel();
+      throw new Error(`応答が大きすぎます（${limit} バイトを超えました）`);
+    }
     const now = Date.now();
     if (now - lastPost >= progressIntervalMs) {
       lastPost = now;
