@@ -132,8 +132,8 @@ describe("読み込み", () => {
       new Response(
         new ReadableStream({
           pull(c) {
-            // 上限が効かなくても溜め続けないよう、9 MiB を超えたらこちらで打ち切る
-            if (sent >= 9 << 20) return c.error(new Error("テストのストリームが 9 MiB を超えた"));
+            // 上限が効かなくても溜め続けないよう、16 MiB に達したらこちらで打ち切る
+            if (sent >= 16 << 20) return c.error(new Error("テストのストリームが 16 MiB に達した"));
             sent += 1 << 20;
             c.enqueue(new Uint8Array(1 << 20));
           },
