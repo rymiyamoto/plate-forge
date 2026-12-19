@@ -4,13 +4,16 @@
 version: 'v0.0.3'
 workflows:
     '.github/workflows/go.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
+    '.github/workflows/verify-lockfile.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'github/gh-actions-lock@verify/v0.5.1'
+    '.github/workflows/wasm.yml':
         - 'acifani/setup-tinygo@v3.0.2'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
         - 'actions/setup-node@v7.2.0'
-    '.github/workflows/verify-lockfile.yml':
-        - 'actions/checkout@v7.0.1'
-        - 'github/gh-actions-lock@verify/v0.5.1'
 dependencies:
     'acifani/setup-tinygo@v3.0.2':
         ref: 'v3.0.2'
