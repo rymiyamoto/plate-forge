@@ -1,6 +1,6 @@
 # Go コアのテストと検査、WASM のビルド。WASM は TinyGo で作り、テストは標準 Go で回す
 #
-# 変数は make WASM_DIR=web/public/wasm のようにコマンドラインで上書きする。WASM_DIR だけは環境変数でも渡せる（空なら止まる）。
+# 変数は make WASM_DIR=web/public/wasm のようにコマンドラインで上書きする。WASM_DIR は環境変数からは受け付けない（別の用途で export された値の場所で、消したり上書きしたりしないため）。
 # GO・TINYGO・NODE は PATH 上のコマンド名か絶対パスで渡す。
 # WASM_DIR の相対パスはリポジトリの最上位（make を動かす場所）を基準にする
 GO := go
@@ -29,8 +29,14 @@ require = $(if $(strip $($(1))),,$(error $(1) が空))
 # WASM_DIR はシェルに単引用符で渡し、` や " をシェルに解釈させない（中の ' は '\'' にする）
 SQ := '
 WASM_DIR_SH = '$(subst $(SQ),$(SQ)\$(SQ)$(SQ),$(WASM_DIR))'
-# ~ で始まると、シェルによっては（zsh の make WASM_DIR=~/x など）展開されないまま届き、リポジトリ直下に ~ ができる
-require_wasm_dir = $(call require,WASM_DIR)$(if $(filter ~%,$(firstword $(WASM_DIR))),$(error WASM_DIR が ~ で始まっている。絶対パスで渡す))
+# 次の WASM_DIR は止める:
+#   - 環境変数から来たもの
+#   - ~ で始まるもの。シェルによっては（zsh の make WASM_DIR=~/x など）展開されないまま届き、リポジトリ直下に ~ ができる
+#   - $ を含むもの。make が展開してしまい、別の場所に作用する
+require_wasm_dir = $(call require,WASM_DIR) \
+	$(if $(filter environment%,$(origin WASM_DIR)),$(error WASM_DIR は make の引数で渡す（make wasm WASM_DIR=...）)) \
+	$(if $(filter ~%,$(firstword $(value WASM_DIR))),$(error WASM_DIR が ~ で始まっている。絶対パスで渡す)) \
+	$(if $(findstring $$,$(value WASM_DIR)),$(error WASM_DIR に $$ は使えない))
 
 # macOS の GNU Make 3.81 は .SHELLFLAGS を読まず -e を付けられないので、
 # 複数行のレシピは && でつなぎ、途中の失敗で止める
@@ -88,12 +94,12 @@ smoke-std: wasm-std
 	$(NODE) core/cmd/wasm/smoke.mjs "$$(cd core && $(GO) env GOROOT)/lib/wasm/wasm_exec.js" bin/core-std.wasm
 
 # WASM_DIR は外の場所（web 側など）を指しうるので、ディレクトリごとは消さない。
-# make が作ったファイルだけを消し、空になったディレクトリだけ rmdir する
+# make が作る名前のファイルだけ消し、空のディレクトリは（make が作ったかどうかによらず）rmdir する。シンボリックリンクは消さない
 clean:
 	$(require_wasm_dir)
 	$(IN_ROOT)
 	dir=$(WASM_DIR_SH) && \
 	rm -f -- bin/core-std.wasm "$$dir/core.wasm" "$$dir/wasm_exec.js" && \
 	for d in "$$dir" bin; do \
-		[ ! -d "$$d" ] || [ -n "$$(ls -A -- "$$d")" ] || rmdir -- "$$d" || exit 1; \
+		[ ! -d "$$d" ] || [ -L "$$d" ] || [ -n "$$(ls -A -- "$$d")" ] || rmdir -- "$$d" || exit 1; \
 	done
