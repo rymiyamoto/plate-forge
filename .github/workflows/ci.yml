@@ -47,7 +47,7 @@ jobs:
       - run: go version
       - run: make vet
 
-  build:
+  go-build:
     name: go build（ネイティブ）
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -61,7 +61,7 @@ jobs:
           check-latest: true
           cache: false
       - run: go version
-      - run: make build
+      - run: make go-build
 
   test:
     name: go test -race
