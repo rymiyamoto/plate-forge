@@ -1,4 +1,4 @@
-import { onScopeDispose, ref, shallowRef } from "vue";
+import { computed, onScopeDispose, ref, shallowRef } from "vue";
 import type { GenerateResult, PlateParams, WorkerRequest, WorkerResponse } from "../core/types";
 
 // Worker が ready か init-error を返すまで待つ時間。WASM の取得が止まったときに検知するため
@@ -26,6 +26,13 @@ export function useCore() {
   // Worker を使えない（初期化の失敗）。retry で作り直すまで要求を送らない
   const fatal = ref<string>();
   const busy = ref(false);
+  // result を作った入力と、最後に頼まれた入力。fatal のあいだに入力を変えると、表示中の結果は前の入力のものになる
+  const resultJSON = ref<string>();
+  const latestJSON = ref<string>();
+  // 表示中の結果が今の入力のものではない（直近の要求が失敗したか、fatal のあいだに入力が変わった）
+  const stale = computed(
+    () => Boolean(error.value) || (Boolean(fatal.value) && resultJSON.value !== latestJSON.value),
+  );
 
   let worker: Worker | undefined;
   let ready = false;
@@ -114,12 +121,15 @@ export function useCore() {
           generateTimeoutMs,
         );
         return;
-      case "result":
+      case "result": {
+        const json = running?.paramsJSON;
         if (!finish(msg.id)) return;
         error.value = undefined;
         result.value = msg.result;
+        resultJSON.value = json;
         sendNext();
         return;
+      }
       case "input-error":
         if (!finish(msg.id)) return;
         error.value = msg.message;
@@ -151,7 +161,9 @@ export function useCore() {
   }
 
   function generate(params: PlateParams) {
-    pending = { paramsJSON: JSON.stringify(params) };
+    const paramsJSON = JSON.stringify(params);
+    latestJSON.value = paramsJSON;
+    pending = { paramsJSON };
     sendNext();
   }
 
@@ -163,5 +175,5 @@ export function useCore() {
   start();
   onScopeDispose(stop);
 
-  return { version, result, error, fatal, busy, generate, retry };
+  return { version, result, error, fatal, stale, busy, generate, retry };
 }

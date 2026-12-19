@@ -115,7 +115,7 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     if (!core || !go) throw new Error("コアの読み込みが終わる前に要求が来ました");
     post({ kind: "started", id });
     const raw = core.generate(req.paramsJSON, req.svg);
-    // 標準 Go のビルドでは panic しても投げずに戻り、go.exited が true になる
+    // recover されなかった panic（generate の外の goroutine など）では、標準 Go のビルドは投げずに戻り、go.exited が true になる
     if (go.exited) throw new Error("Go のプログラムが終了しました（panic）");
     if (raw !== null && typeof raw === "object" && "error" in raw) {
       const message = String((raw as { error: unknown }).error);

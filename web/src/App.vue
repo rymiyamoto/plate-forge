@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from "vue";
+import { reactive, watch } from "vue";
 import PlatePreview from "./components/PlatePreview.vue";
 import { useCore } from "./composables/useCore";
 import { defaultParams, warningMessages, type PlateParams } from "./core/types";
 
 const params = reactive<PlateParams>({ ...defaultParams });
-const { version, result, error, fatal, busy, generate, retry } = useCore();
+const { version, result, error, fatal, stale, busy, generate, retry } = useCore();
 
 watch(params, (p) => generate(p), { immediate: true });
 
-// 直近の要求が失敗したあいだ、表示している結果は前の入力のもの。
-// 警告は今の入力のものに見えるので隠し、プレビューは前の結果だとわかるようにする
-const stale = computed(() => Boolean(error.value || fatal.value));
+// stale のあいだ（useCore を参照）、警告は今の入力のものに見えるので隠し、プレビューは前の結果だとわかるようにする。
+// 生成していないときにコアが止まっただけなら、表示中の結果は今の入力のものなので、fatal の文だけを出す
 
 // 範囲の検査はコアに任せる（入力欄の min や max では入力を止められない）
 const fields: { key: keyof PlateParams; label: string; step: number }[] = [
