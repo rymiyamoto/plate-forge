@@ -18,7 +18,6 @@ on:
 permissions:
   contents: read
 
-# main は push ごとに group を分け、待ち中の実行が置き換えられないようにする
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
