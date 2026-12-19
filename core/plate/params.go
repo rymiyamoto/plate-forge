@@ -18,7 +18,7 @@ const (
 
 // 寸法として受け付ける範囲（mm）。
 // float32 にしたとき 0 や Inf に潰れないための安全な範囲で、刷れるかどうかは見ていない。
-// 下限は、ノズル径（0.4 mm）より小さい寸法も受け付ける。
+// 下限は、ノズル径（0.4 mm）より小さい寸法も受け付ける。盛り上げ（raiseMm）だけは 0（盛り上げなし）も受け付ける。
 // 上限は、家庭用プリンターのベッド（A1 mini は 180 mm）より大きい値も受け付ける。
 // 平面（幅・高さ）がベッドを超えると exceeds_bed で警告する。高さ方向（Z、A1 mini は 180 mm）のベッドの限界は見ない。
 // 土台の厚さは MinBaseMM〜MaxBaseMM の外で別に警告し、盛り上げ（raiseMm）には警告がない
@@ -47,6 +47,8 @@ const (
 	WarnExceedsBed   = "exceeds_bed"
 	WarnBaseTooThin  = "base_too_thin"
 	WarnBaseTooThick = "base_too_thick"
+	// SVG はまだ押し出していない。実装したら消す
+	WarnSVGNotSupported = "svg_not_supported"
 )
 
 // ParseParams は JSON のオブジェクトを Params にする。省略した項目は DefaultParams の値になる。
@@ -109,18 +111,20 @@ func (p Params) Validate() (warnings []string, err error) {
 	for _, f := range []struct {
 		name string
 		v    float64
-		min  float64
 	}{
-		{"widthMm", p.WidthMM, minDimMM},
-		{"heightMm", p.HeightMM, minDimMM},
-		{"baseMm", p.BaseMM, minDimMM},
-		// 盛り上げなしの土台だけも作れるようにする
-		{"raiseMm", p.RaiseMM, 0},
+		{"widthMm", p.WidthMM},
+		{"heightMm", p.HeightMM},
+		{"baseMm", p.BaseMM},
 	} {
-		if !(f.v >= f.min && f.v <= maxDimMM) {
-			return nil, fmt.Errorf("%s must be between %g and %g mm: %g", f.name, f.min, maxDimMM, f.v)
+		if !(f.v >= minDimMM && f.v <= maxDimMM) {
+			return nil, fmt.Errorf("%s must be between %g and %g mm: %g", f.name, minDimMM, maxDimMM, f.v)
 		}
 	}
+	// 0 は盛り上げなし（土台だけ）。0 と minDimMM の間は float32 で 0 に潰れうるので弾く
+	if !(p.RaiseMM == 0 || (p.RaiseMM >= minDimMM && p.RaiseMM <= maxDimMM)) {
+		return nil, fmt.Errorf("raiseMm must be 0 or between %g and %g mm: %g", minDimMM, maxDimMM, p.RaiseMM)
+	}
+	warnings = []string{}
 	if p.WidthMM > BedSizeMM || p.HeightMM > BedSizeMM {
 		warnings = append(warnings, WarnExceedsBed)
 	}
