@@ -88,6 +88,10 @@ func TestParse(t *testing.T) {
 		{`{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0}`, Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0}},
 		{"{\"baseMm\": 2.5e0}\n", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM}},
 		{"\t{\r\n\"raiseMm\"\t:\n0 ,\"baseMm\":-0.5E-1}\r\n", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: -0.05, RaiseMM: 0}},
+		// 数値の直後の空白（数値の終わりの判定に使う）
+		{"{\"baseMm\":2\t}", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
+		{"{\"baseMm\":2\n}", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
+		{"{\"baseMm\":2\r,\"raiseMm\":0 }", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: 0}},
 		{`{"widthMm":1e-400}`, Params{WidthMM: 0, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
 	}
 	for _, tt := range ok {
@@ -121,6 +125,9 @@ func TestParse(t *testing.T) {
 		`{}x`,
 		`{}]`,
 		`{"widthMm":1,}`,
+		`{"widthMm":1`,
+		`{"widthMm":1 `,
+		`{"widthMm":null`,
 		`{,}`,
 		`{"widthMm" 1}`,
 		`{"widthMm":1 "heightMm":2}`,
@@ -174,6 +181,7 @@ func TestParseErrorMessages(t *testing.T) {
 		{`{"widthMm":1.5.5}`, "widthMm must be a number"},
 		{`{"widthMm":1e5e5}`, "widthMm must be a number"},
 		{`{"widthMm":1 2}`, "widthMm must be a number"},
+		{`{"widthMm":1]`, "widthMm must be a number"},
 		{`{"widthMm":nullx}`, "widthMm must be a number"},
 		{`{"widthMm":null }`, "widthMm must be a number, got null"},
 		{`{"widthMm":1e400}`, "widthMm is out of range"},
