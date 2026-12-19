@@ -19,7 +19,7 @@ const wasmUrl = "/wasm/core.wasm";
 // 名前が固定なので、ファイルが無いのは make web-wasm を流していないときくらい（SPA のフォールバックで index.html が返る）。
 // wasm_exec.js と core.wasm の TinyGo の版が食い違うと、読み込みで落ちることがある（版は見ていない）
 const loadHint = "開発中なら make web-wasm で web/public/wasm を作ってから再試行してください。公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください";
-// core/wasmapi の Recover と core/cmd/wasm の generate が、panic を error で返すときの接頭辞（docs/tech-selection.md §8）
+// core/wasmapi の Recover と core/cmd/wasm の generate が panic を error で返すときの接頭辞
 const internalErrorPrefix = "generate: internal error:";
 
 function post(msg: WorkerResponse, transfer: Transferable[] = []) {
@@ -165,7 +165,7 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     const result = toResult(raw);
     post({ kind: "result", id, result }, result.parts.map((p) => p.positions.buffer));
   } catch (e) {
-    // 入力エラー以外はすべて panic として扱う（docs/tech-selection.md §8）
+    // 入力エラー以外はすべて panic として扱う
     post({ kind: "panic", id, message: describe(e) });
   }
 };

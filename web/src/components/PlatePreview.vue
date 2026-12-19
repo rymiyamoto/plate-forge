@@ -7,7 +7,7 @@ import type { PlatePart } from "../core/types";
 const props = defineProps<{ parts: PlatePart[]; stale?: boolean }>();
 
 const filamentColors: Record<number, number> = { 1: 0xf2f2f2, 2: 0x2b6cb0 };
-// A1 mini のベッド（mm）
+// A1 mini（mm）
 const bedMm = 180;
 
 const container = ref<HTMLDivElement>();

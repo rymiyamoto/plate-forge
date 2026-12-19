@@ -47,7 +47,7 @@ export function useCore() {
   const version = ref<string>();
   const result = shallowRef<GenerateResult>();
   const lastError = ref<string>();
-  // Worker を使えない。retry まで要求を送らない
+  // retry まで要求を送らない
   const fatal = ref<string>();
   const busy = ref(false);
   const loadedBytes = ref<number>();
@@ -63,7 +63,6 @@ export function useCore() {
     if (retrying.value || (fatal.value && failedJSON.value !== latestJSON.value)) return undefined;
     return lastError.value;
   });
-  // 今の入力の結果を表示できていない（今の入力が失敗したか、fatal のあいだに入力が変わった）
   const stale = computed(
     () =>
       (Boolean(lastError.value) && failedJSON.value === latestJSON.value) ||
@@ -240,7 +239,6 @@ export function useCore() {
     sendNext();
   }
 
-  // fatal なら Worker を作り直す。panic やタイムアウトなら、送らずにおいた今の入力を一度だけ送る
   function retry() {
     if (fatal.value) {
       stop();

@@ -209,7 +209,6 @@ describe("読み込み", () => {
       );
     await load();
     vi.restoreAllMocks();
-    // 読み終えたときの 1 回のほか、途中でも送り続けている
     expect(env.posted.filter((p) => p.msg.kind === "progress").length).toBeGreaterThanOrEqual(4);
   });
 

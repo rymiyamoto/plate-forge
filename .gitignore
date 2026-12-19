@@ -163,7 +163,7 @@ vite.config.ts.timestamp-*
 *.wasm
 /bin/
 /web/public/wasm/
-# Cloudflare（Vite プラグイン v2 のビルド出力と型、ローカルの秘密の値、Wrangler の状態）
+# Cloudflare
 .cloudflare
 .dev.vars
 .wrangler
