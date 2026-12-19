@@ -19,6 +19,9 @@ require = $(if $(strip $($(1))),,$(error $(1) が空))
 
 # 複数行のレシピは && でつなぐ（macOS の make 3.81 は -e を付けられない）
 SHELL := /bin/sh
+override .SHELLFLAGS := -c
+# 環境変数の CDPATH があると cd core が別の場所に入りうる
+unexport CDPATH
 
 .PHONY: lint fmt vet test
 
@@ -28,18 +31,18 @@ lint: fmt vet
 fmt:
 	$(call require,GO)
 	$(IN_ROOT)
-	gofmt="$$(cd core && $(GO) env GOROOT)/bin/gofmt" && \
-	out="$$(cd core && "$$gofmt" -l .)" && \
+	gofmt="$$(cd ./core && $(GO) env GOROOT)/bin/gofmt" && \
+	out="$$(cd ./core && "$$gofmt" -l .)" && \
 	{ [ -z "$$out" ] || { echo "gofmt にかけていないファイルがある:" >&2; echo "$$out" >&2; exit 1; }; }
 
 # コアは WASM にもするので、js/wasm 向けでも vet する
 vet:
 	$(call require,GO)
 	$(IN_ROOT)
-	cd core && $(GO) vet ./...
-	cd core && GOOS=js GOARCH=wasm $(GO) vet ./...
+	cd ./core && $(GO) vet ./...
+	cd ./core && GOOS=js GOARCH=wasm $(GO) vet ./...
 
 test:
 	$(call require,GO)
 	$(IN_ROOT)
-	cd core && $(GO) test $(GO_TEST_FLAGS) ./...
+	cd ./core && $(GO) test $(GO_TEST_FLAGS) ./...
