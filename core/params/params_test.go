@@ -292,7 +292,6 @@ func sameBits(a, b Params) bool {
 		math.Float64bits(a.RaiseMM) == math.Float64bits(b.RaiseMM)
 }
 
-// parseWithEncodingJSON は差分のファズの基準
 func parseWithEncodingJSON(data []byte) (Params, error) {
 	if len(data) > 4096 {
 		return Params{}, fmt.Errorf("too large")

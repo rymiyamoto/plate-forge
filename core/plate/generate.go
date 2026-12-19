@@ -1,4 +1,4 @@
-// Package plate は TinyGo で WASM にするので syscall/js に依存させない
+// TinyGo で WASM にするので syscall/js に依存させない
 package plate
 
 import (
@@ -8,18 +8,18 @@ import (
 
 type Part struct {
 	Name string
-	// Filament は Bambu Studio の extruder 番号に合わせて 1 始まり
+	// Bambu Studio の extruder 番号に合わせて 1 始まり
 	Filament int
-	// Positions は mesh.Box と同じ並びで、底面が z=0、xy の中心が原点。3MF に書くときは正の象限へ動かす
+	// mesh.Box と同じ並び。底面が z=0、xy の中心が原点で、3MF に書くときは正の象限へ動かす
 	Positions []float32
 }
 
 const PartBase = "base"
 
-// WarnSVGNotSupported は SVG を実装したら消す
+// SVG を実装したら消す
 const WarnSVGNotSupported = "svg_not_supported"
 
-// Result の Warnings は、警告がなければ nil でなく空
+// 警告がなくても Warnings は nil でなく空にする
 type Result struct {
 	Parts    []Part
 	Warnings []string

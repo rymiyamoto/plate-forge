@@ -1,4 +1,4 @@
-// Package params の単位はすべて mm
+// 単位はすべて mm
 package params
 
 import "fmt"
@@ -16,15 +16,14 @@ const (
 	maxDimMM = 1000.0
 )
 
-// BaseMM は 1 色目の土台の厚さ、RaiseMM は 2 色目の盛り上げの高さ
 type Params struct {
 	WidthMM  float64
 	HeightMM float64
-	BaseMM   float64
-	RaiseMM  float64
+	BaseMM   float64 // 1 色目の土台の厚さ
+	RaiseMM  float64 // 2 色目の盛り上げの高さ
 }
 
-// Default は A1 mini でうまく刷れた値を返す
+// A1 mini でうまく刷れた値
 func Default() Params {
 	return Params{WidthMM: 170, HeightMM: 100, BaseMM: 2.6, RaiseMM: 1.6}
 }
@@ -32,7 +31,7 @@ func Default() Params {
 // 正しい入力は JSON.stringify で 200 バイトに満たない。巨大な入力を読み進めない
 const maxParamsBytes = 4096
 
-// 警告コード。UI が文言に置き換える
+// UI が文言に置き換える
 const (
 	WarnExceedsBed   = "exceeds_bed"
 	WarnBaseTooThin  = "base_too_thin"
