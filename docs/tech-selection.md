@@ -11,7 +11,7 @@
 | オフセット・ブーリアン | **go-clipper2**（Boost ライセンス） | 推奨 |
 | 三角形分割 | **earcut の Go 移植**（ISC） | 推奨 |
 | ベジェの折れ線化・SVG パス | 自前（小さい） | 推奨 |
-| ロゴ入力 | v1 は **SVG**。PNG は Go で自前トレース | **要判断** |
+| ロゴ入力 | v1 は **SVG のみ**。PNG/JPG は後から追加 | 決定 |
 | フォント | **x/image/font/sfnt**（TTF/OTF）。日本語フォントを数本セルフホストし、持ち込みも可 | **要判断**（どのフォントにするか） |
 | 3MF の色分け | 1オブジェクト2パーツ＋`model_settings.config` でフィラメント番号を指定 | **実機確認待ち** |
 | 配信 | Vite＋`@cloudflare/vite-plugin`、Workers Static Assets | 推奨 |
@@ -41,7 +41,7 @@
 
 - **SVG**: v1 の本命。`path / rect / circle / ellipse / polygon / polyline / g の transform / viewBox / fill-rule` をサポートする小さなパーサーを Go で書く。
 - **PNG などのラスタ**: potrace の Go 版（gotrace）は **GPL-2.0** で、このリポジトリの MIT と両立しない。対応するなら「しきい値で2値化 → marching squares → 単純化と平滑化」を Go で自前実装する（ロゴ程度なら十分）。
-- 決めてほしいこと: v1 で PNG 対応を入れるか、SVG だけで出して後から足すか。
+- **決定（2026-12-19）: v1 は SVG のみ。** PNG/JPG は後から足す。ブラウザの canvas で画像を RGBA に展開して Go に渡し、トレース結果を SVG と同じポリゴン形式にするので、押し出し以降のコードは変わらない。
 
 ## 4. フォント（要判断）
 
