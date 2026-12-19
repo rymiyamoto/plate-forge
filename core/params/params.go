@@ -1,6 +1,6 @@
-// Package plate は 2 色プレートのメッシュを作る。
+// Package params はプレートの寸法を読み、検査する。
 // 標準 Go でテストし TinyGo で WASM にするため、syscall/js には依存させない
-package plate
+package params
 
 import (
 	"bytes"
@@ -47,8 +47,6 @@ const (
 	WarnExceedsBed   = "exceeds_bed"
 	WarnBaseTooThin  = "base_too_thin"
 	WarnBaseTooThick = "base_too_thick"
-	// SVG はまだ押し出していない。実装したら消す
-	WarnSVGNotSupported = "svg_not_supported"
 )
 
 // ParseParams は JSON のオブジェクトを Params にする。省略した項目は DefaultParams の値になる。
