@@ -1,4 +1,4 @@
-# GO・TINYGO はコマンド名か絶対パス
+# PATH 上のコマンド名か絶対パスで渡す（レシピは core で動くので相対パスは不可）
 GO ?= go
 GO_TEST_FLAGS ?=
 TINYGO ?= tinygo

@@ -7,7 +7,6 @@ import (
 	"strconv"
 )
 
-// reader は RFC 8259 の JSON のうち、数値だけを値に持つオブジェクトを読む
 type reader struct {
 	data []byte
 	pos  int
@@ -44,7 +43,7 @@ func (r *reader) expect(c byte) error {
 	return nil
 }
 
-// value はキーの後ろの値を読み進める
+// キーの後ろの値は value の中で読み進める
 func (r *reader) object(value func(key string) error) error {
 	r.skipSpace()
 	if b, ok := r.peek(); !ok || b != '{' {
@@ -118,7 +117,7 @@ func (r *reader) string() (string, error) {
 	}
 }
 
-// ParseFloat は 0x・inf・_ なども受け付けるので、先に JSON の数値の文法を確かめる
+// strconv.ParseFloat が 0x・inf・_ なども受け付けるので、先に JSON の数値の文法を確かめる
 func (r *reader) number(key string) (float64, error) {
 	notNumber := fmt.Errorf("%s must be a number", key)
 	start := r.pos
@@ -176,7 +175,7 @@ func (r *reader) number(key string) (float64, error) {
 		return 0, notNumber
 	}
 	v, err := strconv.ParseFloat(string(r.data[start:r.pos]), 64)
-	// ParseFloat はアンダーフローを 0 にしてエラーを返さない
+	// アンダーフローは ParseFloat でエラーにならず 0 になる
 	if errors.Is(err, strconv.ErrRange) || (v == 0 && bytes.ContainsAny(mantissa, "123456789")) {
 		return 0, fmt.Errorf("%s is out of range", key)
 	}

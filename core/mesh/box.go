@@ -1,6 +1,6 @@
 package mesh
 
-// Box はインデックスなしの x, y, z の並びで返す。Z が上で、三角形は外から見て反時計回り（3MF・three.js と同じ）
+// インデックスなしの x, y, z の並び。Z が上で、三角形は外から見て反時計回り（3MF・three.js と同じ）
 func Box(x0, y0, z0, x1, y1, z1 float64) []float32 {
 	v := [8][3]float64{
 		{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0},
