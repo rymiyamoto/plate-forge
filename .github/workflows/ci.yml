@@ -8,76 +8,99 @@ on:
 permissions:
   contents: read
 
-# PR は ref ごとの group にし、push が重なったら古い実行を取り消す。
-# 同じ group の待ち中の実行は後から来たものに置き換えられるので、main への push はコミットごとに group を分け、どの push も確かめる。
-# CI は push の先頭のコミットで流れる。運用で squash マージに限っている（リポジトリの設定では強制していない）ので、main の 1 push は 1 コミット
+# PR は古い実行を取り消す。main は push ごとに group を分け、待ち中の実行が置き換えられないようにする
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  go:
-    name: Go のテストと検査、標準 Go での WASM ビルド
+  fmt:
+    name: gofmt
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: core/go.mod
+          check-latest: true
+          # go.sum が無く、キャッシュの鍵を作れない
+          cache: false
+      - run: go version
+      - run: make fmt
+
+  vet:
+    name: go vet（ネイティブと js/wasm）
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: core/go.mod
+          check-latest: true
+          cache: false
+      - run: go version
+      - run: make vet
+
+  test:
+    name: go test -race
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      # go.mod の go 行と同じ系列（1.26.x）の最新パッチで確かめる。
-      # check-latest がないと、ランナーに入っている古いパッチがそのまま使われうる。
-      # 一覧を取れなかったときは、ランナーのパッチのまま続く（次の go version で見る）
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: core/go.mod
           check-latest: true
-          # 外部の依存がなく go.sum が無いので、キャッシュの鍵を作れない
           cache: false
+      - run: go version
+      - run: make test GO_TEST_FLAGS=-race
 
-      - name: 使う Go の版
-        run: go version
-
+  wasm-std:
+    name: 標準 Go での WASM ビルドと入口の確認
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: core/go.mod
+          check-latest: true
+          cache: false
+      - run: go version
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-
-      - name: gofmt と go vet
-        run: make lint
-
-      - name: テスト
-        run: make test
-
-      - name: 標準 Go での WASM ビルドと入口の確認
-        run: make smoke-std
+      - run: make smoke-std
 
   tinygo:
-    name: TinyGo での WASM ビルド
+    name: TinyGo での WASM ビルドと入口の確認
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      # TinyGo 0.42 が受け付ける Go は 1.25〜1.27 なので、1.27.x の最新パッチを使う。
-      # 一覧を取れなかったときは、ランナーのパッチのまま続く（次の go version で見る）
+      # TinyGo 0.42 が受け付ける Go は 1.25〜1.27
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.x"
           check-latest: true
           cache: false
-
-      - name: 使う Go の版
-        run: go version
-
+      - run: go version
       - uses: acifani/setup-tinygo@38000e61e8dc05c6bb81e674cb8cbc5e4bfc7d99 # v3.0.2
         with:
           tinygo-version: "0.42.0"
-
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-
-      - name: TinyGo での WASM ビルドと入口の確認
-        run: make smoke
+      - run: make smoke

@@ -156,6 +156,7 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 
-# plate-forge
+# go test -c の成果物
+/core/**/*.test
 *.wasm
 /bin/

@@ -1,74 +1,63 @@
-# Go コアのテストと検査、WASM のビルド。WASM は TinyGo で作り、テストは標準 Go で回す
-#
-# 変数は make WASM_DIR=web/public/wasm のようにコマンドラインで上書きする。
-# WASM_DIR は環境変数からは受け付けない（別の用途で export された値の場所で、消したり上書きしたりしないため）。
-# MAKEFLAGS や上位の make から引数として渡った値は受け付ける（origin が command line になる）。
-# web の PR などから呼ぶときも export せず、make wasm WASM_DIR=web/public/wasm のように引数で渡す。
-# GO・TINYGO・NODE は PATH 上のコマンド名か絶対パスで渡す。
-# WASM_DIR の相対パスはリポジトリの最上位（make を動かす場所）を基準にする
-GO := go
-TINYGO := tinygo
-NODE := node
-# make wasm の出力先。core.wasm と、それを動かす TinyGo の版に合った wasm_exec.js を置く
+# Go コアのテストと検査、WASM のビルド。GO・GO_TEST_FLAGS・TINYGO・NODE は引数でも環境変数でも渡せる。
+# WASM_DIR は消したり上書きしたりする場所を決めるので、引数でだけ受ける（make wasm WASM_DIR=web/public/wasm）。
+# GO・TINYGO・NODE は PATH 上のコマンド名か絶対パス（レシピは core で動くので相対パスは不可）
+GO ?= go
+GO_TEST_FLAGS ?=
+TINYGO ?= tinygo
+NODE ?= node
 WASM_DIR ?= bin/wasm
+# $ を含む値は make が展開して別のコマンドが走りうるので、展開する前に止める
+ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)),)
+$(error GO・GO_TEST_FLAGS・TINYGO・NODE に $$ は使えない)
+endif
 
-# make はリポジトリの最上位で動かす（別の場所からは make -C <repo>）。レシピはカレントディレクトリからの相対パスで動く。
-# MAKEFILE_LIST の文字列からこの Makefile の場所を割り出すことはしない。
-# make の版によって先頭の空白の扱いが違い、パスの $ も make が展開してしまうので、パスの解釈を誤ると別の場所に作用しうるため。
-# 代わりに、ここまでに読み込んだのがカレントディレクトリの Makefile だけであることを確かめ、違えば止める。
-# -f で別の場所の Makefile を指したとき、MAKEFILES 環境変数や前に置いた -f で別の Makefile が先に読まれたときも止まる。
-# この Makefile より後ろに -f で足したものは見ていない
+# レシピはカレントディレクトリからの相対パスで動くので、リポジトリの最上位以外では止める
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
 $(error リポジトリの最上位で make か make -C <repo> として実行する（別の Makefile を先に読ませない）)
 endif
-
-# シンボリックリンクの Makefile をほかのディレクトリに置いて呼ぶと、そのディレクトリで動いてしまうので止める
 IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f core/go.mod ]; } || \
 	{ echo "リポジトリの最上位で実行する（make -C <repo>）: $$(pwd)" >&2; exit 1; }
 
-# 空の変数のまま進むと、たとえば "cd core && test ./..." がシェル組み込みの test になって黙って成功する
+# 空のままだと "cd core && test ./..." がシェル組み込みの test になり、黙って成功する
 require = $(if $(strip $($(1))),,$(error $(1) が空))
 
-# WASM_DIR はシェルに単引用符で渡し、` や " をシェルに解釈させない（中の ' は '\'' にする）
-SQ := '
-WASM_DIR_SH = '$(subst $(SQ),$(SQ)\$(SQ)$(SQ),$(WASM_DIR))'
-# wasm・clean（と wasm を経由する smoke）では、次の WASM_DIR を止める:
-#   - 環境変数から来たもの
-#   - $ を含むもの。make が展開してしまい、別の場所に作用する
-#   - 空のもの
-#   - ~ で始まるもの。シェルによっては（zsh の make WASM_DIR=~/x など）展開されないまま届き、リポジトリ直下に ~ ができる
-# どれも $(WASM_DIR) を展開する前に、展開しない $(value WASM_DIR) で確かめる（展開すると、値に書かれた $(shell ...) などが止まる前に走る）。
-# WASM_DIR を使わないターゲット（test・lint・wasm-std・smoke-std）では確かめず、
-# 引数に書いた $(...) は make がレシピの環境へ書き出すときに展開する
+# WASM_DIR は展開する前に、環境変数から来たもの・$ を含むもの・空・~ で始まるもの（シェルが展開していない）を止める
 require_wasm_dir = \
 	$(if $(filter environment%,$(origin WASM_DIR)),$(error WASM_DIR は make の引数で渡す（make wasm WASM_DIR=...）)) \
 	$(if $(findstring $$,$(value WASM_DIR)),$(error WASM_DIR に $$ は使えない)) \
 	$(if $(strip $(value WASM_DIR)),,$(error WASM_DIR が空)) \
 	$(if $(filter ~%,$(firstword $(value WASM_DIR))),$(error WASM_DIR が ~ で始まっている。絶対パスで渡す))
+SQ := '
+WASM_DIR_SH = '$(subst $(SQ),$(SQ)\$(SQ)$(SQ),$(WASM_DIR))'
 
-# macOS の GNU Make 3.81 は .SHELLFLAGS を読まず -e を付けられないので、
-# 複数行のレシピは && でつなぎ、途中の失敗で止める
+# 複数行のレシピは && でつなぐ（macOS の make 3.81 は -e を付けられない）
 SHELL := /bin/sh
 
-.PHONY: test lint wasm wasm-std smoke smoke-std clean
+.PHONY: lint fmt vet test wasm wasm-std smoke smoke-std clean
 
-# Go コアのテスト（標準 Go）
-test:
-	$(call require,GO)
-	$(IN_ROOT)
-	cd core && $(GO) test ./...
+lint: fmt vet
 
-# gofmt と go vet。コアは WASM にもするので、js/wasm 向けでも vet する。
-# gofmt は go.mod による toolchain の切り替えに揃えるため、core の中で調べた GOROOT のものを使う
-lint:
+# go.mod による toolchain の切り替えに揃えるため、core の中で調べた GOROOT の gofmt を使う
+fmt:
 	$(call require,GO)
 	$(IN_ROOT)
 	gofmt="$$(cd core && $(GO) env GOROOT)/bin/gofmt" && \
 	out="$$(cd core && "$$gofmt" -l .)" && \
-	{ [ -z "$$out" ] || { echo "gofmt にかけていないファイルがある:" >&2; echo "$$out" >&2; exit 1; }; } && \
-	cd core && $(GO) vet ./... && GOOS=js GOARCH=wasm $(GO) vet ./...
+	{ [ -z "$$out" ] || { echo "gofmt にかけていないファイルがある:" >&2; echo "$$out" >&2; exit 1; }; }
 
-# TinyGo で WASM をビルドし、wasm_exec.js を添える
+# コアは WASM にもするので、js/wasm 向けでも vet する
+vet:
+	$(call require,GO)
+	$(IN_ROOT)
+	cd core && $(GO) vet ./...
+	cd core && GOOS=js GOARCH=wasm $(GO) vet ./...
+
+test:
+	$(call require,GO)
+	$(IN_ROOT)
+	cd core && $(GO) test $(GO_TEST_FLAGS) ./...
+
+# wasm_exec.js はビルドした TinyGo の版に合わせて添える
 wasm:
 	$(call require,TINYGO)
 	$(require_wasm_dir)
@@ -81,28 +70,25 @@ wasm:
 	(cd core && $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
 	cp "$$root/targets/wasm_exec.js" "$$out/wasm_exec.js"
 
-# 標準 Go でも WASM にできることを確かめる（成果物は smoke-std にだけ使う）
+# 標準 Go でもビルドできることを確かめる。成果物は smoke-std にだけ使う
 wasm-std:
 	$(call require,GO)
 	$(IN_ROOT)
 	mkdir -p bin
 	cd core && GOOS=js GOARCH=wasm $(GO) build -o ../bin/core-std.wasm ./cmd/wasm
 
-# TinyGo 版の WASM の入口を Node で確かめる
 smoke: wasm
 	$(call require,NODE)
 	$(IN_ROOT)
 	dir=$(WASM_DIR_SH) && $(NODE) core/cmd/wasm/smoke.mjs "$$dir/wasm_exec.js" "$$dir/core.wasm"
 
-# 標準 Go 版の WASM の入口を Node で確かめる
 smoke-std: wasm-std
 	$(call require,GO)
 	$(call require,NODE)
 	$(IN_ROOT)
 	$(NODE) core/cmd/wasm/smoke.mjs "$$(cd core && $(GO) env GOROOT)/lib/wasm/wasm_exec.js" bin/core-std.wasm
 
-# WASM_DIR は外の場所（web 側など）を指しうるので、ディレクトリごとは消さない。
-# make が作る名前のファイルだけ消し、空のディレクトリは（make が作ったかどうかによらず）rmdir する。シンボリックリンクは消さない
+# make が作る名前のファイルだけ消し、空のディレクトリを rmdir する。シンボリックリンクはたどらない
 clean:
 	$(require_wasm_dir)
 	$(IN_ROOT)

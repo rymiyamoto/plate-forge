@@ -10,7 +10,7 @@
 //	  | { error: string }
 //	version(): string
 //
-// paramsJSON の読み方は plate.ParseParams のとおり（省略した項目は既定値、それ以外の崩れた入力はエラー）。
+// paramsJSON の読み方は params.Parse のとおり（省略した項目は既定値、それ以外の崩れた入力はエラー）。
 // 次の場合は戻り値でなく例外になるので、呼び出し側は例外も受ける（generate の中の説明を参照）:
 //   - TinyGo のビルドで、内部で panic したとき
 //   - JS 側で TypeError などを投げる入力（Object.create(Uint8Array.prototype) は Uint8Array の検査を通るが、length を読むと投げる）
@@ -21,6 +21,7 @@ import (
 	"math"
 	"syscall/js"
 
+	"github.com/rymiyamoto/plate-forge/core/params"
 	"github.com/rymiyamoto/plate-forge/core/plate"
 )
 
@@ -49,7 +50,7 @@ func generate(_ js.Value, args []js.Value) (result any) {
 	if len(args) < 1 || args[0].Type() != js.TypeString {
 		return errorResult("generate: paramsJSON (string) is required")
 	}
-	p, err := plate.ParseParams([]byte(args[0].String()))
+	p, err := params.Parse([]byte(args[0].String()))
 	if err == nil {
 		// Generate の中でも検査するが、値の誤りもここで invalid params として返し、エラー文の形をそろえる
 		_, err = p.Validate()
