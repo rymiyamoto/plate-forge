@@ -1,20 +1,16 @@
 import { computed, onScopeDispose, ref, shallowRef } from "vue";
 import type { GenerateResult, PlateParams, WorkerRequest, WorkerResponse } from "../core/types";
 
-// 初期化（wasm_exec.js と core.wasm の取得、WASM の準備）で、Worker から何も届かないまま待つ上限。
-// Worker は取得の進み（progress）を送り、届くたびに数え直すので、取得が止まったときに切れる
+// 初期化で Worker から何も届かない上限。progress が届くたびに数え直す
 const initIdleTimeoutMs = 15_000;
-// 初期化の全体の上限。core.wasm は約 1.2 MB で、GPRS 相当の回線（約 50 kbit/s）でも 3〜4 分で読み終わる。
-// それより遅い応答（少しずつ進み続けるもの）は使えないものとみなして止め、再試行を出す
+// 初期化の全体の上限。core.wasm（約 1.2 MB）は GPRS 相当（約 50 kbit/s）でも 3〜4 分で読み終わる
 const initTotalTimeoutMs = 5 * 60_000;
-// 要求を送ってから Worker が started を返すまでの上限。
-// Worker は onmessage の最初で started を送るので、これが遅れるのは Worker のイベントループが generate の外の処理で
-// 塞がっているときで、そのままでは生成のタイマーも張られず止まり続ける。メインスレッドが塞がった分は setDeadline が見直す
+// started は onmessage の最初で送るので、遅れるのは Worker のイベントループが generate の外で塞がっているとき
 const startTimeoutMs = 5_000;
-// 1 回の生成の上限。Worker が started を送ってから数える（無限ループや極端に遅い入力を止める）
+// 生成の上限。started から数える（Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）
 const generateTimeoutMs = 10_000;
-// タイマーが期限からこれ（ms）より遅れたら、メインスレッドが塞がっていたとみなし、
-// 届いている Worker の応答を先に処理させるため reviewDelayMs だけ待って 1 回だけ見直す（応答とタイマーの順は決まっていない）
+// 期限から lateThresholdMs より遅れたらメインスレッドが塞がっていたとみなし、1 回だけ見直す。
+// 届いている Worker の応答とタイマーのどちらが先に処理されるかは決まっていないため
 const lateThresholdMs = 50;
 const reviewDelayMs = 200;
 
@@ -34,8 +30,7 @@ function setDeadline(ms: number, onExpire: () => void): { cancel(): void } {
   return { cancel: () => clearTimeout(id) };
 }
 
-// Worker のスクリプト（ハッシュ付きの名前）は、新しい版を公開すると消える。古いページが読もうとすると
-// SPA のフォールバックで index.html が返り、構文エラーになる。再試行しても同じ URL なので、再読み込みを勧める
+// ハッシュ付きの Worker のスクリプトは新しい版の公開で消え、古いページには SPA のフォールバックの index.html が返る
 const reloadHint = "新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください";
 
 interface Request {
@@ -47,35 +42,23 @@ interface Running extends Request {
   timer?: { cancel(): void };
 }
 
-// コアの Web Worker とのやりとり。
-// 同時に送る要求は 1 件だけで、まだ送っていない要求は最新の 1 件だけ持つ（新しい要求で上書きする）。
-// 実行中の要求は新しい要求が来ても止めず、タイムアウトのときだけ止める
+// 送る要求は同時に 1 件、未着手は最新の 1 件だけ持つ。実行中の要求はタイムアウトのときだけ止める
 export function useCore() {
   const version = ref<string>();
   const result = shallowRef<GenerateResult>();
-  // 直近の要求の失敗（入力エラー・panic・タイムアウト）。次に成功したら消す
   const lastError = ref<string>();
-  // Worker を使えない（初期化の失敗か、生成していないときに Worker が落ちた）。retry で作り直すまで要求を送らない
+  // Worker を使えない。retry まで要求を送らない
   const fatal = ref<string>();
   const busy = ref(false);
-  // 初期化のあいだに読み込んだ core.wasm のバイト数。読み込みが終われば undefined
   const loadedBytes = ref<number>();
-  // result を作った入力、最後に頼まれた入力、lastError を起こした入力
   const resultJSON = ref<string>();
   const latestJSON = ref<string>();
   const failedJSON = ref<string>();
-  // 失敗の文。ふだんは次の結果が届くまで出し、届けば消える（入力を変えても、その要求の結果を待つあいだは直前の失敗を示す）。
-  // fatal のあいだは要求が送られず、再試行まで消えないので、今の入力が失敗した入力のときだけ出す
-  // （入力を変えたあとまで残すと、今の入力の失敗に見える）
+  // fatal のあいだは要求が送られず失敗の文が消えないので、別の入力に変えたら出さない
   const error = computed(() =>
     fatal.value && failedJSON.value !== latestJSON.value ? undefined : lastError.value,
   );
-  // 今の入力の結果を表示できていないとき true。そのあいだ、画面は警告を隠し（今の入力のものに見えるため）、
-  // プレビューに前の入力の結果だと示す。次の 2 つのとき:
-  //   - 今の入力が失敗した。前に成功した入力がのちに panic やタイムアウトになったときも、今の入力の結果を作り直せなかったので含める
-  //     （失敗した入力から変えたなら、その要求は送られて結果を待つところなので含めない）
-  //   - fatal のあいだに入力が結果のものから変わった（要求が送られないので、結果は前の入力のまま）
-  // 生成していないときにコアが止まっただけなら、表示中の結果は今の入力のものなので含めず、fatal の文だけを出す
+  // 今の入力の結果を表示できていない（今の入力が失敗したか、fatal のあいだに入力が変わった）
   const stale = computed(
     () =>
       (Boolean(lastError.value) && failedJSON.value === latestJSON.value) ||
@@ -88,7 +71,7 @@ export function useCore() {
   let initTotalTimer: { cancel(): void } | undefined;
   let running: Running | undefined;
   let pending: Request | undefined;
-  // 作り直しの原因になった入力。同じ内容の未着手の要求は送らない（同じ panic やタイムアウトを繰り返す）
+  // 同じ panic やタイムアウトを繰り返さないよう、作り直しの原因になった入力は送り直さない
   let crashedJSON: string | undefined;
   let lastId = 0;
 
@@ -97,7 +80,6 @@ export function useCore() {
     fatal.value = undefined;
     const w = new Worker(new URL("../worker/core.worker.ts", import.meta.url));
     worker = w;
-    // 作り直したあとに古い Worker から届いたものは捨てる
     w.onmessage = (ev: MessageEvent<WorkerResponse>) => {
       if (w !== worker) return;
       try {
@@ -145,16 +127,12 @@ export function useCore() {
     loadedBytes.value = undefined;
   }
 
-  // 初期化の失敗。作り直しても同じ結果になりうるので自動では作り直さず、retry を待つ
   function fail(message: string) {
     stop();
     fatal.value = message;
   }
 
-  // panic とタイムアウト。Worker を作り直し、落ちた入力は送り直さない。
-  // 作り直しは落ちた要求 1 件につき 1 回で、落ちた入力は送り直さないので、ユーザーの入力なしには繰り返さない。
-  // 生成していないときに落ちたら（Worker の中の非同期の例外など）、作り直しても同じように落ちて
-  // 取得と作り直しを際限なく繰り返しうるので、初期化の失敗と同じく retry を待つ
+  // 生成していないときに落ちたら、作り直しても同じように落ちて際限なく繰り返しうるので retry を待つ
   function crash(message: string) {
     if (!running) {
       fail(`${message}（生成していないときにコアが止まったため、自動では作り直しません）`);
@@ -233,7 +211,6 @@ export function useCore() {
     busy.value = true;
     const msg: WorkerRequest = { kind: "generate", id: running.id, paramsJSON: req.paramsJSON };
     worker.postMessage(msg);
-    // started が届いたら、生成のタイマーに張り替える
     running.timer = setDeadline(startTimeoutMs, () =>
       crash(`コアが ${startTimeoutMs / 1000} 秒たっても生成を始めなかったため作り直しました`),
     );

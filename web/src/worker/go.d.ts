@@ -1,7 +1,6 @@
-// wasm_exec.js（TinyGo か標準 Go の）が importScripts で globalThis に置くクラス
+// wasm_exec.js が globalThis に置く
 declare class Go {
   importObject: WebAssembly.Imports;
-  // main が終わるか、標準 Go のビルドで panic すると true になる
   exited: boolean;
   run(instance: WebAssembly.Instance): Promise<unknown>;
 }

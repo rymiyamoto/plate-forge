@@ -1,7 +1,4 @@
-// メインスレッドと Web Worker（src/worker/core.worker.ts）の間で使う型
-
-// core/plate/params.go の ParseParams が読むキー。単位は mm。
-// 入力欄を空にすると v-model.number は "" を入れる。それもそのままコアへ渡し、コアのエラーとして表示する
+// core/plate/params.go の ParseParams が読むキー（mm）。空欄の "" もそのまま渡し、コアのエラーにする
 export interface PlateParams {
   widthMm: number;
   heightMm: number;
@@ -9,7 +6,7 @@ export interface PlateParams {
   raiseMm: number;
 }
 
-// core/plate/params.go の DefaultParams と同じ値
+// core/plate/params.go の DefaultParams と合わせる
 export const defaultParams: PlateParams = {
   widthMm: 170,
   heightMm: 100,
@@ -19,15 +16,14 @@ export const defaultParams: PlateParams = {
 
 export interface PlatePart {
   name: string;
-  // 1 始まり。Bambu Studio の 3MF の extruder 番号に合わせている
+  // 1 始まり（Bambu Studio の 3MF の extruder 番号）
   filament: number;
-  // インデックスなしの三角形の並び（頂点ごとに x, y, z）。mm、Z が上、底面 z=0、xy の中心が原点
+  // インデックスなしの三角形の並び。mm、Z が上、底面 z=0、xy の中心が原点
   positions: Float32Array;
 }
 
 export interface GenerateResult {
   parts: PlatePart[];
-  // core/plate/params.go の警告コード
   warnings: string[];
 }
 
@@ -40,17 +36,14 @@ export type WorkerRequest = {
 
 export type WorkerResponse =
   | { kind: "ready"; version: string }
-  // 初期化のあいだの進み。core.wasm の取得で読み込んだバイト数（展開後）。メインスレッドは受けるたびに初期化のタイマーを延ばす
+  // core.wasm の読み込んだバイト数（展開後）
   | { kind: "progress"; loaded: number }
-  // WASM・wasm_exec.js の取得や初期化に失敗した。この Worker は使えない
   | { kind: "init-error"; message: string }
-  // 生成を始める直前に送る。メインスレッドはこれを受けてからタイムアウトのタイマーを張る
+  // Worker の中のタイマーは同期の WASM 呼び出しの間は発火しないので、メインスレッドはこれを受けてからタイマーを張る
   | { kind: "started"; id: number }
   | { kind: "result"; id: number; result: GenerateResult }
-  // コアが戻り値の error で返した入力の誤り。Worker はそのまま使える
   | { kind: "input-error"; id: number; message: string }
-  // 入力エラー以外の失敗（例外、Go の終了、"generate: internal error" で始まる戻り値の error）。
-  // WASM の状態が壊れているかもしれないので Worker を作り直す
+  // 入力エラー以外の失敗。WASM の状態が壊れているかもしれないので Worker を作り直す
   | { kind: "panic"; id: number; message: string };
 
 export const warningMessages: Record<string, string> = {

@@ -9,7 +9,7 @@ const { version, result, error, fatal, stale, busy, loadedBytes, generate, retry
 
 watch(params, (p) => generate(p), { immediate: true });
 
-// 範囲の検査はコアに任せる（入力欄の min や max では入力を止められない）
+// 範囲の検査はコアに任せる（min や max では入力を止められない）
 const fields: { key: keyof PlateParams; label: string; step: number }[] = [
   { key: "widthMm", label: "幅 (mm)", step: 1 },
   { key: "heightMm", label: "高さ (mm)", step: 1 },

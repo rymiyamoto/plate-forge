@@ -4,28 +4,23 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PlatePart } from "../core/types";
 
-// stale: 今の入力の結果を表示できていない（parts は前の入力の結果か、作り直せなかった結果。useCore の stale を参照）
 const props = defineProps<{ parts: PlatePart[]; stale?: boolean }>();
 
-// フィラメント番号ごとのプレビューの色
 const filamentColors: Record<number, number> = { 1: 0xf2f2f2, 2: 0x2b6cb0 };
-// A1 mini のベッド（mm）。プレートの大きさの目安として格子を敷く
+// A1 mini のベッド（mm）
 const bedMm = 180;
 
 const container = ref<HTMLDivElement>();
 const webglError = ref<string>();
-// WebGL のコンテキストが失われているあいだ（GPU のリセットやタブの多さでブラウザが取り上げる）。戻るまで描けない
 const contextLost = ref(false);
-// 失われてからこの時間（ms）戻らなければ、再読み込みを勧める。
-// ブラウザは GPU を作り直せばふつう数秒で戻す想定で、その数倍待っても戻らなければ、戻らないものとみなす
+// 数秒で戻る想定の数倍待っても戻らなければ、再読み込みを勧める
 const contextLostHintMs = 10_000;
 const contextLostLong = ref(false);
 let contextLostTimer: ReturnType<typeof setTimeout> | undefined;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9edf2);
-// コアは mm・Z が上（スライサーと同じ）なので、カメラの上も Z にする。
-// y と z を入れ替えると鏡映になって表裏が逆になるので、座標は変えない
+// コアは Z が上。y と z を入れ替えると鏡映になるので、座標は変えずカメラの上を Z にする
 const camera = new THREE.PerspectiveCamera(40, 1, 1, 5000);
 camera.up.set(0, 0, 1);
 camera.position.set(0, -220, 200);
@@ -33,7 +28,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.5);
 sun.position.set(100, -150, 300);
 scene.add(sun);
-// GridHelper は XZ 平面に敷かれるので、X 軸まわりに回して XY 平面（z=0）にする
+// GridHelper は XZ 平面に敷かれる
 const bed = new THREE.GridHelper(bedMm, bedMm / 10, 0x8c959f, 0xc8d1da);
 bed.rotation.x = Math.PI / 2;
 scene.add(bed);
@@ -43,7 +38,7 @@ scene.add(meshes);
 let renderer: THREE.WebGLRenderer | undefined;
 let controls: OrbitControls | undefined;
 let observer: ResizeObserver | undefined;
-// 最初に描いたときだけカメラを合わせ、パラメータを変えるたびに視点を戻さない
+// パラメータを変えるたびに視点を戻さない
 let framed = false;
 
 function render() {
@@ -90,8 +85,7 @@ function onContextLost() {
   contextLostTimer = setTimeout(() => (contextLostLong.value = true), contextLostHintMs);
 }
 
-// three.js は戻ったときに自分の状態を作り直すが、描き直しはしないので、ここで描く
-// （three.js のリスナーが先に登録されているので、こちらはその後に呼ばれる）
+// three.js は状態を作り直すが描き直さない（three.js のリスナーが先に呼ばれる）
 function onContextRestored() {
   contextLost.value = false;
   contextLostLong.value = false;

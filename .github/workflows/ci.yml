@@ -91,7 +91,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # web が読む WASM は TinyGo で作るので、tinygo のジョブと同じ版をそろえる
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.x"
@@ -117,6 +116,5 @@ jobs:
       - name: 型検査
         run: make web-typecheck
 
-      # TinyGo の WASM を web/public/wasm に作ってから Vite でビルドする
       - name: 配信用のビルド
         run: make build

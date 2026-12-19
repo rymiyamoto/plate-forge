@@ -5,11 +5,11 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 export default defineConfig({
   plugins: [vue(), cloudflare()],
   worker: {
-    // src/worker/core.worker.ts はクラシックな Worker（importScripts を使う）
+    // core.worker.ts は importScripts を使うクラシックな Worker
     format: "iife",
   },
   build: {
-    // three.js だけで minify 後に 500 kB ほどある
+    // three.js だけで minify 後に約 500 kB
     chunkSizeWarningLimit: 800,
   },
 });
