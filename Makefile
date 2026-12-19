@@ -32,14 +32,14 @@ require = $(if $(strip $($(1))),,$(error $(1) が空))
 # WASM_DIR はシェルに単引用符で渡し、` や " をシェルに解釈させない（中の ' は '\'' にする）
 SQ := '
 WASM_DIR_SH = '$(subst $(SQ),$(SQ)\$(SQ)$(SQ),$(WASM_DIR))'
-# wasm・clean（と wasm を経由する smoke）では、次の WASM_DIR を止める。
-# どれも $(WASM_DIR) を展開する前に、展開しない $(value WASM_DIR) で確かめる（展開すると、値に書かれた $(shell ...) などが止まる前に走る）。
-# WASM_DIR を使わないターゲット（test・lint・wasm-std・smoke-std）では確かめず、
-# 引数に書いた $(...) は make がレシピの環境へ書き出すときに展開する:
+# wasm・clean（と wasm を経由する smoke）では、次の WASM_DIR を止める:
 #   - 環境変数から来たもの
 #   - $ を含むもの。make が展開してしまい、別の場所に作用する
 #   - 空のもの
 #   - ~ で始まるもの。シェルによっては（zsh の make WASM_DIR=~/x など）展開されないまま届き、リポジトリ直下に ~ ができる
+# どれも $(WASM_DIR) を展開する前に、展開しない $(value WASM_DIR) で確かめる（展開すると、値に書かれた $(shell ...) などが止まる前に走る）。
+# WASM_DIR を使わないターゲット（test・lint・wasm-std・smoke-std）では確かめず、
+# 引数に書いた $(...) は make がレシピの環境へ書き出すときに展開する
 require_wasm_dir = \
 	$(if $(filter environment%,$(origin WASM_DIR)),$(error WASM_DIR は make の引数で渡す（make wasm WASM_DIR=...）)) \
 	$(if $(findstring $$,$(value WASM_DIR)),$(error WASM_DIR に $$ は使えない)) \
