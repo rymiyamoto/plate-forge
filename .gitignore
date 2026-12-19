@@ -160,4 +160,5 @@ vite.config.ts.timestamp-*
 /core/**/*.test
 
 # make wasm・wasm-std の成果物
+*.wasm
 /bin/
