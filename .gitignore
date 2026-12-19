@@ -157,4 +157,4 @@ vite.config.ts.timestamp-*
 .nx/migrate-runs
 
 # go test -c の成果物
-*.test
+/core/**/*.test

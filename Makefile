@@ -2,6 +2,10 @@
 # GO は PATH 上のコマンド名か絶対パス（レシピは core で動くので相対パスは不可）
 GO ?= go
 GO_TEST_FLAGS ?=
+# $ を含む値は make が展開して別のコマンドが走りうるので、展開する前に止める
+ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)),)
+$(error GO・GO_TEST_FLAGS に $$ は使えない)
+endif
 
 # レシピはカレントディレクトリからの相対パスで動くので、リポジトリの最上位以外では止める
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
