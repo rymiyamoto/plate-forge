@@ -1,13 +1,13 @@
 import { computed, onScopeDispose, ref, shallowRef } from "vue";
 import type { GenerateResult, PlateParams, WorkerRequest, WorkerResponse } from "../core/types";
 
-// 初期化で Worker から何も届かない上限。progress が届くたびに数え直す
+// Worker から何も届かない時間で数え、progress が届くたびに数え直す
 const initIdleTimeoutMs = 15_000;
-// 初期化の全体の上限。約 50 kbit/s でも 5 分で約 1.8 MiB 読める
+// 約 50 kbit/s でも 5 分で約 1.8 MiB 読める
 const initTotalTimeoutMs = 5 * 60_000;
 // Worker は onmessage の最初で started を送るので、遅れるのは Worker のイベントループが generate の外で塞がっているとき
 const startTimeoutMs = 5_000;
-// 生成の上限。started から数える（Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）
+// started から数える（Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）
 const generateTimeoutMs = 10_000;
 // 期限から lateThresholdMs より遅れたらメインスレッドが塞がっていたとみなし、1 回だけ見直す。
 // 届いている Worker の応答とタイマーのどちらが先に処理されるかは決まっていないため

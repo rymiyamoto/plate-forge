@@ -165,7 +165,6 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     const result = toResult(raw);
     post({ kind: "result", id, result }, result.parts.map((p) => p.positions.buffer));
   } catch (e) {
-    // 入力エラー以外はすべて panic として扱う
     post({ kind: "panic", id, message: describe(e) });
   }
 };
