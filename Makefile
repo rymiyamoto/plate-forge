@@ -7,6 +7,7 @@ NODE ?= node
 override WASM_DIR_BIN := bin/wasm
 override WASM_DIR_WEB := web/public/wasm
 WASM_DIR ?= bin/wasm
+# 引数の値はレシピの環境へ書き出すときに展開されるので書き出さない
 unexport WASM_DIR
 # 値は展開せずに文字列で比べ、レシピは許可した定数の WASM_OUT だけを使う
 override WASM_OUT :=
@@ -36,10 +37,11 @@ override require_wasm_dir = \
 override no_link = p= && for c in $(subst /, ,$(1)); do p="$${p:+$$p/}$$c"; \
 	[ ! -L "$$p" ] || { echo "$$p がシンボリックリンク" >&2; exit 1; }; done
 
-# make 3.81 は -e を付けられないので、守りの検査とそのあとの処理は && でつなぐ
+# make 3.81 は -e を付けられないので、書き込む処理は守りの検査と && でつなぐ
 override SHELL := /bin/sh
 override .SHELLFLAGS := -c
 unexport CDPATH
+# smoke は成果物を読むので、-j でも書いた順に動かす
 .NOTPARALLEL:
 
 # 成果物 $(1) が core の .go（テストを除く）・go.mod・go.sum・ディレクトリより古ければ止める。mtime だけを見るので、
@@ -82,9 +84,10 @@ test:
 	$(call have,$(GO))
 	cd ./core && $(GO) test $(GO_TEST_FLAGS) ./...
 
-# 元のモードを写さず、失敗しても半端なものを $(2) に残さない
+# 元が読み取り専用でも上書きできるようモードを写さず、失敗しても半端なものを $(2) に残さない
 override put_js = rm -f -- "$(2)" "$(2).tmp" && cat "$(1)" > "$(2).tmp" && mv -f -- "$(2).tmp" "$(2)"
 
+# TinyGo は GO でなく PATH の go を使う。GOTOOLCHAIN=local で go.mod による toolchain の取得をさせない
 wasm:
 	$(call require,TINYGO)
 	$(require_wasm_dir)
