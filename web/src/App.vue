@@ -5,7 +5,7 @@ import { useCore } from "./composables/useCore";
 import { defaultParams, warningMessages, type PlateParams } from "./core/types";
 
 const params = reactive<PlateParams>({ ...defaultParams });
-const { version, result, error, fatal, stale, busy, generate, retry } = useCore();
+const { version, result, error, fatal, stale, busy, loadedBytes, generate, retry } = useCore();
 
 watch(params, (p) => generate(p), { immediate: true });
 
@@ -35,7 +35,9 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
         <li v-for="w in result.warnings" :key="w">{{ warningMessages[w] ?? w }}</li>
       </ul>
       <p class="meta">
-        core {{ version ?? "読み込み中…" }}<span v-if="busy">・生成中…</span>
+        core {{ version ?? "読み込み中…"
+        }}<span v-if="version === undefined && loadedBytes !== undefined"> {{ Math.round(loadedBytes / 1024) }} KB</span
+        ><span v-if="busy">・生成中…</span>
       </p>
     </aside>
     <main class="view">

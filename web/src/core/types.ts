@@ -40,6 +40,8 @@ export type WorkerRequest = {
 
 export type WorkerResponse =
   | { kind: "ready"; version: string }
+  // 初期化のあいだの進み。core.wasm の取得で読み込んだバイト数（展開後）。メインスレッドは受けるたびに初期化のタイマーを延ばす
+  | { kind: "progress"; loaded: number }
   // WASM・wasm_exec.js の取得や初期化に失敗した。この Worker は使えない
   | { kind: "init-error"; message: string }
   // 生成を始める直前に送る。メインスレッドはこれを受けてからタイムアウトのタイマーを張る
@@ -47,7 +49,8 @@ export type WorkerResponse =
   | { kind: "result"; id: number; result: GenerateResult }
   // コアが戻り値の error で返した入力の誤り。Worker はそのまま使える
   | { kind: "input-error"; id: number; message: string }
-  // 戻り値の error 以外の失敗（例外や Go の終了）。WASM の状態が壊れているかもしれないので Worker を作り直す
+  // 入力エラー以外の失敗（例外、Go の終了、"generate: internal error" で始まる戻り値の error）。
+  // WASM の状態が壊れているかもしれないので Worker を作り直す
   | { kind: "panic"; id: number; message: string };
 
 export const warningMessages: Record<string, string> = {

@@ -22,8 +22,10 @@ declare const self: DedicatedWorkerGlobalScope & { plateForge?: CoreApi };
 // クラシックな Worker では開発サーバーが import.meta を置き換えないので、import.meta.env.BASE_URL は使えない
 const wasmExecUrl = "/wasm/wasm_exec.js";
 const wasmUrl = "/wasm/core.wasm";
-// 取得の失敗の多くは、開発中に WASM を作っていないか、公開版で古いページが消えた版のファイルを読もうとしたとき
-const loadHint = "開発中なら make web-wasm で web/public/wasm を作ってから再試行し、公開版ならページを再読み込みして新しい版にしてください";
+// 取得の失敗の多くは、開発中に make web-wasm を流していないか、公開版でファイルが無い・置き換えの途中（デプロイの最中、
+// 通信が途中で切れた）のとき。ファイルが無いと SPA のフォールバックで index.html が 200 で返る。
+// ファイル名に版を入れていないので、古いページが新しい core.wasm を読む（またはその逆の）版の食い違いは検知しない
+const loadHint = "開発中なら make web-wasm で web/public/wasm を作ってから再試行してください。公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください";
 // コア（core/cmd/wasm/main.go）は recover できた panic を、この接頭辞の error として戻り値で返す。
 // 標準 Go のビルドや recover が効く版の TinyGo（0.43 以上）ではこちらで返るので、入力エラーではなく panic として扱う
 const internalErrorPrefix = "generate: internal error";
@@ -45,13 +47,44 @@ let memory: WebAssembly.Memory | undefined;
 // SPA のフォールバックで、消えた古い WASM の代わりに index.html が 200 で返ることがあるので、
 // ステータスに加えて先頭のマジックバイト（\0asm）で確かめる。
 // Content-Type は配信のしかたで application/wasm にならないこともあるので、エラー文に添えるだけにする
+// 遅い回線でも、進んでいるあいだはメインスレッドの初期化のタイマーが切れないよう、読み込んだバイト数を送る。
+// 送りすぎないよう間を空ける（ms）
+const progressIntervalMs = 250;
+
+async function readWithProgress(res: Response): Promise<ArrayBuffer> {
+  if (!res.body) return res.arrayBuffer();
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  let lastPost = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.byteLength;
+    const now = Date.now();
+    if (now - lastPost >= progressIntervalMs) {
+      lastPost = now;
+      post({ kind: "progress", loaded });
+    }
+  }
+  const out = new Uint8Array(loaded);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  post({ kind: "progress", loaded });
+  return out.buffer;
+}
+
 async function fetchWasm(): Promise<ArrayBuffer> {
   let res: Response;
   let buf: ArrayBuffer;
   try {
     res = await fetch(wasmUrl);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    buf = await res.arrayBuffer();
+    buf = await readWithProgress(res);
   } catch (e) {
     throw new Error(`${wasmUrl} を取得できませんでした（${describe(e)}）。${loadHint}`);
   }
@@ -99,7 +132,7 @@ function toResult(raw: unknown): GenerateResult {
   if (!Array.isArray(r.parts) || !Array.isArray(r.warnings)) throw new Error("コアの戻り値の形が想定と違います");
   const parts: PlatePart[] = r.parts.map((p: PlatePart) => {
     if (!(p.positions instanceof Float32Array)) throw new Error("positions が Float32Array ではありません");
-    // WASM のメモリのビューを転送すると WASM のメモリごと切り離されるので、そのときはコピーする
+    // WebAssembly.Memory の buffer は転送できない（DataCloneError）ので、WASM のメモリのビューならコピーして渡す
     const positions = p.positions.buffer === memory?.buffer ? p.positions.slice() : p.positions;
     return { name: String(p.name), filament: Number(p.filament), positions };
   });
@@ -126,7 +159,8 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     const result = toResult(raw);
     post({ kind: "result", id, result }, result.parts.map((p) => p.positions.buffer));
   } catch (e) {
-    // 戻り値の error 以外の失敗は RuntimeError・RangeError などの種類によらず panic として扱う
+    // 入力エラー以外の失敗（RuntimeError・RangeError などの例外、go.exited、"generate: internal error" で始まる戻り値の error）は、
+    // 種類によらず panic として扱う
     post({ kind: "panic", id, message: describe(e) });
   }
 };

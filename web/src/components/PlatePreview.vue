@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PlatePart } from "../core/types";
 
-// stale: parts が前の入力の結果（今の入力は失敗した）
+// stale: 今の入力の結果を表示できていない（parts は前の入力の結果か、作り直せなかった結果。useCore の stale を参照）
 const props = defineProps<{ parts: PlatePart[]; stale?: boolean }>();
 
 // フィラメント番号ごとのプレビューの色
@@ -14,6 +14,8 @@ const bedMm = 180;
 
 const container = ref<HTMLDivElement>();
 const webglError = ref<string>();
+// WebGL のコンテキストが失われているあいだ（GPU のリセットやタブの多さでブラウザが取り上げる）。戻るまで描けない
+const contextLost = ref(false);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9edf2);
@@ -77,6 +79,17 @@ function rebuild(parts: PlatePart[]) {
   render();
 }
 
+function onContextLost() {
+  contextLost.value = true;
+}
+
+// three.js は戻ったときに自分の状態を作り直すが、描き直しはしないので、ここで描く
+// （three.js のリスナーが先に登録されているので、こちらはその後に呼ばれる）
+function onContextRestored() {
+  contextLost.value = false;
+  render();
+}
+
 function resize() {
   const el = container.value;
   if (!el || !renderer) return;
@@ -97,6 +110,8 @@ onMounted(() => {
   }
   renderer.setPixelRatio(window.devicePixelRatio);
   el.appendChild(renderer.domElement);
+  renderer.domElement.addEventListener("webglcontextlost", onContextLost);
+  renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
   controls = new OrbitControls(camera, renderer.domElement);
   controls.addEventListener("change", render);
   observer = new ResizeObserver(resize);
@@ -109,6 +124,8 @@ watch(() => props.parts, rebuild);
 
 onBeforeUnmount(() => {
   observer?.disconnect();
+  renderer?.domElement.removeEventListener("webglcontextlost", onContextLost);
+  renderer?.domElement.removeEventListener("webglcontextrestored", onContextRestored);
   controls?.dispose();
   rebuild([]);
   bed.dispose();
@@ -119,6 +136,7 @@ onBeforeUnmount(() => {
 <template>
   <div ref="container" class="preview" :class="{ stale: stale && parts.length > 0 }">
     <p v-if="webglError" class="error" role="alert">{{ webglError }}</p>
+    <p v-else-if="contextLost" class="stale-note">3D の表示が一時的に使えなくなりました。戻るのを待っています</p>
     <p v-else-if="stale && parts.length > 0" class="stale-note">前の入力の結果を表示しています</p>
   </div>
 </template>

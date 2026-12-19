@@ -1,8 +1,14 @@
 import { computed, onScopeDispose, ref, shallowRef } from "vue";
 import type { GenerateResult, PlateParams, WorkerRequest, WorkerResponse } from "../core/types";
 
-// Worker が ready か init-error を返すまで待つ時間。WASM の取得が止まったときに検知するため
-const initTimeoutMs = 20_000;
+// 初期化（wasm_exec.js と core.wasm の取得、WASM の準備）で、Worker から何も届かないまま待つ上限。
+// core.wasm は 1 MB ほどあり、遅い回線では取得だけで長くかかるので、全体の時間では切らない。
+// Worker は取得の進み（progress）を送り、届くたびに数え直すので、取得が止まったときだけ切れる
+const initIdleTimeoutMs = 15_000;
+// 要求を送ってから Worker が started を返すまでの上限。
+// Worker は onmessage の最初で started を送るので、これが遅れるのは Worker のイベントループが generate の外の処理で
+// 塞がっているときで、そのままでは生成のタイマーも張られず止まり続ける。メインスレッドが混んでいる分も見込んで長めにとる
+const startTimeoutMs = 5_000;
 // 1 回の生成の上限。Worker が started を送ってから数える（無限ループや極端に遅い入力を止める）
 const generateTimeoutMs = 10_000;
 
@@ -23,9 +29,11 @@ export function useCore() {
   const result = shallowRef<GenerateResult>();
   // 直近の要求の失敗（入力エラー・panic・タイムアウト）。次に成功したら消す
   const lastError = ref<string>();
-  // Worker を使えない（初期化の失敗）。retry で作り直すまで要求を送らない
+  // Worker を使えない（初期化の失敗か、生成していないときに Worker が落ちた）。retry で作り直すまで要求を送らない
   const fatal = ref<string>();
   const busy = ref(false);
+  // 初期化のあいだに読み込んだ core.wasm のバイト数。読み込みが終われば undefined
+  const loadedBytes = ref<number>();
   // result を作った入力、最後に頼まれた入力、lastError を起こした入力
   const resultJSON = ref<string>();
   const latestJSON = ref<string>();
@@ -81,7 +89,15 @@ export function useCore() {
     w.onmessageerror = () => {
       if (w === worker) crash("Worker からの応答を受け取れませんでした");
     };
-    initTimer = setTimeout(() => fail("コアの読み込みが時間内に終わりませんでした"), initTimeoutMs);
+    armInitTimer();
+  }
+
+  function armInitTimer() {
+    clearTimeout(initTimer);
+    initTimer = setTimeout(
+      () => fail(`コアの読み込みが ${initIdleTimeoutMs / 1000} 秒進まなかったため止めました`),
+      initIdleTimeoutMs,
+    );
   }
 
   function stop() {
@@ -92,6 +108,7 @@ export function useCore() {
     if (running) clearTimeout(running.timer);
     running = undefined;
     busy.value = false;
+    loadedBytes.value = undefined;
   }
 
   // 初期化の失敗。作り直しても同じ結果になりうるので自動では作り直さず、retry を待つ
@@ -118,8 +135,14 @@ export function useCore() {
 
   function onMessage(msg: WorkerResponse) {
     switch (msg.kind) {
+      case "progress":
+        if (ready) return;
+        loadedBytes.value = msg.loaded;
+        armInitTimer();
+        return;
       case "ready":
         clearTimeout(initTimer);
+        loadedBytes.value = undefined;
         ready = true;
         version.value = msg.version;
         if (pending && pending.paramsJSON === crashedJSON) pending = undefined;
@@ -131,6 +154,7 @@ export function useCore() {
         return;
       case "started":
         if (!running || msg.id !== running.id) return;
+        clearTimeout(running.timer);
         running.timer = setTimeout(
           () => crash(`生成が ${generateTimeoutMs / 1000} 秒で終わらなかったため止めました`),
           generateTimeoutMs,
@@ -176,6 +200,11 @@ export function useCore() {
     busy.value = true;
     const msg: WorkerRequest = { kind: "generate", id: running.id, paramsJSON: req.paramsJSON };
     worker.postMessage(msg);
+    // started が届いたら、生成のタイマーに張り替える
+    running.timer = setTimeout(
+      () => crash(`コアが ${startTimeoutMs / 1000} 秒たっても生成を始めなかったため作り直しました`),
+      startTimeoutMs,
+    );
   }
 
   function generate(params: PlateParams) {
@@ -193,5 +222,5 @@ export function useCore() {
   start();
   onScopeDispose(stop);
 
-  return { version, result, error, fatal, stale, busy, generate, retry };
+  return { version, result, error, fatal, stale, busy, loadedBytes, generate, retry };
 }
