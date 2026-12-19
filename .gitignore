@@ -156,8 +156,8 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 
-# plate-forge
-*.wasm
+# go test -c の成果物
+/core/**/*.test
 /bin/
 # make web-wasm の出力（core.wasm と wasm_exec.js）
 /web/public/wasm/

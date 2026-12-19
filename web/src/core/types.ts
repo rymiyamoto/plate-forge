@@ -1,4 +1,4 @@
-// core/plate/params.go の ParseParams が読むキー（mm）。空欄の "" もそのまま渡し、コアのエラーにする
+// core/params/params.go の Parse が読むキー（mm）。空欄の "" もそのまま渡し、コアのエラーにする
 export interface PlateParams {
   widthMm: number;
   heightMm: number;
@@ -6,7 +6,7 @@ export interface PlateParams {
   raiseMm: number;
 }
 
-// core/plate/params.go の DefaultParams と合わせる
+// core/params/params.go の Default と合わせる
 export const defaultParams: PlateParams = {
   widthMm: 170,
   heightMm: 100,

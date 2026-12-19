@@ -25,8 +25,8 @@ make build          # 配信用のビルド（web/.cloudflare/output）
 make web-preview    # 配信用のビルドを Workers のランタイムで開く
 make web-typecheck  # web の型検査
 make web-test       # web の単体テスト（Vitest）
-make test lint      # Go のテストと検査
-make smoke          # TinyGo の WASM の入口を Node で確かめる
+make lint go-build test  # Go の検査とテスト
+make wasm smoke     # TinyGo の WASM を作り、入口を Node で確かめる
 make web-clean      # web の成果物を消す
 ```
 
