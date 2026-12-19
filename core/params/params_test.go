@@ -1,9 +1,13 @@
 package params
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
+	"io"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -83,6 +87,12 @@ func TestParse(t *testing.T) {
 		{`{"widthMm":120}`, Params{WidthMM: 120, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
 		{`{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0}`, Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0}},
 		{"{\"baseMm\": 2.5e0}\n", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM}},
+		{"\t{\r\n\"raiseMm\"\t:\n0 ,\"baseMm\":-0.5E-1}\r\n", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: -0.05, RaiseMM: 0}},
+		// 数値の直後の空白（数値の終わりの判定に使う）
+		{"{\"baseMm\":2\t}", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
+		{"{\"baseMm\":2\n}", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
+		{"{\"baseMm\":2\r,\"raiseMm\":0 }", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: 0}},
+		{`{"widthMm":1e-400}`, Params{WidthMM: 0, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
 	}
 	for _, tt := range ok {
 		got, err := Parse([]byte(tt.in))
@@ -114,9 +124,80 @@ func TestParse(t *testing.T) {
 		`{} {}`,
 		`{}x`,
 		`{}]`,
+		`{"widthMm":1,}`,
+		`{"widthMm":1`,
+		`{"widthMm":1 `,
+		`{"widthMm":null`,
+		`{,}`,
+		`{"widthMm" 1}`,
+		`{"widthMm":1 "heightMm":2}`,
+		`{'widthMm':1}`,
+		`{widthMm:1}`,
+		`{"widthMm":01}`,
+		`{"widthMm":+1}`,
+		`{"widthMm":.5}`,
+		`{"widthMm":1.}`,
+		`{"widthMm":1e}`,
+		`{"widthMm":-}`,
+		`{"widthMm":0x10}`,
+		`{"widthMm":1_0}`,
+		`{"widthMm":NaN}`,
+		`{"widthMm":Infinity}`,
+		`{"widthMm":true}`,
+		`{"widthMm":nul}`,
+		`{"widthMm\u0000":1}`,
+		`{"width\u004dm":1}`,
+		`{"widthMm\/":1}`,
+		`{"width\x4dm":1}`,
+		`{"width\u004":1}`,
+		"{\"width\tMm\":1}",
+		"\xef\xbb\xbf{}",
+		"{}\x00",
+		"{\f}",
 	} {
 		if p, err := Parse([]byte(in)); err == nil {
 			t.Errorf("Parse(%s) = %+v, want error", in, p)
+		}
+	}
+}
+
+// smoke と画面がこの文言を使うので固定する。オフセット付きの構文エラーは接頭辞 invalid JSON だけを固定する
+func TestParseErrorMessages(t *testing.T) {
+	for _, tt := range []struct{ in, want string }{
+		{`null`, "params must be a JSON object"},
+		{`[]`, "params must be a JSON object"},
+		{`{"width":1}`, `unknown key "width"`},
+		{`{"widthMm":1,"widthMm":2}`, `duplicate key "widthMm"`},
+		{`{"widthMm":null}`, "widthMm must be a number, got null"},
+		{`{"heightMm":"1"}`, "heightMm must be a number"},
+		{`{"baseMm":-}`, "baseMm must be a number"},
+		{`{"baseMm":1.}`, "baseMm must be a number"},
+		{`{"raiseMm":1e}`, "raiseMm must be a number"},
+		{`{"widthMm":01}`, "widthMm must be a number"},
+		{`{"widthMm":-01}`, "widthMm must be a number"},
+		{`{"widthMm":0x10}`, "widthMm must be a number"},
+		{`{"widthMm":1_0}`, "widthMm must be a number"},
+		{`{"widthMm":12a}`, "widthMm must be a number"},
+		{`{"widthMm":1.5.5}`, "widthMm must be a number"},
+		{`{"widthMm":1e5e5}`, "widthMm must be a number"},
+		{`{"widthMm":1 2}`, "widthMm must be a number"},
+		{`{"widthMm":1]`, "widthMm must be a number"},
+		{`{"widthMm":nullx}`, "widthMm must be a number"},
+		{`{"widthMm":null }`, "widthMm must be a number, got null"},
+		{`{"widthMm":1e400}`, "widthMm is out of range"},
+		{`{"widthMm":-1e400}`, "widthMm is out of range"},
+		{`{} {}`, "unexpected data after the JSON object"},
+	} {
+		_, err := Parse([]byte(tt.in))
+		if err == nil || err.Error() != tt.want {
+			t.Errorf("Parse(%s): err = %v, want %q", tt.in, err, tt.want)
+		}
+	}
+
+	for _, in := range []string{`{`, `{"widthMm" 1}`, `{"widthMm":1,}`, `{"wid\th":1}`} {
+		_, err := Parse([]byte(in))
+		if err == nil || !strings.HasPrefix(err.Error(), "invalid JSON") {
+			t.Errorf("Parse(%s): err = %v, want invalid JSON …", in, err)
 		}
 	}
 }
@@ -135,11 +216,27 @@ func FuzzParse(f *testing.F) {
 		`{"widthMm":120,"WidthMm":1}`,
 		`null`,
 		`{} {}`,
+		`{"width\u004dm":1}`,
+		`{"\ud83d\ude00":1}`,
+		`{"widthMm":-0.0e+00}`,
+		`{"widthMm":01}`,
+		"\t{ \"baseMm\" : 2 }\n",
 	} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		p, err := Parse(data)
+
+		// 受理したものは encoding/json でも同じ値で受理される。
+		// 逆向きは、エスケープしたキーを受け付けない分だけ狭いので、\ を含まない入力に限って比べる
+		want, wantErr := parseWithEncodingJSON(data)
+		if err == nil && (wantErr != nil || !sameBits(p, want)) {
+			t.Fatalf("Parse(%q) = %+v, encoding/json: %+v, %v", data, p, want, wantErr)
+		}
+		if err != nil && wantErr == nil && !bytes.Contains(data, []byte(`\`)) {
+			t.Fatalf("Parse(%q): %v, encoding/json accepted %+v", data, err, want)
+		}
+
 		if err != nil {
 			if p != (Params{}) {
 				t.Fatalf("error %v with non-zero params %+v", err, p)
@@ -177,4 +274,58 @@ func FuzzParse(f *testing.F) {
 			t.Fatalf("exceeds_bed = %v for %+v", !exceeds, p)
 		}
 	})
+}
+
+func sameBits(a, b Params) bool {
+	return math.Float64bits(a.WidthMM) == math.Float64bits(b.WidthMM) &&
+		math.Float64bits(a.HeightMM) == math.Float64bits(b.HeightMM) &&
+		math.Float64bits(a.BaseMM) == math.Float64bits(b.BaseMM) &&
+		math.Float64bits(a.RaiseMM) == math.Float64bits(b.RaiseMM)
+}
+
+// parseWithEncodingJSON は Parse と同じ厳密さで encoding/json を使って読む。差分のファズの基準
+func parseWithEncodingJSON(data []byte) (Params, error) {
+	p := Default()
+	fields := map[string]*float64{
+		"widthMm":  &p.WidthMM,
+		"heightMm": &p.HeightMM,
+		"baseMm":   &p.BaseMM,
+		"raiseMm":  &p.RaiseMM,
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if tok, err := dec.Token(); err != nil {
+		return Params{}, err
+	} else if tok != json.Delim('{') {
+		return Params{}, fmt.Errorf("not an object")
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return Params{}, err
+		}
+		key, _ := tok.(string)
+		dst, ok := fields[key]
+		if !ok || seen[key] {
+			return Params{}, fmt.Errorf("unknown or duplicate key %q", key)
+		}
+		seen[key] = true
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return Params{}, err
+		}
+		if string(raw) == "null" {
+			return Params{}, fmt.Errorf("null")
+		}
+		if err := json.Unmarshal(raw, dst); err != nil {
+			return Params{}, err
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return Params{}, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return Params{}, fmt.Errorf("trailing data")
+	}
+	return p, nil
 }

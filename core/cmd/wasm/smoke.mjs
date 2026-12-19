@@ -62,6 +62,12 @@ check("警告", () =>
 check("svg に Uint8Array", () =>
   expectParts(pf.generate("{}", new Uint8Array([60, 115])), ["svg_not_supported"], [-85, -50, 0]));
 check("svg に null", () => expectParts(pf.generate("{}", null), [], [-85, -50, 0]));
+check("svg に長さ 0 の Uint8Array", () => expectParts(pf.generate("{}", new Uint8Array(0)), [], [-85, -50, 0]));
+check("svg に送り出し済みの Uint8Array", () => {
+  const svg = new Uint8Array([60, 115]);
+  structuredClone(svg, { transfer: [svg.buffer] });
+  expectParts(pf.generate("{}", svg), [], [-85, -50, 0]);
+});
 check("svg に undefined", () => expectParts(pf.generate("{}", undefined), [], [-85, -50, 0]));
 check("positions は WASM のメモリのビューではない", () => {
   const { positions } = pf.generate("{}").parts[0];

@@ -8,8 +8,12 @@
 ## 構成
 
 ```
-core/        Go のコア。plate/ がジオメトリ本体、cmd/wasm/ が JS 向けの入口（globalThis.plateForge）
-web/         Vue＋three.js のプレビュー画面。コアは src/worker/ の Web Worker の中で動かす
+core/params/    寸法の読み取り（JSON）、既定値、範囲の検査と警告
+core/mesh/      三角形の組み立て
+core/plate/     プレートの生成（ジオメトリ本体）
+core/wasmapi/   WASM の入口の補助（入力の読み取り、panic を error で返す）
+core/cmd/wasm/  JS 向けの入口（globalThis.plateForge）と Node での確認（smoke.mjs）
+web/            Vue＋three.js のプレビュー画面。コアは src/worker/ の Web Worker の中で動かす
 ```
 
 ## 手元で動かす

@@ -1,46 +1,64 @@
 # Go コアのテストと検査、WASM のビルド、web（Vite）の開発とビルド。GO・GO_TEST_FLAGS・TINYGO・NODE・NPM は引数でも環境変数でも渡せる。
-# WASM_DIR は消したり上書きしたりする場所を決めるので、引数でだけ受ける（make wasm WASM_DIR=web/public/wasm）。
 # GO・TINYGO は PATH 上のコマンド名か絶対パス（core に移って動かすので相対パスは不可）。
-# TinyGo は GO でなく PATH 上の go を使う
+# TinyGo は GO でなく PATH 上の go を使い、GOTOOLCHAIN=local で go.mod による toolchain の取得をさせない
 GO ?= go
 GO_TEST_FLAGS ?=
 TINYGO ?= tinygo
 NODE ?= node
 NPM ?= npm
+# WASM_DIR は消したり上書きしたりする場所を決めるので、WASM_DIR_BIN か WASM_DIR_WEB を引数でだけ受ける
+# （make wasm WASM_DIR=web/public/wasm）。許可リストの中の値なら MAKEFLAGS 経由でも通る。
+# 許可リストは引数や make -e の環境変数で広げられないよう override にする。web からは WASM_DIR_WEB を参照する
+override WASM_DIR_BIN := bin/wasm
+override WASM_DIR_WEB := web/public/wasm
 WASM_DIR ?= bin/wasm
+# 検査しないターゲットでも、引数の値はレシピの環境へ書き出すときに展開されるので書き出さない
+unexport WASM_DIR
+# 利用者の値は展開せずに文字列で比べ、一致したときだけ定数を WASM_OUT に入れる。レシピは WASM_OUT だけを使う
+override WASM_OUT :=
+ifeq ($(value WASM_DIR),$(WASM_DIR_BIN))
+override WASM_OUT := $(WASM_DIR_BIN)
+else ifeq ($(value WASM_DIR),$(WASM_DIR_WEB))
+override WASM_OUT := $(WASM_DIR_WEB)
+endif
 # $ を含む値は make が展開して別のコマンドが走りうるので、展開する前に止める
 ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)$(value NPM)),)
 $(error GO・GO_TEST_FLAGS・TINYGO・NODE・NPM に $$ は使えない)
 endif
 
+# 守りに使う補助の変数・マクロは、引数や make -e で差し替えられないよう override で定義する
 # レシピはカレントディレクトリからの相対パスで動くので、リポジトリの最上位以外では止める
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
 $(error リポジトリの最上位で make か make -C <repo> として実行する（別の Makefile を先に読ませない）)
 endif
-IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f core/go.mod ]; } || \
+override IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f core/go.mod ]; } || \
 	{ echo "リポジトリの最上位で実行する（make -C <repo>）: $$(pwd)" >&2; exit 1; }
 
 # 空のままだと "cd core && test ./..." がシェル組み込みの test になり、黙って成功する
-require = $(if $(strip $($(1))),,$(error $(1) が空))
-have = command -v $(1) >/dev/null || { echo "$(1) が見つからない" >&2; exit 1; }
+override require = $(if $(strip $($(1))),,$(error $(1) が空))
+override have = command -v $(1) >/dev/null || { echo "$(1) が見つからない" >&2; exit 1; }
 
-# WASM_DIR は展開する前に、環境変数から来たもの・$ を含むもの・空・~ で始まるもの（シェルが展開していない）を止める
-require_wasm_dir = \
+override need_out = [ -n "$(WASM_OUT)" ] || { echo "WASM_OUT が空" >&2; exit 1; }
+override require_wasm_dir = \
 	$(if $(filter environment%,$(origin WASM_DIR)),$(error WASM_DIR は make の引数で渡す（make wasm WASM_DIR=...）)) \
-	$(if $(findstring $$,$(value WASM_DIR)),$(error WASM_DIR に $$ は使えない)) \
-	$(if $(strip $(value WASM_DIR)),,$(error WASM_DIR が空)) \
-	$(if $(filter ~%,$(firstword $(value WASM_DIR))),$(error WASM_DIR が ~ で始まっている。絶対パスで渡す))
-SQ := '
-WASM_DIR_SH = '$(subst $(SQ),$(SQ)\$(SQ)$(SQ),$(WASM_DIR))'
+	$(if $(WASM_OUT),,$(error WASM_DIR は $(WASM_DIR_BIN) か $(WASM_DIR_WEB)))
+# リンクの先に書いたり消したりしないよう、パス $(1) の各段がシンボリックリンクなら止める
+override no_link = p= && for c in $(subst /, ,$(1)); do p="$${p:+$$p/}$$c"; \
+	[ ! -L "$$p" ] || { echo "$$p がシンボリックリンク" >&2; exit 1; }; done
 
 # 複数行のレシピは && でつなぐ（macOS の make 3.81 は -e を付けられない）
-SHELL := /bin/sh
+override SHELL := /bin/sh
+override .SHELLFLAGS := -c
+# 環境変数の CDPATH があると cd core が別の場所に入りうる
+unexport CDPATH
 # smoke はビルドの成果物を見るので、-j でも make wasm smoke と書いた順に動かす
 .NOTPARALLEL:
 
-# 成果物 $(1) が core のソースより古ければ、ビルドし直すよう $(2) を示して止める。
-# mtime だけを見る（*_test.go を除く .go・go.mod・go.sum）
-fresh = newer="$$(find core \( \( -name '*.go' ! -name '*_test.go' \) -o -name go.mod -o -name go.sum \) -newer "$(1)" -print)" && \
+# 成果物 $(1) が core のソースより古ければ、ビルドし直すよう $(2) を示して止める。toolchain やビルドのフラグの変更は見ない。
+# mtime だけを見る（*_test.go を除く .go・go.mod・go.sum と、ファイルの削除を映す .go のあるディレクトリ。
+# .go のあるディレクトリにファイルを足したり消したりすると、ファズのコーパスやエディタの一時ファイルでも古いと判断する）
+override fresh = newer="$$(find core \( \( -type d -newer "$(1)" -exec sh -c 'for f in "$$1"/*.go; do [ -e "$$f" ] && exit 0; done; exit 1' _ {} \; \) \
+	-o \( \( \( -name '*.go' ! -name '*_test.go' \) -o -name go.mod -o -name go.sum \) -newer "$(1)" \) \) -print)" && \
 	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
 .PHONY: lint fmt vet go-build test wasm wasm-std smoke smoke-std clean \
@@ -53,8 +71,8 @@ fmt:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	gofmt="$$(cd core && $(GO) env GOROOT)/bin/gofmt" && \
-	out="$$(cd core && "$$gofmt" -l .)" && \
+	gofmt="$$(cd ./core && $(GO) env GOROOT)/bin/gofmt" && \
+	out="$$(cd ./core && "$$gofmt" -l .)" && \
 	{ [ -z "$$out" ] || { echo "gofmt にかけていないファイルがある:" >&2; echo "$$out" >&2; exit 1; }; }
 
 # コアは WASM にもするので、js/wasm 向けでも vet する
@@ -62,141 +80,141 @@ vet:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	cd core && $(GO) vet ./...
-	cd core && GOOS=js GOARCH=wasm $(GO) vet ./...
+	cd ./core && $(GO) vet ./...
+	cd ./core && GOOS=js GOARCH=wasm $(GO) vet ./...
 
 # vet は通っても、タグの無いファイルが main パッケージに混ざるとネイティブのビルドが壊れるので見張る
 go-build:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	cd core && $(GO) build ./...
+	cd ./core && $(GO) build ./...
 
 test:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	cd core && $(GO) test $(GO_TEST_FLAGS) ./...
+	cd ./core && $(GO) test $(GO_TEST_FLAGS) ./...
 
-# wasm_exec.js $(1) を $(2) に置く。元は読み取り専用のことがある（GOTOOLCHAIN で取った Go、Nix の TinyGo など）ので
+# wasm_exec.js $(1) を $(2) に置く。元は読み取り専用のことがある（Nix の TinyGo など）ので
 # モードを写さず書き、途中で失敗しても半端なものや古いものが $(2) に残らないよう、先に消して一時ファイルから mv する
-put_js = rm -f -- "$(2)" "$(2).tmp" && cat "$(1)" > "$(2).tmp" && mv -f -- "$(2).tmp" "$(2)"
+override put_js = rm -f -- "$(2)" "$(2).tmp" && cat "$(1)" > "$(2).tmp" && mv -f -- "$(2).tmp" "$(2)"
 
 # wasm_exec.js はビルドした TinyGo の版に合わせて添える
 wasm:
 	$(call require,TINYGO)
 	$(require_wasm_dir)
-	$(IN_ROOT)
-	$(call have,$(TINYGO))
+	$(need_out) && \
+	$(IN_ROOT) && \
+	$(call have,$(TINYGO)) && \
+	$(call no_link,$(WASM_OUT)) && \
 	root="$$($(TINYGO) env TINYGOROOT)" && \
 	{ [ -f "$$root/targets/wasm_exec.js" ] || { echo "TinyGo の wasm_exec.js が見つからない: $$root" >&2; exit 1; }; } && \
-	mkdir -p -- $(WASM_DIR_SH) && \
-	out="$$(CDPATH= cd -- $(WASM_DIR_SH) && pwd)" && \
-	(cd core && $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
+	mkdir -p "$(WASM_OUT)" && \
+	out="$$(cd "./$(WASM_OUT)" && pwd)" && \
+	(cd ./core && GOTOOLCHAIN=local $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
 	$(call put_js,$$root/targets/wasm_exec.js,$$out/wasm_exec.js)
 
 # 標準 Go でもビルドできることを確かめる。成果物は smoke-std にだけ使い、wasm_exec.js もビルドした版のものを添える
 wasm-std:
 	$(call require,GO)
-	$(IN_ROOT)
-	$(call have,$(GO))
-	goroot="$$(cd core && $(GO) env GOROOT)" && \
+	$(IN_ROOT) && \
+	$(call have,$(GO)) && \
+	$(call no_link,bin) && \
+	goroot="$$(cd ./core && $(GO) env GOROOT)" && \
 	{ [ -n "$$goroot" ] && [ -f "$$goroot/lib/wasm/wasm_exec.js" ] || { echo "Go の wasm_exec.js が見つからない: $$goroot" >&2; exit 1; }; } && \
 	mkdir -p bin && \
-	(cd core && GOOS=js GOARCH=wasm $(GO) build -o ../bin/core-std.wasm ./cmd/wasm) && \
+	(cd ./core && GOOS=js GOARCH=wasm $(GO) build -o ../bin/core-std.wasm ./cmd/wasm) && \
 	$(call put_js,$$goroot/lib/wasm/wasm_exec.js,bin/wasm_exec-std.js)
 
 # smoke・smoke-std はビルドしない（make wasm smoke のように並べる）
 smoke:
 	$(call require,NODE)
 	$(require_wasm_dir)
-	$(IN_ROOT)
-	$(call have,$(NODE))
-	dir=$(WASM_DIR_SH) && \
-	{ [ -f "$$dir/core.wasm" ] && [ -f "$$dir/wasm_exec.js" ] || { echo "先に make wasm を流す: $$dir" >&2; exit 1; }; } && \
-	$(call fresh,$$dir/core.wasm,wasm) && \
-	$(NODE) core/cmd/wasm/smoke.mjs "$$dir/wasm_exec.js" "$$dir/core.wasm"
+	$(need_out) && \
+	$(IN_ROOT) && \
+	$(call have,$(NODE)) && \
+	{ [ -f "$(WASM_OUT)/core.wasm" ] && [ -f "$(WASM_OUT)/wasm_exec.js" ] || { echo "先に make wasm を流す: $(WASM_OUT)" >&2; exit 1; }; } && \
+	$(call fresh,$(WASM_OUT)/core.wasm,wasm) && \
+	$(NODE) core/cmd/wasm/smoke.mjs "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/core.wasm"
 
 smoke-std:
 	$(call require,NODE)
-	$(IN_ROOT)
-	$(call have,$(NODE))
-	[ -f bin/core-std.wasm ] && [ -f bin/wasm_exec-std.js ] || { echo "先に make wasm-std を流す" >&2; exit 1; }
-	$(call fresh,bin/core-std.wasm,wasm-std)
+	$(IN_ROOT) && \
+	$(call have,$(NODE)) && \
+	{ [ -f bin/core-std.wasm ] && [ -f bin/wasm_exec-std.js ] || { echo "先に make wasm-std を流す" >&2; exit 1; }; } && \
+	$(call fresh,bin/core-std.wasm,wasm-std) && \
 	$(NODE) core/cmd/wasm/smoke.mjs bin/wasm_exec-std.js bin/core-std.wasm
 
-# make が作る名前のファイルだけ消し、WASM_DIR と bin が空なら rmdir する（リンクなら rmdir しない）。
+# make が作る名前のファイルだけ消し、WASM_DIR と bin が空なら rmdir する。
 # mkdir -p で作った途中のディレクトリは、前からあったものと見分けられないので残す
 clean:
 	$(require_wasm_dir)
-	$(IN_ROOT)
-	dir=$(WASM_DIR_SH) && \
-	while case "$$dir" in */) true ;; *) false ;; esac; do dir="$${dir%/}"; done && \
-	rm -f -- bin/core-std.wasm bin/wasm_exec-std.js bin/wasm_exec-std.js.tmp \
-		"$$dir/core.wasm" "$$dir/wasm_exec.js" "$$dir/wasm_exec.js.tmp" && \
-	for d in "$$dir" bin; do \
-		[ ! -d "$$d" ] || [ -L "$$d" ] || [ -n "$$(ls -A -- "$$d")" ] || rmdir -- "$$d" || exit 1; \
+	$(need_out) && \
+	$(IN_ROOT) && \
+	$(call no_link,$(WASM_OUT)) && \
+	$(call no_link,bin) && \
+	rm -f bin/core-std.wasm bin/wasm_exec-std.js bin/wasm_exec-std.js.tmp \
+		"$(WASM_OUT)/core.wasm" "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/wasm_exec.js.tmp" && \
+	for d in "$(WASM_OUT)" bin; do \
+		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
 	done
 
-# web/public/ は Vite がそのまま配信する
-WEB_WASM_DIR := web/public/wasm
-WEB_INSTALLED = [ -d web/node_modules ] || { echo "web/node_modules がない。先に make web-install を実行する" >&2; exit 1; }
+override need_installed = [ -d web/node_modules ] || { echo "web/node_modules がない。先に make web-install を実行する" >&2; exit 1; }
 
 web-install:
 	$(call require,NPM)
-	$(IN_ROOT)
-	$(call have,$(NPM))
-	$(NPM) ci --prefix web
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(NPM) ci --prefix ./web
 
-# コマンドラインの WASM_DIR より、ここで渡す値が勝つ
+# WASM_DIR の検査は wasm に任せる。コマンドラインの WASM_DIR より、ここで渡す値が勝つ
 web-wasm:
-	$(IN_ROOT)
-	$(MAKE) wasm WASM_DIR=$(WEB_WASM_DIR)
+	$(IN_ROOT) && \
+	$(MAKE) wasm WASM_DIR=$(WASM_DIR_WEB)
 
 web-dev: web-wasm
 	$(call require,NPM)
-	$(IN_ROOT)
-	$(call have,$(NPM))
-	$(WEB_INSTALLED)
-	$(NPM) run dev --prefix web
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run dev --prefix ./web
 
 web-typecheck:
 	$(call require,NPM)
-	$(IN_ROOT)
-	$(call have,$(NPM))
-	$(WEB_INSTALLED)
-	$(NPM) run typecheck --prefix web
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run typecheck --prefix ./web
 
 web-test:
 	$(call require,NPM)
-	$(IN_ROOT)
-	$(call have,$(NPM))
-	$(WEB_INSTALLED)
-	$(NPM) run test --prefix web
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run test --prefix ./web
 
 # 出力は web/.cloudflare/output。型検査は web-typecheck で別に流す
 build: web-wasm
 	$(call require,NPM)
-	$(IN_ROOT)
-	$(call have,$(NPM))
-	$(WEB_INSTALLED)
-	$(NPM) run build --prefix web
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run build --prefix ./web
 
 web-preview: build
 	$(call require,NPM)
-	$(IN_ROOT)
-	$(call have,$(NPM))
-	$(NPM) run preview --prefix web
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(NPM) run preview --prefix ./web
 
-# リンク先の中を消さないよう、シンボリックリンクがあれば止める。
 # web/.cloudflare/state（開発サーバーやプレビューのローカルのデータ）は作り直せないことがあるので残す
 web-clean:
-	$(IN_ROOT)
-	for d in web/public $(WEB_WASM_DIR) web/.cloudflare; do \
-		[ ! -L "$$d" ] || { echo "$$d がシンボリックリンクなので消さない" >&2; exit 1; }; \
-	done && \
-	rm -f -- $(WEB_WASM_DIR)/core.wasm $(WEB_WASM_DIR)/wasm_exec.js $(WEB_WASM_DIR)/wasm_exec.js.tmp && \
-	rm -rf -- web/.cloudflare/output web/.cloudflare/types && \
-	for d in $(WEB_WASM_DIR) web/public web/.cloudflare; do \
-		[ ! -d "$$d" ] || [ -L "$$d" ] || [ -n "$$(ls -A -- "$$d")" ] || rmdir -- "$$d" || exit 1; \
+	$(IN_ROOT) && \
+	$(call no_link,$(WASM_DIR_WEB)) && \
+	$(call no_link,web/.cloudflare) && \
+	rm -f "$(WASM_DIR_WEB)/core.wasm" "$(WASM_DIR_WEB)/wasm_exec.js" "$(WASM_DIR_WEB)/wasm_exec.js.tmp" && \
+	rm -rf web/.cloudflare/output web/.cloudflare/types && \
+	for d in "$(WASM_DIR_WEB)" web/public web/.cloudflare; do \
+		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
 	done

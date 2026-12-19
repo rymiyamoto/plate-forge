@@ -158,6 +158,8 @@ vite.config.ts.timestamp-*
 
 # go test -c の成果物
 /core/**/*.test
+
+# make wasm・wasm-std の成果物
 /bin/
 # make web-wasm の出力（core.wasm と wasm_exec.js）
 /web/public/wasm/

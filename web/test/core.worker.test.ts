@@ -155,11 +155,11 @@ describe("生成", () => {
 
   it("戻り値の error は入力エラー", async () => {
     await load();
-    env.generate = () => ({ error: "generate: invalid params: widthMm" });
+    env.generate = () => ({ error: "generate: invalid params: widthMm must be a number" });
     expect(send().map((m) => m.kind)).toEqual(["started", "input-error"]);
   });
 
-  it("generate: internal error で始まる error は panic", async () => {
+  it("generate: internal error: で始まる error は panic", async () => {
     await load();
     env.generate = () => ({ error: "generate: internal error: index out of range" });
     expect(send()[1]).toMatchObject({ kind: "panic", message: "generate: internal error: index out of range" });

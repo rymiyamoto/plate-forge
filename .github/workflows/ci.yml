@@ -26,7 +26,7 @@ jobs:
         with:
           go-version-file: core/go.mod
           check-latest: true
-          # go.sum が無く、キャッシュの鍵を作れない
+          # go.mod が core/ の下にあり、依存も無いのでキャッシュしない
           cache: false
       - run: go version
       - run: make fmt
