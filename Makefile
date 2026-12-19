@@ -109,7 +109,8 @@ smoke-std:
 	[ -f bin/core-std.wasm ] || { echo "先に make wasm-std を流す" >&2; exit 1; }
 	$(NODE) core/cmd/wasm/smoke.mjs "$$(cd core && $(GO) env GOROOT)/lib/wasm/wasm_exec.js" bin/core-std.wasm
 
-# make が作る名前のファイルだけ消し、空のディレクトリを rmdir する。シンボリックリンクはたどらない
+# make が作る名前のファイルだけ消し、WASM_DIR と bin が空なら rmdir する（リンクなら rmdir しない）。
+# mkdir -p で作った途中のディレクトリは、前からあったものと見分けられないので残す
 clean:
 	$(require_wasm_dir)
 	$(IN_ROOT)

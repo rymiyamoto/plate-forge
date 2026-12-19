@@ -7,6 +7,7 @@
 //	  | { error: string }
 //	version(): string
 //
+// paramsJSON は省略した項目が既定値になり、null・知らないキーなどはエラーになる。
 // TinyGo の panic と、JS 側で投げる入力（Object.create(Uint8Array.prototype) など）は例外になる。
 // 例外のあとはメモリの状態を保証しないので、呼び出し側は Worker を作り直す
 package main
@@ -30,7 +31,8 @@ func main() {
 }
 
 func generate(_ js.Value, args []js.Value) (result any) {
-	// 標準 Go だけで効く（TinyGo 0.42 は wasm で recover できない）
+	// 標準 Go では panic が JS へ抜けるとランタイムが止まり、以後の呼び出しがすべて失敗するので error で返す。
+	// TinyGo 0.42 は wasm で recover できず、この defer は効かない
 	defer func() {
 		if r := recover(); r != nil {
 			result = errorResult(fmt.Sprintf("generate: internal error: %v", r))
