@@ -12,7 +12,7 @@
 | 三角形分割 | **earcut の Go 移植**（ISC） | 推奨 |
 | ベジェの折れ線化・SVG パス | 自前（小さい） | 推奨 |
 | ロゴ入力 | v1 は **SVG のみ**。PNG/JPG は後から追加 | 決定 |
-| フォント | **x/image/font/sfnt**（TTF/OTF）。日本語フォントを数本セルフホストし、持ち込みも可 | **要判断**（どのフォントにするか） |
+| フォント | **x/image/font/sfnt**（TTF/OTF）。日本語フォント3本をセルフホスト（既定は M PLUS Rounded 1c Bold）、持ち込みも可 | 決定 |
 | 3MF の色分け | 1オブジェクト2パーツ＋`model_settings.config` でフィラメント番号を指定（案A） | 決定（実機確認済み） |
 | 配信 | Vite＋`@cloudflare/vite-plugin`、Workers Static Assets | 推奨 |
 | JS↔WASM | Web Worker 内で実行。数値は JSON、バイナリは Uint8Array/Float32Array | 推奨 |
@@ -48,8 +48,10 @@
 - `golang.org/x/image/font/sfnt` で TTF/OTF（CFF も可）のアウトラインを取り出す。カーニングのみで、シェーピングや縦書きはしない（横書きの日本語・英数字なら問題ない）。WOFF2 は読めない。
 - 日本語フォントは 1 本あたり数 MB あるので、OFL の太めのフォントを 2〜3 本 TTF でセルフホストし、選ばれたときだけ取得してキャッシュする。ユーザーの TTF/OTF の持ち込みも受け付ける。
 - 3D プリントでは細いウェイトがつぶれやすいので、Bold 以上を基本にし、6mm 未満の日本語は警告する。
-- 候補: Noto Sans JP（Bold/Black）、M PLUS Rounded 1c（Bold）、Zen Maru Gothic（Bold）。
-- 決めてほしいこと: 同梱するフォントの顔ぶれ。
+- **決定（2026-12-19）: 3本とも同梱し、既定は M PLUS Rounded 1c Bold。**
+  - M PLUS Rounded 1c Bold（3.5 MB）、Zen Maru Gothic Bold（3.8 MB）、Noto Sans JP（配布版は可変フォントで 9.6 MB。Bold のインスタンスを切り出して使う）
+  - いずれも SIL OFL 1.1。フォントと一緒に OFL.txt を置く。生成物（STL/3MF）には OFL はかからない。サブセット化するときは、Reserved Font Name のあるフォントは名前を変える。
+  - 選ばれたときだけ取得してキャッシュするので、初回表示の重さには影響しない。
 
 ## 5. 3MF の色分け（決定: 案A）
 
