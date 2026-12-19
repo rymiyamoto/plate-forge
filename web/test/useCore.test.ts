@@ -391,12 +391,12 @@ describe("panic やタイムアウトのあとの再試行", () => {
     return s;
   }
 
-  it("再試行のあと作り直しの初期化が止まったら、再試行中を下ろして fatal だけにする", () => {
+  it("再試行のあと作り直しの初期化が止まったら、再試行中を下ろし、fatal と前の失敗の文を出す", () => {
     const { core } = retryBeforeReady();
     vi.advanceTimersByTime(15_000);
     expect(core.fatal.value).toContain("15 秒進まなかった");
     expect(core.retrying.value).toBe(false);
-    expect(core.error.value).not.toContain("再試行しています");
+    expect(core.error.value).toBe("コアの内部でエラーが起きたため作り直しました: x。入力を変えるか、再試行してください");
   });
 
   it("再試行のあと ready の前に入力を変えたら、再試行中を下ろす", () => {
