@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   go:
-    name: Go のテストと検査
+    name: Go のテストと検査、標準 Go での WASM ビルド
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -32,8 +32,41 @@ jobs:
           # 外部の依存がなく go.sum が無いので、キャッシュの鍵を作れない
           cache: false
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
       - name: gofmt と go vet
         run: make lint
 
       - name: テスト
         run: make test
+
+      - name: 標準 Go での WASM ビルドと入口の確認
+        run: make smoke-std
+
+  tinygo:
+    name: TinyGo での WASM ビルド
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # TinyGo 0.42 が受け付ける Go は 1.25〜1.27
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+
+      - uses: acifani/setup-tinygo@38000e61e8dc05c6bb81e674cb8cbc5e4bfc7d99 # v3.0.2
+        with:
+          tinygo-version: "0.42.0"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
+      - name: TinyGo での WASM ビルドと入口の確認
+        run: make smoke
