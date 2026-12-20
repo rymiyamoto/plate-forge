@@ -230,6 +230,12 @@ describe("読み込み", () => {
   it.each([
     { name: "すぐ決着する", cancel: async () => {} },
     { name: "決着しない", cancel: () => Promise.withResolvers<never>().promise },
+    {
+      name: "失敗する",
+      cancel: async () => {
+        throw new Error("x");
+      },
+    },
   ])(
     "Content-Length が 8 MiB より大きくても 8 MiB で止める（取り消しが $name）",
     async ({ cancel }) => {

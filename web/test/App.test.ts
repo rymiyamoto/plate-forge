@@ -4,17 +4,17 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 
-import type { useCore } from "../src/composables/useCore";
+import type { Core } from "../src/composables/useCore";
 import type { GenerateResult, PlateParams } from "../src/core/types";
 
-const core = vi.hoisted(() => ({}) as Record<string, unknown>);
+const core = vi.hoisted(() => ({}) as Partial<Core>);
 
 vi.mock(import("../src/composables/useCore"), () => ({
   // 使う値だけを setup で入れる
-  useCore: () => core as unknown as ReturnType<typeof useCore>,
+  useCore: () => core as Core,
 }));
 
-async function setup(stale: boolean, extra: Record<string, unknown> = {}) {
+async function setup(stale: boolean, extra: Partial<Record<keyof Core, unknown>> = {}) {
   const result: GenerateResult = { parts: [], warnings: ["svg_not_supported"] };
   Object.assign(core, {
     version: ref("v"),
