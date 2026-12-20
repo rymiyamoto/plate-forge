@@ -18,7 +18,8 @@ const wasmExecUrl = "/wasm/wasm_exec.js";
 const wasmUrl = "/wasm/core.wasm";
 // 名前が固定なので、ファイルが無いのは make web-wasm を流していないときくらい（SPA のフォールバックで index.html が返る）。
 // wasm_exec.js と core.wasm の TinyGo の版が食い違うと、読み込みで落ちることがある（版は見ていない）
-const loadHint = "開発中なら make web-wasm で web/public/wasm を作ってから再試行してください。公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください";
+const loadHint =
+  "開発中なら make web-wasm で web/public/wasm を作ってから再試行してください。公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください";
 // core/wasmapi の Recover と core/cmd/wasm の generate が panic を error で返すときの接頭辞
 const internalErrorPrefix = "generate: internal error:";
 
@@ -48,7 +49,10 @@ async function readWithProgress(res: Response): Promise<ArrayBuffer> {
   // 圧縮されていると Content-Length は圧縮後の大きさになるので、圧縮されていないときだけ使う
   const encoding = res.headers.get("Content-Encoding");
   const length = Number(res.headers.get("Content-Length"));
-  const limit = (!encoding || encoding === "identity") && length > 0 ? Math.min(length, maxWasmBytes) : maxWasmBytes;
+  const limit =
+    (!encoding || encoding === "identity") && length > 0
+      ? Math.min(length, maxWasmBytes)
+      : maxWasmBytes;
   if (!res.body) {
     if (length > limit) throw tooLarge(limit);
     const buf = await res.arrayBuffer();
@@ -98,7 +102,13 @@ async function fetchWasm(): Promise<ArrayBuffer> {
   }
   const type = res.headers.get("Content-Type") ?? "なし";
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
-  if (head.length < 4 || head[0] !== 0x00 || head[1] !== 0x61 || head[2] !== 0x73 || head[3] !== 0x6d) {
+  if (
+    head.length < 4 ||
+    head[0] !== 0x00 ||
+    head[1] !== 0x61 ||
+    head[2] !== 0x73 ||
+    head[3] !== 0x6d
+  ) {
     throw new Error(`${wasmUrl} が WASM ではありません（Content-Type: ${type}）。${loadHint}`);
   }
   return buf;
@@ -130,14 +140,17 @@ async function load(): Promise<string> {
 
 load().then(
   (version) => post({ kind: "ready", version }),
-  (e: unknown) => post({ kind: "init-error", message: `コアの読み込みに失敗しました: ${describe(e)}` }),
+  (e: unknown) =>
+    post({ kind: "init-error", message: `コアの読み込みに失敗しました: ${describe(e)}` }),
 );
 
 function toResult(raw: unknown): GenerateResult {
   const r = raw as { parts?: unknown; warnings?: unknown };
-  if (!Array.isArray(r.parts) || !Array.isArray(r.warnings)) throw new Error("コアの戻り値の形が想定と違います");
+  if (!Array.isArray(r.parts) || !Array.isArray(r.warnings))
+    throw new Error("コアの戻り値の形が想定と違います");
   const parts: PlatePart[] = r.parts.map((p: PlatePart) => {
-    if (!(p.positions instanceof Float32Array)) throw new Error("positions が Float32Array ではありません");
+    if (!(p.positions instanceof Float32Array))
+      throw new Error("positions が Float32Array ではありません");
     // WebAssembly.Memory の buffer は転送できない（DataCloneError）
     const positions = p.positions.buffer === memory?.buffer ? p.positions.slice() : p.positions;
     return { name: String(p.name), filament: Number(p.filament), positions };
@@ -163,7 +176,10 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
       return;
     }
     const result = toResult(raw);
-    post({ kind: "result", id, result }, result.parts.map((p) => p.positions.buffer));
+    post(
+      { kind: "result", id, result },
+      result.parts.map((p) => p.positions.buffer),
+    );
   } catch (e) {
     post({ kind: "panic", id, message: describe(e) });
   }

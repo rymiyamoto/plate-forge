@@ -141,7 +141,8 @@ onBeforeUnmount(() => {
   <div ref="container" class="preview" :class="{ stale: stale && parts.length > 0 }">
     <p v-if="webglError" class="error" role="alert">{{ webglError }}</p>
     <p v-else-if="contextLost" class="stale-note">
-      <template v-if="contextLostLong">3D の表示が使えなくなり、戻りません。ページを再読み込みしてください</template>
+      <template v-if="contextLostLong"
+      >3D の表示が使えなくなり、戻りません。ページを再読み込みしてください</template>
       <template v-else>3D の表示が一時的に使えなくなりました。戻るのを待っています</template>
     </p>
     <p v-else-if="stale && parts.length > 0" class="stale-note">前の入力の結果を表示しています</p>

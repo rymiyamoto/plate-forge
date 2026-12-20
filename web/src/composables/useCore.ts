@@ -31,7 +31,8 @@ function setDeadline(ms: number, onExpire: () => void): { cancel(): void } {
 }
 
 // ハッシュ付きの Worker のスクリプトは新しい版の公開で消え、古いページには SPA のフォールバックの index.html が返る
-const reloadHint = "新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください";
+const reloadHint =
+  "新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください";
 
 interface Request {
   paramsJSON: string;
@@ -71,7 +72,10 @@ export function useCore() {
   const retryable = computed(
     () =>
       Boolean(fatal.value) ||
-      (crashed.value && !busy.value && Boolean(lastError.value) && failedJSON.value === latestJSON.value),
+      (crashed.value &&
+        !busy.value &&
+        Boolean(lastError.value) &&
+        failedJSON.value === latestJSON.value),
   );
 
   let worker: Worker | undefined;
@@ -256,5 +260,17 @@ export function useCore() {
   start();
   onScopeDispose(stop);
 
-  return { version, result, error, fatal, stale, busy, retryable, retrying, loadedBytes, generate, retry };
+  return {
+    version,
+    result,
+    error,
+    fatal,
+    stale,
+    busy,
+    retryable,
+    retrying,
+    loadedBytes,
+    generate,
+    retry,
+  };
 }

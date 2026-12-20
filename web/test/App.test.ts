@@ -48,13 +48,20 @@ describe("入力欄", () => {
 
 describe("エラーの再試行", () => {
   it("再試行できるエラーにはボタンを出し、押すと retry を呼ぶ", async () => {
-    const wrapper = await setup(true, { error: ref("止めました。入力を変えるか、再試行してください"), retryable: ref(true) });
+    const wrapper = await setup(true, {
+      error: ref("止めました。入力を変えるか、再試行してください"),
+      retryable: ref(true),
+    });
     await wrapper.get("button").trigger("click");
     expect(core.retry).toHaveBeenCalledOnce();
   });
 
   it("fatal のときは、再試行できても再試行のボタンは 1 つ", async () => {
-    const wrapper = await setup(true, { fatal: ref("止まりました"), error: ref("止めました"), retryable: ref(true) });
+    const wrapper = await setup(true, {
+      fatal: ref("止まりました"),
+      error: ref("止めました"),
+      retryable: ref(true),
+    });
     expect(wrapper.findAll("button")).toHaveLength(1);
   });
 

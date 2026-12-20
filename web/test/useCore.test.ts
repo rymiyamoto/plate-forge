@@ -142,7 +142,8 @@ describe.each([
     },
     advance: (ms: number) => vi.advanceTimersByTime(ms),
     expired: (core: ReturnType<typeof useCore>) =>
-      workers().length === 2 && Boolean(core.error.value?.includes("5 秒たっても生成を始めなかった")),
+      workers().length === 2 &&
+      Boolean(core.error.value?.includes("5 秒たっても生成を始めなかった")),
   },
   {
     name: "生成の 10 秒",
@@ -176,7 +177,8 @@ describe.each([
         last().emit({ kind: "progress", loaded: 1 });
       }
     },
-    expired: (core: ReturnType<typeof useCore>) => Boolean(core.fatal.value?.includes("5 分")) && last().terminated,
+    expired: (core: ReturnType<typeof useCore>) =>
+      Boolean(core.fatal.value?.includes("5 分")) && last().terminated,
   },
 ])("$name", ({ ms, arrange, advance, expired }) => {
   it.each([
@@ -244,7 +246,6 @@ describe("メインスレッドが塞がったときのタイマー", () => {
     expect(workers()).toHaveLength(1);
     expect(core.busy.value).toBe(true);
   });
-
 });
 
 describe("初期化", () => {
@@ -262,7 +263,10 @@ describe("初期化", () => {
 
   it("ready の前の onerror は再読み込みを勧め、句点を重ねない", () => {
     const { core } = setup();
-    last().onerror?.({ message: "Uncaught SyntaxError: Unexpected token '<'.", preventDefault() {} });
+    last().onerror?.({
+      message: "Uncaught SyntaxError: Unexpected token '<'.",
+      preventDefault() {},
+    });
     expect(core.fatal.value).toMatch(/'<'。新しい版/);
     expect(core.fatal.value).toContain("ページを再読み込み");
   });
@@ -281,9 +285,24 @@ describe("fatal のあいだの表示", () => {
   }
 
   it.each([
-    { name: "失敗した入力のままなら失敗の文と stale を出す", next: undefined, error: "bad", stale: true },
-    { name: "結果の入力へ戻すと stale も失敗の文も消える", next: 200, error: undefined, stale: false },
-    { name: "第 3 の入力では stale だが、前の失敗の文は出さない", next: 120, error: undefined, stale: true },
+    {
+      name: "失敗した入力のままなら失敗の文と stale を出す",
+      next: undefined,
+      error: "bad",
+      stale: true,
+    },
+    {
+      name: "結果の入力へ戻すと stale も失敗の文も消える",
+      next: 200,
+      error: undefined,
+      stale: false,
+    },
+    {
+      name: "第 3 の入力では stale だが、前の失敗の文は出さない",
+      next: 120,
+      error: undefined,
+      stale: true,
+    },
   ])("$name", ({ next, error, stale }) => {
     const core = failThenFatal();
     if (next !== undefined) core.generate(params(next));
@@ -427,7 +446,9 @@ describe("panic やタイムアウトのあとの再試行", () => {
     vi.advanceTimersByTime(15_000);
     expect(core.fatal.value).toContain("15 秒進まなかった");
     expect(core.retrying.value).toBe(false);
-    expect(core.error.value).toBe("コアの内部でエラーが起きたため作り直しました: x。入力を変えるか、再試行してください");
+    expect(core.error.value).toBe(
+      "コアの内部でエラーが起きたため作り直しました: x。入力を変えるか、再試行してください",
+    );
   });
 
   it("再試行のあと ready の前に入力を変えたら、再試行中を下ろす", () => {
@@ -451,7 +472,11 @@ describe("panic やタイムアウトのあとの再試行", () => {
   it("再試行が入力エラーになったら、再試行中を下ろす", () => {
     const { core } = retryBeforeReady();
     last().emit({ kind: "ready", version: "v" });
-    last().emit({ kind: "input-error", id: lastSent().id, message: "generate: invalid params: widthMm is out of range" });
+    last().emit({
+      kind: "input-error",
+      id: lastSent().id,
+      message: "generate: invalid params: widthMm is out of range",
+    });
     expect(core.retrying.value).toBe(false);
     expect(core.error.value).toContain("out of range");
   });
@@ -460,7 +485,11 @@ describe("panic やタイムアウトのあとの再試行", () => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(1));
-    last().emit({ kind: "input-error", id: lastSent().id, message: "generate: invalid params: widthMm is out of range" });
+    last().emit({
+      kind: "input-error",
+      id: lastSent().id,
+      message: "generate: invalid params: widthMm is out of range",
+    });
     core.retry();
     expect(last().posted).toHaveLength(1);
     expect(core.busy.value).toBe(false);
@@ -498,7 +527,11 @@ describe("panic やタイムアウトのあとの再試行", () => {
     last().emit({ kind: "panic", id: lastSent().id, message: "x" });
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(2));
-    last().emit({ kind: "input-error", id: lastSent().id, message: "generate: invalid params: widthMm is out of range" });
+    last().emit({
+      kind: "input-error",
+      id: lastSent().id,
+      message: "generate: invalid params: widthMm is out of range",
+    });
     expect(core.retryable.value).toBe(false);
   });
 
@@ -516,7 +549,11 @@ describe("panic やタイムアウトのあとの再試行", () => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(1));
-    last().emit({ kind: "input-error", id: lastSent().id, message: "generate: invalid params: widthMm is out of range" });
+    last().emit({
+      kind: "input-error",
+      id: lastSent().id,
+      message: "generate: invalid params: widthMm is out of range",
+    });
     expect(core.retryable.value).toBe(false);
     core.generate(params(2));
     last().emit({ kind: "panic", id: lastSent().id, message: "x" });
