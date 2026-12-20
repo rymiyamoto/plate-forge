@@ -10,7 +10,6 @@ linters:
     - exhaustruct # 非推奨（exhaustruct_v5 に置き換え）
     - exhaustruct_v5 # ゼロ値で済むフィールドまで書かせる（ゼロ値を活かすのが Go の流儀）
     - godot # コメントは日本語で、行末に「.」を付けない
-    - godoclint # ドキュメントコメントを名前で始めるよう求めるが、このリポジトリではその書き方をしない
     - gomodguard # 非推奨（gomodguard_v2 に置き換え）
     - nlreturn # 空行の好みで、gofmt にも Google Go Style Guide にもない規則
     - noinlineerr # `if err := f(); err != nil` は Google Go Style Guide が勧める書き方
@@ -28,6 +27,17 @@ linters:
       keywords:
         - FIXME
         - BUG
+    godoclint:
+      # linters と同じく、全部有効にして合わないものだけ理由付きで外す
+      default: all
+      disable:
+        # ドキュメントコメントを名前や "Package x" で始めるよう求めるが、このリポジトリではその書き方をしない
+        # （コメントは日本語で、理由や前提だけを書く）
+        - pkg-doc
+        - start-with-name
+        # 公開した名前やパッケージすべてにコメントを求めるが、コードから読んで自明なことは書かない
+        - require-doc
+        - require-pkg-doc
     govet:
       enable-all: true
       disable:
@@ -40,10 +50,6 @@ linters:
         - empty
         - stdlib
         - generic
-    mnd:
-      ignored-numbers:
-        # 半分にする /2 は名前を付けても読みやすくならない
-        - "2"
     nolintlint:
       require-explanation: true
       require-specific: true

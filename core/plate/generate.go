@@ -34,10 +34,13 @@ func Generate(p params.Params, svg []byte) (Result, error) {
 	if len(svg) > 0 {
 		warnings = append(warnings, WarnSVGNotSupported)
 	}
+	// xy の中心を原点に置くので、幅と高さを原点の両側に半分ずつ振り分ける
+	const half = 0.5
+	halfW, halfH := p.WidthMM*half, p.HeightMM*half
 	base := Part{
 		Name:      PartBase,
 		Filament:  1,
-		Positions: mesh.Box(-p.WidthMM/2, -p.HeightMM/2, 0, p.WidthMM/2, p.HeightMM/2, p.BaseMM),
+		Positions: mesh.Box(-halfW, -halfH, 0, halfW, halfH, p.BaseMM),
 	}
 	return Result{Parts: []Part{base}, Warnings: warnings}, nil
 }

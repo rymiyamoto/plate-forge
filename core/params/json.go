@@ -72,17 +72,12 @@ func (r *reader) members(value func(key string) error) error {
 			return err
 		}
 		r.skipSpace()
-		b, ok := r.peek()
-		if !ok {
-			return r.errorf("unexpected end")
-		}
-		r.pos++
-		switch b {
-		case '}':
+		if r.skipByte('}') {
 			return nil
-		case ',':
-		default:
-			return r.errorf("expected ',' or '}'")
+		}
+		// 値を読むところで後ろが , か } か入力の終わりであることを確かめているので、ここは終わりだけ
+		if !r.skipByte(',') {
+			return r.errorf("unexpected end")
 		}
 	}
 }
@@ -129,7 +124,7 @@ func (r *reader) string() (string, error) {
 	}
 }
 
-// strconv.ParseFloat が 0x・inf・_ なども受け付けるので、先に JSON の数値の文法を確かめる
+// [strconv.ParseFloat] が 0x・inf・_ なども受け付けるので、先に JSON の数値の文法を確かめる
 func (r *reader) number(key string) (float64, error) {
 	if bytes.HasPrefix(r.data[r.pos:], []byte("null")) {
 		r.pos += len("null")
@@ -144,12 +139,10 @@ func (r *reader) number(key string) (float64, error) {
 		return 0, fmt.Errorf("%s must be a number", key)
 	}
 	v, err := strconv.ParseFloat(string(r.data[start:r.pos]), 64)
+	// 文法は確かめてあるので、ParseFloat のエラーは範囲外（ErrRange）だけになる。
 	// アンダーフローは ParseFloat でエラーにならず 0 になる
-	if errors.Is(err, strconv.ErrRange) || (v == 0 && bytes.ContainsAny(r.data[start:mantissaEnd], "123456789")) {
+	if err != nil || (v == 0 && bytes.ContainsAny(r.data[start:mantissaEnd], "123456789")) {
 		return 0, fmt.Errorf("%s is out of range", key)
-	}
-	if err != nil {
-		return 0, fmt.Errorf("%s must be a number", key)
 	}
 	return v, nil
 }

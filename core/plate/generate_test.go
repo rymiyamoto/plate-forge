@@ -78,11 +78,12 @@ func TestGenerateWarnings(t *testing.T) {
 	}
 }
 
-// 画面が文言を引くので固定する
-func TestWarningCodes(t *testing.T) {
+// 画面が警告の文言と部品の名前を引くので固定する
+func TestContractValues(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, got, want string }{
 		{name: "svg not supported", got: WarnSVGNotSupported, want: "svg_not_supported"},
+		{name: "base part", got: PartBase, want: "base"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

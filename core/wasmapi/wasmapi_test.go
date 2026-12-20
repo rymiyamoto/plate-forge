@@ -105,15 +105,6 @@ func TestFloat32Bytes(t *testing.T) {
 	}
 }
 
-// 静的解析に定数の nil や範囲外と見抜かれないよう、値は引数で受ける
-func panicWith(v any) func() string {
-	return func() string { panic(v) }
-}
-
-func at(s []string, i int) func() string {
-	return func() string { return s[i] }
-}
-
 func TestRecover(t *testing.T) {
 	t.Parallel()
 	onPanic := func(msg string) string { return "panic: " + msg }
@@ -128,11 +119,20 @@ func TestRecover(t *testing.T) {
 		{name: "error", f: func() string { panic(errors.New("bad")) }, want: "panic: internal error: bad"},
 		{
 			name: "runtime error",
-			f:    at(nil, 0),
-			want: "panic: internal error: runtime error: index out of range [0] with length 0",
+			f: func() string {
+				var m map[string]int
+				m["x"] = 1 //nolint:govet,staticcheck // 実行時の panic を起こすため、わざと nil の map に書く
+				return ""
+			},
+			want: "panic: internal error: assignment to entry in nil map",
 		},
 		// panic(nil) の文言は Go の版で変わる
-		{name: "nil", f: panicWith(nil), want: "panic: internal error: ", prefix: true},
+		{
+			name:   "nil",
+			f:      func() string { panic(nil) }, //nolint:govet // recover できるかを見るため、わざと panic(nil) する
+			want:   "panic: internal error: ",
+			prefix: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -148,7 +148,8 @@ func TestRecover(t *testing.T) {
 // panicnil=1 では recover が nil を返すので、戻り値で判定すると panic(nil) を取りこぼす
 func TestRecoverPanicNil(t *testing.T) {
 	t.Setenv("GODEBUG", "panicnil=1")
-	got := Recover(panicWith(nil), func(msg string) string { return "panic: " + msg })
+	//nolint:govet // recover できるかを見るため、わざと panic(nil) する
+	got := Recover(func() string { panic(nil) }, func(msg string) string { return "panic: " + msg })
 	if want := "panic: internal error: <nil>"; got != want {
 		t.Errorf("Recover() = %q, want %q", got, want)
 	}
