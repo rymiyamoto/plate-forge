@@ -54,20 +54,30 @@ function expectError(r, pattern) {
 }
 
 check("version", () => assert.equal(typeof pf.version(), "string"));
-check("既定値", () => expectParts(pf.generate("{}"), [], [-85, -50, 0]));
-check("一部の項目だけ", () => expectParts(pf.generate('{"widthMm":120}'), [], [-60, -50, 0]));
-check("警告", () =>
-  expectParts(pf.generate('{"widthMm":200,"baseMm":2}'), ["exceeds_bed", "base_too_thin"], [-100, -50, 0]));
-check("svg に Uint8Array", () =>
-  expectParts(pf.generate("{}", new Uint8Array([60, 115])), ["svg_not_supported"], [-85, -50, 0]));
-check("svg に null", () => expectParts(pf.generate("{}", null), [], [-85, -50, 0]));
-check("svg に長さ 0 の Uint8Array", () => expectParts(pf.generate("{}", new Uint8Array(0)), [], [-85, -50, 0]));
-check("svg に送り出し済みの Uint8Array", () => {
+
+const transferred = () => {
   const svg = new Uint8Array([60, 115]);
   structuredClone(svg, { transfer: [svg.buffer] });
-  expectParts(pf.generate("{}", svg), [], [-85, -50, 0]);
-});
-check("svg に undefined", () => expectParts(pf.generate("{}", undefined), [], [-85, -50, 0]));
+  return svg;
+};
+const okCases = [
+  { name: "既定値", args: ["{}"], warnings: [], first: [-85, -50, 0] },
+  { name: "一部の項目だけ", args: ['{"widthMm":120}'], warnings: [], first: [-60, -50, 0] },
+  { name: "幅が最小", args: ['{"widthMm":0.1}'], warnings: [], first: [-0.05, -50, 0] },
+  { name: "幅が中ほど", args: ['{"widthMm":500}'], warnings: ["exceeds_bed"], first: [-250, -50, 0] },
+  { name: "幅が最大", args: ['{"widthMm":1000}'], warnings: ["exceeds_bed"], first: [-500, -50, 0] },
+  { name: "警告", args: ['{"widthMm":200,"baseMm":2}'], warnings: ["exceeds_bed", "base_too_thin"], first: [-100, -50, 0] },
+  { name: "svg に Uint8Array", args: ["{}", new Uint8Array([60, 115])], warnings: ["svg_not_supported"], first: [-85, -50, 0] },
+  { name: "svg に 1 バイトの Uint8Array", args: ["{}", new Uint8Array([60])], warnings: ["svg_not_supported"], first: [-85, -50, 0] },
+  { name: "svg に null", args: ["{}", null], warnings: [], first: [-85, -50, 0] },
+  { name: "svg に長さ 0 の Uint8Array", args: ["{}", new Uint8Array(0)], warnings: [], first: [-85, -50, 0] },
+  { name: "svg に送り出し済みの Uint8Array", args: ["{}", transferred()], warnings: [], first: [-85, -50, 0] },
+  { name: "svg に undefined", args: ["{}", undefined], warnings: [], first: [-85, -50, 0] },
+];
+for (const { name, args, warnings, first } of okCases) {
+  check(name, () => expectParts(pf.generate(...args), warnings, first.map(Math.fround)));
+}
+
 check("positions は WASM のメモリのビューではない", () => {
   const { positions } = pf.generate("{}").parts[0];
   // ビューだと、次の呼び出しやメモリの拡張で中身が変わったり、Worker から転送できなかったりする
@@ -81,24 +91,35 @@ check("positions を転送できる", () => {
   assert.deepEqual(Array.from(moved.slice(0, 3)), [-85, -50, 0]);
 });
 
-check("引数なし", () => expectError(pf.generate(), /paramsJSON/));
-check("文字列でない", () => expectError(pf.generate({}), /paramsJSON/));
-check("壊れた JSON", () => expectError(pf.generate("{"), /invalid params/));
-check("最上位が null", () => expectError(pf.generate("null"), /invalid params/));
-check("最上位が配列", () => expectError(pf.generate("[]"), /invalid params/));
-check("知らないキー", () => expectError(pf.generate('{"width":10}'), /unknown key/));
-check("大文字小文字違い", () => expectError(pf.generate('{"WIDTHMM":10}'), /unknown key/));
-check("小文字だけ", () => expectError(pf.generate('{"widthmm":10}'), /unknown key/));
-check("重複キー", () => expectError(pf.generate('{"widthMm":1,"widthMm":2}'), /duplicate key/));
-check("項目が null（JS の NaN）", () =>
-  expectError(pf.generate(JSON.stringify({ widthMm: NaN })), /^generate: invalid params: widthMm must be a number/));
-check("後ろの余計なデータ", () => expectError(pf.generate("{} {}"), /unexpected data/));
-check("負の値", () => expectError(pf.generate('{"heightMm":-1}'), /^generate: invalid params: heightMm must be between/));
-check("巨大な値", () => expectError(pf.generate('{"widthMm":1e39}'), /^generate: invalid params: widthMm must be between/));
-check("float64 にも入らない値", () => expectError(pf.generate('{"widthMm":1e400}'), /invalid params/));
-check("小さすぎる値", () => expectError(pf.generate('{"widthMm":1e-50}'), /^generate: invalid params: widthMm must be between/));
-check("svg に文字列", () => expectError(pf.generate("{}", "<svg/>"), /must be a Uint8Array/));
-check("svg に配列", () => expectError(pf.generate("{}", [60, 115]), /must be a Uint8Array/));
+const errorCases = [
+  { name: "引数なし", args: [], pattern: /paramsJSON/ },
+  { name: "文字列でない", args: [{}], pattern: /paramsJSON/ },
+  { name: "壊れた JSON", args: ["{"], pattern: /invalid params/ },
+  { name: "最上位が null", args: ["null"], pattern: /invalid params/ },
+  { name: "最上位が配列", args: ["[]"], pattern: /invalid params/ },
+  { name: "知らないキー", args: ['{"width":10}'], pattern: /unknown key/ },
+  { name: "大文字小文字違い", args: ['{"WIDTHMM":10}'], pattern: /unknown key/ },
+  { name: "小文字だけ", args: ['{"widthmm":10}'], pattern: /unknown key/ },
+  { name: "重複キー", args: ['{"widthMm":1,"widthMm":2}'], pattern: /duplicate key/ },
+  {
+    name: "項目が null（JS の NaN）",
+    args: [JSON.stringify({ widthMm: NaN })],
+    pattern: /^generate: invalid params: widthMm must be a number/,
+  },
+  { name: "後ろの余計なデータ", args: ["{} {}"], pattern: /unexpected data/ },
+  { name: "負の値", args: ['{"heightMm":-1}'], pattern: /^generate: invalid params: heightMm must be between/ },
+  { name: "幅が最小のすぐ下", args: ['{"widthMm":0.09999999999999999}'], pattern: /^generate: invalid params: widthMm must be between/ },
+  { name: "幅が最大のすぐ上", args: ['{"widthMm":1000.0000000000001}'], pattern: /^generate: invalid params: widthMm must be between/ },
+  { name: "巨大な値", args: ['{"widthMm":1e39}'], pattern: /^generate: invalid params: widthMm must be between/ },
+  { name: "float64 にも入らない値", args: ['{"widthMm":1e400}'], pattern: /invalid params/ },
+  { name: "小さすぎる値", args: ['{"widthMm":1e-50}'], pattern: /^generate: invalid params: widthMm must be between/ },
+  { name: "svg に文字列", args: ["{}", "<svg/>"], pattern: /must be a Uint8Array/ },
+  { name: "svg に配列", args: ["{}", [60, 115]], pattern: /must be a Uint8Array/ },
+];
+for (const { name, args, pattern } of errorCases) {
+  check(name, () => expectError(pf.generate(...args), pattern));
+}
+
 check("エラーを返したあとも使える（panic のあとは見ていない）", () => expectParts(pf.generate("{}"), [], [-85, -50, 0]));
 // 例外のあとの状態は保証しないので最後に置く（呼び出し側は Worker を作り直す）
 check("Uint8Array の検査を通るが読めない svg は例外", () =>
