@@ -212,6 +212,13 @@ describe("読み込み", () => {
       pattern: /^コアの読み込みに失敗しました$/u,
     },
     {
+      name: "Go の run の文の前後の空白は落とす",
+      arrange: () => {
+        env.runError = new Error(" _start で落ちた ");
+      },
+      pattern: /^コアの読み込みに失敗しました: _start で落ちた$/u,
+    },
+    {
       name: "Go の run が文の無い TypeError を投げたら名前を返す",
       arrange: () => {
         // oxlint-disable-next-line unicorn/error-message -- 文が空のときを確かめる
@@ -334,6 +341,23 @@ describe("読み込み", () => {
       expect(msg.kind === "init-error" && msg.message.includes(tooLarge(length))).toBe(over);
     },
   );
+
+  it("読んだ大きさが Content-Length を超えたら、残りを取り消して上限を超えたと返す", async () => {
+    const body = new Uint8Array(17);
+    body.set(magic);
+    let cancels = 0;
+    // 閉じずに置き、取り消さなければ次のかたまりを待ち続けるかたちにする
+    const stream = new ReadableStream<Uint8Array>({
+      start: (c) => c.enqueue(body),
+      cancel: () => {
+        cancels++;
+      },
+    });
+    env.fetch = async () => new Response(stream, { headers: { "Content-Length": "16" } });
+    const msg = await load();
+    expect(msg.kind === "init-error" && msg.message.includes(tooLarge(16))).toBe(true);
+    expect(cancels).toBe(1);
+  });
 
   // 圧縮されていると Content-Length は圧縮後の大きさなので上限に使わない
   it.each([
@@ -506,6 +530,23 @@ describe("生成", () => {
     {
       name: "warnings が配列でなければ panic",
       generate: () => ({ parts: [], warnings: null }),
+      want: { kind: "panic", message: "TypeError: コアの戻り値の形が想定と違います" },
+    },
+    {
+      name: "空白だけの文の例外は種類の名前だけで panic",
+      generate: () => {
+        throw new TypeError(" ");
+      },
+      want: { kind: "panic", message: "TypeError" },
+    },
+    {
+      name: "null の戻り値は panic",
+      generate: () => null,
+      want: { kind: "panic", message: "TypeError: コアの戻り値の形が想定と違います" },
+    },
+    {
+      name: "undefined の戻り値は panic",
+      generate: () => {},
       want: { kind: "panic", message: "TypeError: コアの戻り値の形が想定と違います" },
     },
     {

@@ -216,6 +216,17 @@ describe("作り直し", () => {
     expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toStrictEqual([5]);
   });
 
+  it("Worker と型が食い違って知らない応答が来たら作り直す", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    const first = last();
+    first.emit({ kind: "nope" } as unknown as WorkerResponse);
+    expect(first.terminated).toBe(true);
+    expect(workers()).toHaveLength(2);
+    expect(core.error.value).toContain('知らない応答: {"kind":"nope"}');
+  });
+
   it("落ちた入力と同じ未着手の要求は送らない", () => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });

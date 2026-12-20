@@ -26,11 +26,11 @@ scene.background = new THREE.Color(0xe9edf2);
 const camera = new THREE.PerspectiveCamera(40, 1, 1, 5000);
 camera.up.set(0, 0, 1);
 // 部品が届くまでの視点と光の向きは見た目の調整で、値を固定するテストは仕様を表さない
-// Stryker disable next-line UnaryOperator
+// Stryker disable next-line UnaryOperator,CallExpression
 camera.position.set(0, -220, 200);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-// Stryker disable next-line UnaryOperator
+// Stryker disable next-line UnaryOperator,CallExpression
 sun.position.set(100, -150, 300);
 scene.add(sun);
 // XZ 平面に敷かれるので、Z が上のコアに合わせて回す
