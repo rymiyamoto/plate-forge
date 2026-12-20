@@ -16,8 +16,8 @@ import (
 	"errors"
 	"syscall/js"
 
-	"github.com/rymiyamoto/plate-forge/core/plate"
-	"github.com/rymiyamoto/plate-forge/core/wasmapi"
+	"github.com/rymiyamoto/plate-forge/packages/core/plate"
+	"github.com/rymiyamoto/plate-forge/packages/core/wasmapi"
 )
 
 const version = "0.0.0"

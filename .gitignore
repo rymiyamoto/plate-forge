@@ -157,7 +157,7 @@ vite.config.ts.timestamp-*
 .nx/migrate-runs
 
 # go test -c の成果物
-/core/**/*.test
+/packages/core/**/*.test
 
 # gomu の履歴とレポート（--output text で txt と、--ci-mode で json を書く）
 .gomu_history.json
@@ -167,18 +167,18 @@ mutation-report.json
 # make wasm・wasm-std の成果物
 *.wasm
 /bin/
-/web/public/wasm/
+/apps/web/public/wasm/
 # Cloudflare
 .cloudflare
 .dev.vars
 .wrangler
 # Playwright の結果（make web-e2e）
-/web/test-results/
-/web/playwright-report/
-/web/blob-report/
+/apps/web/test-results/
+/apps/web/playwright-report/
+/apps/web/blob-report/
 # make web-mutation・web-mutation-diff のレポートと作業場所
-/web/reports/
-/web/.stryker-tmp/
+/apps/web/reports/
+/apps/web/.stryker-tmp/
 # mise の手元だけの設定
 mise.local.toml
 mise.*.local.toml

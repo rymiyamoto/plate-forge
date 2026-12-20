@@ -9,7 +9,7 @@ import {
   test,
 } from "./support";
 
-const loadHint = "開発中なら make web-wasm で web/public/wasm を作ってから再試行してください";
+const loadHint = "開発中なら make web-wasm で apps/web/public/wasm を作ってから再試行してください";
 
 const loadFailures = [
   {

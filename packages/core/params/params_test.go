@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rymiyamoto/plate-forge/core/params"
+	"github.com/rymiyamoto/plate-forge/packages/core/params"
 )
 
 func TestValidate(t *testing.T) {

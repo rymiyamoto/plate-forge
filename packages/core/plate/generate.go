@@ -2,8 +2,8 @@
 package plate
 
 import (
-	"github.com/rymiyamoto/plate-forge/core/mesh"
-	"github.com/rymiyamoto/plate-forge/core/params"
+	"github.com/rymiyamoto/plate-forge/packages/core/mesh"
+	"github.com/rymiyamoto/plate-forge/packages/core/params"
 )
 
 type Part struct {

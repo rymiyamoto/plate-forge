@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/rymiyamoto/plate-forge/core/mesh"
-	"github.com/rymiyamoto/plate-forge/core/params"
-	"github.com/rymiyamoto/plate-forge/core/plate"
+	"github.com/rymiyamoto/plate-forge/packages/core/mesh"
+	"github.com/rymiyamoto/plate-forge/packages/core/params"
+	"github.com/rymiyamoto/plate-forge/packages/core/plate"
 )
 
 func TestGenerateBase(t *testing.T) {
