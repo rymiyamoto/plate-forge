@@ -89,6 +89,7 @@ node) want_backend=core:node prefix="https://nodejs.org/dist/v$version/node-v$ve
 tinygo) want_backend=aqua:tinygo-org/tinygo prefix="https://github.com/tinygo-org/tinygo/releases/download/v$version/tinygo$version." ;;
 golangci-lint) want_backend=aqua:golangci/golangci-lint prefix="https://github.com/golangci/golangci-lint/releases/download/v$version/golangci-lint-$version-" ;;
 jq) want_backend=aqua:jqlang/jq prefix="https://github.com/jqlang/jq/releases/download/jq-$version/jq-" ;;
+lefthook) want_backend=aqua:evilmartians/lefthook prefix="https://github.com/evilmartians/lefthook/releases/download/v$version/lefthook_${version}_" ;;
 *)
 	echo "知らない道具: $tool（tool-pin.sh に backend と URL の形を足す）" >&2
 	exit 1
