@@ -2,8 +2,8 @@
 GO ?= go
 GO_TEST_FLAGS ?=
 GOLANGCI_LINT ?= golangci-lint
-# 版ごとに検査の結果が変わるので、手元の版をここで止める。CI（.github/workflows/go.yml）の
-# GOLANGCI_LINT_VERSION はこの系列に入れる（CI も make golangci を通るので、ずれると CI が落ちる）
+# 版ごとに検査の結果が変わるので、手元の版をここで止める。mise.toml の golangci-lint（CI も同じ版を入れる）は
+# この系列に入れる（CI も make golangci を通るので、ずれると CI が落ちる）
 override GOLANGCI_LINT_MINOR := 2.16
 TINYGO ?= tinygo
 NODE ?= node
@@ -536,11 +536,14 @@ web-clean:
 	$(IN_ROOT) && \
 	$(call no_link,$(WASM_DIR_WEB)) && \
 	$(call no_link,web/.cloudflare) && \
+	$(call no_link,web/reports) && \
+	$(call no_link,web/.stryker-tmp) && \
 	$(call no_link,web/test-results) && \
 	$(call no_link,web/playwright-report) && \
 	$(call no_link,web/blob-report) && \
 	rm -f "$(WASM_DIR_WEB)/core.wasm" "$(WASM_DIR_WEB)/wasm_exec.js" "$(WASM_DIR_WEB)/wasm_exec.js.tmp" && \
-	rm -rf web/.cloudflare/output web/.cloudflare/types web/test-results web/playwright-report web/blob-report && \
+	rm -rf web/.cloudflare/output web/.cloudflare/types web/reports web/.stryker-tmp \
+		web/test-results web/playwright-report web/blob-report && \
 	for d in "$(WASM_DIR_WEB)" web/public web/.cloudflare; do \
 		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
 	done

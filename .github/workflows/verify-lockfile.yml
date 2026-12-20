@@ -24,3 +24,15 @@ jobs:
       - uses: github/gh-actions-lock@verify/v0.5.1
         with:
           args: --verify --fail-on-warning
+
+  # CI は mise を使わず、mise.toml・mise.lock から版を読んで道具を入れるので、その 2 つの形と、
+  # CI が mise の版を通さずに道具を入れていないかを見る
+  mise-pins:
+    name: Verify mise pins
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh .github/scripts/check-mise-versions.sh
