@@ -408,3 +408,69 @@ describe("WebGL のコンテキスト", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+// 2 つの角を結ぶ線分だけを並べても、包む箱は直方体と同じになる
+function partOf(filament: number, size: [number, number, number]): PlatePart {
+  const [x, y, z] = size;
+  return { name: "p", filament, positions: new Float32Array([-x / 2, -y / 2, 0, x / 2, y / 2, z]) };
+}
+
+describe("プレビューの読み上げ名", () => {
+  const plate = "フィラメント 1: 170 × 100 × 2.6 mm";
+
+  it.each([
+    {
+      parts: [],
+      stale: false,
+      result: "最新の結果",
+      label: "プレートのプレビュー（まだ形がありません）",
+    },
+    // 形がないときは古い結果の案内も出ない
+    {
+      parts: [],
+      stale: true,
+      result: "古い結果",
+      label: "プレートのプレビュー（まだ形がありません）",
+    },
+    {
+      parts: [partOf(1, [170, 100, 2.6])],
+      stale: false,
+      result: "最新の結果",
+      label: `プレートのプレビュー（${plate}）`,
+    },
+    {
+      parts: [partOf(1, [170, 100, 2.6])],
+      stale: true,
+      result: "古い結果",
+      label: `プレートのプレビュー（${plate}）（前の入力の結果）`,
+    },
+    {
+      // コアが受け付ける寸法の下限と上限。float32 の 0.1 は 0.10000000149 になる
+      parts: [partOf(1, [0.1, 1000, 0.1])],
+      stale: false,
+      result: "最新の結果",
+      label: "プレートのプレビュー（フィラメント 1: 0.1 × 1000 × 0.1 mm）",
+    },
+    {
+      parts: [partOf(1, [170, 100, 2.6]), partOf(2, [20, 10, 1.6])],
+      stale: false,
+      result: "最新の結果",
+      label: `プレートのプレビュー（${plate}、フィラメント 2: 20 × 10 × 1.6 mm）`,
+    },
+  ])("形 $parts.length 個の$result は「$label」", async ({ parts, stale, label }) => {
+    const wrapper = mount(PlatePreview, { props: { parts: [partOf(1, [1, 1, 1])] } });
+    await wrapper.setProps({ parts, stale });
+    const canvas = wrapper.find("canvas");
+    expect(canvas.attributes("role")).toBe("img");
+    expect(canvas.attributes("aria-label")).toBe(label);
+  });
+
+  it("形が変わらなくても、古さが変わったら言い直す", async () => {
+    const wrapper = mount(PlatePreview, { props: { parts: [partOf(1, [170, 100, 2.6])] } });
+    const canvas = () => wrapper.find("canvas").attributes("aria-label");
+    await wrapper.setProps({ stale: true });
+    expect(canvas()).toBe(`プレートのプレビュー（${plate}）（前の入力の結果）`);
+    await wrapper.setProps({ stale: false });
+    expect(canvas()).toBe(`プレートのプレビュー（${plate}）`);
+  });
+});

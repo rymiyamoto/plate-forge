@@ -172,6 +172,10 @@ mutation-report.json
 .cloudflare
 .dev.vars
 .wrangler
+# Playwright の結果（make web-e2e）
+/web/test-results/
+/web/playwright-report/
+/web/blob-report/
 # make web-mutation・web-mutation-diff のレポートと作業場所
 /web/reports/
 /web/.stryker-tmp/

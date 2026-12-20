@@ -61,6 +61,23 @@ function frame() {
   framed = true;
 }
 
+// 頂点は float32 なので、0.01 mm に丸めて 2.5999999 を 2.6 と言う
+function mm(v: number): string {
+  return String(Math.round(v * 100) / 100);
+}
+
+// 読み上げと e2e で形を確かめられるよう、描いた寸法を言葉にする。古い結果は画面の案内と同じく言い添える
+function summarize(next: PlatePart[], old: boolean): string {
+  if (next.length === 0) {
+    return "プレートのプレビュー（まだ形がありません）";
+  }
+  const items = next.map((part) => {
+    const size = new THREE.Box3().setFromArray(part.positions).getSize(new THREE.Vector3());
+    return `フィラメント ${part.filament}: ${mm(size.x)} × ${mm(size.y)} × ${mm(size.z)} mm`;
+  });
+  return `プレートのプレビュー（${items.join("、")}）${old ? "（前の入力の結果）" : ""}`;
+}
+
 function rebuild(next: PlatePart[]) {
   for (const m of meshes.children as THREE.Mesh[]) {
     m.geometry.dispose();
@@ -82,7 +99,12 @@ function rebuild(next: PlatePart[]) {
   if (!framed) {
     frame();
   }
+  label(next);
   render();
+}
+
+function label(next: PlatePart[]) {
+  renderer?.domElement.setAttribute("aria-label", summarize(next, stale));
 }
 
 function onContextLost() {
@@ -124,6 +146,7 @@ onMounted(() => {
     return;
   }
   renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.domElement.setAttribute("role", "img");
   el.append(renderer.domElement);
   renderer.domElement.addEventListener("webglcontextlost", onContextLost);
   renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
@@ -136,6 +159,10 @@ onMounted(() => {
 });
 
 watch(() => parts, rebuild);
+watch(
+  () => stale,
+  () => label(parts),
+);
 
 onBeforeUnmount(() => {
   observer?.disconnect();
