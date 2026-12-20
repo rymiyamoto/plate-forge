@@ -151,6 +151,19 @@ describe("checkTsconfig", () => {
       want: ['./tsconfig.app.json の include が何にも当たらない: "scr/**/*.vue"'],
     },
     {
+      name: "exclude で全部外れる .vue の include は止める",
+      files: app({ include: ["src/**/*.ts", "src/**/*.vue"], exclude: ["src/**/*.vue"] }),
+      want: ['./tsconfig.app.json の include が何にも当たらない: "src/**/*.vue"'],
+    },
+    {
+      name: "exclude にディレクトリで書いても .vue を外す",
+      files: {
+        ...app({ include: ["src/**/*.ts", "lib/**/*.vue"], exclude: ["lib"] }),
+        "lib/c.vue": "",
+      },
+      want: ['./tsconfig.app.json の include が何にも当たらない: "lib/**/*.vue"'],
+    },
+    {
       name: "node_modules の中だけに当たる .vue の include は止める",
       files: {
         ...app({ include: ["src/**/*.ts", "node_modules/x/*.vue"] }),
@@ -202,7 +215,7 @@ describe("checkTsconfig", () => {
     const slow = join(root, "slow-tsc");
     writeFileSync(slow, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
     expect(checkTsconfig(root, slow, 100)).toEqual([
-      "tsconfig.json を読めない: tsc が 0.1 秒で終わらなかった",
+      "tsconfig.json を読めない: tsc が全体の期限（0.1 秒）までに終わらなかった",
     ]);
   });
 });
