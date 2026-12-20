@@ -18,13 +18,19 @@ web/            Vue＋three.js のプレビュー画面。コアは src/worker/ 
 
 ## 始め方
 
-必要なものや mise の注意は[手元で動かす準備](docs/setup.md)にある。シェルで mise を有効にしていなければ（`mise activate`）、`mise exec -- make web-dev` のように mise の道具を PATH の先にして流す（そうしないと手元の node・npm で進んでしまう）。
+必要なものや mise の注意は[手元で動かす準備](docs/setup.md)にある。シェルで mise を有効にしていなければ（`mise activate`）、`mise exec -- make dev` のように mise の道具を PATH の先にして流す（そうしないと手元の node・npm で進んでしまう）。
+
+初回（と mise.toml・mise.lock・.node-version が変わったとき）は、道具を入れる。`mise trust` は設定ファイルを読んでから自分で流す（[mise の安全について](docs/setup.md)。make からは呼ばない）。
 
 ```sh
 mise trust          # 初回だけ。mise.toml を読み込ませる
 mise install        # mise.toml（Node は .node-version）の版を、mise.lock の sha256 と照らして入れる
-make web-install    # web の依存を入れる（npm ci）
-make web-dev        # WASM を web/public/wasm に作り、Vite の開発サーバーを起動する
+```
+
+ふだんは `make dev` だけで開発サーバーが立つ。web の依存が入っていないか web/package-lock.json が入れた後に変わっていれば、先に `make web-install` を流してから `make web-dev` を流す。開くのは http://localhost:5173/ （IPv6 の `::1` だけで待ち受けるので、`127.0.0.1` では開けない）。
+
+```sh
+make dev            # シェルで mise を有効にしていなければ mise exec -- make dev
 ```
 
 ## ドキュメント
