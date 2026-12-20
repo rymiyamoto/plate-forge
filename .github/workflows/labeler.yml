@@ -9,7 +9,8 @@ on:
 
 permissions: {}
 
-# 同じ PR の run が並ぶと、labeler のラベルの置き換えと type のラベルの付け外しが入れ違うので、PR ごとに 1 つずつ流す
+# 同じ PR の run が並ぶと、labeler のラベルの置き換えと type のラベルの付け外しが入れ違うので、PR ごとに 1 つずつ流す。
+# 待ちの run は後から来た run に置き換えられて消えるので、どの job もイベントで飛ばさず、その時点の PR から計算し直す
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: false
@@ -17,7 +18,7 @@ concurrency:
 jobs:
   area:
     name: Label areas
-    if: github.event.action != 'edited' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -35,9 +36,9 @@ jobs:
 
   type:
     name: Label type from title
-    # labeler はラベルを丸ごと置き換えるので、同じ run では labeler のあとに付ける。edited では area が飛ぶので !cancelled() で回す
+    # v7.0.0 の labeler はラベルを丸ごと置き換えるので、同じ run では labeler のあとに付ける。labeler が落ちても type は付ける
     needs: area
-    if: ${{ !cancelled() && github.event.action != 'synchronize' && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -51,12 +52,13 @@ jobs:
       - name: Set type label
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
+          # payload のタイトルは古いことがある（待ちの run が置き換えられた、Re-run した）ので取り直す
+          title=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .title)
           code=0
-          want=$(sh .github/scripts/pr-type-label.sh "$PR_TITLE") || code=$?
+          want=$(sh .github/scripts/pr-type-label.sh "$title") || code=$?
           case "$code" in
           0) ;;
           1)
@@ -82,4 +84,3 @@ jobs:
           if [ -n "$want" ]; then
             gh api -X POST "repos/$REPO/issues/$PR_NUMBER/labels" -f "labels[]=$want" --silent
           fi
-
