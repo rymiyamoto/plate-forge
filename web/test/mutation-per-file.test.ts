@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { check } from "../scripts/mutation-per-file.ts";
@@ -62,7 +64,8 @@ describe(check, () => {
   it("差分で canary がレポートに無ければ、どれにも当たらなかったとして落とす", () => {
     const { errors, empty } = check(report({}), 85, ["src/a.ts"]);
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain(`${canary} がレポートに無く`);
+    expect(errors[0]).toContain(`${canary} がレポートに無い。`);
+    expect(errors[0]).toContain("名前が変わった");
     expect(empty).toStrictEqual([]);
   });
 
@@ -101,5 +104,17 @@ describe(mutateFrom, () => {
     { name: ". で始まるディレクトリ", raw: ".x/a.ts", want: "glob の記号か" },
   ])("一覧が $name なら止める", ({ raw, want }) => {
     expect(() => mutateFrom(raw)).toThrow(want);
+  });
+});
+
+describe("canary のファイル", () => {
+  // 消えたり変異が 0 件になったりすると、差分版がどれにも当たらなかったとして毎回落ちる
+  it("ファイルが在り、変異になる文字列（import の外）を持つ", () => {
+    const url = new URL(`../${canary}`, import.meta.url);
+    expect(existsSync(url)).toBe(true);
+    const code = readFileSync(url, "utf8")
+      .split("\n")
+      .filter((l) => !l.startsWith("import "));
+    expect(code.some((l) => /"[^"]+"/u.test(l))).toBe(true);
   });
 });

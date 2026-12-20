@@ -15,8 +15,11 @@ export interface Checked {
   empty: string[];
 }
 
-// 丸め上げて break ちょうどに見えないよう、小数 2 桁で切り捨てる
-const floor2 = (score: number) => (Math.floor(score * 100) / 100).toFixed(2);
+// 丸め上げて break ちょうどに見えないよう、小数 2 桁で切り捨てる。浮動小数の誤差を避けて件数の整数で割る
+function floor2(detected: number, valid: number): string {
+  const hundredths = Math.floor((detected * 10_000) / valid);
+  return `${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, "0")}`;
+}
 
 // files は差分版で流したファイル。undefined なら全体を流した
 export function check(report: Report, min: number, files?: string[]): Checked {
@@ -33,7 +36,9 @@ export function check(report: Report, min: number, files?: string[]): Checked {
     }
     const score = (detected / valid) * 100;
     if (score < min) {
-      errors.push(`${file}: ${floor2(score)}（${detected}/${valid}）が break の ${min} を下回る`);
+      errors.push(
+        `${file}: ${floor2(detected, valid)}（${detected}/${valid}）が break の ${min} を下回る`,
+      );
     }
   }
   if (files === undefined) {
@@ -45,7 +50,8 @@ export function check(report: Report, min: number, files?: string[]): Checked {
   // Stryker は変異が 0 件のファイルをレポートに載せないので、当たらなかったのと見分けるために canary を足して流している
   if (!(canary in report.files)) {
     errors.push(
-      `${canary} がレポートに無く、どのファイルにも当たっていない。除外の設定と、置き場所のパスの glob の記号を確かめる`,
+      `${canary} がレポートに無い。どのファイルにも当たっていないか、${canary} が消えた・名前が変わった・変異が 0 件になった。` +
+        "除外の設定、置き場所のパスの glob の記号、stryker.config.ts の canary を確かめる",
     );
     return { errors, empty: [] };
   }
