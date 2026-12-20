@@ -21,30 +21,30 @@ func TestParseParams(t *testing.T) {
 		name    string
 		in      string
 		want    params.Params
-		wantErr bool
+		wantErr string
 	}{
 		{name: "empty object", in: `{}`, want: def},
 		{name: "one key", in: `{"widthMm":200}`, want: withWidth(200)},
-		{name: "width below min", in: `{"widthMm":0.09999999999999999}`, wantErr: true},
+		{name: "width below min", in: `{"widthMm":0.09999999999999999}`, wantErr: "widthMm must be between 0.1 and 1000 mm: 0.09999999999999999"},
 		{name: "width at min", in: `{"widthMm":0.1}`, want: withWidth(0.1)},
 		{name: "width in middle", in: `{"widthMm":500}`, want: withWidth(500)},
 		{name: "width at max", in: `{"widthMm":1000}`, want: withWidth(1000)},
-		{name: "width above max", in: `{"widthMm":1000.0000000000001}`, wantErr: true},
-		{name: "empty input", in: ``, wantErr: true},
-		{name: "unterminated object", in: `{`, wantErr: true},
-		{name: "null", in: `null`, wantErr: true},
-		{name: "unknown key", in: `{"x":1}`, wantErr: true},
-		{name: "null value", in: `{"widthMm":null}`, wantErr: true},
-		{name: "negative height", in: `{"heightMm":-1}`, wantErr: true},
-		{name: "huge width", in: `{"widthMm":1e39}`, wantErr: true},
-		{name: "tiny raise", in: `{"raiseMm":1e-300}`, wantErr: true},
+		{name: "width above max", in: `{"widthMm":1000.0000000000001}`, wantErr: "widthMm must be between 0.1 and 1000 mm: 1000.0000000000001"},
+		{name: "empty input", in: ``, wantErr: "params must be a JSON object"},
+		{name: "unterminated object", in: `{`, wantErr: "invalid JSON at offset 1: expected a string"},
+		{name: "null", in: `null`, wantErr: "params must be a JSON object"},
+		{name: "unknown key", in: `{"x":1}`, wantErr: `unknown key "x"`},
+		{name: "null value", in: `{"widthMm":null}`, wantErr: "widthMm must be a number, got null"},
+		{name: "negative height", in: `{"heightMm":-1}`, wantErr: "heightMm must be between 0.1 and 1000 mm: -1"},
+		{name: "huge width", in: `{"widthMm":1e39}`, wantErr: "widthMm must be between 0.1 and 1000 mm: 1e+39"},
+		{name: "tiny raise", in: `{"raiseMm":1e-300}`, wantErr: "raiseMm must be 0 or between 0.1 and 1000 mm: 1e-300"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := ParseParams(tt.in)
-			if tt.wantErr {
-				if err == nil || !strings.HasPrefix(err.Error(), "invalid params: ") {
-					t.Errorf("ParseParams(%q) error = %v, want invalid params", tt.in, err)
+			if tt.wantErr != "" {
+				if want := "invalid params: " + tt.wantErr; err == nil || err.Error() != want {
+					t.Errorf("ParseParams(%q) error = %v, want %q", tt.in, err, want)
 				}
 				if got != (params.Params{}) {
 					t.Errorf("ParseParams(%q) = %+v with error, want zero Params", tt.in, got)
