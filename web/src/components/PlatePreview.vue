@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PlatePart } from "../core/types";
 
-const props = defineProps<{ parts: PlatePart[]; stale?: boolean }>();
+const { parts, stale = false } = defineProps<{ parts: PlatePart[]; stale?: boolean }>();
 
 const filamentColors: Record<number, number> = { 1: 0xf2f2f2, 2: 0x2b6cb0 };
 // A1 mini（mm）
@@ -57,13 +57,13 @@ function frame() {
   framed = true;
 }
 
-function rebuild(parts: PlatePart[]) {
+function rebuild(next: PlatePart[]) {
   for (const m of meshes.children as THREE.Mesh[]) {
     m.geometry.dispose();
     (m.material as THREE.Material).dispose();
   }
   meshes.clear();
-  for (const part of parts) {
+  for (const part of next) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(part.positions, 3));
     geometry.computeVertexNormals();
@@ -120,10 +120,10 @@ onMounted(() => {
   observer = new ResizeObserver(resize);
   observer.observe(el);
   resize();
-  rebuild(props.parts);
+  rebuild(parts);
 });
 
-watch(() => props.parts, rebuild);
+watch(() => parts, rebuild);
 
 onBeforeUnmount(() => {
   observer?.disconnect();
