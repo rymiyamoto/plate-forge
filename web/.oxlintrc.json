@@ -110,12 +110,17 @@
         "vitest/padding-around-all": "off", // 空行の入れ方は oxfmt に任せる
         "vitest/padding-around-expect-groups": "off", // 同上
         // vitest/no-disabled-tests・no-focused-tests は Playwright の test を見ないので、名前で止める。
-        // 飛ばした e2e は CI でも通ったことになり、画面の確かめが黙って減る
+        // 飛ばした e2e や落ちることを期待にした e2e は CI でも通ったことになり、画面の確かめが黙って減る
         "eslint/no-restricted-properties": [
           "error",
           { "property": "skip", "message": "e2e を飛ばさない（直すか消す）" },
           { "property": "fixme", "message": "e2e を飛ばさない（直すか消す）" },
-          { "property": "only", "message": "ほかの e2e を飛ばさない" }
+          { "property": "only", "message": "ほかの e2e を飛ばさない" },
+          { "property": "fail", "message": "落ちる e2e を通ったことにしない（直すか消す）" },
+          {
+            "property": "expectedStatus",
+            "message": "落ちる e2e を通ったことにしない（直すか消す）"
+          }
         ]
       }
     },
