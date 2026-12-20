@@ -1,16 +1,16 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { checkTsconfig } from "../scripts/check-tsconfig.ts";
 
+const tsc = fileURLToPath(new URL("../node_modules/.bin/tsc", import.meta.url));
 let root: string;
 
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
-
-const ok = JSON.stringify({ include: ["src/**/*.ts"] });
 
 // files はルートからの相対パスと中身
 function arrange(files: Record<string, string>) {
@@ -21,128 +21,155 @@ function arrange(files: Record<string, string>) {
   }
 }
 
+const top = (...paths: unknown[]) =>
+  JSON.stringify({ files: [], references: paths.map((path) => ({ path })) });
+const app = (cfg: object): Record<string, string> => ({
+  "tsconfig.json": top("./tsconfig.app.json"),
+  "tsconfig.app.json": JSON.stringify(cfg),
+  "src/a.ts": "export {};",
+  "src/b.vue": "",
+});
+// 入力が無ければ tsc が TS18003 で落ちる
+const noInputs = expect.stringMatching(/^\.\/tsconfig\.app\.json を読めない: .*TS18003/);
+
 describe("checkTsconfig", () => {
   it.each<{ name: string; files: Record<string, string>; want: unknown[] }>([
     {
       name: "参照先がそろっていれば通す",
-      files: {
-        "tsconfig.json": JSON.stringify({
-          files: [],
-          references: [{ path: "./tsconfig.app.json" }],
-        }),
-        "tsconfig.app.json": ok,
-        "src/a.ts": "",
-      },
+      files: app({ include: ["src/**/*.ts", "src/**/*.vue"] }),
       want: [],
     },
     {
-      name: "複数行に書いた参照も読む",
+      name: "コメントと末尾のカンマがあっても通す",
       files: {
-        "tsconfig.json":
-          '{\n  "references": [\n    {\n      "path":\n        "./tsconfig.app.json"\n    }\n  ]\n}',
-        "tsconfig.app.json": ok,
-        "src/a.ts": "",
+        ...app({ include: ["src/**/*.ts"] }),
+        "tsconfig.json": '{\n  // x\n  "references": [{ "path": "./tsconfig.app.json" },],\n}',
       },
       want: [],
     },
     {
       name: "ディレクトリの参照はその中の tsconfig.json を読む",
       files: {
-        "tsconfig.json": JSON.stringify({ references: [{ path: "./sub" }] }),
-        "sub/tsconfig.json": ok,
-        "sub/src/a.ts": "",
+        "tsconfig.json": top("./sub"),
+        "sub/tsconfig.json": JSON.stringify({ include: ["src"] }),
+        "sub/src/a.ts": "export {};",
+      },
+      want: [],
+    },
+    {
+      name: "include を extends から引き継いでも読む",
+      files: {
+        ...app({ extends: "./tsconfig.base.json" }),
+        "tsconfig.base.json": JSON.stringify({ include: ["src/**/*.ts"] }),
       },
       want: [],
     },
     {
       name: "tsconfig.json が壊れていれば止める",
       files: { "tsconfig.json": "{" },
-      want: [expect.stringContaining("tsconfig.json を JSON として読めない")],
+      want: [expect.stringContaining("tsconfig.json を読めない")],
     },
     {
-      name: "コメントがあれば止める",
-      files: {
-        "tsconfig.json": '{\n  // x\n  "references": [{ "path": "./tsconfig.app.json" }]\n}',
-        "tsconfig.app.json": ok,
-        "src/a.ts": "",
-      },
-      want: [expect.stringContaining("tsconfig.json を JSON として読めない")],
+      name: "tsconfig.json が配列なら止める",
+      files: { "tsconfig.json": "[]" },
+      want: [expect.stringMatching(/^tsconfig\.json (を読めない|に references が無い)/)],
     },
     {
       name: "references が無ければ止める",
-      files: { "tsconfig.json": JSON.stringify({ files: [] }) },
+      files: { ...app({}), "tsconfig.json": JSON.stringify({ include: ["src/**/*.ts"] }) },
       want: ["tsconfig.json に references が無い"],
     },
     {
-      name: "references が空なら止める",
-      files: { "tsconfig.json": JSON.stringify({ references: [] }) },
-      want: ["tsconfig.json に references が無い"],
+      name: "references が空なら止める（files も空なので tsc が TS18002 で落ちる）",
+      files: { "tsconfig.json": top() },
+      want: [expect.stringMatching(/^tsconfig\.json を読めない: .*TS18002/)],
     },
     {
       name: "参照の打ち間違いは止める",
-      files: {
-        "tsconfig.json": JSON.stringify({ references: [{ path: "./tsconfig.tset.json" }] }),
-      },
-      want: ["references の先が無い: ./tsconfig.tset.json"],
-    },
-    {
-      name: "複数行に書いた参照の打ち間違いも止める",
-      files: {
-        "tsconfig.json":
-          '{\n  "references": [\n    {\n      "path":\n        "./tsconfig.tset.json"\n    }\n  ]\n}',
-      },
-      want: ["references の先が無い: ./tsconfig.tset.json"],
+      files: { ...app({ include: ["src/**/*.ts"] }), "tsconfig.json": top("./tsconfig.tset.json") },
+      want: [expect.stringContaining("./tsconfig.tset.json")],
     },
     {
       name: "tsconfig.json の無いディレクトリの参照は止める",
-      files: {
-        "tsconfig.json": JSON.stringify({ references: [{ path: "./sub" }] }),
-        "sub/a.ts": "",
-      },
-      want: ["references の先が無い: ./sub"],
+      files: { "tsconfig.json": top("./sub"), "sub/a.ts": "export {};" },
+      want: [expect.stringContaining("./sub")],
     },
     {
-      name: "path の無い参照は止める",
-      files: { "tsconfig.json": JSON.stringify({ references: [{}] }) },
-      want: ["references の path が文字列でない: {}"],
+      name: "参照が null なら止める",
+      files: { "tsconfig.json": JSON.stringify({ references: [null] }) },
+      want: [expect.any(String)],
     },
     {
       name: "参照先が壊れていれば止める",
-      files: {
-        "tsconfig.json": JSON.stringify({ references: [{ path: "./tsconfig.app.json" }] }),
-        "tsconfig.app.json": "{",
-      },
-      want: [expect.stringContaining("./tsconfig.app.json を JSON として読めない")],
+      files: { ...app({}), "tsconfig.app.json": "{" },
+      want: [expect.stringContaining("./tsconfig.app.json")],
     },
     {
-      name: "参照先の include が無ければ止める",
-      files: {
-        "tsconfig.json": JSON.stringify({ references: [{ path: "./tsconfig.app.json" }] }),
-        "tsconfig.app.json": JSON.stringify({ compilerOptions: {} }),
-      },
-      want: ["./tsconfig.app.json の include が空"],
+      name: "参照先の include が何にも当たらなければ止める",
+      files: app({ include: ["tset/**/*.ts"] }),
+      want: [noInputs],
     },
     {
-      name: "参照先の include の打ち間違いは止める",
-      files: {
-        "tsconfig.json": JSON.stringify({ references: [{ path: "./tsconfig.app.json" }] }),
-        "tsconfig.app.json": JSON.stringify({ include: ["src/**/*.ts", "tset/**/*.ts"] }),
-        "src/a.ts": "",
-      },
+      name: "include の 1 つだけの打ち間違いも止める",
+      files: app({ include: ["src/**/*.ts", "tset/**/*.ts"] }),
       want: ['./tsconfig.app.json の include が何にも当たらない: "tset/**/*.ts"'],
+    },
+    {
+      name: "exclude で全部外れたら止める",
+      files: app({ include: ["src/**/*.ts"], exclude: ["src/**"] }),
+      want: [noInputs],
+    },
+    {
+      name: "tsc が展開しない {a,b} の書き方は止める",
+      files: app({ include: ["{src,lib}/**/*.ts"] }),
+      want: [noInputs],
+    },
+    {
+      name: ".vue だけに当たる include は止める（tsc が集めない）",
+      files: app({ include: ["src/**/*.vue"] }),
+      want: [noInputs],
+    },
+    {
+      name: "ts でないファイルだけに当たる include は止める",
+      files: { ...app({ include: ["src/**/*.js"] }), "src/c.js": "" },
+      want: [noInputs],
+    },
+    {
+      name: "allowJs で js だけに当たる include は止める",
+      files: {
+        ...app({ compilerOptions: { allowJs: true, noEmit: true }, include: ["src/**/*.js"] }),
+        "src/c.js": "",
+      },
+      want: ["./tsconfig.app.json に検査する ts のファイルが無い"],
+    },
+    {
+      name: "node_modules の中だけに当たる include は止める",
+      files: {
+        ...app({ include: ["node_modules/x/*.ts"] }),
+        "node_modules/x/a.ts": "export {};",
+      },
+      want: ["./tsconfig.app.json に検査する ts のファイルが無い"],
+    },
+    {
+      name: "include に文字列でないものがあれば止める",
+      files: app({ include: ["src/**/*.ts", 1] }),
+      want: [expect.stringContaining("./tsconfig.app.json")],
     },
     {
       name: "問題はまとめて出す",
       files: {
-        "tsconfig.json": JSON.stringify({
-          references: [{ path: "./a.json" }, { path: "./tsconfig.app.json" }],
-        }),
-        "tsconfig.app.json": JSON.stringify({ include: [] }),
+        ...app({ include: ["src/**/*.ts"], exclude: ["src/**"] }),
+        "tsconfig.json": top("./a.json", "./tsconfig.app.json"),
       },
-      want: ["references の先が無い: ./a.json", "./tsconfig.app.json の include が空"],
+      want: ["references の先が無い: ./a.json", noInputs],
     },
-  ])("$name", ({ files, want }) => {
-    arrange(files);
-    expect(checkTsconfig(root)).toEqual(want);
-  });
+  ])(
+    "$name",
+    ({ files, want }) => {
+      arrange(files);
+      expect(checkTsconfig(root, tsc)).toEqual(want);
+    },
+    // 1 行で tsc を 3 回まで流すので、既定の 5 秒では足りないことがある
+    30_000,
+  );
 });

@@ -171,8 +171,6 @@ web-dev: web-wasm
 
 # vize はこれらの環境変数があると型の検査器をそれに差し替えるので、引き継がない
 unexport CORSA_PATH TSGO_PATH TSRS_PATH
-# tsconfig は check-tsconfig.ts が JSON として読むので、コメントを書かない。
-# tsconfig.worker.json の lib に DOM を入れないのは、WebWorker の型と衝突するため
 web-typecheck:
 	$(call require,NPM)
 	$(call require,NODE)
