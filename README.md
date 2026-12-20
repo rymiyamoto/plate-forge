@@ -22,9 +22,17 @@ web/            Vue＋three.js のプレビュー画面。コアは src/worker/ 
 TinyGo は[技術選定](docs/tech-selection.md)で挙動を確かめた 0.42.0 にそろえている（上げるときは確かめ直す）。
 make はリポジトリの最上位で実行する（別の場所からは `make -C <repo>`）。
 
+初回（と mise.toml・mise.lock・.node-version が変わったとき）は、道具を入れる。`mise trust` は設定ファイルを読んでから自分で流す（下の「安全について」。make からは呼ばない）。
+
 ```sh
 mise trust          # 初回だけ。mise.toml を読み込ませる
 mise install        # mise.toml（Node は .node-version）の版を、mise.lock の sha256 と照らして入れる
+```
+
+ふだんは `make dev` だけで開発サーバーが立つ。web の依存が入っていないか web/package-lock.json が入れた後に変わっていれば、先に `make web-install` を流してから `make web-dev` を流す。開くのは http://localhost:5173/ （IPv6 の `::1` だけで待ち受けるので、`127.0.0.1` では開けない）。
+
+```sh
+make dev            # シェルで mise を有効にしていなければ mise exec -- make dev
 ```
 
 シェルで mise を有効にしていなければ（`mise activate`）、`mise exec -- make lint` のように mise の道具を PATH の先にして流す。
@@ -37,6 +45,7 @@ mise.lock は linux-x64・linux-arm64・macos-x64・macos-arm64 の 4 つの URL
 - CI の検査（下の「開発」）は、mise.toml の形・mise.lock の URL と sha256 の形・知っている名前の設定ファイルを見るが、mise が読むファイルの名前は版で増えるので網羅はできない
 
 ```sh
+make dev            # 依存が無いか古ければ入れ、web-dev を流す（ふだんはこれ）
 make web-install    # web の依存を入れる（npm ci）
 make web-dev        # WASM を web/public/wasm に作り、Vite の開発サーバーを起動する
 make build          # 配信用のビルド（web/.cloudflare/output）
