@@ -44,17 +44,25 @@ function setup() {
 }
 
 describe("WebGL のコンテキスト", () => {
-  it("失われたら待つ案内を出し、10 秒たっても戻らなければ再読み込みを勧める", async () => {
+  it("失われたら待つ案内を出す", async () => {
     const { wrapper, canvas } = setup();
     canvas.dispatchEvent(new Event("webglcontextlost"));
     await wrapper.vm.$nextTick();
     expect(wrapper.text()).toContain("戻るのを待っています");
-    vi.advanceTimersByTime(9_999);
+  });
+
+  it.each([
+    { elapsed: 0, hint: false },
+    { elapsed: 5_000, hint: false },
+    { elapsed: 9_999, hint: false },
+    { elapsed: 10_000, hint: true },
+    { elapsed: 10_001, hint: true },
+  ])("失われて $elapsed ms で再読み込みを勧めるのは $hint", async ({ elapsed, hint }) => {
+    const { wrapper, canvas } = setup();
+    canvas.dispatchEvent(new Event("webglcontextlost"));
+    vi.advanceTimersByTime(elapsed);
     await wrapper.vm.$nextTick();
-    expect(wrapper.text()).not.toContain("再読み込み");
-    vi.advanceTimersByTime(1);
-    await wrapper.vm.$nextTick();
-    expect(wrapper.text()).toContain("ページを再読み込みしてください");
+    expect(wrapper.text().includes("ページを再読み込みしてください")).toBe(hint);
   });
 
   it("戻ったら案内を消して描き直し、次に失われたときはまた待つ案内から出す", async () => {

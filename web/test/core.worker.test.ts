@@ -143,7 +143,7 @@ describe("読み込み", () => {
     expect(msg.kind === "init-error" && msg.message).toContain(`${8 * 1024 * 1024} バイト`);
   });
 
-  function noBody(size: number, headers: Record<string, string> = {}) {
+  function noBody(total: number, headers: Record<string, string> = {}) {
     let read = false;
     const res = {
       ok: true,
@@ -152,14 +152,16 @@ describe("読み込み", () => {
       headers: new Headers(headers),
       arrayBuffer: async () => {
         read = true;
-        return new Uint8Array([...magic, ...new Uint8Array(size)]).buffer;
+        const buf = new Uint8Array(total);
+        buf.set(magic);
+        return buf.buffer;
       },
     };
     return { res: res as unknown as Response, wasRead: () => read };
   }
 
   it("body のない応答は、Content-Length が上限を超えていれば読まずに止める", async () => {
-    const r = noBody(0, { "Content-Length": String(9 << 20) });
+    const r = noBody(magic.length, { "Content-Length": String(9 << 20) });
     env.fetch = async () => r.res;
     const msg = await load();
     expect(msg.kind === "init-error" && msg.message).toContain(`${8 * 1024 * 1024} バイト`);
@@ -167,9 +169,72 @@ describe("読み込み", () => {
   });
 
   it("body のない応答は、読んだ大きさが上限を超えていれば止める", async () => {
-    env.fetch = async () => noBody(9 << 20).res;
+    env.fetch = async () => noBody(magic.length + (9 << 20)).res;
     const msg = await load();
     expect(msg.kind === "init-error" && msg.message).toContain(`${8 * 1024 * 1024} バイト`);
+  });
+
+  const limit = 8 * 1024 * 1024;
+  const tooLarge = (n: number) => `大きすぎます（${n} バイトを超えました）`;
+
+  it.each([
+    { name: "中ほど", total: limit / 2, over: false },
+    { name: "上限の 1 バイト下", total: limit - 1, over: false },
+    { name: "上限ちょうど", total: limit, over: false },
+    { name: "上限の 1 バイト上", total: limit + 1, over: true },
+  ])("body のない応答で読んだ大きさが $name なら、上限を超えたのは $over", async ({ total, over }) => {
+    env.fetch = async () => noBody(total).res;
+    const msg = await load();
+    expect(msg.kind === "init-error" && msg.message.includes(tooLarge(limit))).toBe(over);
+  });
+
+  it.each([
+    { name: "上限ちょうど", length: limit, read: true },
+    { name: "上限の 1 バイト上", length: limit + 1, read: false },
+  ])("body のない応答で Content-Length が $name なら、読むのは $read", async ({ length, read }) => {
+    const r = noBody(magic.length, { "Content-Length": String(length) });
+    env.fetch = async () => r.res;
+    await load();
+    expect(r.wasRead()).toBe(read);
+  });
+
+  it.each([
+    { name: "中ほど", total: 12, over: false },
+    { name: "1 バイト下", total: 15, over: false },
+    { name: "ちょうど", total: 16, over: false },
+    { name: "1 バイト上", total: 17, over: true },
+  ])("Content-Length の 16 バイトに対して読んだ大きさが $name なら、超えたのは $over", async ({ total, over }) => {
+    const body = new Uint8Array(total);
+    body.set(magic);
+    env.fetch = async () => new Response(body, { headers: { "Content-Length": "16" } });
+    const msg = await load();
+    expect(msg.kind === "init-error" && msg.message.includes(tooLarge(16))).toBe(over);
+  });
+
+  // 2 つ目のかたまりが 1 つ目から gap ms 後に届く。最後の 1 回は読み終わりに必ず送る
+  it.each([
+    { gap: 0, sent: false },
+    { gap: 125, sent: false },
+    { gap: 249, sent: false },
+    { gap: 250, sent: true },
+    { gap: 251, sent: true },
+  ])("2 つ目のかたまりが $gap ms 後なら progress を送るのは $sent", async ({ gap, sent }) => {
+    const times = [0, gap];
+    vi.spyOn(performance, "now").mockImplementation(() => times.shift() ?? gap);
+    let n = 0;
+    env.fetch = async () =>
+      new Response(
+        new ReadableStream({
+          pull(c) {
+            if (n === 2) return c.close();
+            c.enqueue(n++ === 0 ? new Uint8Array(magic) : new Uint8Array(10));
+          },
+        }),
+      );
+    await load();
+    vi.restoreAllMocks();
+    const loaded = env.posted.flatMap((p) => (p.msg.kind === "progress" ? [p.msg.loaded] : []));
+    expect(loaded).toEqual(sent ? [8, 18, 18] : [8, 18]);
   });
 
   it("最初のかたまりから progress を送る", async () => {
@@ -239,54 +304,54 @@ describe("生成", () => {
     expect(env.posted[1]!.transfer).toHaveLength(1);
   });
 
-  it("戻り値の error は入力エラー", async () => {
+  const exitedWith = (ret: unknown) => () => {
+    env.exited = true;
+    return ret;
+  };
+  it.each([
+    {
+      name: "戻り値の error は入力エラー",
+      generate: () => ({ error: "generate: invalid params: widthMm must be a number" }),
+      want: { kind: "input-error", message: "generate: invalid params: widthMm must be a number" },
+    },
+    {
+      name: "接頭辞のあとにコロンが続かない error は入力エラー",
+      generate: () => ({ error: "generate: internal errors in params" }),
+      want: { kind: "input-error", message: "generate: internal errors in params" },
+    },
+    {
+      name: "go.exited なら、戻り値が入力エラーでも panic",
+      generate: exitedWith({ error: "generate: invalid params: widthMm must be a number" }),
+      want: { kind: "panic", message: expect.stringContaining("Go のプログラムが終了しました") },
+    },
+    {
+      name: "generate: internal error: で始まる error は panic",
+      generate: () => ({ error: "generate: internal error: index out of range" }),
+      want: { kind: "panic", message: "generate: internal error: index out of range" },
+    },
+    {
+      name: "例外は種類の名前を付けて panic",
+      generate: () => {
+        throw new WebAssembly.RuntimeError("unreachable");
+      },
+      want: { kind: "panic", message: "RuntimeError: unreachable" },
+    },
+    {
+      name: "正しい形の結果でも go.exited なら panic",
+      generate: exitedWith(plate(new Float32Array([1, 2, 3]))),
+      want: { kind: "panic", message: expect.stringContaining("Go のプログラムが終了しました") },
+    },
+    {
+      name: "戻り値の形が違えば panic",
+      generate: () => ({ parts: [{ name: "base", filament: 1, positions: [1, 2, 3] }], warnings: [] }),
+      want: { kind: "panic", message: expect.stringContaining("Float32Array") },
+    },
+  ])("$name", async ({ generate, want }) => {
     await load();
-    env.generate = () => ({ error: "generate: invalid params: widthMm must be a number" });
-    expect(send().map((m) => m.kind)).toEqual(["started", "input-error"]);
-  });
-
-  it("接頭辞のあとにコロンが続かない error は入力エラー", async () => {
-    await load();
-    env.generate = () => ({ error: "generate: internal errors in params" });
-    expect(send()[1]).toMatchObject({ kind: "input-error", message: "generate: internal errors in params" });
-  });
-
-  it("go.exited なら、戻り値が入力エラーでも panic", async () => {
-    await load();
-    env.generate = () => {
-      env.exited = true;
-      return { error: "generate: invalid params: widthMm must be a number" };
-    };
-    expect(send()[1]).toMatchObject({ kind: "panic", message: expect.stringContaining("Go のプログラムが終了しました") });
-  });
-
-  it("generate: internal error: で始まる error は panic", async () => {
-    await load();
-    env.generate = () => ({ error: "generate: internal error: index out of range" });
-    expect(send()[1]).toMatchObject({ kind: "panic", message: "generate: internal error: index out of range" });
-  });
-
-  it("例外は種類の名前を付けて panic", async () => {
-    await load();
-    env.generate = () => {
-      throw new WebAssembly.RuntimeError("unreachable");
-    };
-    expect(send()[1]).toMatchObject({ kind: "panic", message: "RuntimeError: unreachable" });
-  });
-
-  it("正しい形の結果でも go.exited なら panic", async () => {
-    await load();
-    env.generate = () => {
-      env.exited = true;
-      return plate(new Float32Array([1, 2, 3]));
-    };
-    expect(send()[1]).toMatchObject({ kind: "panic", message: expect.stringContaining("Go のプログラムが終了しました") });
-  });
-
-  it("戻り値の形が違えば panic", async () => {
-    await load();
-    env.generate = () => ({ parts: [{ name: "base", filament: 1, positions: [1, 2, 3] }], warnings: [] });
-    expect(send()[1]).toMatchObject({ kind: "panic", message: expect.stringContaining("Float32Array") });
+    env.generate = generate;
+    const msgs = send();
+    expect(msgs.map((m) => m.kind)).toEqual(["started", want.kind]);
+    expect(msgs[1]).toMatchObject({ ...want, id: 7 });
   });
 
   it("WASM のメモリのビューはコピーして転送する", async () => {

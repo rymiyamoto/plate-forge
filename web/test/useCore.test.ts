@@ -121,30 +121,6 @@ describe("作り直し", () => {
     expect(core.stale.value).toBe(true);
   });
 
-  it("started が 5 秒来なければ作り直す", () => {
-    const { core } = setup();
-    last().emit({ kind: "ready", version: "v" });
-    core.generate(params(1));
-    vi.advanceTimersByTime(4_999);
-    expect(workers()).toHaveLength(1);
-    vi.advanceTimersByTime(1);
-    expect(workers()).toHaveLength(2);
-    expect(core.error.value).toContain("生成を始めなかった");
-  });
-
-  it("started から 10 秒で生成を止めて作り直す", () => {
-    const { core } = setup();
-    last().emit({ kind: "ready", version: "v" });
-    core.generate(params(1));
-    vi.advanceTimersByTime(4_000);
-    last().emit({ kind: "started", id: lastSent().id });
-    vi.advanceTimersByTime(9_999);
-    expect(workers()).toHaveLength(1);
-    vi.advanceTimersByTime(1);
-    expect(workers()).toHaveLength(2);
-    expect(core.error.value).toContain("10 秒");
-  });
-
   it("生成していないときに落ちたら作り直さず fatal にし、retry で 1 回だけ作り直す", () => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
@@ -156,26 +132,109 @@ describe("作り直し", () => {
   });
 });
 
+// 期限の直前・ちょうど・直後と、0 と中ほどを並べる
+describe.each([
+  {
+    name: "started を待つ 5 秒",
+    ms: 5_000,
+    arrange: (core: ReturnType<typeof useCore>) => {
+      last().emit({ kind: "ready", version: "v" });
+      core.generate(params(1));
+    },
+    advance: (ms: number) => vi.advanceTimersByTime(ms),
+    expired: (core: ReturnType<typeof useCore>) =>
+      workers().length === 2 && Boolean(core.error.value?.includes("5 秒たっても生成を始めなかった")),
+  },
+  {
+    name: "生成の 10 秒",
+    ms: 10_000,
+    arrange: (core: ReturnType<typeof useCore>) => {
+      last().emit({ kind: "ready", version: "v" });
+      core.generate(params(1));
+      vi.advanceTimersByTime(4_000);
+      last().emit({ kind: "started", id: lastSent().id });
+    },
+    advance: (ms: number) => vi.advanceTimersByTime(ms),
+    expired: (core: ReturnType<typeof useCore>) =>
+      workers().length === 2 && Boolean(core.error.value?.includes("10 秒で終わらなかった")),
+  },
+  {
+    name: "初期化の無通信の 15 秒",
+    ms: 15_000,
+    arrange: () => {},
+    advance: (ms: number) => vi.advanceTimersByTime(ms),
+    expired: (core: ReturnType<typeof useCore>) =>
+      Boolean(core.fatal.value?.includes("15 秒進まなかった")) && last().terminated,
+  },
+  {
+    name: "初期化の全体の 5 分",
+    ms: 5 * 60_000,
+    arrange: () => {},
+    // 無通信の期限に先に掛からないよう、10 秒ごとに progress を送る
+    advance: (ms: number) => {
+      for (let left = ms; left > 0; left -= 10_000) {
+        vi.advanceTimersByTime(Math.min(left, 10_000));
+        last().emit({ kind: "progress", loaded: 1 });
+      }
+    },
+    expired: (core: ReturnType<typeof useCore>) => Boolean(core.fatal.value?.includes("5 分")) && last().terminated,
+  },
+])("$name", ({ ms, arrange, advance, expired }) => {
+  it.each([
+    { at: "0", elapsed: 0, want: false },
+    { at: "中ほど", elapsed: ms / 2, want: false },
+    { at: "直前", elapsed: ms - 1, want: false },
+    { at: "ちょうど", elapsed: ms, want: true },
+    { at: "直後", elapsed: ms + 1, want: true },
+  ])("$at（$elapsed ms）で切れているのは $want", ({ elapsed, want }) => {
+    const { core } = setup();
+    arrange(core);
+    advance(elapsed);
+    expect(expired(core)).toBe(want);
+  });
+});
+
 describe("メインスレッドが塞がったときのタイマー", () => {
-  it("期限から遅れたら 1 回だけ見直し、そのあいだに届いた started を先に受ける", () => {
+  // 遅れが lateThresholdMs（50 ms）を超えたときだけ見直す
+  it.each([
+    { delay: 0, reviewed: false },
+    { delay: 25, reviewed: false },
+    { delay: 50, reviewed: false },
+    { delay: 51, reviewed: true },
+    { delay: 100, reviewed: true },
+  ])("$delay ms の遅れで見直すのは $reviewed", ({ delay, reviewed }) => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(1));
-    // タイマーを進めずに時計だけ進め、メインスレッドが 7 秒塞がったことにする
-    vi.setSystemTime(Date.now() + 7_000);
+    vi.setSystemTime(Date.now() + delay);
     vi.advanceTimersByTime(5_000);
-    expect(workers()).toHaveLength(1);
+    expect(workers()).toHaveLength(reviewed ? 1 : 2);
+    if (!reviewed) return;
     last().emit({ kind: "started", id: lastSent().id });
     vi.advanceTimersByTime(1_000);
     expect(workers()).toHaveLength(1);
     expect(core.busy.value).toBe(true);
   });
 
-  it("100 ms の遅れでも見直す", () => {
+  it.each([
+    { wait: 199, cut: false },
+    { wait: 200, cut: true },
+  ])("見直しを $wait ms 待って応答がなければ切るのは $cut", ({ wait, cut }) => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(1));
-    vi.setSystemTime(Date.now() + 100);
+    vi.setSystemTime(Date.now() + 7_000);
+    vi.advanceTimersByTime(5_000);
+    vi.advanceTimersByTime(wait);
+    expect(workers()).toHaveLength(cut ? 2 : 1);
+  });
+
+  it("期限から遅れたら 1 回だけ見直し、そのあいだに届いた started を先に受ける", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    // タイマーを進めずに時計だけ進め、メインスレッドが 7 秒塞がったことにする
+    vi.setSystemTime(Date.now() + 7_000);
     vi.advanceTimersByTime(5_000);
     expect(workers()).toHaveLength(1);
     last().emit({ kind: "started", id: lastSent().id });
@@ -197,7 +256,7 @@ describe("メインスレッドが塞がったときのタイマー", () => {
 });
 
 describe("初期化", () => {
-  it("15 秒何も届かなければ fatal、progress が届くたびに数え直す", () => {
+  it("progress が届くたびに無通信の期限を数え直す", () => {
     const { core } = setup();
     vi.advanceTimersByTime(14_000);
     last().emit({ kind: "progress", loaded: 1024 });
@@ -207,17 +266,6 @@ describe("初期化", () => {
     vi.advanceTimersByTime(1_000);
     expect(core.fatal.value).toContain("15 秒進まなかった");
     expect(last().terminated).toBe(true);
-  });
-
-  it("進み続けても 5 分で止める", () => {
-    const { core } = setup();
-    for (let t = 0; t < 5 * 60_000 - 10_000; t += 10_000) {
-      vi.advanceTimersByTime(10_000);
-      last().emit({ kind: "progress", loaded: t });
-    }
-    expect(core.fatal.value).toBeUndefined();
-    vi.advanceTimersByTime(10_000);
-    expect(core.fatal.value).toContain("5 分");
   });
 
   it("ready の前の onerror は再読み込みを勧め、句点を重ねない", () => {
