@@ -57,7 +57,7 @@ WASM（`core.wasm`）と `wasm_exec.js` はビルドのたびに作るので、�
 - workflow の `uses:` を変えたら `gh actions-lock` でロックを作り直してコミットする（ロックとのずれは CI の verify-lockfile で落とす）
 - `make lint` は golangci-lint v2.16.x（CI は 2.16.0）を使う（`.golangci.yml`）。公式のリリースを入れて PATH に置くか、`make lint GOLANGCI_LINT=/絶対/パス/golangci-lint` で渡す
 - `.golangci.yml` は linter を全部有効にして、合わないものだけ理由付きで外している。golangci-lint を上げて増えた linter の指摘は、外す前にまずコードで直す
-- TinyGo を上げるときは wasm.yml と web-build.yml の版と sha256 を両方直す（gh actions-lock も Dependabot も見ない）
+- TinyGo を上げるときは wasm.yml・web-build.yml・web-e2e.yml の 3 か所の版と sha256 を直す（gh actions-lock も Dependabot も見ない）
 - web の依存の install スクリプトは承認制。`make web-install` が止まったら変更内容を見て、`npm ci --prefix ./web --ignore-scripts` → `npm approve-scripts --prefix ./web <pkg>`（古い版の項目は置き換わる）→ `make web-install` で承認し直す
 - e2e（`web/e2e/`）は `make build` の成果物を `vite preview` で開き、本物の Go/WASM のコアで画面を試す。ブラウザは Chromium だけ。Linux で OS のライブラリが足りないときは `cd web && npx playwright install-deps chromium`（sudo を使う）。失敗したときの結果は `web/playwright-report/`（`npx playwright show-report` で開く）と `web/test-results/` に残り、CI では artifact の playwright-report に上がる
 - `.vue` の lint と整形は web の下のすべての `.vue` が対象。vize は .gitignore にあるもの（node_modules・dist・.cloudflare・public/wasm）を飛ばす
