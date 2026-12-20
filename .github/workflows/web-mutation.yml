@@ -25,7 +25,7 @@ jobs:
     name: Stryker (changed files)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    # テストを変えると web 全体を流すので、full と同じだけ取る
+    # テストや流し方を変えると web 全体を流すので、full と同じだけ取る
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1

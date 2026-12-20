@@ -33,7 +33,7 @@ make web-fmt        # web の整形（.vue は vize fmt、ほかは oxfmt）
 make web-fmt-check  # 整形済みかを確かめる（CI）
 make web-test       # web の単体テスト（Vitest）
 make web-mutation   # web のミューテーションテスト（Stryker。全体で数分）
-make web-mutation-diff MUTATION_BASE=main  # main からの差分の src だけを流す（テストを変えたら全体）
+make web-mutation-diff MUTATION_BASE=main  # main からの差分の src だけを流す（テスト・設定・Makefile・CI を変えたら全体）
 make lint go-build test  # Go の検査とテスト
 make wasm smoke     # TinyGo の WASM を作り、入口を Node で確かめる
 make web-clean      # web の成果物を消す

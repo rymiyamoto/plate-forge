@@ -232,7 +232,8 @@ web-mutation:
 	$(stryker_run)
 
 # MUTATION_BASE からの差分にある web/src の .ts・.vue を流す。
-# テストや設定だけを変えた差分は、弱めたテストが通ってしまわないよう web 全体を流す
+# web/test・Vitest と Stryker の設定・ファイルごとの検査・package の json・この Makefile・.node-version・
+# web-mutation.yml・actions.lock を変えた差分は、弱めたテストや流し方の変更が通ってしまわないよう web 全体を流す
 web-mutation-diff:
 	$(call require,NPM)
 	$(call require,NODE)
@@ -244,11 +245,12 @@ web-mutation-diff:
 	$(need_installed) && \
 	{ base="$$(git rev-parse --verify --quiet --end-of-options "$${MUTATION_BASE}^{commit}")" && [ -n "$$base" ] || \
 		{ echo "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
-	changed="$$(git -c core.quotePath=false diff --no-renames --name-only "$$base" HEAD -- web)" && \
+	changed="$$(git -c core.quotePath=false diff --no-renames --name-only "$$base" HEAD -- \
+		web Makefile .node-version .github/workflows/web-mutation.yml .github/workflows/actions.lock)" && \
 	{ ! printf '%s\n' "$$changed" | grep -q '^"' || \
 		{ echo "改行や引用符を含むファイル名は扱えない" >&2; exit 1; }; } && \
-	if printf '%s\n' "$$changed" | grep -qE '^web/(test/|vitest\.config\.ts$$|stryker\.config\.ts$$|scripts/mutation-per-file\.ts$$|package(-lock)?\.json$$)'; then \
-		echo "テストか設定を変えたので web 全体を流す"; \
+	if printf '%s\n' "$$changed" | grep -qE '^web/(test/|vitest\.config\.ts$$|stryker\.config\.ts$$|scripts/mutation-per-file\.ts$$|package(-lock)?\.json$$)|^(Makefile|\.node-version|\.github/workflows/(web-mutation\.yml|actions\.lock))$$'; then \
+		echo "テスト・設定・流し方を変えたので web 全体を流す"; \
 		$(stryker_run); \
 	else \
 		files="$$(printf '%s\n' "$$changed" | grep -E '^web/src/.*\.(ts|vue)$$' | grep -vE '\.d\.ts$$' | \
