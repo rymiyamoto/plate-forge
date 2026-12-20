@@ -10,7 +10,8 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,
-  forbidOnly: inCI,
+  // 手元でも only を残したまま通さない
+  forbidOnly: true,
   // やり直すのは CI で失敗時のトレースを取るため（trace: on-first-retry）。やり直して通っても flaky として落とす
   retries: inCI ? 1 : 0,
   failOnFlakyTests: inCI,
