@@ -1,0 +1,2 @@
+# js/wasm 向けにしかビルドできず、手元の go test では変異をすべて失敗として数えるので外す
+cmd/wasm/main.go

@@ -159,10 +159,10 @@ vite.config.ts.timestamp-*
 # go test -c の成果物
 /core/**/*.test
 
-# gomu の履歴とレポート
+# gomu の履歴とレポート（--output text で txt と、--ci-mode で json を書く）
 .gomu_history.json
+mutation-report.txt
 mutation-report.json
-mutation-report.html
 
 # make wasm・wasm-std の成果物
 *.wasm

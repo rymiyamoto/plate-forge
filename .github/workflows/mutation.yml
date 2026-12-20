@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-          # マージコミットの親（base の先頭）まで取れば、gomu が base と木どうしで比べられる
+          # マージコミットの親まで取れば、gomu が第 1 親と木どうしで比べられる
           fetch-depth: 2
       - uses: actions/setup-go@v7.1.0
         with:
@@ -37,9 +37,9 @@ jobs:
           check-latest: true
           cache: false
       - run: go version
-      - run: make mutation-diff MUTATION_BASE="$BASE_SHA"
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      # checkout したマージコミットの第 1 親と比べる。base.sha はイベントの時点の値で、
+      # マージコミットを作り直したあとの第 1 親とずれると、fetch-depth: 2 では取れずに落ちる
+      - run: make mutation-diff MUTATION_BASE=HEAD^1
 
   full:
     name: gomu (all files)

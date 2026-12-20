@@ -25,9 +25,16 @@ endif
 # 取得は Go の module proxy 経由で、sum.golang.org の記録と照らされる
 override GOMU := github.com/sivchari/gomu/cmd/gomu@v0.3.0
 override MUTATION_THRESHOLD := 85
-# --ci-mode を付けないと --threshold を見ずに 0 で終わる。.gomu_history.json が残っていると、
-# 前回から変わっていないファイルを差分版でも飛ばすので、流す前に消す
-GOMU_RUN = $(GO) run $(GOMU) run . --ci-mode --threshold $(MUTATION_THRESHOLD) --workers 4
+# --ci-mode を付けないと --threshold を見ずに 0 で終わる。console の出力は数だけなので、
+# 生き残った変異の場所が載る text のレポート（mutation-report.txt）も書かせる
+GOMU_RUN = $(GO) run $(GOMU) run . --ci-mode --threshold $(MUTATION_THRESHOLD) --workers 4 --output text
+# $(1) で gomu を流し、門で落ちてもレポートを出してから gomu の終了コードで返す。
+# .gomu_history.json が残っていると前回から変わっていないファイルを飛ばし、
+# 前のレポートが残っていると今回のものと取り違えるので、流す前に消す
+override gomu_in = (cd "$(1)" && rm -f .gomu_history.json mutation-report.txt mutation-report.json && \
+	{ r=0; $(3) $(GOMU_RUN) $(2) || r=$$?; [ ! -f mutation-report.txt ] || cat mutation-report.txt; exit $$r; })
+# ASCII 以外のファイル名を git が引用符で囲むと、gomu が Go のファイルと見なさずに黙って飛ばす
+override GIT_NO_QUOTE := GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false
 # 差分版で比べるコミット。値をレシピに展開せず、環境変数としてシェルに渡す
 export MUTATION_BASE
 
@@ -97,19 +104,38 @@ test:
 mutation:
 	$(call require,GO)
 	$(IN_ROOT)
-	cd ./core && rm -f .gomu_history.json && $(GOMU_RUN) --incremental=false
+	$(call have,$(GO))
+	$(call gomu_in,./core,--incremental=false)
 
-# MUTATION_BASE からの差分にある Go のファイル（_test.go を除く）だけを流す。
+# MUTATION_BASE からの差分にある Go のファイル（_test.go を除く）を流す。
 # gomu は渡した場所の直下に .git が無いと黙ってすべてを流し、git diff のパスを
-# その場所からの相対で読むので、core でなくリポジトリの最上位で動かす
+# その場所からの相対で読むので、core でなくリポジトリの最上位で動かす。
+# gomu は _test.go と testdata の変更を見ず、テストを弱めただけの差分が通ってしまうので、
+# それらを変えたパッケージはディレクトリごと流す。対象が無いと gomu は何も出さずに 0 で終わる
 mutation-diff:
 	$(call require,GO)
 	$(call require,MUTATION_BASE)
 	$(IN_ROOT)
+	$(call have,$(GO))
 	{ [ -e .git ] || { echo ".git が無いと gomu が差分でなくすべてを流す" >&2; exit 1; }; } && \
 	{ base="$$(git rev-parse --verify --quiet --end-of-options "$${MUTATION_BASE}^{commit}")" && [ -n "$$base" ] || \
 		{ echo "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
-	rm -f .gomu_history.json && $(GOMU_RUN) --base-sha "$$base"
+	changed="$$(git -c core.quotePath=false diff --name-only "$$base" HEAD)" && \
+	pkgs="$$(printf '%s\n' "$$changed" | awk '/^core\// { i = index($$0, "/testdata/"); \
+		if (i) print substr($$0, 1, i - 1); else if ($$0 ~ /_test\.go$$/) { sub(/\/[^\/]*$$/, ""); print } }' | sort -u)" && \
+	{ rc=0; ran=; \
+		$(call gomu_in,.,--base-sha "$$base",$(GIT_NO_QUOTE)) || rc=$$?; \
+		[ ! -f mutation-report.txt ] || ran=1; \
+		nl="$$(printf '\nx')"; nl="$${nl%x}"; oldifs="$$IFS"; IFS="$$nl"; set -f; \
+		for d in $$pkgs; do \
+			[ -d "$$d" ] || continue; \
+			echo "テストか testdata を変えたので、$$d をディレクトリごと流す"; \
+			$(call gomu_in,$$d,--incremental=false) || rc=$$?; \
+			[ ! -f "$$d/mutation-report.txt" ] || ran=1; \
+		done; \
+		IFS="$$oldifs"; set +f; \
+		[ -n "$$ran" ] || [ "$$rc" -ne 0 ] || echo "差分に変異の対象の Go ファイルがないので流さない"; \
+		exit $$rc; }
 
 # 元が読み取り専用でも上書きできるようモードを写さず、失敗しても半端なものを $(2) に残さない
 override put_js = rm -f -- "$(2)" "$(2).tmp" && cat "$(1)" > "$(2).tmp" && mv -f -- "$(2).tmp" "$(2)"
