@@ -6,7 +6,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import config, { canary, listed } from "../stryker.config.ts";
 
 export interface Report {
-  files: Record<string, { mutants: { status: string }[] }>;
+  files: Record<string, { mutants: { status?: string }[] }>;
 }
 
 export interface Checked {
@@ -31,17 +31,20 @@ export function check(report: Report, min: number, files?: string[]): Checked {
   const errors: string[] = [];
   const notes: string[] = [];
   let total = 0;
+  let skipped = false;
   for (const [file, { mutants }] of Object.entries(report.files)) {
     const unknown = mutants
-      .map((m) => m.status)
+      .map((m) => m.status ?? "（状態なし）")
       .filter((s) => ![...detectedStatuses, ...undetectedStatuses, ...invalidStatuses].includes(s));
     if (unknown.length > 0) {
       errors.push(
         `${file}: 知らない状態 ${[...new Set(unknown)].join("・")} があり、数え方が決まらない`,
       );
+      skipped = true;
       continue;
     }
-    const count = (statuses: string[]) => mutants.filter((m) => statuses.includes(m.status)).length;
+    const count = (statuses: string[]) =>
+      mutants.filter((m) => statuses.includes(m.status ?? "")).length;
     const detected = count(detectedStatuses);
     const valid = detected + count(undetectedStatuses);
     total += valid;
@@ -50,6 +53,10 @@ export function check(report: Report, min: number, files?: string[]): Checked {
       const invalid = `${file}: 変異が 0 件（すべて無効）`;
       if (files === undefined) {
         notes.push(invalid);
+      } else if (file === canary) {
+        errors.push(
+          `${invalid}。canary は変異を持っていないと当たったか確かめられないので、stryker.config.ts の canary を確かめる`,
+        );
       } else {
         errors.push(
           `${invalid}。差分のファイルの変異をすべて外すと門から外れるので、外す理由を見直す`,
@@ -64,7 +71,8 @@ export function check(report: Report, min: number, files?: string[]): Checked {
     }
   }
   if (files === undefined) {
-    if (total === 0) {
+    // 知らない状態で飛ばしたファイルがあれば、0 件はそのせいなので設定の案内は出さない
+    if (total === 0 && !skipped) {
       errors.push("変異が 0 件。mutate や除外の設定と、置き場所のパスの glob の記号を確かめる");
     }
     return { errors, notes };

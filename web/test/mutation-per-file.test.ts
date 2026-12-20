@@ -104,6 +104,28 @@ describe(check, () => {
     expect(errors[0]).toMatch(/^src\/b\.ts: 変異が 0 件（すべて無効）。.*門から外れる/u);
   });
 
+  it("差分で canary の変異がすべて無効なら、canary を確かめるよう落とす", () => {
+    const { errors } = check(report({ [canary]: file(0, 0, ["Ignored"]) }), 85, ["src/a.ts"]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^src\/main\.ts: 変異が 0 件（すべて無効）。canary は/u);
+  });
+
+  it.each([
+    {
+      name: "状態の無い変異がある",
+      mutants: [{ status: "Killed" }, {}],
+      want: "src/a.ts: 知らない状態 （状態なし） があり、数え方が決まらない",
+    },
+    {
+      name: "知らない状態のファイルしか無い",
+      mutants: [{ status: "Pending" }],
+      want: "src/a.ts: 知らない状態 Pending があり、数え方が決まらない",
+    },
+  ])("全体で $name なら、その理由だけで落とす", ({ mutants, want }) => {
+    const { errors } = check(report({ "src/a.ts": { mutants } }), 85);
+    expect(errors).toStrictEqual([want]);
+  });
+
   it.each([
     { name: "全体", files: undefined },
     { name: "差分", files: ["src/a.ts"] },
