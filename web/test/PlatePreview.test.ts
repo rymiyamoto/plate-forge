@@ -110,27 +110,47 @@ function partOf(filament: number, size: [number, number, number]): PlatePart {
 }
 
 describe("プレビューの読み上げ名", () => {
+  const plate = "フィラメント 1: 170 × 100 × 2.6 mm";
+
   it.each([
-    { parts: [], label: "プレートのプレビュー（まだ形がありません）" },
+    { parts: [], stale: false, label: "プレートのプレビュー（まだ形がありません）" },
+    // 形がないときは古い結果の案内も出ない
+    { parts: [], stale: true, label: "プレートのプレビュー（まだ形がありません）" },
     {
       parts: [partOf(1, [170, 100, 2.6])],
-      label: "プレートのプレビュー（フィラメント 1: 170 × 100 × 2.6 mm）",
+      stale: false,
+      label: `プレートのプレビュー（${plate}）`,
+    },
+    {
+      parts: [partOf(1, [170, 100, 2.6])],
+      stale: true,
+      label: `プレートのプレビュー（${plate}）（前の入力の結果）`,
     },
     {
       // コアが受け付ける寸法の下限と上限。float32 の 0.1 は 0.10000000149 になる
       parts: [partOf(1, [0.1, 1000, 0.1])],
+      stale: false,
       label: "プレートのプレビュー（フィラメント 1: 0.1 × 1000 × 0.1 mm）",
     },
     {
       parts: [partOf(1, [170, 100, 2.6]), partOf(2, [20, 10, 1.6])],
-      label:
-        "プレートのプレビュー（フィラメント 1: 170 × 100 × 2.6 mm、フィラメント 2: 20 × 10 × 1.6 mm）",
+      stale: false,
+      label: `プレートのプレビュー（${plate}、フィラメント 2: 20 × 10 × 1.6 mm）`,
     },
-  ])("$label", async ({ parts, label }) => {
+  ])("形を $parts.length 個・古さ $stale で「$label」", async ({ parts, stale, label }) => {
     const wrapper = mount(PlatePreview, { props: { parts: [partOf(1, [1, 1, 1])] } });
-    await wrapper.setProps({ parts });
+    await wrapper.setProps({ parts, stale });
     const canvas = wrapper.find("canvas");
     expect(canvas.attributes("role")).toBe("img");
     expect(canvas.attributes("aria-label")).toBe(label);
+  });
+
+  it("形が変わらなくても、古さが変わったら言い直す", async () => {
+    const wrapper = mount(PlatePreview, { props: { parts: [partOf(1, [170, 100, 2.6])] } });
+    const canvas = () => wrapper.find("canvas").attributes("aria-label");
+    await wrapper.setProps({ stale: true });
+    expect(canvas()).toBe(`プレートのプレビュー（${plate}）（前の入力の結果）`);
+    await wrapper.setProps({ stale: false });
+    expect(canvas()).toBe(`プレートのプレビュー（${plate}）`);
   });
 });

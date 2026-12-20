@@ -64,8 +64,8 @@ function mm(v: number): string {
   return String(Math.round(v * 100) / 100);
 }
 
-// 読み上げと e2e で形を確かめられるよう、描いた寸法を言葉にする
-function summarize(next: PlatePart[]): string {
+// 読み上げと e2e で形を確かめられるよう、描いた寸法を言葉にする。古い結果は画面の案内と同じく言い添える
+function summarize(next: PlatePart[], old: boolean): string {
   if (next.length === 0) {
     return "プレートのプレビュー（まだ形がありません）";
   }
@@ -73,7 +73,7 @@ function summarize(next: PlatePart[]): string {
     const size = new THREE.Box3().setFromArray(part.positions).getSize(new THREE.Vector3());
     return `フィラメント ${part.filament}: ${mm(size.x)} × ${mm(size.y)} × ${mm(size.z)} mm`;
   });
-  return `プレートのプレビュー（${items.join("、")}）`;
+  return `プレートのプレビュー（${items.join("、")}）${old ? "（前の入力の結果）" : ""}`;
 }
 
 function rebuild(next: PlatePart[]) {
@@ -97,8 +97,12 @@ function rebuild(next: PlatePart[]) {
   if (!framed) {
     frame();
   }
-  renderer?.domElement.setAttribute("aria-label", summarize(next));
+  label(next);
   render();
+}
+
+function label(next: PlatePart[]) {
+  renderer?.domElement.setAttribute("aria-label", summarize(next, stale));
 }
 
 function onContextLost() {
@@ -153,6 +157,10 @@ onMounted(() => {
 });
 
 watch(() => parts, rebuild);
+watch(
+  () => stale,
+  () => label(parts),
+);
 
 onBeforeUnmount(() => {
   observer?.disconnect();
