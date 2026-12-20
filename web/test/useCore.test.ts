@@ -64,13 +64,50 @@ describe("要求の送り方", () => {
     expect(core.busy.value).toBe(true);
   });
 
-  it("古い id の応答は捨てる", () => {
+  // どれも受け付けなければ、始まりの期限が切れて作り直す
+  it.each([
+    { kind: "started" },
+    { kind: "result" },
+    { kind: "input-error" },
+    { kind: "panic" },
+  ] as const)("違う id の $kind は捨てる", ({ kind }) => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(1));
-    last().emit({ kind: "result", id: 999, result });
+    const id = lastSent().id + 1;
+    const msgs: Record<typeof kind, WorkerResponse> = {
+      started: { kind: "started", id },
+      result: { kind: "result", id, result },
+      "input-error": { kind: "input-error", id, message: "入力エラー" },
+      panic: { kind: "panic", id, message: "panic" },
+    };
+    last().emit(msgs[kind]);
     expect(core.result.value).toBeUndefined();
+    expect(core.error.value).toBeUndefined();
     expect(core.busy.value).toBe(true);
+    expect(workers()).toHaveLength(1);
+    vi.advanceTimersByTime(5_000);
+    expect(workers()).toHaveLength(2);
+    expect(core.error.value).toContain("生成を始めなかった");
+  });
+
+  it.each([
+    { name: "onmessage", fire: (w: FakeWorker) => w.emit({ kind: "init-error", message: "x" }) },
+    {
+      name: "onerror",
+      fire: (w: FakeWorker) => w.onerror?.({ message: "x", preventDefault() {} }),
+    },
+    { name: "onmessageerror", fire: (w: FakeWorker) => w.onmessageerror?.() },
+  ])("作り直したあとは前の Worker の $name を無視する", ({ fire }) => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "panic", id: lastSent().id, message: "boom" });
+    const errorBefore = core.error.value;
+    fire(workers()[0]!);
+    expect(workers()).toHaveLength(2);
+    expect(core.fatal.value).toBeUndefined();
+    expect(core.error.value).toBe(errorBefore);
   });
 });
 
@@ -249,6 +286,14 @@ describe("メインスレッドが塞がったときのタイマー", () => {
 });
 
 describe("初期化", () => {
+  it("起動した直後は生成中でも再試行中でもない", () => {
+    const { core } = setup();
+    expect(core.busy.value).toBe(false);
+    expect(core.retrying.value).toBe(false);
+    expect(core.retryable.value).toBe(false);
+    expect(core.stale.value).toBe(false);
+  });
+
   it("progress が届くたびに無通信の期限を数え直す", () => {
     const { core } = setup();
     vi.advanceTimersByTime(14_000);
@@ -261,14 +306,26 @@ describe("初期化", () => {
     expect(last().terminated).toBe(true);
   });
 
-  it("ready の前の onerror は再読み込みを勧め、句点を重ねない", () => {
+  // 末尾の句点だけを落とす
+  it.each([
+    { name: "末尾がピリオド", message: "Unexpected token '<'.", want: "Unexpected token '<'。" },
+    { name: "末尾が句点", message: "読めません。", want: "読めません。" },
+    { name: "句点なし", message: "読めません", want: "読めません。" },
+    { name: "途中に句点", message: "a。b", want: "a。b。" },
+    { name: "空", message: "", want: "Worker の読み込みか実行に失敗しました。" },
+  ])("ready の前の onerror で文が $name なら、再読み込みを勧める", ({ message, want }) => {
     const { core } = setup();
+    let prevented = false;
     last().onerror?.({
-      message: "Uncaught SyntaxError: Unexpected token '<'.",
-      preventDefault() {},
+      message,
+      preventDefault() {
+        prevented = true;
+      },
     });
-    expect(core.fatal.value).toMatch(/'<'。新しい版/);
-    expect(core.fatal.value).toContain("ページを再読み込み");
+    expect(prevented).toBe(true);
+    expect(core.fatal.value).toBe(
+      `コアを起動できませんでした: ${want}新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください`,
+    );
   });
 });
 
@@ -373,6 +430,30 @@ describe("そのほかの応答", () => {
     expect(core.loadedBytes.value).toBeUndefined();
     last().emit({ kind: "progress", loaded: 20 });
     expect(core.loadedBytes.value).toBeUndefined();
+  });
+
+  it.each([
+    { name: "末尾が句点", message: "落ちた。", want: "落ちた。" },
+    { name: "末尾がピリオド", message: "failed.", want: "failed。" },
+    { name: "句点なし", message: "落ちた", want: "落ちた。" },
+    { name: "途中に句点", message: "a。b", want: "a。b。" },
+  ])("panic の文が $name なら、句点を重ねずに出す", ({ message, want }) => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "panic", id: lastSent().id, message });
+    expect(core.error.value).toBe(
+      `コアの内部でエラーが起きたため作り直しました: ${want}入力を変えるか、再試行してください`,
+    );
+  });
+
+  it("処理できない応答は生成中なら作り直す", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().onmessage?.({ data: null as unknown as WorkerResponse });
+    expect(workers()).toHaveLength(2);
+    expect(core.error.value).toContain("Worker からの応答を処理できませんでした");
   });
 
   it("onmessageerror は生成中なら作り直す", () => {

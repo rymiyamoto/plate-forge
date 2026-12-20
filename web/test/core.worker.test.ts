@@ -37,6 +37,9 @@ interface Env {
   memory?: WebAssembly.Memory;
   importScripts: () => void;
   fetch: () => Promise<Response>;
+  // Go の run が置くかどうか、run が reject する値
+  setsCore: boolean;
+  runError?: Error;
 }
 
 let env: Env;
@@ -60,6 +63,8 @@ beforeEach(() => {
         run(instance: WebAssembly.Instance) {
           const mem = instance.exports.memory;
           if (mem instanceof WebAssembly.Memory) env.memory = mem;
+          if (env.runError) return Promise.reject(env.runError);
+          if (!env.setsCore) return new Promise(() => {});
           g.plateForge = {
             version: () => "test",
             generate: (j: string, s?: Uint8Array) => env.generate(j, s),
@@ -69,6 +74,7 @@ beforeEach(() => {
       };
     },
     fetch: async () => new Response(new Uint8Array(magic)),
+    setsCore: true,
   };
   g.self = globalThis;
   g.postMessage = (msg: WorkerResponse, transfer: Transferable[] = []) =>
@@ -138,6 +144,27 @@ describe("読み込み", () => {
       },
       pattern: /wasm_exec\.js を読み込めませんでした.*make web-wasm/,
     },
+    {
+      name: "wasm_exec.js が Go を定義しなければ返す",
+      arrange: () => {
+        env.importScripts = () => {};
+      },
+      pattern: /wasm_exec\.js が Go を定義しませんでした/,
+    },
+    {
+      name: "Go の run が投げたら返す",
+      arrange: () => {
+        env.runError = new Error("_start で落ちた");
+      },
+      pattern: /コアの読み込みに失敗しました: _start で落ちた/,
+    },
+    {
+      name: "コアが plateForge を置かなければ返す",
+      arrange: () => {
+        env.setsCore = false;
+      },
+      pattern: /plateForge を置きませんでした/,
+    },
   ])("$name", async ({ arrange, pattern }) => {
     arrange();
     const msg = await load();
@@ -145,28 +172,21 @@ describe("読み込み", () => {
     expect(msg.kind === "init-error" && msg.message).toMatch(pattern);
   });
 
+  const flip = (i: number) => magic.map((b, j) => (j === i ? b ^ 0xff : b));
   // 4 バイトの \0asm だけなら検査を通り、instantiate で落ちる
   it.each([
+    { name: "0 バイト", body: [], notWasm: true },
     { name: "3 バイト", body: magic.slice(0, 3), notWasm: true },
     { name: "4 バイトの \\0asm だけ", body: magic.slice(0, 4), notWasm: false },
-  ])(
-    "マジックバイトの下限: $name なら WASM でないとするのは $notWasm",
-    async ({ body, notWasm }) => {
-      env.fetch = async () => new Response(new Uint8Array(body));
-      const msg = await load();
-      expect(msg.kind).toBe("init-error");
-      expect(msg.kind === "init-error" && msg.message.includes("WASM ではありません")).toBe(
-        notWasm,
-      );
-    },
-  );
-
-  it("圧縮された応答では Content-Length を上限に使わない", async () => {
-    env.fetch = async () =>
-      new Response(withMemory, {
-        headers: { "Content-Encoding": "gzip", "Content-Length": "10" },
-      });
-    expect(await load()).toEqual({ kind: "ready", version: "test" });
+    { name: "1 バイト目だけ違う", body: flip(0), notWasm: true },
+    { name: "2 バイト目だけ違う", body: flip(1), notWasm: true },
+    { name: "3 バイト目だけ違う", body: flip(2), notWasm: true },
+    { name: "4 バイト目だけ違う", body: flip(3), notWasm: true },
+  ])("マジックバイト: $name なら WASM でないとするのは $notWasm", async ({ body, notWasm }) => {
+    env.fetch = async () => new Response(new Uint8Array(body));
+    const msg = await load();
+    expect(msg.kind).toBe("init-error");
+    expect(msg.kind === "init-error" && msg.message.includes("WASM ではありません")).toBe(notWasm);
   });
 
   it("Content-Length が 8 MiB より大きくても 8 MiB で止める", async () => {
@@ -250,6 +270,22 @@ describe("読み込み", () => {
       env.fetch = async () => new Response(body, { headers: { "Content-Length": String(length) } });
       const msg = await load();
       expect(msg.kind === "init-error" && msg.message.includes(tooLarge(length))).toBe(over);
+    },
+  );
+
+  // 圧縮されていると Content-Length は圧縮後の大きさなので上限に使わない
+  it.each([
+    { name: "なし", headers: {} as Record<string, string>, over: true },
+    { name: "identity", headers: { "Content-Encoding": "identity" }, over: true },
+    { name: "gzip", headers: { "Content-Encoding": "gzip" }, over: false },
+  ])(
+    "Content-Encoding が $name なら Content-Length の 10 バイトを超えたとするのは $over",
+    async ({ headers, over }) => {
+      env.fetch = async () =>
+        new Response(withMemory, { headers: { ...headers, "Content-Length": "10" } });
+      const msg = await load();
+      expect(msg.kind === "init-error" && msg.message.includes(tooLarge(10))).toBe(over);
+      expect(msg.kind).toBe(over ? "init-error" : "ready");
     },
   );
 
@@ -386,6 +422,21 @@ describe("生成", () => {
       want: { kind: "panic", message: expect.stringContaining("Go のプログラムが終了しました") },
     },
     {
+      name: "parts が配列でなければ panic",
+      generate: () => ({ parts: null, warnings: [] }),
+      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
+    },
+    {
+      name: "warnings が配列でなければ panic",
+      generate: () => ({ parts: [], warnings: null }),
+      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
+    },
+    {
+      name: "オブジェクトでない戻り値は panic",
+      generate: () => "x",
+      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
+    },
+    {
       name: "戻り値の形が違えば panic",
       generate: () => ({
         parts: [{ name: "base", filament: 1, positions: [1, 2, 3] }],
@@ -399,6 +450,35 @@ describe("生成", () => {
     const msgs = send();
     expect(msgs.map((m) => m.kind)).toEqual(["started", want.kind]);
     expect(msgs[1]).toMatchObject({ ...want, id: 7 });
+  });
+
+  it.each([
+    {
+      name: "知らない種類の要求",
+      before: false,
+      data: { kind: "nope", id: 7 },
+      want: { id: 7, message: "知らない要求: nope" },
+    },
+    {
+      name: "読み込みが終わる前の要求",
+      before: true,
+      data: { kind: "generate", id: 7, paramsJSON: "{}" },
+      want: { id: 7, message: "コアの読み込みが終わる前に要求が来ました" },
+    },
+    {
+      name: "id を読めない要求",
+      before: false,
+      data: null,
+      want: { id: -1, message: expect.stringContaining("TypeError") },
+    },
+  ])("$name には started を送らず panic を返す", async ({ before, data, want }) => {
+    if (before) await import(/* @vite-ignore */ workerPath);
+    else await load();
+    env.posted = [];
+    (g.onmessage as (ev: { data: unknown }) => void)({ data });
+    expect(env.posted.map((p) => p.msg)).toEqual([{ kind: "panic", ...want }]);
+    // 読み込みを終わらせ、次のテストに持ち越さない
+    if (before) await load();
   });
 
   it("WASM のメモリのビューはコピーして転送する", async () => {
