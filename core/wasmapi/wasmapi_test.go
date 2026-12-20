@@ -106,7 +106,7 @@ func TestRecover(t *testing.T) {
 		{name: "error", f: func() string { panic(errors.New("bad")) }, want: "panic: internal error: bad"},
 		{
 			name: "runtime error",
-			f:    func() string { var m map[string]int; m["x"] = 1; return "" },
+			f:    func() string { var m map[string]int; m["x"] = 1; return "" }, //nolint:staticcheck // 実行時の panic を起こすため、わざと nil の map に書く
 			want: "panic: internal error: assignment to entry in nil map",
 		},
 		// panic(nil) の文言は Go の版で変わる
@@ -115,7 +115,7 @@ func TestRecover(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := Recover(tt.f, onPanic)
-			if got != tt.want && !(tt.prefix && strings.HasPrefix(got, tt.want)) {
+			if got != tt.want && (!tt.prefix || !strings.HasPrefix(got, tt.want)) {
 				t.Errorf("Recover() = %q, want %q", got, tt.want)
 			}
 		})

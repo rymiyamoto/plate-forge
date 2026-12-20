@@ -2,6 +2,7 @@
 package wasmapi
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 
@@ -24,11 +25,7 @@ func ParseParams(paramsJSON string) (params.Params, error) {
 func Float32Bytes(v []float32) []byte {
 	b := make([]byte, len(v)*4)
 	for i, f := range v {
-		u := math.Float32bits(f)
-		b[i*4] = byte(u)
-		b[i*4+1] = byte(u >> 8)
-		b[i*4+2] = byte(u >> 16)
-		b[i*4+3] = byte(u >> 24)
+		binary.LittleEndian.PutUint32(b[i*4:], math.Float32bits(f))
 	}
 	return b
 }

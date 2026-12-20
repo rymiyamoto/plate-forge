@@ -69,7 +69,7 @@ fmt:
 	{ [ -z "$$out" ] || { echo "gofmt にかけていないファイルがある:" >&2; echo "$$out" >&2; exit 1; }; }
 
 # 環境変数の GOOS・GOARCH を引き継ぐと最初の回も js/wasm 向けになるので、手元の OS・CPU を明示する
-NATIVE_ENV = goos="$$(cd ./core && $(GO) env GOHOSTOS)" && goarch="$$(cd ./core && $(GO) env GOHOSTARCH)"
+override NATIVE_ENV = goos="$$(cd ./core && $(GO) env GOHOSTOS)" && goarch="$$(cd ./core && $(GO) env GOHOSTARCH)"
 
 # コアは WASM にもするので、js/wasm 向けでも vet する
 vet:
@@ -99,7 +99,7 @@ go-build:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	cd ./core && $(GO) build ./...
+	$(NATIVE_ENV) && cd ./core && GOOS="$$goos" GOARCH="$$goarch" $(GO) build ./...
 
 test:
 	$(call require,GO)
