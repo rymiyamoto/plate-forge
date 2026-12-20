@@ -18,14 +18,14 @@ web/            Vue＋three.js のプレビュー画面。コアは src/worker/ 
 
 ## 始め方
 
+必要なものや mise の注意は[手元で動かす準備](docs/setup.md)にある。シェルで mise を有効にしていなければ（`mise activate`）、`mise exec -- make web-dev` のように mise の道具を PATH の先にして流す（そうしないと手元の node・npm で進んでしまう）。
+
 ```sh
 mise trust          # 初回だけ。mise.toml を読み込ませる
 mise install        # mise.toml（Node は .node-version）の版を、mise.lock の sha256 と照らして入れる
 make web-install    # web の依存を入れる（npm ci）
 make web-dev        # WASM を web/public/wasm に作り、Vite の開発サーバーを起動する
 ```
-
-必要なものや mise の注意は[手元で動かす準備](docs/setup.md)にある。
 
 ## ドキュメント
 
