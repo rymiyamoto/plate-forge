@@ -18,7 +18,7 @@ web/            Vue＋three.js のプレビュー画面。コアは src/worker/ 
 
 ## 手元で動かす
 
-必要なもの: [mise](https://mise.jdx.dev/)、GNU Make。Go 1.27 系（go.mod が 1.26、TinyGo 0.42 が 1.27 まで）、TinyGo 0.42.0、Node.js 26、golangci-lint 2.16.0、jq は mise で入れる。
+必要なもの: [mise](https://mise.jdx.dev/)、GNU Make。Go 1.27 系（go.mod が 1.26、TinyGo 0.42 が 1.27 まで）、TinyGo 0.42.0、Node.js 26、golangci-lint 2.16.0、jq 1.8.2 は mise で入れる。
 TinyGo は[技術選定](docs/tech-selection.md)で挙動を確かめた 0.42.0 にそろえている（上げるときは確かめ直す）。
 make はリポジトリの最上位で実行する（別の場所からは `make -C <repo>`）。
 
@@ -28,7 +28,8 @@ mise install        # mise.toml（Node は .node-version）の版を、mise.lock
 ```
 
 シェルで mise を有効にしていなければ（`mise activate`）、`mise exec -- make lint` のように mise の道具を PATH の先にして流す。
-mise は信頼していない場所の設定ファイルを読まない（`mise trust` は場所ごとに覚える）。取り込んだ変更で mise.toml が変わったら、道具の版のほかに `[settings]` などが増えていないか中身を見る。
+mise は mise.toml のほかにも、`.mise.toml`・`mise.local.toml`・`mise.<env>.toml`・`.config/mise.toml`・`.config/mise/config.toml`・`mise/config.toml`・`.tool-versions` などの設定ファイルを、今いるディレクトリから上に向かって探して読む。設定ファイルの `[env]` の `_.source`・`[hooks]`・`[tasks]` はシェルのコマンドを動かせるので、mise は信頼していない場所の設定ファイルを読まない（`mise trust` は場所ごとに覚え、中身が変わっても聞き直さない）。取り込んだ変更で mise の設定ファイルが変わったら中身を見る。
+このリポジトリでは mise の設定ファイルを最上位の `mise.toml` だけにし、`[tools]` と決めた `[settings]` のほかを書かない（CI の検査で落とす。手元だけの `mise.local.toml`・`mise.*.local.toml` は .gitignore に入れてある）。
 `mise.toml` は `locked = true` なので、mise.lock に無い版は入れずに止まる。
 
 ```sh
@@ -66,11 +67,11 @@ WASM（`core.wasm`）と `wasm_exec.js` はビルドのたびに作るので、�
 - workflow の `uses:` を変えたら `gh actions-lock` でロックを作り直してコミットする（ロックとのずれは CI の verify-lockfile で落とす）
 - `make lint` は golangci-lint v2.16.x（CI は 2.16.0）を使う（`.golangci.yml`）。mise で入るもの以外を使うときは `make lint GOLANGCI_LINT=/絶対/パス/golangci-lint` で渡す
 - `.golangci.yml` は linter を全部有効にして、合わないものだけ理由付きで外している。golangci-lint を上げて増えた linter の指摘は、外す前にまずコードで直す
-- 道具の版は手元（mise）と CI で別々に固定していて、gh actions-lock も Dependabot も見ないので手で上げる。CI の verify-lockfile の `Verify mise versions match CI`（`.github/scripts/check-mise-versions.sh`）が、ずれていたら落とす。上げるときは次をまとめて直し、`mise lock` で mise.lock を作り直してから `mise install` する
-  - TinyGo: `mise.toml` の `tinygo`、wasm.yml と web-build.yml の `TINYGO_VERSION`・`TINYGO_SHA256`（mise.lock の linux-x64 の checksum と同じ値）
+- 道具の版は手元（mise）と CI で別々に固定していて、gh actions-lock も Dependabot も見ないので手で上げる。CI の verify-lockfile の `Verify mise versions match CI`（`.github/scripts/check-mise-versions.sh`）が、ずれていたら落とす。この検査は今は必須のチェックではない（必須は `Verify actions.lock` だけ）ので、落ちていないかは PR で見る。上げるときは次をまとめて直し、`mise lock` で mise.lock を作り直してから `mise install` する
+  - TinyGo: `mise.toml` の `tinygo`、TinyGo を入れる workflow すべて（今は wasm.yml・web-build.yml）の `TINYGO_VERSION`・`TINYGO_SHA256`（mise.lock の linux-x64 の checksum と同じ値）、wasm.yml と mise.toml のコメントの版、docs/tech-selection.md の「実装時の注意」の版。mise.lock の TinyGo の checksum は、TinyGo が checksum を公開していないので mise のサービス（`checksum_source = "mise-versions"`）から来る。上げるときは `gh api repos/tinygo-org/tinygo/releases/tags/v<版> --jq '.assets[] | "\(.name) \(.digest)"'` で GitHub のリリースの digest を出し、mise.lock の 4 つの checksum と手で照らす
   - golangci-lint: `mise.toml` の `golangci-lint`、go.yml の `GOLANGCI_LINT_VERSION`・`GOLANGCI_LINT_SHA256`（同上）、系列が変わるなら Makefile の `GOLANGCI_LINT_MINOR` と `.golangci.yml`
-  - Go: `mise.toml` の `go`（1.27 のように系列で書く）と、wasm.yml と web-build.yml の `go-version`（`1.27.x`）。ほかの job は core/go.mod の版で動かす
-  - Node.js: `.node-version` だけ（mise も setup-node もこれを読む）
+  - Go: `mise.toml` の `go`（1.27 のように系列で書く）と、TinyGo を入れる workflow すべての `go-version`（`1.27.x`）。パッチの版は、手元は mise.lock で固定し、CI はその時点の最新の 1.27.x を使う。ほかの job は core/go.mod の版で動かす
+  - Node.js: `.node-version` だけ（mise も setup-node もこれを読む。パッチの版は手元が mise.lock、CI がその時点の最新）
   - jq: `mise.toml` の `jq` だけ（CI は runner に入っているものを使う）
   - README のこの節と「必要なもの」の版
 - gh と gh の拡張の gh actions-lock（`gh extension install github/gh-actions-lock`）は mise では入れない
