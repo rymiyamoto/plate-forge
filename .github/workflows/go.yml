@@ -1,0 +1,73 @@
+name: Go
+
+on:
+  pull_request:
+    paths:
+      - 'core/**'
+      - 'Makefile'
+      - '.github/workflows/go.yml'
+      - '.github/workflows/actions.lock'
+  push:
+    branches: [main]
+    paths:
+      - 'core/**'
+      - 'Makefile'
+      - '.github/workflows/go.yml'
+      - '.github/workflows/actions.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  fmt:
+    name: gofmt
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: core/go.mod
+          check-latest: true
+          # go.mod が core/ の下にあり、依存も無いのでキャッシュしない
+          cache: false
+      - run: go version
+      - run: make fmt
+
+  vet:
+    name: go vet (native and js/wasm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: core/go.mod
+          check-latest: true
+          cache: false
+      - run: go version
+      - run: make vet
+
+  test:
+    name: go test -race
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: core/go.mod
+          check-latest: true
+          cache: false
+      - run: go version
+      - run: make test GO_TEST_FLAGS=-race
