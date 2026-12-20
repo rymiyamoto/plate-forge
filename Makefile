@@ -28,7 +28,8 @@ override MUTATION_THRESHOLD := 85
 # --ci-mode を付けないと --threshold を見ずに 0 で終わる。console の出力は数だけなので、
 # 生き残った変異の場所が載る text のレポート（mutation-report.txt）も書かせる
 GOMU_RUN = $(GO) run $(GOMU) run . --ci-mode --threshold $(MUTATION_THRESHOLD) --workers 4 --output text
-# $(1) で gomu を流し、門で落ちてもレポートを出してから gomu の終了コードで返す。
+# 引数は (1) 流すディレクトリ、(2) gomu に足すフラグ、(3) gomu の前に置く環境変数。
+# 門で落ちても生き残った変異が見えるよう、レポートを出してから gomu の終了コードで返す。
 # .gomu_history.json が残っていると前回から変わっていないファイルを飛ばし、
 # 前のレポートが残っていると今回のものと取り違えるので、流す前に消す
 override gomu_in = (cd "$(1)" && rm -f .gomu_history.json mutation-report.txt mutation-report.json && \
