@@ -29,14 +29,12 @@ async function setup(stale: boolean, extra: Record<string, unknown> = {}) {
 }
 
 describe("警告", () => {
-  it("最新の結果なら出す", async () => {
-    const wrapper = await setup(false);
-    expect(wrapper.find(".warnings").exists()).toBe(true);
-  });
-
-  it("前の入力の結果を出しているあいだは隠す", async () => {
-    const wrapper = await setup(true);
-    expect(wrapper.find(".warnings").exists()).toBe(false);
+  it.each([
+    { name: "最新の結果なら出す", stale: false, shown: true },
+    { name: "前の入力の結果を出しているあいだは隠す", stale: true, shown: false },
+  ])("$name", async ({ stale, shown }) => {
+    const wrapper = await setup(stale);
+    expect(wrapper.find(".warnings").exists()).toBe(shown);
   });
 });
 

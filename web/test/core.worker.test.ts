@@ -85,37 +85,53 @@ describe("読み込み", () => {
     expect(env.posted.some((p) => p.msg.kind === "progress")).toBe(true);
   });
 
-  it("SPA のフォールバックの index.html はマジックバイトで弾く", async () => {
-    env.fetch = async () => new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } });
+  it.each([
+    {
+      name: "SPA のフォールバックの index.html はマジックバイトで弾く",
+      arrange: () => {
+        env.fetch = async () => new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } });
+      },
+      pattern: /WASM ではありません（Content-Type: text\/html）.*make web-wasm/,
+    },
+    {
+      name: "4 バイトより短い応答も弾く",
+      arrange: () => {
+        env.fetch = async () => new Response(new Uint8Array([0x00, 0x61]));
+      },
+      pattern: /WASM ではありません/,
+    },
+    {
+      name: "HTTP のエラーを返す",
+      arrange: () => {
+        env.fetch = async () => new Response("nf", { status: 404 });
+      },
+      pattern: /HTTP 404/,
+    },
+    {
+      name: "wasm_exec.js を読めなければ手がかりを付けて返す",
+      arrange: () => {
+        env.importScripts = () => {
+          throw new Error("NetworkError");
+        };
+      },
+      pattern: /wasm_exec\.js を読み込めませんでした.*make web-wasm/,
+    },
+  ])("$name", async ({ arrange, pattern }) => {
+    arrange();
     const msg = await load();
     expect(msg.kind).toBe("init-error");
-    expect(msg.kind === "init-error" && msg.message).toMatch(/WASM ではありません（Content-Type: text\/html）.*make web-wasm/);
+    expect(msg.kind === "init-error" && msg.message).toMatch(pattern);
   });
 
-  it("4 バイトより短い応答も弾く", async () => {
-    env.fetch = async () => new Response(new Uint8Array([0x00, 0x61]));
-    expect((await load()).kind).toBe("init-error");
-  });
-
-  it("HTTP のエラーを返す", async () => {
-    env.fetch = async () => new Response("nf", { status: 404 });
+  // 4 バイトの \0asm だけなら検査を通り、instantiate で落ちる
+  it.each([
+    { name: "3 バイト", body: magic.slice(0, 3), notWasm: true },
+    { name: "4 バイトの \\0asm だけ", body: magic.slice(0, 4), notWasm: false },
+  ])("マジックバイトの下限: $name なら WASM でないとするのは $notWasm", async ({ body, notWasm }) => {
+    env.fetch = async () => new Response(new Uint8Array(body));
     const msg = await load();
-    expect(msg.kind === "init-error" && msg.message).toContain("HTTP 404");
-  });
-
-  it("wasm_exec.js を読めなければ手がかりを付けて返す", async () => {
-    env.importScripts = () => {
-      throw new Error("NetworkError");
-    };
-    const msg = await load();
-    expect(msg.kind === "init-error" && msg.message).toMatch(/wasm_exec\.js を読み込めませんでした.*make web-wasm/);
-  });
-
-  it("Content-Length を超えて読んだら止める", async () => {
-    env.fetch = async () =>
-      new Response(new Uint8Array([...magic, ...new Uint8Array(100)]), { headers: { "Content-Length": "10" } });
-    const msg = await load();
-    expect(msg.kind === "init-error" && msg.message).toContain("大きすぎます（10 バイト");
+    expect(msg.kind).toBe("init-error");
+    expect(msg.kind === "init-error" && msg.message.includes("WASM ではありません")).toBe(notWasm);
   });
 
   it("圧縮された応答では Content-Length を上限に使わない", async () => {
@@ -160,20 +176,6 @@ describe("読み込み", () => {
     return { res: res as unknown as Response, wasRead: () => read };
   }
 
-  it("body のない応答は、Content-Length が上限を超えていれば読まずに止める", async () => {
-    const r = noBody(magic.length, { "Content-Length": String(9 << 20) });
-    env.fetch = async () => r.res;
-    const msg = await load();
-    expect(msg.kind === "init-error" && msg.message).toContain(`${8 * 1024 * 1024} バイト`);
-    expect(r.wasRead()).toBe(false);
-  });
-
-  it("body のない応答は、読んだ大きさが上限を超えていれば止める", async () => {
-    env.fetch = async () => noBody(magic.length + (9 << 20)).res;
-    const msg = await load();
-    expect(msg.kind === "init-error" && msg.message).toContain(`${8 * 1024 * 1024} バイト`);
-  });
-
   const limit = 8 * 1024 * 1024;
   const tooLarge = (n: number) => `大きすぎます（${n} バイトを超えました）`;
 
@@ -182,6 +184,7 @@ describe("読み込み", () => {
     { name: "上限の 1 バイト下", total: limit - 1, over: false },
     { name: "上限ちょうど", total: limit, over: false },
     { name: "上限の 1 バイト上", total: limit + 1, over: true },
+    { name: "上限を大きく超える", total: magic.length + (9 << 20), over: true },
   ])("body のない応答で読んだ大きさが $name なら、上限を超えたのは $over", async ({ total, over }) => {
     env.fetch = async () => noBody(total).res;
     const msg = await load();
@@ -189,26 +192,32 @@ describe("読み込み", () => {
   });
 
   it.each([
+    { name: "中ほど", length: limit / 2, read: true },
+    { name: "上限の 1 バイト下", length: limit - 1, read: true },
     { name: "上限ちょうど", length: limit, read: true },
     { name: "上限の 1 バイト上", length: limit + 1, read: false },
+    { name: "上限を大きく超える", length: 9 << 20, read: false },
   ])("body のない応答で Content-Length が $name なら、読むのは $read", async ({ length, read }) => {
     const r = noBody(magic.length, { "Content-Length": String(length) });
     env.fetch = async () => r.res;
-    await load();
+    const msg = await load();
     expect(r.wasRead()).toBe(read);
+    expect(msg.kind === "init-error" && msg.message.includes(tooLarge(limit))).toBe(!read);
   });
 
   it.each([
-    { name: "中ほど", total: 12, over: false },
-    { name: "1 バイト下", total: 15, over: false },
-    { name: "ちょうど", total: 16, over: false },
-    { name: "1 バイト上", total: 17, over: true },
-  ])("Content-Length の 16 バイトに対して読んだ大きさが $name なら、超えたのは $over", async ({ total, over }) => {
+    { name: "最小の 8 バイト", length: 16, total: 8, over: false },
+    { name: "中ほど", length: 16, total: 12, over: false },
+    { name: "1 バイト下", length: 16, total: 15, over: false },
+    { name: "ちょうど", length: 16, total: 16, over: false },
+    { name: "1 バイト上", length: 16, total: 17, over: true },
+    { name: "大きく超える", length: 10, total: 108, over: true },
+  ])("Content-Length の $length バイトに対して読んだ大きさが $name なら、超えたのは $over", async ({ length, total, over }) => {
     const body = new Uint8Array(total);
     body.set(magic);
-    env.fetch = async () => new Response(body, { headers: { "Content-Length": "16" } });
+    env.fetch = async () => new Response(body, { headers: { "Content-Length": String(length) } });
     const msg = await load();
-    expect(msg.kind === "init-error" && msg.message.includes(tooLarge(16))).toBe(over);
+    expect(msg.kind === "init-error" && msg.message.includes(tooLarge(length))).toBe(over);
   });
 
   // 2 つ目のかたまりが 1 つ目から gap ms 後に届く。最後の 1 回は読み終わりに必ず送る

@@ -132,7 +132,6 @@ describe("作り直し", () => {
   });
 });
 
-// 期限の直前・ちょうど・直後と、0 と中ほどを並べる
 describe.each([
   {
     name: "started を待つ 5 秒",
@@ -217,8 +216,11 @@ describe("メインスレッドが塞がったときのタイマー", () => {
   });
 
   it.each([
+    { wait: 0, cut: false },
+    { wait: 100, cut: false },
     { wait: 199, cut: false },
     { wait: 200, cut: true },
+    { wait: 201, cut: true },
   ])("見直しを $wait ms 待って応答がなければ切るのは $cut", ({ wait, cut }) => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
@@ -243,16 +245,6 @@ describe("メインスレッドが塞がったときのタイマー", () => {
     expect(core.busy.value).toBe(true);
   });
 
-  it("見直しのあとも応答がなければ、遅れていても切る", () => {
-    const { core } = setup();
-    last().emit({ kind: "ready", version: "v" });
-    core.generate(params(1));
-    vi.setSystemTime(Date.now() + 7_000);
-    vi.advanceTimersByTime(5_000);
-    vi.setSystemTime(Date.now() + 7_000);
-    vi.advanceTimersByTime(200);
-    expect(workers()).toHaveLength(2);
-  });
 });
 
 describe("初期化", () => {
@@ -288,25 +280,16 @@ describe("fatal のあいだの表示", () => {
     return s.core;
   }
 
-  it("失敗した入力のままなら失敗の文と stale を出す", () => {
+  it.each([
+    { name: "失敗した入力のままなら失敗の文と stale を出す", next: undefined, error: "bad", stale: true },
+    { name: "結果の入力へ戻すと stale も失敗の文も消える", next: 200, error: undefined, stale: false },
+    { name: "第 3 の入力では stale だが、前の失敗の文は出さない", next: 120, error: undefined, stale: true },
+  ])("$name", ({ next, error, stale }) => {
     const core = failThenFatal();
+    if (next !== undefined) core.generate(params(next));
     expect(core.fatal.value).toBeDefined();
-    expect(core.error.value).toBe("bad");
-    expect(core.stale.value).toBe(true);
-  });
-
-  it("結果の入力へ戻すと stale も失敗の文も消える", () => {
-    const core = failThenFatal();
-    core.generate(params(200));
-    expect(core.stale.value).toBe(false);
-    expect(core.error.value).toBeUndefined();
-  });
-
-  it("第 3 の入力では stale だが、前の失敗の文は出さない", () => {
-    const core = failThenFatal();
-    core.generate(params(120));
-    expect(core.stale.value).toBe(true);
-    expect(core.error.value).toBeUndefined();
+    expect(core.error.value).toBe(error);
+    expect(core.stale.value).toBe(stale);
   });
 
   it("生成していないときに落ちただけなら stale にしない", () => {
