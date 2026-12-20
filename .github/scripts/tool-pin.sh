@@ -1,0 +1,100 @@
+#!/bin/sh
+# shellcheck disable=SC2015 # A && B || C の C は止めるだけなので、B のあとに走っても同じ
+# CI と手元で道具の版の出どころを mise.toml・mise.lock の 1 つにするため、CI はここから版と sha256 を読む。
+#   tool-pin.sh series <道具>      mise.toml の版（node は .node-version）
+#   tool-pin.sh <platform> <道具>  mise.lock のその platform の「版 sha256 URL」
+# mise.lock は手で書き換えられるので、backend・URL の形（決まったホストとパス）・sha256 の形・版が mise.toml の
+# 系列に入るかを確かめてから返す。道具を足すときは下の case に足す。リポジトリの最上位で動かす
+set -eu
+
+[ $# -eq 2 ] || {
+	echo "使い方: tool-pin.sh series|<platform> <道具>" >&2
+	exit 1
+}
+mode=$1
+tool=$2
+
+if [ "$tool" = node ]; then
+	series=$(sed -n '1{s/\r$//;p;}' .node-version)
+else
+	series=$(awk -v t="$tool" '
+		{ sub(/\r$/, ""); sub(/[ \t]*#.*$/, ""); sub(/^[ \t]+/, "") }
+		/^\[/ { sec = $0; next }
+		sec == "[tools]" && $0 ~ "^" t "[ \t]*=" { v = $0; sub(/^[^"]*"/, "", v); sub(/"$/, "", v); print v }
+	' mise.toml)
+fi
+[ "$(printf '%s\n' "$series" | grep -c '')" -eq 1 ] && printf '%s\n' "$series" | grep -Eqx '[0-9]+(\.[0-9]+)*' || {
+	echo "mise.toml（node は .node-version）の $tool の版を 1 つの数字の版として読めない: $series" >&2
+	exit 1
+}
+if [ "$mode" = series ]; then
+	printf '%s\n' "$series"
+	exit 0
+fi
+
+case "$mode" in
+linux-x64 | linux-arm64 | macos-x64 | macos-arm64) ;;
+*)
+	echo "知らない platform: $mode" >&2
+	exit 1
+	;;
+esac
+
+# [[tools.<道具>]] は 1 つだけ（版が 2 つあると、どちらを使うか決まらない）
+lock=$(awk -v t="$tool" -v p="$mode" '
+	/^\[/ { sec = $0; if (sec == "[[tools." t "]]") n++; next }
+	sec == "[[tools." t "]]" && ($1 == "version" || $1 == "backend") { print $1, $3 }
+	sec == "[tools." t ".\"platforms." p "\"]" && ($1 == "url" || $1 == "checksum") { print $1, $3 }
+	END { if (n != 1) print "entries", n }
+' mise.lock | tr -d '"')
+field() {
+	printf '%s\n' "$lock" | awk -v k="$1" '$1 == k { print $2; c++ } END { if (c != 1) exit 1 }' || {
+		echo "mise.lock の $tool（$mode）の $1 が 1 つでない" >&2
+		exit 1
+	}
+}
+! printf '%s\n' "$lock" | grep -q '^entries ' || {
+	echo "mise.lock の [[tools.$tool]] が 1 つでない（mise lock で作り直す）" >&2
+	exit 1
+}
+version=$(field version)
+backend=$(field backend)
+url=$(field url)
+checksum=$(field checksum)
+
+case "$version" in
+"$series" | "$series".*) ;;
+*)
+	echo "mise.lock の $tool $version が mise.toml の $series の系列でない（mise lock を流す）" >&2
+	exit 1
+	;;
+esac
+sha=${checksum#sha256:}
+printf '%s\n' "$checksum" | grep -Eqx 'sha256:[0-9a-f]{64}' || {
+	echo "mise.lock の $tool（$mode）の checksum が sha256:<64 桁> でない: $checksum" >&2
+	exit 1
+}
+
+case "$tool" in
+go) want_backend=core:go prefix="https://dl.google.com/go/go$version." ;;
+node) want_backend=core:node prefix="https://nodejs.org/dist/v$version/node-v$version-" ;;
+tinygo) want_backend=aqua:tinygo-org/tinygo prefix="https://github.com/tinygo-org/tinygo/releases/download/v$version/tinygo$version." ;;
+golangci-lint) want_backend=aqua:golangci/golangci-lint prefix="https://github.com/golangci/golangci-lint/releases/download/v$version/golangci-lint-$version-" ;;
+jq) want_backend=aqua:jqlang/jq prefix="https://github.com/jqlang/jq/releases/download/jq-$version/jq-" ;;
+*)
+	echo "知らない道具: $tool（tool-pin.sh に backend と URL の形を足す）" >&2
+	exit 1
+	;;
+esac
+[ "$backend" = "$want_backend" ] || {
+	echo "mise.lock の $tool の backend が $want_backend でない: $backend" >&2
+	exit 1
+}
+# 前を決まった形と比べ、残りはファイル名に使う文字だけにする（.. や ? で別の場所を指させない）
+rest=${url#"$prefix"}
+[ "$rest" != "$url" ] && printf '%s\n' "$rest" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9._-]*' && case "$rest" in *..*) false ;; *) true ;; esac || {
+	echo "mise.lock の $tool（$mode）の URL が決まった形でない: $url" >&2
+	exit 1
+}
+
+printf '%s %s %s\n' "$version" "$sha" "$url"

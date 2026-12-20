@@ -1,6 +1,9 @@
-# CI は mise を使わずに同じ版を入れる。版を変えるときは README の「開発」の道具の版の一覧の場所をすべて直す
+# CI は mise を使わず、.github/scripts/tool-pin.sh でここと mise.lock から版・URL・sha256 を読んで入れる
+# lockfile_version 5 の mise.lock を読めて、locked が checksum を求める最初の版
+min_version = "2026.11.15"
+
 [tools]
-# TinyGo 0.42 が受け付ける 1.27 系にする（CI の TinyGo の job の go-version と同じ）
+# TinyGo が受け付ける系列にする（CI の TinyGo の job の setup-go もここから読む）
 go = "1.27"
 tinygo = "0.42.0"
 golangci-lint = "2.16.0"

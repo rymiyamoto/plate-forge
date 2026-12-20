@@ -2,8 +2,8 @@
 GO ?= go
 GO_TEST_FLAGS ?=
 GOLANGCI_LINT ?= golangci-lint
-# 版ごとに検査の結果が変わるので、手元の版をここで止める。CI（.github/workflows/go.yml）の
-# GOLANGCI_LINT_VERSION はこの系列に入れる（CI も make golangci を通るので、ずれると CI が落ちる）
+# 版ごとに検査の結果が変わるので、手元の版をここで止める。mise.toml の golangci-lint（CI も同じ版を入れる）は
+# この系列に入れる（CI も make golangci を通るので、ずれると CI が落ちる）
 override GOLANGCI_LINT_MINOR := 2.16
 TINYGO ?= tinygo
 NODE ?= node
