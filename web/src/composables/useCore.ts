@@ -1,4 +1,5 @@
 import { computed, onScopeDispose, ref, shallowRef } from "vue";
+import type { ComputedRef, Ref, ShallowRef } from "vue";
 
 import type { GenerateResult, PlateParams, WorkerRequest, WorkerResponse } from "../core/types";
 
@@ -44,8 +45,22 @@ interface Running extends Request {
   timer?: { cancel: () => void };
 }
 
+export interface Core {
+  version: Ref<string | undefined>;
+  result: ShallowRef<GenerateResult | undefined>;
+  error: ComputedRef<string | undefined>;
+  fatal: Ref<string | undefined>;
+  stale: ComputedRef<boolean>;
+  busy: Ref<boolean>;
+  retryable: ComputedRef<boolean>;
+  retrying: Ref<boolean>;
+  loadedBytes: Ref<number | undefined>;
+  generate: (params: PlateParams) => void;
+  retry: () => void;
+}
+
 // 送る要求は同時に 1 件、未着手は最新の 1 件だけ持つ。実行中の要求はタイムアウトのときだけ止める
-export function useCore() {
+export function useCore(): Core {
   const version = ref<string>();
   const result = shallowRef<GenerateResult>();
   const lastError = ref<string>();
@@ -245,7 +260,8 @@ export function useCore() {
         return;
       }
       default: {
-        // 型の上では来ないが、Worker との食い違いで来たら作り直す
+        // 型の上では来ないが、Worker との食い違いで来たら、処理できない応答として crash に回す
+        // （生成中なら作り直し、生成していなければ fatal にする）
         throw new Error(`知らない応答: ${JSON.stringify(msg satisfies never)}`);
       }
     }

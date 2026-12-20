@@ -11,7 +11,7 @@ const core = vi.hoisted(() => ({}) as Record<string, unknown>);
 
 vi.mock(import("../src/composables/useCore"), () => ({
   // 使う値だけを setup で入れる
-  useCore: () => core as ReturnType<typeof useCore>,
+  useCore: () => core as unknown as ReturnType<typeof useCore>,
 }));
 
 async function setup(stale: boolean, extra: Record<string, unknown> = {}) {

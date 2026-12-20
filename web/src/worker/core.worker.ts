@@ -27,9 +27,17 @@ function post(msg: WorkerResponse, transfer: Transferable[] = []) {
   self.postMessage(msg, transfer);
 }
 
+// 自分で投げる型の誤り。画面には英語の名前を付けず、日本語の文だけを出す
+class PlainTypeError extends TypeError {
+  override name = "PlainTypeError";
+}
+
 function describe(e: unknown): string {
   if (!(e instanceof Error)) {
     return String(e);
+  }
+  if (e instanceof PlainTypeError) {
+    return e.message;
   }
   if (!e.message.trim()) {
     return e.name === "Error" ? "" : e.name;
@@ -54,6 +62,14 @@ const maxWasmBytes = 8 * 1024 * 1024;
 
 function tooLarge(limit: number): Error {
   return new Error(`応答が大きすぎます（${limit} バイトを超えました）`);
+}
+
+async function discard(reader: ReadableStreamDefaultReader<Uint8Array>) {
+  try {
+    await reader.cancel();
+  } catch {
+    // 取り消しの失敗は、上限を超えたことより先に知らせることがない
+  }
 }
 
 async function readWithProgress(res: Response): Promise<ArrayBuffer> {
@@ -97,8 +113,8 @@ async function readWithProgress(res: Response): Promise<ArrayBuffer> {
     }
   }
   if (loaded > limit) {
-    // 残りを捨てる。取り消しに失敗しても、上限を超えたことを返す
-    await Promise.allSettled([reader.cancel()]);
+    // 残りを捨てる。取り消しの決着は待たず（決着しないこともある）、失敗しても上限を超えたことをすぐ返す
+    discard(reader);
     throw tooLarge(limit);
   }
   const out = new Uint8Array(loaded);
@@ -149,7 +165,7 @@ async function load(): Promise<string> {
     });
   }
   if (typeof Go !== "function") {
-    throw new TypeError(`${wasmExecUrl} が Go を定義しませんでした`);
+    throw new PlainTypeError(`${wasmExecUrl} が Go を定義しませんでした`);
   }
   const buf = await fetchWasm();
   go = new Go();
@@ -185,11 +201,11 @@ start();
 function toResult(raw: unknown): GenerateResult {
   const r = raw as { parts?: unknown; warnings?: unknown };
   if (!Array.isArray(r.parts) || !Array.isArray(r.warnings)) {
-    throw new TypeError("コアの戻り値の形が想定と違います");
+    throw new PlainTypeError("コアの戻り値の形が想定と違います");
   }
   const parts: PlatePart[] = r.parts.map((p: PlatePart) => {
     if (!(p.positions instanceof Float32Array)) {
-      throw new TypeError("positions が Float32Array ではありません");
+      throw new PlainTypeError("positions が Float32Array ではありません");
     }
     // WebAssembly.Memory の buffer は転送できない（DataCloneError）
     const positions =
