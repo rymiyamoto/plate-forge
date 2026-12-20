@@ -97,8 +97,36 @@
       }
     },
     {
-      // Vite・Vitest・Cloudflare の設定は default export で渡す決まり
-      "files": ["*.config.ts"],
+      // 環境変数の CI・E2E_PORT・E2E_NPM で、やり直しの回数・ポート・npm を切り替える
+      "files": ["playwright.config.ts"],
+      "rules": { "node/no-process-env": "off" }
+    },
+    {
+      // Playwright の e2e。Vitest の対象（test/**）と分けるため、Playwright の慣例の .spec.ts にする
+      "files": ["e2e/**"],
+      "rules": {
+        "vitest/consistent-test-filename": "off",
+        "eslint/no-await-in-loop": "off", // 画面の操作と確かめは前のものを待ってから順にする
+        "vitest/padding-around-all": "off", // 空行の入れ方は oxfmt に任せる
+        "vitest/padding-around-expect-groups": "off", // 同上
+        // vitest/no-disabled-tests・no-focused-tests は Playwright の test を見ないので、名前で止める。
+        // 飛ばした e2e や落ちることを期待にした e2e は CI でも通ったことになり、画面の確かめが黙って減る
+        "eslint/no-restricted-properties": [
+          "error",
+          { "property": "skip", "message": "e2e を飛ばさない（直すか消す）" },
+          { "property": "fixme", "message": "e2e を飛ばさない（直すか消す）" },
+          { "property": "only", "message": "ほかの e2e を飛ばさない" },
+          { "property": "fail", "message": "落ちる e2e を通ったことにしない（直すか消す）" },
+          {
+            "property": "expectedStatus",
+            "message": "落ちる e2e を通ったことにしない（直すか消す）"
+          }
+        ]
+      }
+    },
+    {
+      // Vite・Vitest・Cloudflare・Playwright の設定と Playwright の globalSetup は default export で渡す決まり
+      "files": ["*.config.ts", "e2e/global-setup.ts"],
       "rules": { "import/no-default-export": "off" }
     },
     {

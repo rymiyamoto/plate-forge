@@ -169,8 +169,8 @@ override fresh = newer="$$(find core \( -type d -o \( -name '*.go' ! -name '*_te
 	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
 .PHONY: lint fmt vet golangci go-build test wasm wasm-std smoke smoke-std clean \
-	web-install web-wasm web-dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview web-clean \
-	mutation mutation-diff
+	web-install web-wasm web-dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
+	web-e2e-install web-e2e web-clean mutation mutation-diff
 
 lint: fmt vet golangci
 
@@ -505,13 +505,42 @@ web-preview: build
 	$(need_installed) && \
 	$(NPM) run preview --prefix ./web
 
+# Playwright のブラウザ（Chromium の headless shell）を手元のキャッシュに入れる。OS のライブラリは入れない
+web-e2e-install:
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run e2e:install --prefix ./web
+
+# Playwright が結果を左右する環境変数として読むものは引き継がない。報告の差し替え（PW_TEST_REPORTER）は
+# 失敗しても終了コードを 0 にでき、ソースの変換（PW_TEST_SOURCE_TRANSFORM*）はテストの中身を、
+# 接続先（PW_TEST_CONNECT_*・SELENIUM_REMOTE_URL）は試すブラウザを、PW_TEST_REUSE_CONTEXT・PWDEBUG は動かし方を、
+# PLAYWRIGHT_HTML_*・PW_TEST_HTML_REPORT_OPEN・PWTEST_WATCH は報告の置き場所を変えるか、終わらずに待ち続けさせる
+unexport PW_TEST_REPORTER PW_TEST_SOURCE_TRANSFORM PW_TEST_SOURCE_TRANSFORM_SCOPE \
+	PW_TEST_CONNECT_WS_ENDPOINT PW_TEST_CONNECT_HEADERS PW_TEST_CONNECT_EXPOSE_NETWORK \
+	PW_TEST_REUSE_CONTEXT PWDEBUG PLAYWRIGHT_HTML_REPORT PLAYWRIGHT_HTML_OUTPUT_DIR \
+	PW_TEST_HTML_REPORT_OPEN PLAYWRIGHT_HTML_OPEN PLAYWRIGHT_HTML_HOST PLAYWRIGHT_HTML_PORT \
+	PWTEST_WATCH SELENIUM_REMOTE_URL
+# 本物の WASM を含む配信用のビルドを作り直してから試す（古いビルドを試さない）。
+# プレビューのサーバーも同じ npm で立てるよう、E2E_NPM で渡す
+web-e2e: build
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	E2E_NPM="$(NPM)" $(NPM) run e2e --prefix ./web
+
 # 開発サーバーのローカルのデータ（web/.cloudflare/state）は作り直せないことがあるので残す
 web-clean:
 	$(IN_ROOT) && \
 	$(call no_link,$(WASM_DIR_WEB)) && \
 	$(call no_link,web/.cloudflare) && \
+	$(call no_link,web/test-results) && \
+	$(call no_link,web/playwright-report) && \
+	$(call no_link,web/blob-report) && \
 	rm -f "$(WASM_DIR_WEB)/core.wasm" "$(WASM_DIR_WEB)/wasm_exec.js" "$(WASM_DIR_WEB)/wasm_exec.js.tmp" && \
-	rm -rf web/.cloudflare/output web/.cloudflare/types && \
+	rm -rf web/.cloudflare/output web/.cloudflare/types web/test-results web/playwright-report web/blob-report && \
 	for d in "$(WASM_DIR_WEB)" web/public web/.cloudflare; do \
 		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
 	done

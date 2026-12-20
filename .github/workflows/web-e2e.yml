@@ -1,0 +1,78 @@
+name: Web e2e
+
+on:
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'core/**'
+      - 'Makefile'
+      - '.node-version'
+      - '.github/workflows/web-e2e.yml'
+      - '.github/workflows/actions.lock'
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'core/**'
+      - 'Makefile'
+      - '.node-version'
+      - '.github/workflows/web-e2e.yml'
+      - '.github/workflows/actions.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  web-e2e:
+    name: Playwright (chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+          cache: false
+      - run: go version
+      - name: Install TinyGo
+        shell: bash
+        env:
+          TINYGO_VERSION: 0.42.0
+          TINYGO_SHA256: b87688fa2e19cee7d813cad7fd7dadb71dff3198e47125aba66ba4af5e490438
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/tinygo.tar.gz" \
+            "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo${TINYGO_VERSION}.linux-amd64.tar.gz"
+          echo "${TINYGO_SHA256}  $RUNNER_TEMP/tinygo.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/tinygo.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/tinygo/bin" >> "$GITHUB_PATH"
+      - run: tinygo version
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: node --version
+      - run: npm --version
+      - run: make web-install
+      - run: make web-e2e-install
+      - name: Install browser system dependencies
+        working-directory: web
+        run: npx --no-install playwright install-deps chromium
+      - run: make web-e2e
+      - name: Upload Playwright report
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report/
+            web/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
