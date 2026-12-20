@@ -28,19 +28,19 @@ pre-commit:
 
 # 絞らずに毎回すべて流す。lefthook の絞りは HEAD と @{push} の差で決まり、消したファイルも数えないので、
 # 消すだけの push や別のブランチを名前で push したときに検査が飛ぶ。
-# lefthook 2.3.3 は glob が無くても push するファイルが無いジョブを飛ばし、飛ばさないのは run の {files} を
-# 置き換えたときだけなので、lefthook が動くなら必ずある lefthook.yml を files で返して run に入れる
+# lefthook 2.3.3 は glob が無くても push するファイルが無いジョブを飛ばし、run が {files} を含むときだけ飛ばさない。
+# そのため必ずある lefthook.yml を files で返し、run の `: {files}` はジョブを飛ばさせないための印として置く
 pre-push:
   parallel: true
   files: echo lefthook.yml
   jobs:
     - name: 🔬 Go の vet
-      run: "test -n {files} && make -s vet"
+      run: ": {files} && make -s vet"
     - name: 🔍 Go の lint
-      run: "test -n {files} && make -s golangci"
+      run: ": {files} && make -s golangci"
     - name: 🧪 Go のテスト
-      run: "test -n {files} && make -s test"
+      run: ": {files} && make -s test"
     - name: 🔤 web の型検査
-      run: "test -n {files} && make -s web-typecheck"
+      run: ": {files} && make -s web-typecheck"
     - name: 🧪 web のテスト
-      run: "test -n {files} && make -s web-test"
+      run: ": {files} && make -s web-test"
