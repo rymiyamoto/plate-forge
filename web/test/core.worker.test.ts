@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import type { WorkerResponse } from "../src/core/types";
 
 // import も export もないスクリプトなので、Worker のグローバルを偽物にしてから core.worker.ts を読み込んで動かす。
@@ -6,7 +7,8 @@ import type { WorkerResponse } from "../src/core/types";
 const workerPath = "../src/worker/core.worker.ts";
 
 const magic = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
-// memory を 1 ページ持って "memory" の名前で書き出すだけのモジュール
+// memory を 1 ページ持って "memory" の名前で書き出すだけのモジュール。バイト列はセクション（memory、export）ごとに 1 行にする
+// oxfmt-ignore
 const withMemory = new Uint8Array([
   ...magic,
   0x05, 0x03, 0x01, 0x00, 0x01,
@@ -22,6 +24,9 @@ interface Env {
   memory?: WebAssembly.Memory;
   importScripts: () => void;
   fetch: () => Promise<Response>;
+  // Go の run が置くかどうか、run が reject する値
+  setsCore: boolean;
+  runError?: Error;
 }
 
 let env: Env;
@@ -29,6 +34,21 @@ const g = globalThis as Record<string, unknown>;
 
 function plate(positions: Float32Array) {
   return { parts: [{ name: "base", filament: 1, positions }], warnings: [] };
+}
+
+const tooLarge = (n: number) => `大きすぎます（${n} バイトを超えました）`;
+
+// generate のあいだに Go のプログラムが終わったことにする
+const exitedWith = (ret: unknown) => () => {
+  env.exited = true;
+  return ret;
+};
+
+function memoryBuffer() {
+  if (!env.memory) {
+    throw new Error("WASM のメモリを受け取っていない");
+  }
+  return env.memory.buffer;
 }
 
 beforeEach(() => {
@@ -44,32 +64,53 @@ beforeEach(() => {
         }
         run(instance: WebAssembly.Instance) {
           const mem = instance.exports.memory;
-          if (mem instanceof WebAssembly.Memory) env.memory = mem;
-          g.plateForge = { version: () => "test", generate: (j: string, s?: Uint8Array) => env.generate(j, s) };
-          return new Promise(() => {});
+          if (mem instanceof WebAssembly.Memory) {
+            env.memory = mem;
+          }
+          if (env.runError) {
+            return Promise.reject(env.runError);
+          }
+          if (!env.setsCore) {
+            return Promise.withResolvers<never>().promise;
+          }
+          g.plateForge = {
+            version: () => "test",
+            generate: (j: string, s?: Uint8Array) => env.generate(j, s),
+          };
+          return Promise.withResolvers<never>().promise;
         }
       };
     },
     fetch: async () => new Response(new Uint8Array(magic)),
+    setsCore: true,
   };
   g.self = globalThis;
-  g.postMessage = (msg: WorkerResponse, transfer: Transferable[] = []) => env.posted.push({ msg, transfer });
+  g.postMessage = (msg: WorkerResponse, transfer: Transferable[] = []) =>
+    env.posted.push({ msg, transfer });
   g.importScripts = () => env.importScripts();
   vi.stubGlobal("fetch", () => env.fetch());
   vi.resetModules();
 });
 
 afterEach(() => {
-  for (const k of ["self", "postMessage", "importScripts", "Go", "plateForge", "onmessage"]) delete g[k];
+  for (const k of ["self", "postMessage", "importScripts", "Go", "plateForge", "onmessage"]) {
+    Reflect.deleteProperty(g, k);
+  }
   vi.unstubAllGlobals();
 });
 
 async function load(): Promise<WorkerResponse> {
   await import(/* @vite-ignore */ workerPath);
   await vi.waitFor(() => {
-    if (!env.posted.some((p) => p.msg.kind === "ready" || p.msg.kind === "init-error")) throw new Error("waiting");
+    if (!env.posted.some((p) => p.msg.kind === "ready" || p.msg.kind === "init-error")) {
+      throw new Error("waiting");
+    }
   });
-  return env.posted.find((p) => p.msg.kind === "ready" || p.msg.kind === "init-error")!.msg;
+  const done = env.posted.find((p) => p.msg.kind === "ready" || p.msg.kind === "init-error");
+  if (!done) {
+    throw new Error("ready も init-error も届いていない");
+  }
+  return done.msg;
 }
 
 function send(widthMm: unknown = 100) {
@@ -81,7 +122,7 @@ function send(widthMm: unknown = 100) {
 
 describe("読み込み", () => {
   it("WASM を読めたら ready を送る", async () => {
-    expect(await load()).toEqual({ kind: "ready", version: "test" });
+    await expect(load()).resolves.toStrictEqual({ kind: "ready", version: "test" });
     expect(env.posted.some((p) => p.msg.kind === "progress")).toBe(true);
   });
 
@@ -89,23 +130,24 @@ describe("読み込み", () => {
     {
       name: "SPA のフォールバックの index.html はマジックバイトで弾く",
       arrange: () => {
-        env.fetch = async () => new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } });
+        env.fetch = async () =>
+          new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } });
       },
-      pattern: /WASM ではありません（Content-Type: text\/html）.*make web-wasm/,
+      pattern: /WASM ではありません（Content-Type: text\/html）.*make web-wasm/u,
     },
     {
       name: "4 バイトより短い応答も弾く",
       arrange: () => {
         env.fetch = async () => new Response(new Uint8Array([0x00, 0x61]));
       },
-      pattern: /WASM ではありません/,
+      pattern: /WASM ではありません/u,
     },
     {
       name: "HTTP のエラーを返す",
       arrange: () => {
         env.fetch = async () => new Response("nf", { status: 404 });
       },
-      pattern: /HTTP 404/,
+      pattern: /HTTP 404/u,
     },
     {
       name: "wasm_exec.js を読めなければ手がかりを付けて返す",
@@ -114,7 +156,51 @@ describe("読み込み", () => {
           throw new Error("NetworkError");
         };
       },
-      pattern: /wasm_exec\.js を読み込めませんでした.*make web-wasm/,
+      pattern: /wasm_exec\.js を読み込めませんでした.*make web-wasm/u,
+    },
+    {
+      name: "wasm_exec.js が Go を定義しなければ返す",
+      arrange: () => {
+        env.importScripts = () => {};
+      },
+      pattern: /wasm_exec\.js が Go を定義しませんでした/u,
+    },
+    {
+      name: "Go の run が投げたら返す",
+      arrange: () => {
+        env.runError = new Error("_start で落ちた");
+      },
+      pattern: /コアの読み込みに失敗しました: _start で落ちた/u,
+    },
+    {
+      name: "Go の run が空の文で投げたら見出しだけを返す",
+      arrange: () => {
+        // oxlint-disable-next-line unicorn/error-message -- 文が空のときを確かめる
+        env.runError = new Error("");
+      },
+      pattern: /^コアの読み込みに失敗しました$/u,
+    },
+    {
+      name: "Go の run が空白だけの文で投げたら見出しだけを返す",
+      arrange: () => {
+        env.runError = new Error(" ");
+      },
+      pattern: /^コアの読み込みに失敗しました$/u,
+    },
+    {
+      name: "Go の run が文の無い TypeError を投げたら名前を返す",
+      arrange: () => {
+        // oxlint-disable-next-line unicorn/error-message -- 文が空のときを確かめる
+        env.runError = new TypeError("");
+      },
+      pattern: /^コアの読み込みに失敗しました: TypeError$/u,
+    },
+    {
+      name: "コアが plateForge を置かなければ返す",
+      arrange: () => {
+        env.setsCore = false;
+      },
+      pattern: /plateForge を置きませんでした/u,
     },
   ])("$name", async ({ arrange, pattern }) => {
     arrange();
@@ -123,41 +209,55 @@ describe("読み込み", () => {
     expect(msg.kind === "init-error" && msg.message).toMatch(pattern);
   });
 
+  const flip = (i: number) => magic.map((b, j) => (j === i ? b ^ 0xff : b));
+
   // 4 バイトの \0asm だけなら検査を通り、instantiate で落ちる
   it.each([
+    { name: "0 バイト", body: [], notWasm: true },
     { name: "3 バイト", body: magic.slice(0, 3), notWasm: true },
-    { name: "4 バイトの \\0asm だけ", body: magic.slice(0, 4), notWasm: false },
-  ])("マジックバイトの下限: $name なら WASM でないとするのは $notWasm", async ({ body, notWasm }) => {
+    { name: String.raw`4 バイトの \0asm だけ`, body: magic.slice(0, 4), notWasm: false },
+    { name: "1 バイト目だけ違う", body: flip(0), notWasm: true },
+    { name: "2 バイト目だけ違う", body: flip(1), notWasm: true },
+    { name: "3 バイト目だけ違う", body: flip(2), notWasm: true },
+    { name: "4 バイト目だけ違う", body: flip(3), notWasm: true },
+  ])("マジックバイト: $name なら WASM でないとするのは $notWasm", async ({ body, notWasm }) => {
     env.fetch = async () => new Response(new Uint8Array(body));
     const msg = await load();
     expect(msg.kind).toBe("init-error");
     expect(msg.kind === "init-error" && msg.message.includes("WASM ではありません")).toBe(notWasm);
   });
 
-  it("圧縮された応答では Content-Length を上限に使わない", async () => {
-    env.fetch = async () =>
-      new Response(withMemory, {
-        headers: { "Content-Encoding": "gzip", "Content-Length": "10" },
-      });
-    expect(await load()).toEqual({ kind: "ready", version: "test" });
-  });
-
-  it("Content-Length が 8 MiB より大きくても 8 MiB で止める", async () => {
-    let sent = 0;
-    env.fetch = async () =>
-      new Response(
-        new ReadableStream({
-          pull(c) {
-            if (sent >= 16 << 20) return c.error(new Error("テストのストリームが 16 MiB に達した"));
-            sent += 1 << 20;
-            c.enqueue(new Uint8Array(1 << 20));
-          },
-        }),
-        { headers: { "Content-Length": String(100 << 20) } },
-      );
-    const msg = await load();
-    expect(msg.kind === "init-error" && msg.message).toContain(`${8 * 1024 * 1024} バイト`);
-  });
+  it.each([
+    { name: "すぐ決着する", cancel: async () => {} },
+    { name: "決着しない", cancel: () => Promise.withResolvers<never>().promise },
+    {
+      name: "失敗する",
+      cancel: async () => {
+        throw new Error("x");
+      },
+    },
+  ])(
+    "Content-Length が 8 MiB より大きくても 8 MiB で止める（取り消しが $name）",
+    async ({ cancel }) => {
+      let sent = 0;
+      env.fetch = async () =>
+        new Response(
+          new ReadableStream({
+            cancel,
+            pull(c) {
+              if (sent >= 16 << 20) {
+                return c.error(new Error("テストのストリームが 16 MiB に達した"));
+              }
+              sent += 1 << 20;
+              c.enqueue(new Uint8Array(1 << 20));
+            },
+          }),
+          { headers: { "Content-Length": String(100 << 20) } },
+        );
+      const msg = await load();
+      expect(msg.kind === "init-error" && msg.message).toContain(`${8 * 1024 * 1024} バイト`);
+    },
+  );
 
   function noBody(total: number, headers: Record<string, string> = {}) {
     let read = false;
@@ -177,7 +277,6 @@ describe("読み込み", () => {
   }
 
   const limit = 8 * 1024 * 1024;
-  const tooLarge = (n: number) => `大きすぎます（${n} バイトを超えました）`;
 
   it.each([
     { name: "中ほど", total: limit / 2, over: false },
@@ -185,11 +284,14 @@ describe("読み込み", () => {
     { name: "上限ちょうど", total: limit, over: false },
     { name: "上限の 1 バイト上", total: limit + 1, over: true },
     { name: "上限を大きく超える", total: magic.length + (9 << 20), over: true },
-  ])("body のない応答で読んだ大きさが $name なら、上限を超えたのは $over", async ({ total, over }) => {
-    env.fetch = async () => noBody(total).res;
-    const msg = await load();
-    expect(msg.kind === "init-error" && msg.message.includes(tooLarge(limit))).toBe(over);
-  });
+  ])(
+    "body のない応答で読んだ大きさが $name なら、上限を超えたのは $over",
+    async ({ total, over }) => {
+      env.fetch = async () => noBody(total).res;
+      const msg = await load();
+      expect(msg.kind === "init-error" && msg.message.includes(tooLarge(limit))).toBe(over);
+    },
+  );
 
   it.each([
     { name: "中ほど", length: limit / 2, read: true },
@@ -212,13 +314,32 @@ describe("読み込み", () => {
     { name: "ちょうど", length: 16, total: 16, over: false },
     { name: "1 バイト上", length: 16, total: 17, over: true },
     { name: "大きく超える", length: 10, total: 108, over: true },
-  ])("Content-Length の $length バイトに対して読んだ大きさが $name なら、超えたのは $over", async ({ length, total, over }) => {
-    const body = new Uint8Array(total);
-    body.set(magic);
-    env.fetch = async () => new Response(body, { headers: { "Content-Length": String(length) } });
-    const msg = await load();
-    expect(msg.kind === "init-error" && msg.message.includes(tooLarge(length))).toBe(over);
-  });
+  ])(
+    "Content-Length の $length バイトに対して読んだ大きさが $name なら、超えたのは $over",
+    async ({ length, total, over }) => {
+      const body = new Uint8Array(total);
+      body.set(magic);
+      env.fetch = async () => new Response(body, { headers: { "Content-Length": String(length) } });
+      const msg = await load();
+      expect(msg.kind === "init-error" && msg.message.includes(tooLarge(length))).toBe(over);
+    },
+  );
+
+  // 圧縮されていると Content-Length は圧縮後の大きさなので上限に使わない
+  it.each([
+    { name: "なし", headers: {} as Record<string, string>, over: true },
+    { name: "identity", headers: { "Content-Encoding": "identity" }, over: true },
+    { name: "gzip", headers: { "Content-Encoding": "gzip" }, over: false },
+  ])(
+    "Content-Encoding が $name なら Content-Length の 10 バイトを超えたとするのは $over",
+    async ({ headers, over }) => {
+      env.fetch = async () =>
+        new Response(withMemory, { headers: { ...headers, "Content-Length": "10" } });
+      const msg = await load();
+      expect(msg.kind === "init-error" && msg.message.includes(tooLarge(10))).toBe(over);
+      expect(msg.kind).toBe(over ? "init-error" : "ready");
+    },
+  );
 
   // 2 つ目のかたまりが 1 つ目から gap ms 後に届く。最後の 1 回は読み終わりに必ず送る
   it.each([
@@ -228,14 +349,15 @@ describe("読み込み", () => {
     { gap: 250, sent: true },
     { gap: 251, sent: true },
   ])("2 つ目のかたまりが $gap ms 後なら progress を送るのは $sent", async ({ gap, sent }) => {
-    const times = [0, gap];
-    vi.spyOn(performance, "now").mockImplementation(() => times.shift() ?? gap);
+    vi.spyOn(performance, "now").mockReturnValueOnce(0).mockReturnValue(gap);
     let n = 0;
     env.fetch = async () =>
       new Response(
         new ReadableStream({
           pull(c) {
-            if (n === 2) return c.close();
+            if (n === 2) {
+              return c.close();
+            }
             c.enqueue(n++ === 0 ? new Uint8Array(magic) : new Uint8Array(10));
           },
         }),
@@ -243,7 +365,7 @@ describe("読み込み", () => {
     await load();
     vi.restoreAllMocks();
     const loaded = env.posted.flatMap((p) => (p.msg.kind === "progress" ? [p.msg.loaded] : []));
-    expect(loaded).toEqual(sent ? [8, 18, 18] : [8, 18]);
+    expect(loaded).toStrictEqual(sent ? [8, 18, 18] : [8, 18]);
   });
 
   it("最初のかたまりから progress を送る", async () => {
@@ -254,7 +376,9 @@ describe("読み込み", () => {
       new Response(
         new ReadableStream({
           pull(c) {
-            if (n === 2) return c.close();
+            if (n === 2) {
+              return c.close();
+            }
             c.enqueue(n++ === 0 ? new Uint8Array(magic) : new Uint8Array(10));
           },
         }),
@@ -270,13 +394,17 @@ describe("読み込み", () => {
     let calls = 0;
     vi.spyOn(performance, "now").mockImplementation(() => ++calls * 300);
     let wallCalls = 0;
-    vi.spyOn(Date, "now").mockImplementation(() => 1e12 + ++wallCalls * 300 - (wallCalls > 1 ? 3_600_000 : 0));
+    vi.spyOn(Date, "now").mockImplementation(
+      () => 1e12 + ++wallCalls * 300 - (wallCalls > 1 ? 3_600_000 : 0),
+    );
     let n = 0;
     env.fetch = async () =>
       new Response(
         new ReadableStream({
           pull(c) {
-            if (n === 4) return c.close();
+            if (n === 4) {
+              return c.close();
+            }
             c.enqueue(n++ === 0 ? new Uint8Array(magic) : new Uint8Array(10));
           },
         }),
@@ -293,7 +421,9 @@ describe("読み込み", () => {
         new ReadableStream({
           pull(c) {
             // 上限が効かなくても溜め続けないよう、16 MiB に達したらこちらで打ち切る
-            if (sent >= 16 << 20) return c.error(new Error("テストのストリームが 16 MiB に達した"));
+            if (sent >= 16 << 20) {
+              return c.error(new Error("テストのストリームが 16 MiB に達した"));
+            }
             sent += 1 << 20;
             c.enqueue(new Uint8Array(1 << 20));
           },
@@ -309,14 +439,10 @@ describe("生成", () => {
   it("started を先に送り、結果の positions を転送する", async () => {
     await load();
     const msgs = send();
-    expect(msgs.map((m) => m.kind)).toEqual(["started", "result"]);
-    expect(env.posted[1]!.transfer).toHaveLength(1);
+    expect(msgs.map((m) => m.kind)).toStrictEqual(["started", "result"]);
+    expect(env.posted[1]?.transfer).toHaveLength(1);
   });
 
-  const exitedWith = (ret: unknown) => () => {
-    env.exited = true;
-    return ret;
-  };
   it.each([
     {
       name: "戻り値の error は入力エラー",
@@ -351,27 +477,75 @@ describe("生成", () => {
       want: { kind: "panic", message: expect.stringContaining("Go のプログラムが終了しました") },
     },
     {
+      name: "parts が配列でなければ panic",
+      generate: () => ({ parts: null, warnings: [] }),
+      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
+    },
+    {
+      name: "warnings が配列でなければ panic",
+      generate: () => ({ parts: [], warnings: null }),
+      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
+    },
+    {
+      name: "オブジェクトでない戻り値は panic",
+      generate: () => "x",
+      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
+    },
+    {
       name: "戻り値の形が違えば panic",
-      generate: () => ({ parts: [{ name: "base", filament: 1, positions: [1, 2, 3] }], warnings: [] }),
+      generate: () => ({
+        parts: [{ name: "base", filament: 1, positions: [1, 2, 3] }],
+        warnings: [],
+      }),
       want: { kind: "panic", message: expect.stringContaining("Float32Array") },
     },
   ])("$name", async ({ generate, want }) => {
     await load();
     env.generate = generate;
     const msgs = send();
-    expect(msgs.map((m) => m.kind)).toEqual(["started", want.kind]);
+    expect(msgs.map((m) => m.kind)).toStrictEqual(["started", want.kind]);
     expect(msgs[1]).toMatchObject({ ...want, id: 7 });
+  });
+
+  it.each([
+    {
+      name: "知らない種類の要求",
+      before: false,
+      data: { kind: "nope", id: 7 },
+      want: { id: 7, message: "知らない要求: nope" },
+    },
+    {
+      name: "読み込みが終わる前の要求",
+      before: true,
+      data: { kind: "generate", id: 7, paramsJSON: "{}" },
+      want: { id: 7, message: "コアの読み込みが終わる前に要求が来ました" },
+    },
+    {
+      name: "id を読めない要求",
+      before: false,
+      data: null,
+      want: { id: -1, message: expect.stringContaining("TypeError") },
+    },
+  ])("$name には started を送らず panic を返す", async ({ before, data, want }) => {
+    await (before ? import(/* @vite-ignore */ workerPath) : load());
+    env.posted = [];
+    (g.onmessage as (ev: { data: unknown }) => void)({ data });
+    expect(env.posted.map((p) => p.msg)).toStrictEqual([{ kind: "panic", ...want }]);
+    // 読み込みを終わらせ、次のテストに持ち越さない
+    if (before) {
+      await load();
+    }
   });
 
   it("WASM のメモリのビューはコピーして転送する", async () => {
     env.fetch = async () => new Response(withMemory);
     await load();
     expect(env.memory).toBeInstanceOf(WebAssembly.Memory);
-    env.generate = () => plate(new Float32Array(env.memory!.buffer, 0, 3));
+    env.generate = () => plate(new Float32Array(memoryBuffer(), 0, 3));
     const [, res] = send();
     expect(res?.kind).toBe("result");
-    const positions = res?.kind === "result" ? res.result.parts[0]!.positions : undefined;
-    expect(positions?.buffer).not.toBe(env.memory!.buffer);
-    expect(env.posted[1]!.transfer).not.toContain(env.memory!.buffer);
+    const positions = res?.kind === "result" ? res.result.parts[0]?.positions : undefined;
+    expect(positions?.buffer).not.toBe(memoryBuffer());
+    expect(env.posted[1]?.transfer).not.toContain(memoryBuffer());
   });
 });

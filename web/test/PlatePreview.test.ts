@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { mount } from "@vue/test-utils";
+import type * as Three from "three";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import PlatePreview from "../src/components/PlatePreview.vue";
 
-const renderer = vi.hoisted(() => ({ render: vi.fn() }));
+const renderer = vi.hoisted(() => ({ render: vi.fn<() => void>() }));
 
 // happy-dom には WebGL がないので、描画するところだけ偽物にする
-vi.mock("three", async (importOriginal) => {
-  const three = await importOriginal<typeof import("three")>();
+vi.mock(import("three"), async (importOriginal) => {
+  const three = await importOriginal<typeof Three>();
   class WebGLRenderer {
     domElement = document.createElement("canvas");
     setPixelRatio() {}
@@ -17,7 +20,7 @@ vi.mock("three", async (importOriginal) => {
     }
     dispose() {}
   }
-  return { ...three, WebGLRenderer };
+  return { ...three, WebGLRenderer: WebGLRenderer as unknown as typeof three.WebGLRenderer };
 });
 
 beforeEach(() => {
@@ -53,8 +56,8 @@ describe("WebGL のコンテキスト", () => {
 
   it.each([
     { elapsed: 0, hint: false },
-    { elapsed: 5_000, hint: false },
-    { elapsed: 9_999, hint: false },
+    { elapsed: 5000, hint: false },
+    { elapsed: 9999, hint: false },
     { elapsed: 10_000, hint: true },
     { elapsed: 10_001, hint: true },
   ])("失われて $elapsed ms で再読み込みを勧めるのは $hint", async ({ elapsed, hint }) => {
@@ -71,7 +74,7 @@ describe("WebGL のコンテキスト", () => {
     renderer.render.mockClear();
     canvas.dispatchEvent(new Event("webglcontextrestored"));
     await wrapper.vm.$nextTick();
-    expect(renderer.render).toHaveBeenCalled();
+    expect(renderer.render).toHaveBeenCalledWith();
     expect(wrapper.find(".stale-note").exists()).toBe(false);
     vi.advanceTimersByTime(60_000);
     canvas.dispatchEvent(new Event("webglcontextlost"));

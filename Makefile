@@ -51,7 +51,7 @@ override fresh = newer="$$(find core \( -type d -o \( -name '*.go' ! -name '*_te
 	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
 .PHONY: lint fmt vet go-build test wasm wasm-std smoke smoke-std clean \
-	web-install web-wasm web-dev web-typecheck web-test build web-preview web-clean
+	web-install web-wasm web-dev web-typecheck web-lint web-fmt web-fmt-check web-test build web-preview web-clean
 
 lint: fmt vet
 
@@ -146,7 +146,7 @@ clean:
 		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
 	done
 
-# npm ci はリンク先を消し、vue-tsc・Vite は中にキャッシュを書くので、リンクなら止める
+# npm ci はリンク先を消し、Vite は中にキャッシュを書くので、リンクなら止める
 override need_installed = $(call no_link,web/node_modules) && \
 	{ [ -d web/node_modules ] || { echo "web/node_modules がない。先に make web-install を実行する" >&2; exit 1; }; }
 
@@ -169,12 +169,43 @@ web-dev: web-wasm
 	$(need_installed) && \
 	$(NPM) run dev --prefix ./web
 
+# vize が結果を左右する環境変数として挙げるもの（node_modules/vize/dist/cli.mjs の TURBO_HASHED_ENV）は引き継がない。
+# 型の検査器の差し替え（CORSA・TSGO・TSRS の _PATH・_EXECUTABLE）、型の解決先や進め方（VIZE_CHECKERS など、NODE_PATH）、
+# ネイティブの読み込み（NAPI_RS_*、VIZE_ALLOW_NATIVE_VERSION_MISMATCH）を変え、型の誤りがあっても通りうる
+unexport CORSA_PATH CORSA_EXECUTABLE TSGO_PATH TSGO_EXECUTABLE TSRS_PATH TSRS_EXECUTABLE \
+	VIZE_CHECKERS VIZE_CHECK_SHARE_DECLARATIONS VIZE_RUNTIME_NODE_MODULES \
+	VIZE_VUE_PACKAGE VIZE_VUE_NAMESPACE_PACKAGE VIZE_VUE_RUNTIME_DOM_PACKAGE VIZE_VITE_PACKAGE NODE_PATH \
+	NAPI_RS_FORCE_WASI NAPI_RS_NATIVE_LIBRARY_PATH VIZE_ALLOW_NATIVE_VERSION_MISMATCH
 web-typecheck:
+	$(call require,NPM)
+	$(call require,NODE)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(call have,$(NODE)) && \
+	$(NODE) web/scripts/check-tsconfig.ts web && \
+	$(NPM) run typecheck --prefix ./web
+
+web-lint:
 	$(call require,NPM)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
-	$(NPM) run typecheck --prefix ./web
+	$(NPM) run lint --prefix ./web
+
+web-fmt:
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run fmt --prefix ./web
+
+web-fmt-check:
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run fmt:check --prefix ./web
 
 web-test:
 	$(call require,NPM)

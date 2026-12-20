@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PlatePart } from "../core/types";
 
-const props = defineProps<{ parts: PlatePart[]; stale?: boolean }>();
+const { parts, stale = false } = defineProps<{ parts: PlatePart[]; stale?: boolean }>();
 
 const filamentColors: Record<number, number> = { 1: 0xf2f2f2, 2: 0x2b6cb0 };
 // A1 mini（mm）
@@ -47,7 +47,9 @@ function render() {
 
 function frame() {
   const box = new THREE.Box3().setFromObject(meshes);
-  if (box.isEmpty()) return;
+  if (box.isEmpty()) {
+    return;
+  }
   const sphere = box.getBoundingSphere(new THREE.Sphere());
   const dist = sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
   const dir = new THREE.Vector3(0, -1, 1).normalize();
@@ -57,13 +59,13 @@ function frame() {
   framed = true;
 }
 
-function rebuild(parts: PlatePart[]) {
+function rebuild(next: PlatePart[]) {
   for (const m of meshes.children as THREE.Mesh[]) {
     m.geometry.dispose();
     (m.material as THREE.Material).dispose();
   }
   meshes.clear();
-  for (const part of parts) {
+  for (const part of next) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(part.positions, 3));
     geometry.computeVertexNormals();
@@ -75,7 +77,9 @@ function rebuild(parts: PlatePart[]) {
     mesh.name = part.name;
     meshes.add(mesh);
   }
-  if (!framed) frame();
+  if (!framed) {
+    frame();
+  }
   render();
 }
 
@@ -95,7 +99,9 @@ function onContextRestored() {
 
 function resize() {
   const el = container.value;
-  if (!el || !renderer) return;
+  if (!el || !renderer) {
+    return;
+  }
   const { clientWidth: w, clientHeight: h } = el;
   renderer.setSize(w, h);
   camera.aspect = w / Math.max(h, 1);
@@ -104,15 +110,19 @@ function resize() {
 }
 
 onMounted(() => {
-  const el = container.value!;
+  const el = container.value;
+  // マウントの後なのでテンプレートの ref は入っている。型の上で undefined を外す
+  if (!el) {
+    return;
+  }
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true });
-  } catch (e) {
-    webglError.value = `3D の表示（WebGL）を使えません: ${e instanceof Error ? e.message : String(e)}`;
+  } catch (error) {
+    webglError.value = `3D の表示（WebGL）を使えません: ${error instanceof Error ? error.message : String(error)}`;
     return;
   }
   renderer.setPixelRatio(window.devicePixelRatio);
-  el.appendChild(renderer.domElement);
+  el.append(renderer.domElement);
   renderer.domElement.addEventListener("webglcontextlost", onContextLost);
   renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
   controls = new OrbitControls(camera, renderer.domElement);
@@ -120,10 +130,10 @@ onMounted(() => {
   observer = new ResizeObserver(resize);
   observer.observe(el);
   resize();
-  rebuild(props.parts);
+  rebuild(parts);
 });
 
-watch(() => props.parts, rebuild);
+watch(() => parts, rebuild);
 
 onBeforeUnmount(() => {
   observer?.disconnect();
@@ -141,7 +151,8 @@ onBeforeUnmount(() => {
   <div ref="container" class="preview" :class="{ stale: stale && parts.length > 0 }">
     <p v-if="webglError" class="error" role="alert">{{ webglError }}</p>
     <p v-else-if="contextLost" class="stale-note">
-      <template v-if="contextLostLong">3D の表示が使えなくなり、戻りません。ページを再読み込みしてください</template>
+      <template v-if="contextLostLong"
+      >3D の表示が使えなくなり、戻りません。ページを再読み込みしてください</template>
       <template v-else>3D の表示が一時的に使えなくなりました。戻るのを待っています</template>
     </p>
     <p v-else-if="stale && parts.length > 0" class="stale-note">前の入力の結果を表示しています</p>

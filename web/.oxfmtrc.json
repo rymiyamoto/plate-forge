@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  // import の宣言を外部・内部の順にまとめて並べる（.vue は vize が整えるので並べない）
+  "sortImports": {},
+  "ignorePatterns": [
+    "**/*.vue",
+    // oxfmt は package.json のキーを独自の順に並べ替え（いまの allowScripts も devEngines の後ろへ動かす）、
+    // npm の install や approve-scripts が書く順と食い違いうる。npm が書くファイルは npm の書いたままにする
+    "package.json",
+    "package-lock.json",
+    "dist/**",
+    ".cloudflare/**",
+    "public/wasm/**"
+  ]
+}

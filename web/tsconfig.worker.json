@@ -1,7 +1,6 @@
 {
   "extends": "@vue/tsconfig/tsconfig.json",
   "compilerOptions": {
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker.tsbuildinfo",
     // DOM と WebWorker の型は衝突する
     "lib": ["ES2022", "WebWorker"],
     "types": ["vite/client"],
