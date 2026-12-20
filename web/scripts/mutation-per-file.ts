@@ -1,30 +1,55 @@
-// Stryker の break は流した範囲の合計で判定するので、ファイルごとにも break を下回らないかを確かめる。
+// Stryker の break は流した範囲の合計で判定し、変異が 0 件だとスコアが NaN のまま通るので、
+// 0 件でないこと・ファイルごとにも break を下回らないことを確かめる。
 // スコアの式は Stryker と同じ（検出 / (検出 + 生き残り + 未到達)、Ignored と型・実行のエラーは数えない）
 import { readFileSync, realpathSync } from "node:fs";
 
-import config from "../stryker.config.ts";
+import config, { canary, listed } from "../stryker.config.ts";
 
 export interface Report {
   files: Record<string, { mutants: { status: string }[] }>;
 }
 
-// break を下回るファイルの説明を返す。空なら通す
-export function belowBreak(report: Report, min: number): string[] {
+export interface Checked {
+  errors: string[];
+  // 変異が 0 件で通した差分のファイル
+  empty: string[];
+}
+
+// 丸め上げて break ちょうどに見えないよう、小数 2 桁で切り捨てる
+const floor2 = (score: number) => (Math.floor(score * 100) / 100).toFixed(2);
+
+// files は差分版で流したファイル。undefined なら全体を流した
+export function check(report: Report, min: number, files?: string[]): Checked {
   const errors: string[] = [];
+  let total = 0;
   for (const [file, { mutants }] of Object.entries(report.files)) {
     const count = (...statuses: string[]) =>
       mutants.filter((m) => statuses.includes(m.status)).length;
     const detected = count("Killed", "Timeout");
     const valid = detected + count("Survived", "NoCoverage");
+    total += valid;
     if (valid === 0) {
       continue;
     }
     const score = (detected / valid) * 100;
     if (score < min) {
-      errors.push(`${file}: ${score.toFixed(2)} が break の ${min} を下回る`);
+      errors.push(`${file}: ${floor2(score)}（${detected}/${valid}）が break の ${min} を下回る`);
     }
   }
-  return errors;
+  if (files === undefined) {
+    if (total === 0) {
+      errors.push("変異が 0 件。mutate や除外の設定と、置き場所のパスの glob の記号を確かめる");
+    }
+    return { errors, empty: [] };
+  }
+  // Stryker は変異が 0 件のファイルをレポートに載せないので、当たらなかったのと見分けるために canary を足して流している
+  if (!(canary in report.files)) {
+    errors.push(
+      `${canary} がレポートに無く、どのファイルにも当たっていない。除外の設定と、置き場所のパスの glob の記号を確かめる`,
+    );
+    return { errors, empty: [] };
+  }
+  return { errors, empty: files.filter((f) => !(f in report.files)) };
 }
 
 // シンボリックリンク越しに呼ばれても入口と分かるよう、実体のパスで比べる
@@ -33,7 +58,10 @@ if (entry && realpathSync(entry) === realpathSync(import.meta.filename)) {
   const report = JSON.parse(
     readFileSync(new URL("../reports/mutation/mutation.json", import.meta.url), "utf8"),
   ) as Report;
-  const errors = belowBreak(report, config.thresholds.break);
+  const { errors, empty } = check(report, config.thresholds.break, listed);
+  for (const f of empty) {
+    console.error(`${f}: 変異が 0 件`);
+  }
   for (const e of errors) {
     console.error(e);
   }

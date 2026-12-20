@@ -4,6 +4,11 @@ import type { PartialStrykerOptions } from "@stryker-mutator/api/core";
 // 記号や . で始まる名前（Stryker は隠しファイルを合わせない）があると、黙って 0 件で通る
 const unsafeName = /[\\*?[\]{}()!+@]|(?:^|\/)\./u;
 
+// 置き場所のパスに glob の記号があると、Stryker はどのファイルにも当たらず黙って通る。
+// 差分版でもこれを足して流し、レポートにあれば当たる場所で流れたと分かる。
+// そのうえで差分のファイルがレポートに無ければ、変異が 0 件のファイルだと分かる
+export const canary = "src/main.ts";
+
 // 差分版は make web-mutation-diff が 1 行 1 ファイルで渡す。渡されなければ全体を流す
 export function mutateFrom(raw: string | undefined): string[] | undefined {
   if (raw === undefined) {
@@ -22,7 +27,7 @@ export function mutateFrom(raw: string | undefined): string[] | undefined {
 }
 
 // oxlint-disable-next-line node/no-process-env -- 差分版の対象は make から環境変数で受け取るしかない
-const listed = mutateFrom(process.env.STRYKER_MUTATE);
+export const listed = mutateFrom(process.env.STRYKER_MUTATE);
 
 export default {
   testRunner: "vitest",
@@ -31,12 +36,15 @@ export default {
     // Worker は文字列の動的 import で読むので、import をたどって選ばせると Worker のテストが流れない
     related: false,
   },
-  mutate: listed ?? ["src/**/*.ts", "src/**/*.vue", "!src/**/*.d.ts"],
+  mutate:
+    listed === undefined
+      ? ["src/**/*.ts", "src/**/*.vue", "!src/**/*.d.ts"]
+      : [...new Set([...listed, canary])],
   coverageAnalysis: "perTest",
   concurrency: 4,
   reporters: ["clear-text", "progress", "html", "json"],
   clearTextReporter: { allowEmojis: false, logTests: false },
-  // break は core の gomu と同じ 85。今の実測（全体 97.5、いちばん低いファイル 95.5）より下げてあるのは、
+  // break は core の gomu と同じ 85。今の実測（全体で 97 台、いちばん低いファイルでも 95 台）より下げてあるのは、
   // 少ない変異しか持たない新しいファイルや、等価で殺せない変異が 1〜2 件残っただけで止めないため。
   // break は mutation-per-file.ts がファイルごとにも当てる。low・high は報告の色分けで、実測が緑に入る値にしている
   thresholds: { high: 95, low: 90, break: 85 },

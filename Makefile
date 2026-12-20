@@ -218,9 +218,10 @@ web-test:
 	$(need_installed) && \
 	$(NPM) run test --prefix ./web
 
-# 前のレポートが残っていると今回のものと取り違えるので、流す前に消す。$(1) は npm に渡す環境変数
+# 前のレポートが残っていると今回のものと取り違えるので、流す前に消す。
+# $(1) は Stryker と、流した一覧を確かめるファイルごとの検査の両方に渡す環境変数
 override stryker_run = $(call no_link,web/reports/mutation) && rm -rf web/reports/mutation && \
-	$(1) $(NPM) run mutation --prefix ./web && $(NODE) web/scripts/mutation-per-file.ts
+	$(1) $(NPM) run mutation --prefix ./web && $(1) $(NODE) web/scripts/mutation-per-file.ts
 
 web-mutation:
 	$(call require,NPM)
@@ -232,6 +233,8 @@ web-mutation:
 	$(stryker_run)
 
 # MUTATION_BASE からの差分にある web/src の .ts・.vue を流す。
+# 差分は MUTATION_BASE と HEAD の分かれ目から HEAD までのコミット済みのもの（MUTATION_BASE が進んでもその変更は入らず、
+# コミットしていない変更は見ない）。
 # web/test・Vitest と Stryker の設定・ファイルごとの検査・package の json・この Makefile・.node-version・
 # web-mutation.yml・actions.lock を変えた差分は、弱めたテストや流し方の変更が通ってしまわないよう web 全体を流す
 web-mutation-diff:
@@ -245,6 +248,8 @@ web-mutation-diff:
 	$(need_installed) && \
 	{ base="$$(git rev-parse --verify --quiet --end-of-options "$${MUTATION_BASE}^{commit}")" && [ -n "$$base" ] || \
 		{ echo "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
+	{ base="$$(git merge-base "$$base" HEAD)" && [ -n "$$base" ] || \
+		{ echo "MUTATION_BASE と HEAD の分かれ目が無い（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
 	changed="$$(git -c core.quotePath=false diff --no-renames --name-only "$$base" HEAD -- \
 		web Makefile .node-version .github/workflows/web-mutation.yml .github/workflows/actions.lock)" && \
 	{ ! printf '%s\n' "$$changed" | grep -q '^"' || \

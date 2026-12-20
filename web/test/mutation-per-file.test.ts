@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+
+import { check } from "../scripts/mutation-per-file.ts";
+import type { Report } from "../scripts/mutation-per-file.ts";
+import { canary, mutateFrom } from "../stryker.config.ts";
+
+// 検出 killed 件と生き残り survived 件、ほかの状態を others に並べる
+function file(killed: number, survived: number, others: string[] = []) {
+  return {
+    mutants: [
+      ...Array.from({ length: killed }, () => ({ status: "Killed" })),
+      ...Array.from({ length: survived }, () => ({ status: "Survived" })),
+      ...others.map((status) => ({ status })),
+    ],
+  };
+}
+
+const report = (files: Report["files"]): Report => ({ files });
+
+describe(check, () => {
+  // break 85 に対して、下・ちょうど・上・満点
+  it.each([
+    { name: "84.99（8499/10000）", killed: 8499, survived: 1501, below: true },
+    { name: "84.995（16999/20000）", killed: 16_999, survived: 3001, below: true },
+    { name: "ちょうど 85", killed: 85, survived: 15, below: false },
+    { name: "85.01（8501/10000）", killed: 8501, survived: 1499, below: false },
+    { name: "100", killed: 1, survived: 0, below: false },
+  ])("スコアが $name なら下回るのは $below", ({ killed, survived, below }) => {
+    const { errors } = check(report({ "src/a.ts": file(killed, survived) }), 85);
+    expect(errors).toHaveLength(below ? 1 : 0);
+  });
+
+  it("下回ったら切り捨てたスコアと件数を出す", () => {
+    const { errors } = check(report({ "src/a.ts": file(16_999, 3001) }), 85);
+    expect(errors).toStrictEqual(["src/a.ts: 84.99（16999/20000）が break の 85 を下回る"]);
+  });
+
+  it.each([
+    { name: "Timeout は検出に数える", others: ["Timeout"], below: false },
+    { name: "NoCoverage は生き残りに数える", others: ["NoCoverage"], below: true },
+    {
+      name: "Ignored・CompileError・RuntimeError は数えない",
+      others: ["Ignored", "CompileError", "RuntimeError"],
+      below: false,
+    },
+  ])("$name", ({ others, below }) => {
+    // 9 件の検出に 1 件足して 90 か 100 かを、break 95 で見分ける
+    const { errors } = check(report({ "src/a.ts": file(9, 0, others) }), 95);
+    expect(errors.length > 0).toBe(below);
+  });
+
+  it.each([
+    { name: "ファイルが無い", files: {} as Report["files"] },
+    { name: "有効な変異が無い", files: { "src/a.ts": file(0, 0, ["Ignored"]) } },
+  ])("全体で $name なら落とす", ({ files }) => {
+    const { errors } = check(report(files), 85);
+    expect(errors).toStrictEqual([
+      "変異が 0 件。mutate や除外の設定と、置き場所のパスの glob の記号を確かめる",
+    ]);
+  });
+
+  it("差分で canary がレポートに無ければ、どれにも当たらなかったとして落とす", () => {
+    const { errors, empty } = check(report({}), 85, ["src/a.ts"]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain(`${canary} がレポートに無く`);
+    expect(empty).toStrictEqual([]);
+  });
+
+  it("差分で canary があれば、レポートに無いファイルは変異が 0 件として通す", () => {
+    const { errors, empty } = check(report({ [canary]: file(1, 0), "src/a.ts": file(1, 0) }), 85, [
+      "src/a.ts",
+      "src/types-only.ts",
+    ]);
+    expect(errors).toStrictEqual([]);
+    expect(empty).toStrictEqual(["src/types-only.ts"]);
+  });
+
+  it("差分でも break を下回るファイルは落とす", () => {
+    const { errors } = check(report({ [canary]: file(1, 0), "src/a.ts": file(1, 1) }), 85, [
+      "src/a.ts",
+    ]);
+    expect(errors).toStrictEqual(["src/a.ts: 50.00（1/2）が break の 85 を下回る"]);
+  });
+});
+
+describe(mutateFrom, () => {
+  it.each([
+    { name: "渡されない", raw: undefined, want: undefined },
+    { name: "1 つ", raw: "src/a.ts", want: ["src/a.ts"] },
+    { name: "空行を挟む", raw: "src/a.ts\n\nsrc/b.vue\n", want: ["src/a.ts", "src/b.vue"] },
+  ])("一覧が $name なら $want", ({ raw, want }) => {
+    expect(mutateFrom(raw)).toStrictEqual(want);
+  });
+
+  it.each([
+    { name: "空", raw: "", want: "STRYKER_MUTATE が空" },
+    { name: "改行だけ", raw: "\n", want: "STRYKER_MUTATE が空" },
+    { name: "glob の記号", raw: "src/x(1).ts", want: "glob の記号か" },
+    { name: "バックスラッシュ", raw: String.raw`src/a\b.ts`, want: "glob の記号か" },
+    { name: ". で始まる名前", raw: "src/.a.ts", want: "glob の記号か" },
+    { name: ". で始まるディレクトリ", raw: ".x/a.ts", want: "glob の記号か" },
+  ])("一覧が $name なら止める", ({ raw, want }) => {
+    expect(() => mutateFrom(raw)).toThrow(want);
+  });
+});
