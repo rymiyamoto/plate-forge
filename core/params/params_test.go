@@ -3,6 +3,7 @@ package params
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -31,14 +32,24 @@ func TestValidate(t *testing.T) {
 		{name: "tiny width", mod: func(p *Params) { p.WidthMM = 1e-50 }, wantErr: true},
 		{name: "width below min", mod: func(p *Params) { p.WidthMM = below(0.1) }, wantErr: true},
 		{name: "width at min", mod: func(p *Params) { p.WidthMM = 0.1 }},
+		{name: "width in middle", mod: func(p *Params) { p.WidthMM = 500 }, wantWarn: []string{WarnExceedsBed}},
+		{name: "width at max", mod: func(p *Params) { p.WidthMM = 1000 }, wantWarn: []string{WarnExceedsBed}},
+		{name: "width above max", mod: func(p *Params) { p.WidthMM = above(1000) }, wantErr: true},
+		{name: "height below min", mod: func(p *Params) { p.HeightMM = below(0.1) }, wantErr: true},
+		{name: "height at min", mod: func(p *Params) { p.HeightMM = 0.1 }},
+		{name: "height in middle", mod: func(p *Params) { p.HeightMM = 500 }, wantWarn: []string{WarnExceedsBed}},
 		{name: "height at max", mod: func(p *Params) { p.HeightMM = 1000 }, wantWarn: []string{WarnExceedsBed}},
 		{name: "height above max", mod: func(p *Params) { p.HeightMM = above(1000) }, wantErr: true},
 		{name: "zero base", mod: func(p *Params) { p.BaseMM = 0 }, wantErr: true},
 		{name: "NaN base", mod: func(p *Params) { p.BaseMM = nan }, wantErr: true},
 		{name: "huge base", mod: func(p *Params) { p.BaseMM = 1e39 }, wantErr: true},
 		{name: "base below min dim", mod: func(p *Params) { p.BaseMM = below(0.1) }, wantErr: true},
+		{name: "base at min dim", mod: func(p *Params) { p.BaseMM = 0.1 }, wantWarn: []string{WarnBaseTooThin}},
+		{name: "base in middle of dims", mod: func(p *Params) { p.BaseMM = 500 }, wantWarn: []string{WarnBaseTooThick}},
+		{name: "base at max dim", mod: func(p *Params) { p.BaseMM = 1000 }, wantWarn: []string{WarnBaseTooThick}},
 		{name: "base above max dim", mod: func(p *Params) { p.BaseMM = above(1000) }, wantErr: true},
 		{name: "negative raise", mod: func(p *Params) { p.RaiseMM = -1 }, wantErr: true},
+		{name: "raise just below zero", mod: func(p *Params) { p.RaiseMM = below(0) }, wantErr: true},
 		{name: "NaN raise", mod: func(p *Params) { p.RaiseMM = nan }, wantErr: true},
 		{name: "Inf raise", mod: func(p *Params) { p.RaiseMM = inf }, wantErr: true},
 		{name: "zero raise", mod: func(p *Params) { p.RaiseMM = 0 }},
@@ -46,12 +57,15 @@ func TestValidate(t *testing.T) {
 		{name: "tiny raise", mod: func(p *Params) { p.RaiseMM = 1e-300 }, wantErr: true},
 		{name: "raise below min", mod: func(p *Params) { p.RaiseMM = below(0.1) }, wantErr: true},
 		{name: "raise at min", mod: func(p *Params) { p.RaiseMM = 0.1 }},
+		{name: "raise in middle", mod: func(p *Params) { p.RaiseMM = 500 }},
 		{name: "raise at max", mod: func(p *Params) { p.RaiseMM = 1000 }},
 		{name: "raise above max", mod: func(p *Params) { p.RaiseMM = above(1000) }, wantErr: true},
 		{name: "fits bed exactly", mod: func(p *Params) { p.WidthMM, p.HeightMM = 180, 180 }},
+		{name: "fits bed with room", mod: func(p *Params) { p.WidthMM, p.HeightMM = 90, 90 }},
 		{name: "width exceeds bed", mod: func(p *Params) { p.WidthMM = above(180) }, wantWarn: []string{WarnExceedsBed}},
 		{name: "height exceeds bed", mod: func(p *Params) { p.HeightMM = above(180) }, wantWarn: []string{WarnExceedsBed}},
 		{name: "base at min", mod: func(p *Params) { p.BaseMM = 2.4 }},
+		{name: "base in middle", mod: func(p *Params) { p.BaseMM = 2.7 }},
 		{name: "base below min", mod: func(p *Params) { p.BaseMM = below(2.4) }, wantWarn: []string{WarnBaseTooThin}},
 		{name: "base at max", mod: func(p *Params) { p.BaseMM = 3.0 }},
 		{name: "base above max", mod: func(p *Params) { p.BaseMM = above(3.0) }, wantWarn: []string{WarnBaseTooThick}},
@@ -67,10 +81,51 @@ func TestValidate(t *testing.T) {
 			tt.mod(&p)
 			warns, err := p.Validate()
 			if (err != nil) != tt.wantErr {
-				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+				t.Fatalf("%+v.Validate() error = %v, wantErr %v", p, err, tt.wantErr)
 			}
 			if !slices.Equal(warns, tt.wantWarn) {
-				t.Fatalf("warnings = %v, want %v", warns, tt.wantWarn)
+				t.Errorf("%+v.Validate() warnings = %v, want %v", p, warns, tt.wantWarn)
+			}
+		})
+	}
+}
+
+// 画面がこの文言を出すので固定する
+func TestValidateErrorMessages(t *testing.T) {
+	tests := []struct {
+		name string
+		p    Params
+		want string
+	}{
+		{name: "width", p: Params{WidthMM: 0, HeightMM: 1, BaseMM: 1}, want: "widthMm must be between 0.1 and 1000 mm: 0"},
+		{name: "height", p: Params{WidthMM: 1, HeightMM: 1001, BaseMM: 1}, want: "heightMm must be between 0.1 and 1000 mm: 1001"},
+		{name: "base", p: Params{WidthMM: 1, HeightMM: 1, BaseMM: 0.05}, want: "baseMm must be between 0.1 and 1000 mm: 0.05"},
+		{name: "raise", p: Params{WidthMM: 1, HeightMM: 1, BaseMM: 1, RaiseMM: -1}, want: "raiseMm must be 0 or between 0.1 and 1000 mm: -1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := tt.p.Validate()
+			if err == nil || err.Error() != tt.want {
+				t.Errorf("%+v.Validate() error = %v, want %q", tt.p, err, tt.want)
+			}
+		})
+	}
+}
+
+// 画面の初期値と警告の文言の対応がこの値に依存するので固定する
+func TestContractValues(t *testing.T) {
+	if got, want := Default(), (Params{WidthMM: 170, HeightMM: 100, BaseMM: 2.6, RaiseMM: 1.6}); got != want {
+		t.Errorf("Default() = %+v, want %+v", got, want)
+	}
+	tests := []struct{ name, got, want string }{
+		{name: "exceeds bed", got: WarnExceedsBed, want: "exceeds_bed"},
+		{name: "base too thin", got: WarnBaseTooThin, want: "base_too_thin"},
+		{name: "base too thick", got: WarnBaseTooThick, want: "base_too_thick"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.got != tt.want {
+				t.Errorf("got %q, want %q", tt.got, tt.want)
 			}
 		})
 	}
@@ -78,135 +133,170 @@ func TestValidate(t *testing.T) {
 
 func TestParse(t *testing.T) {
 	def := Default()
-	ok := []struct {
-		in   string
-		want Params
+	tests := []struct {
+		name    string
+		in      string
+		want    Params
+		wantErr bool
 	}{
-		{`{}`, def},
-		{` { } `, def},
-		{`{"widthMm":120}`, Params{WidthMM: 120, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
-		{`{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0}`, Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0}},
-		{"{\"baseMm\": 2.5e0}\n", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM}},
-		{"\t{\r\n\"raiseMm\"\t:\n0 ,\"baseMm\":-0.5E-1}\r\n", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: -0.05, RaiseMM: 0}},
-		{"{\"baseMm\":2\t}", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
-		{"{\"baseMm\":2\n}", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
-		{"{\"baseMm\":2\r,\"raiseMm\":0 }", Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: 0}},
-		{`{"raiseMm":0e-400}`, Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 0}},
-		{`{"raiseMm":-0.000e-999}`, Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 0}},
-		{`{"raiseMm":5e-324}`, Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 5e-324}},
-		{`{"baseMm":2}` + strings.Repeat(" ", 4096-len(`{"baseMm":2}`)), Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
+		{name: "empty object", in: `{}`, want: def},
+		{name: "spaces around empty object", in: ` { } `, want: def},
+		{name: "leading digit 9", in: `{"widthMm":9}`, want: Params{WidthMM: 9, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
+		{name: "space after comma", in: `{"widthMm":1, "heightMm":2}`, want: Params{WidthMM: 1, HeightMM: 2, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
+		{name: "largest float64", in: `{"widthMm":1.7976931348623157e308}`, want: Params{WidthMM: math.MaxFloat64, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
+		{name: "small normal number", in: `{"raiseMm":1e-300}`, want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 1e-300}},
+		{name: "half of size limit", in: `{"baseMm":2}` + strings.Repeat(" ", 2048-len(`{"baseMm":2}`)), want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
+		{name: "one byte under size limit", in: `{"baseMm":2}` + strings.Repeat(" ", 4095-len(`{"baseMm":2}`)), want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
+		{name: "one key", in: `{"widthMm":120}`, want: Params{WidthMM: 120, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
+		{name: "all keys", in: `{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0}`, want: Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0}},
+		{name: "exponent and trailing newline", in: "{\"baseMm\": 2.5e0}\n", want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM}},
+		{name: "whitespace everywhere", in: "\t{\r\n\"raiseMm\"\t:\n0 ,\"baseMm\":-0.5E-1}\r\n", want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: -0.05, RaiseMM: 0}},
+		{name: "tab after number", in: "{\"baseMm\":2\t}", want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
+		{name: "newline after number", in: "{\"baseMm\":2\n}", want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
+		{name: "CR before comma", in: "{\"baseMm\":2\r,\"raiseMm\":0 }", want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: 0}},
+		{name: "zero mantissa with huge negative exponent", in: `{"raiseMm":0e-400}`, want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 0}},
+		{name: "negative zero with huge negative exponent", in: `{"raiseMm":-0.000e-999}`, want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 0}},
+		{name: "smallest subnormal", in: `{"raiseMm":5e-324}`, want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 5e-324}},
+		{name: "exactly at size limit", in: `{"baseMm":2}` + strings.Repeat(" ", 4096-len(`{"baseMm":2}`)), want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
+		{name: "empty input", in: ``, wantErr: true},
+		{name: "null", in: `null`, wantErr: true},
+		{name: "array", in: `[]`, wantErr: true},
+		{name: "number", in: `1`, wantErr: true},
+		{name: "string", in: `"x"`, wantErr: true},
+		{name: "unterminated object", in: `{`, wantErr: true},
+		{name: "missing value", in: `{"widthMm":}`, wantErr: true},
+		{name: "unknown key", in: `{"width":10}`, wantErr: true},
+		{name: "key in upper case", in: `{"WIDTHMM":10}`, wantErr: true},
+		{name: "key in lower case", in: `{"widthmm":10}`, wantErr: true},
+		{name: "duplicate key", in: `{"widthMm":1,"widthMm":2}`, wantErr: true},
+		{name: "null value", in: `{"widthMm":null}`, wantErr: true},
+		{name: "string value", in: `{"widthMm":"10"}`, wantErr: true},
+		{name: "array value", in: `{"widthMm":[10]}`, wantErr: true},
+		{name: "overflow", in: `{"widthMm":1e400}`, wantErr: true},
+		{name: "two objects", in: `{} {}`, wantErr: true},
+		{name: "trailing garbage", in: `{}x`, wantErr: true},
+		{name: "trailing bracket", in: `{}]`, wantErr: true},
+		{name: "trailing comma", in: `{"widthMm":1,}`, wantErr: true},
+		{name: "missing closing brace", in: `{"widthMm":1`, wantErr: true},
+		{name: "missing closing brace after space", in: `{"widthMm":1 `, wantErr: true},
+		{name: "null without closing brace", in: `{"widthMm":null`, wantErr: true},
+		{name: "comma only", in: `{,}`, wantErr: true},
+		{name: "missing colon", in: `{"widthMm" 1}`, wantErr: true},
+		{name: "missing comma", in: `{"widthMm":1 "heightMm":2}`, wantErr: true},
+		{name: "single quotes", in: `{'widthMm':1}`, wantErr: true},
+		{name: "unquoted key", in: `{widthMm:1}`, wantErr: true},
+		{name: "leading zero", in: `{"widthMm":01}`, wantErr: true},
+		{name: "plus sign", in: `{"widthMm":+1}`, wantErr: true},
+		{name: "no integer part", in: `{"widthMm":.5}`, wantErr: true},
+		{name: "no fraction digits", in: `{"widthMm":1.}`, wantErr: true},
+		{name: "no exponent digits", in: `{"widthMm":1e}`, wantErr: true},
+		{name: "minus only", in: `{"widthMm":-}`, wantErr: true},
+		{name: "hex", in: `{"widthMm":0x10}`, wantErr: true},
+		{name: "underscore", in: `{"widthMm":1_0}`, wantErr: true},
+		{name: "NaN", in: `{"widthMm":NaN}`, wantErr: true},
+		{name: "Infinity", in: `{"widthMm":Infinity}`, wantErr: true},
+		{name: "boolean", in: `{"widthMm":true}`, wantErr: true},
+		{name: "truncated null", in: `{"widthMm":nul}`, wantErr: true},
+		{name: "escaped NUL in key", in: `{"widthMm\u0000":1}`, wantErr: true},
+		{name: "escaped letter in key", in: `{"width\u004dm":1}`, wantErr: true},
+		{name: "escaped slash in key", in: `{"widthMm\/":1}`, wantErr: true},
+		{name: "invalid escape in key", in: `{"width\x4dm":1}`, wantErr: true},
+		{name: "short unicode escape", in: `{"width\u004":1}`, wantErr: true},
+		{name: "tab in key", in: "{\"width\tMm\":1}", wantErr: true},
+		{name: "BOM", in: "\xef\xbb\xbf{}", wantErr: true},
+		{name: "NUL after object", in: "{}\x00", wantErr: true},
+		{name: "form feed", in: "{\f}", wantErr: true},
 	}
-	for _, tt := range ok {
-		got, err := Parse([]byte(tt.in))
-		if err != nil {
-			t.Errorf("Parse(%s): %v", tt.in, err)
-			continue
-		}
-		if got != tt.want {
-			t.Errorf("Parse(%s) = %+v, want %+v", tt.in, got, tt.want)
-		}
-	}
-
-	for _, in := range []string{
-		``,
-		`null`,
-		`[]`,
-		`1`,
-		`"x"`,
-		`{`,
-		`{"widthMm":}`,
-		`{"width":10}`,
-		`{"WIDTHMM":10}`,
-		`{"widthmm":10}`,
-		`{"widthMm":1,"widthMm":2}`,
-		`{"widthMm":null}`,
-		`{"widthMm":"10"}`,
-		`{"widthMm":[10]}`,
-		`{"widthMm":1e400}`,
-		`{} {}`,
-		`{}x`,
-		`{}]`,
-		`{"widthMm":1,}`,
-		`{"widthMm":1`,
-		`{"widthMm":1 `,
-		`{"widthMm":null`,
-		`{,}`,
-		`{"widthMm" 1}`,
-		`{"widthMm":1 "heightMm":2}`,
-		`{'widthMm':1}`,
-		`{widthMm:1}`,
-		`{"widthMm":01}`,
-		`{"widthMm":+1}`,
-		`{"widthMm":.5}`,
-		`{"widthMm":1.}`,
-		`{"widthMm":1e}`,
-		`{"widthMm":-}`,
-		`{"widthMm":0x10}`,
-		`{"widthMm":1_0}`,
-		`{"widthMm":NaN}`,
-		`{"widthMm":Infinity}`,
-		`{"widthMm":true}`,
-		`{"widthMm":nul}`,
-		`{"widthMm\u0000":1}`,
-		`{"width\u004dm":1}`,
-		`{"widthMm\/":1}`,
-		`{"width\x4dm":1}`,
-		`{"width\u004":1}`,
-		"{\"width\tMm\":1}",
-		"\xef\xbb\xbf{}",
-		"{}\x00",
-		"{\f}",
-	} {
-		if p, err := Parse([]byte(in)); err == nil {
-			t.Errorf("Parse(%s) = %+v, want error", in, p)
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Parse([]byte(tt.in))
+			if tt.wantErr {
+				if err == nil {
+					t.Errorf("Parse(%q) = %+v, want error", tt.in, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Parse(%q) error = %v, want nil", tt.in, err)
+			}
+			if got != tt.want {
+				t.Errorf("Parse(%q) = %+v, want %+v", tt.in, got, tt.want)
+			}
+		})
 	}
 }
 
-// smoke と画面がこの文言を使うので固定する。オフセット付きの構文エラーは接頭辞 invalid JSON だけを固定する
+// smoke と画面がこの文言を使うので固定する
 func TestParseErrorMessages(t *testing.T) {
-	for _, tt := range []struct{ in, want string }{
-		{`null`, "params must be a JSON object"},
-		{`[]`, "params must be a JSON object"},
-		{`{"width":1}`, `unknown key "width"`},
-		{`{"widthMm":1,"widthMm":2}`, `duplicate key "widthMm"`},
-		{`{"widthMm":null}`, "widthMm must be a number, got null"},
-		{`{"heightMm":"1"}`, "heightMm must be a number"},
-		{`{"baseMm":-}`, "baseMm must be a number"},
-		{`{"baseMm":1.}`, "baseMm must be a number"},
-		{`{"raiseMm":1e}`, "raiseMm must be a number"},
-		{`{"widthMm":01}`, "widthMm must be a number"},
-		{`{"widthMm":-01}`, "widthMm must be a number"},
-		{`{"widthMm":0x10}`, "widthMm must be a number"},
-		{`{"widthMm":1_0}`, "widthMm must be a number"},
-		{`{"widthMm":12a}`, "widthMm must be a number"},
-		{`{"widthMm":1.5.5}`, "widthMm must be a number"},
-		{`{"widthMm":1e5e5}`, "widthMm must be a number"},
-		{`{"widthMm":1 2}`, "widthMm must be a number"},
-		{`{"widthMm":1]`, "widthMm must be a number"},
-		{`{"widthMm":nullx}`, "widthMm must be a number"},
-		{`{"widthMm":null }`, "widthMm must be a number, got null"},
-		{`{"widthMm":1e400}`, "widthMm is out of range"},
-		{`{"widthMm":-1e400}`, "widthMm is out of range"},
-		{`{"widthMm":1e-400}`, "widthMm is out of range"},
-		{`{"raiseMm":-0.0001e-400}`, "raiseMm is out of range"},
-		{`{"raiseMm":2e-324}`, "raiseMm is out of range"},
-		{`{"` + strings.Repeat("a", 100) + `":1}`, `unknown key "` + strings.Repeat("a", 32) + `"`},
-		{`{"baseMm":2}` + strings.Repeat(" ", 4097-len(`{"baseMm":2}`)), "params must be at most 4096 bytes"},
-		{strings.Repeat("x", 8<<20), "params must be at most 4096 bytes"},
-		{`{} {}`, "unexpected data after the JSON object"},
-	} {
-		_, err := Parse([]byte(tt.in))
-		if err == nil || err.Error() != tt.want {
-			t.Errorf("Parse(%s): err = %v, want %q", tt.in, err, tt.want)
-		}
+	key := func(n int) string { return strings.Repeat("a", n) }
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "closing brace only", in: `}`, want: "params must be a JSON object"},
+		{name: "null", in: `null`, want: "params must be a JSON object"},
+		{name: "array", in: `[]`, want: "params must be a JSON object"},
+		{name: "unknown key", in: `{"width":1}`, want: `unknown key "width"`},
+		{name: "empty key", in: `{"":1}`, want: `unknown key ""`},
+		{name: "space in key", in: `{"a b":1}`, want: `unknown key "a b"`},
+		{name: "31 character key", in: `{"` + key(31) + `":1}`, want: `unknown key "` + key(31) + `"`},
+		{name: "32 character key", in: `{"` + key(32) + `":1}`, want: `unknown key "` + key(32) + `"`},
+		{name: "33 character key is truncated", in: `{"` + key(33) + `":1}`, want: `unknown key "` + key(32) + `"`},
+		{name: "duplicate key", in: `{"widthMm":1,"widthMm":2}`, want: `duplicate key "widthMm"`},
+		{name: "null value", in: `{"widthMm":null}`, want: "widthMm must be a number, got null"},
+		{name: "string value", in: `{"heightMm":"1"}`, want: "heightMm must be a number"},
+		{name: "minus only", in: `{"baseMm":-}`, want: "baseMm must be a number"},
+		{name: "no fraction digits", in: `{"baseMm":1.}`, want: "baseMm must be a number"},
+		{name: "no exponent digits", in: `{"raiseMm":1e}`, want: "raiseMm must be a number"},
+		{name: "leading zero", in: `{"widthMm":01}`, want: "widthMm must be a number"},
+		{name: "negative leading zero", in: `{"widthMm":-01}`, want: "widthMm must be a number"},
+		{name: "hex", in: `{"widthMm":0x10}`, want: "widthMm must be a number"},
+		{name: "underscore", in: `{"widthMm":1_0}`, want: "widthMm must be a number"},
+		{name: "letter after digits", in: `{"widthMm":12a}`, want: "widthMm must be a number"},
+		{name: "control character after number", in: "{\"widthMm\":1\x01}", want: "widthMm must be a number"},
+		{name: "plus after number", in: `{"widthMm":1+}`, want: "widthMm must be a number"},
+		{name: "tilde after number", in: `{"widthMm":1~}`, want: "widthMm must be a number"},
+		{name: "two dots", in: `{"widthMm":1.5.5}`, want: "widthMm must be a number"},
+		{name: "two exponents", in: `{"widthMm":1e5e5}`, want: "widthMm must be a number"},
+		{name: "two numbers", in: `{"widthMm":1 2}`, want: "widthMm must be a number"},
+		{name: "bracket after number", in: `{"widthMm":1]`, want: "widthMm must be a number"},
+		{name: "letters after null", in: `{"widthMm":nullx}`, want: "widthMm must be a number"},
+		{name: "space after null", in: `{"widthMm":null }`, want: "widthMm must be a number, got null"},
+		{name: "just above largest float64", in: `{"widthMm":1.8e308}`, want: "widthMm is out of range"},
+		{name: "overflow", in: `{"widthMm":1e400}`, want: "widthMm is out of range"},
+		{name: "negative overflow", in: `{"widthMm":-1e400}`, want: "widthMm is out of range"},
+		{name: "underflow", in: `{"widthMm":1e-400}`, want: "widthMm is out of range"},
+		{name: "negative underflow", in: `{"raiseMm":-0.0001e-400}`, want: "raiseMm is out of range"},
+		{name: "below smallest subnormal", in: `{"raiseMm":2e-324}`, want: "raiseMm is out of range"},
+		{name: "100 character key is truncated", in: `{"` + key(100) + `":1}`, want: `unknown key "` + key(32) + `"`},
+		{name: "one byte over size limit", in: `{"baseMm":2}` + strings.Repeat(" ", 4097-len(`{"baseMm":2}`)), want: "params must be at most 4096 bytes"},
+		{name: "8 MiB input", in: strings.Repeat("x", 8<<20), want: "params must be at most 4096 bytes"},
+		{name: "two objects", in: `{} {}`, want: "unexpected data after the JSON object"},
+		{name: "unterminated object", in: `{`, want: "invalid JSON at offset 1: expected a string"},
+		{name: "unquoted key", in: `{widthMm:1}`, want: "invalid JSON at offset 1: expected a string"},
+		{name: "tilde instead of key", in: `{~}`, want: "invalid JSON at offset 1: expected a string"},
+		{name: "byte just below quote before key", in: `{!widthMm":1}`, want: "invalid JSON at offset 1: expected a string"},
+		{name: "trailing comma", in: `{"widthMm":1,}`, want: "invalid JSON at offset 13: expected a string"},
+		{name: "missing colon", in: `{"widthMm" 1}`, want: "invalid JSON at offset 11: expected ':'"},
+		{name: "semicolon instead of colon", in: `{"widthMm";1}`, want: "invalid JSON at offset 10: expected ':'"},
+		{name: "missing closing brace", in: `{"widthMm":1`, want: "invalid JSON at offset 12: unexpected end"},
+		{name: "space then end", in: `{"widthMm":1 `, want: "invalid JSON at offset 13: unexpected end"},
+		{name: "unterminated key", in: `{"widthMm`, want: "invalid JSON at offset 9: unterminated string"},
+		{name: "escape in key", in: `{"width\u004dm":1}`, want: "invalid JSON at offset 7: escape in key is not supported"},
+		{name: "tab in key", in: "{\"wid\th\":1}", want: "invalid JSON at offset 5: control character in string"},
+		{name: "unit separator in key", in: "{\"a\x1fb\":1}", want: "invalid JSON at offset 3: control character in string"},
 	}
-
-	for _, in := range []string{`{`, `{"widthMm" 1}`, `{"widthMm":1,}`, `{"wid\th":1}`} {
-		_, err := Parse([]byte(in))
-		if err == nil || !strings.HasPrefix(err.Error(), "invalid JSON") {
-			t.Errorf("Parse(%s): err = %v, want invalid JSON …", in, err)
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Parse([]byte(tt.in))
+			if err == nil {
+				t.Fatalf("Parse(%.64q) error = nil, want %q", tt.in, tt.want)
+			}
+			if got := err.Error(); got != tt.want {
+				t.Errorf("Parse(%.64q) error = %q, want %q", tt.in, got, tt.want)
+			}
+		})
 	}
 }
 
@@ -294,7 +384,7 @@ func sameBits(a, b Params) bool {
 
 func parseWithEncodingJSON(data []byte) (Params, error) {
 	if len(data) > 4096 {
-		return Params{}, fmt.Errorf("too large")
+		return Params{}, errors.New("too large")
 	}
 	p := Default()
 	fields := map[string]*float64{
@@ -307,7 +397,7 @@ func parseWithEncodingJSON(data []byte) (Params, error) {
 	if tok, err := dec.Token(); err != nil {
 		return Params{}, err
 	} else if tok != json.Delim('{') {
-		return Params{}, fmt.Errorf("not an object")
+		return Params{}, errors.New("not an object")
 	}
 	seen := map[string]bool{}
 	for dec.More() {
@@ -326,21 +416,21 @@ func parseWithEncodingJSON(data []byte) (Params, error) {
 			return Params{}, err
 		}
 		if string(raw) == "null" {
-			return Params{}, fmt.Errorf("null")
+			return Params{}, errors.New("null")
 		}
 		if err := json.Unmarshal(raw, dst); err != nil {
 			return Params{}, err
 		}
 		mantissa, _, _ := bytes.Cut(bytes.ToLower(raw), []byte("e"))
 		if *dst == 0 && bytes.ContainsAny(mantissa, "123456789") {
-			return Params{}, fmt.Errorf("underflow")
+			return Params{}, errors.New("underflow")
 		}
 	}
 	if _, err := dec.Token(); err != nil {
 		return Params{}, err
 	}
 	if _, err := dec.Token(); err != io.EOF {
-		return Params{}, fmt.Errorf("trailing data")
+		return Params{}, errors.New("trailing data")
 	}
 	return p, nil
 }
