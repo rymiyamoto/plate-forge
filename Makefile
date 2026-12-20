@@ -80,24 +80,31 @@ vet:
 	cd ./core && GOOS=js GOARCH=wasm $(GO) vet ./...
 
 # vet と同じく js/wasm 向けでも調べる。設定は上の階層から探させず、リポジトリのものに決める。
-# run は設定のキーの綴り違いを黙って読み飛ばすので、先に config verify で止める
+# run は設定のキーの綴り違いを黙って読み飛ばすので、先に config verify で止める。
+# 版を確かめたものと同じものを流すよう、最初に絶対パスに決める
 # 版は数字と . だけの 1 行で比べる（* は改行にも合うので、後ろに別の行が続く出力も通ってしまう）
-# golangci-lint は中で PATH の go を呼ぶので、GO を絶対パスで渡したときはその場所を PATH の先頭に置く
-override go_path = $(if $(findstring /,$(GO)),PATH="$(patsubst %/,%,$(dir $(GO))):$$PATH")
-
+# golangci-lint は GO でなく PATH の go を呼ぶので、GO を変えたときは PATH の go と同じものか確かめる
 golangci:
 	$(call require,GO)
 	$(call require,GOLANGCI_LINT)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	v="$$(cd ./core && $(GOLANGCI_LINT) version --short)" || \
-	{ echo "golangci-lint を動かせない: $(GOLANGCI_LINT)" >&2; exit 1; }; \
+	gl="$$(command -v $(GOLANGCI_LINT))" || \
+		{ echo "golangci-lint が見つからない: $(GOLANGCI_LINT)" >&2; exit 1; }; \
+	if [ "$(GO)" != go ]; then \
+		a="$$(command -v $(GO))" && a="$$(realpath "$$a")" && \
+		b="$$(command -v go)" && b="$$(realpath "$$b")" && [ "$$a" = "$$b" ] || \
+		{ echo "golangci-lint は PATH の go を使うので、GO と PATH の go を揃える: $(GO)" >&2; exit 1; }; \
+	fi; \
+	v="$$(cd ./core && "$$gl" version --short)" || \
+		{ echo "golangci-lint を動かせない: $$gl" >&2; exit 1; }; \
 	case "$$v" in *[!0-9.]*) v_ok= ;; $(GOLANGCI_LINT_MINOR).*) v_ok=1 ;; *) v_ok= ;; esac; \
 	[ -n "$$v_ok" ] || \
-	{ echo "golangci-lint は $(GOLANGCI_LINT_MINOR).x を使う（いまは $$v）: $(GOLANGCI_LINT)" >&2; exit 1; }
-	cd ./core && $(GOLANGCI_LINT) config verify --config ../.golangci.yml
-	$(NATIVE_ENV) && cd ./core && GOOS="$$goos" GOARCH="$$goarch" $(go_path) $(GOLANGCI_LINT) run --config ../.golangci.yml ./...
-	cd ./core && GOOS=js GOARCH=wasm $(go_path) $(GOLANGCI_LINT) run --config ../.golangci.yml ./...
+		{ echo "golangci-lint は $(GOLANGCI_LINT_MINOR).x を使う（いまは $$v）: $$gl" >&2; exit 1; }; \
+	(cd ./core && "$$gl" config verify --config ../.golangci.yml) && \
+	$(NATIVE_ENV) && \
+	(cd ./core && GOOS="$$goos" GOARCH="$$goarch" "$$gl" run --config ../.golangci.yml ./...) && \
+	(cd ./core && GOOS=js GOARCH=wasm "$$gl" run --config ../.golangci.yml ./...)
 
 # タグの無いファイルが main パッケージに混ざると、vet は通ってもネイティブのビルドが壊れる
 go-build:
