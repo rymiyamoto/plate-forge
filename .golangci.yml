@@ -58,7 +58,8 @@ linters:
       # linters と同じく、全部有効にして合わないものだけ理由付きで外す
       enable-all-rules: true
       rules:
-        # 数値は mnd と重なり（こちらは配列の添字や要素まで定数にさせる）、文字列の重複は goconst と重なる
+        # 数値は mnd と重なるうえ、配列の添字や要素まで定数にさせるので外す。文字列の重複は goconst で見るが、
+        # goconst は "a" + b のような連結の中の文字列を数えないので、その重複はレビューで見る
         - name: add-constant
           disabled: true
         - name: cognitive-complexity # gocognit と重なるので外す。しきい値は gocognit の既定（30）に任せる

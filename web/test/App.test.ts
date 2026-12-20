@@ -1,27 +1,33 @@
 // @vitest-environment happy-dom
+
+import { mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
-import { mount } from "@vue/test-utils";
-import type { GenerateResult } from "../src/core/types";
 
-const core = vi.hoisted(() => ({}) as Record<string, unknown>);
+import type { Core } from "../src/composables/useCore";
+import type { GenerateResult, PlateParams } from "../src/core/types";
 
-vi.mock("../src/composables/useCore", () => ({ useCore: () => core }));
+const core = vi.hoisted(() => ({}) as Partial<Core>);
 
-async function setup(stale: boolean, extra: Record<string, unknown> = {}) {
+vi.mock(import("../src/composables/useCore"), () => ({
+  // 使う値だけを setup で入れる
+  useCore: () => core as Core,
+}));
+
+async function setup(stale: boolean, extra: Partial<Record<keyof Core, unknown>> = {}) {
   const result: GenerateResult = { parts: [], warnings: ["svg_not_supported"] };
   Object.assign(core, {
     version: ref("v"),
     result: ref(result),
-    error: ref(),
-    fatal: ref(),
+    error: ref<string>(),
+    fatal: ref<string>(),
     stale: ref(stale),
     busy: ref(false),
     retryable: ref(false),
     retrying: ref(false),
-    loadedBytes: ref(),
-    generate: vi.fn(),
-    retry: vi.fn(),
+    loadedBytes: ref<number>(),
+    generate: vi.fn<(params: PlateParams) => void>(),
+    retry: vi.fn<() => void>(),
     ...extra,
   });
   const { default: App } = await import("../src/App.vue");
@@ -42,19 +48,26 @@ describe("入力欄", () => {
   it("平面の大きさは横と縦、厚みは土台と盛り上げで書く", async () => {
     const wrapper = await setup(false);
     const labels = wrapper.findAll("label").map((l) => l.text());
-    expect(labels).toEqual(["横 (mm)", "縦 (mm)", "土台の厚さ (mm)", "盛り上げ (mm)"]);
+    expect(labels).toStrictEqual(["横 (mm)", "縦 (mm)", "土台の厚さ (mm)", "盛り上げ (mm)"]);
   });
 });
 
 describe("エラーの再試行", () => {
   it("再試行できるエラーにはボタンを出し、押すと retry を呼ぶ", async () => {
-    const wrapper = await setup(true, { error: ref("止めました。入力を変えるか、再試行してください"), retryable: ref(true) });
+    const wrapper = await setup(true, {
+      error: ref("止めました。入力を変えるか、再試行してください"),
+      retryable: ref(true),
+    });
     await wrapper.get("button").trigger("click");
-    expect(core.retry).toHaveBeenCalledOnce();
+    expect(core.retry).toHaveBeenCalledTimes(1);
   });
 
   it("fatal のときは、再試行できても再試行のボタンは 1 つ", async () => {
-    const wrapper = await setup(true, { fatal: ref("止まりました"), error: ref("止めました"), retryable: ref(true) });
+    const wrapper = await setup(true, {
+      fatal: ref("止まりました"),
+      error: ref("止めました"),
+      retryable: ref(true),
+    });
     expect(wrapper.findAll("button")).toHaveLength(1);
   });
 
