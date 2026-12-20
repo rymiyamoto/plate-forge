@@ -47,6 +47,14 @@ interface Row {
 // 範囲は core/params/params.go（寸法は 0.1〜1000 mm、盛り上げは 0 か 0.1〜1000 mm、
 // ベッドは 180 mm、土台の推奨は 2.4〜3.0 mm）
 const rows: Row[] = [
+  // 横（寸法の範囲とベッド）
+  { name: "横が空欄", key: "widthMm", value: "", want: { error: "widthMm must be a number" } },
+  {
+    name: "横が 0",
+    key: "widthMm",
+    value: "0",
+    want: { error: "widthMm must be between 0.1 and 1000 mm: 0" },
+  },
   {
     name: "横が下限より小さい",
     key: "widthMm",
@@ -60,10 +68,22 @@ const rows: Row[] = [
     want: { plate: { widthMm: 0.1 }, warnings: [] },
   },
   {
+    name: "横が範囲の中",
+    key: "widthMm",
+    value: "100",
+    want: { plate: { widthMm: 100 }, warnings: [] },
+  },
+  {
     name: "横がベッドちょうど",
     key: "widthMm",
     value: "180",
     want: { plate: { widthMm: 180 }, warnings: [] },
+  },
+  {
+    name: "横がベッドをわずかに超える",
+    key: "widthMm",
+    value: "180.1",
+    want: { plate: { widthMm: 180.1 }, warnings: [warningTexts.exceedsBed] },
   },
   {
     name: "横がベッドより大きい",
@@ -83,25 +103,8 @@ const rows: Row[] = [
     value: "1000.1",
     want: { error: "widthMm must be between 0.1 and 1000 mm: 1000.1" },
   },
-  {
-    name: "横がベッドをわずかに超える",
-    key: "widthMm",
-    value: "180.1",
-    want: { plate: { widthMm: 180.1 }, warnings: [warningTexts.exceedsBed] },
-  },
-  { name: "横が空欄", key: "widthMm", value: "", want: { error: "widthMm must be a number" } },
-  {
-    name: "縦がベッドちょうど",
-    key: "heightMm",
-    value: "180",
-    want: { plate: { heightMm: 180 }, warnings: [] },
-  },
-  {
-    name: "縦がベッドより大きい",
-    key: "heightMm",
-    value: "181",
-    want: { plate: { heightMm: 181 }, warnings: [warningTexts.exceedsBed] },
-  },
+  // 縦（横と同じ範囲とベッド）
+  { name: "縦が空欄", key: "heightMm", value: "", want: { error: "heightMm must be a number" } },
   {
     name: "縦が 0",
     key: "heightMm",
@@ -121,6 +124,30 @@ const rows: Row[] = [
     want: { plate: { heightMm: 0.1 }, warnings: [] },
   },
   {
+    name: "縦が範囲の中",
+    key: "heightMm",
+    value: "50",
+    want: { plate: { heightMm: 50 }, warnings: [] },
+  },
+  {
+    name: "縦がベッドちょうど",
+    key: "heightMm",
+    value: "180",
+    want: { plate: { heightMm: 180 }, warnings: [] },
+  },
+  {
+    name: "縦がベッドをわずかに超える",
+    key: "heightMm",
+    value: "180.1",
+    want: { plate: { heightMm: 180.1 }, warnings: [warningTexts.exceedsBed] },
+  },
+  {
+    name: "縦がベッドより大きい",
+    key: "heightMm",
+    value: "181",
+    want: { plate: { heightMm: 181 }, warnings: [warningTexts.exceedsBed] },
+  },
+  {
     name: "縦が上限",
     key: "heightMm",
     value: "1000",
@@ -132,6 +159,7 @@ const rows: Row[] = [
     value: "1000.1",
     want: { error: "heightMm must be between 0.1 and 1000 mm: 1000.1" },
   },
+  // 土台（寸法の範囲と推奨の範囲）
   {
     name: "土台が下限より小さい",
     key: "baseMm",
@@ -157,6 +185,12 @@ const rows: Row[] = [
     want: { plate: { baseMm: 2.4 }, warnings: [] },
   },
   {
+    name: "土台が推奨の中",
+    key: "baseMm",
+    value: "2.7",
+    want: { plate: { baseMm: 2.7 }, warnings: [] },
+  },
+  {
     name: "土台が推奨の上端",
     key: "baseMm",
     value: "3",
@@ -180,6 +214,7 @@ const rows: Row[] = [
     value: "1000.1",
     want: { error: "baseMm must be between 0.1 and 1000 mm: 1000.1" },
   },
+  // 盛り上げ（0 か寸法の範囲。今は形に出ない）
   { name: "盛り上げなし", key: "raiseMm", value: "0", want: { plate: {}, warnings: [] } },
   {
     name: "盛り上げが 0 と下限のあいだ",
@@ -188,6 +223,7 @@ const rows: Row[] = [
     want: { error: "raiseMm must be 0 or between 0.1 and 1000 mm: 0.05" },
   },
   { name: "盛り上げが下限", key: "raiseMm", value: "0.1", want: { plate: {}, warnings: [] } },
+  { name: "盛り上げが範囲の中", key: "raiseMm", value: "50", want: { plate: {}, warnings: [] } },
   { name: "盛り上げが上限", key: "raiseMm", value: "1000", want: { plate: {}, warnings: [] } },
   {
     name: "盛り上げが上限より大きい",
@@ -232,7 +268,6 @@ test("受け付けない値を正しい値に戻すと、エラーが消えて�
   await field(page, "widthMm").fill("0");
   await expect(page.getByRole("alert")).toContainText(widthError);
   await field(page, "heightMm").fill("50");
-  // 横が受け付けない値のままなので、別の欄を変えてもエラーは続く
   await expect(page.getByRole("alert")).toContainText(widthError);
   await expect(page.getByText(staleNote)).toBeVisible();
   await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate));
@@ -247,7 +282,6 @@ test("警告の出ていた結果が古くなったら、警告も消す", async
   await field(page, "widthMm").fill("181");
   await expectReady(page, { ...defaultPlate, widthMm: 181 });
   await expect(page.getByRole("listitem")).toHaveText([warningTexts.exceedsBed]);
-  // 横の警告は前の入力のものなので、別の欄の誤りで結果が古くなったら出さない
   await field(page, "heightMm").fill("0");
   await expect(page.getByRole("alert")).toContainText(
     "heightMm must be between 0.1 and 1000 mm: 0",
