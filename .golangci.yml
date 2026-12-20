@@ -1,15 +1,12 @@
 version: "2"
 
-run:
-  # go.mod の go 行に合わせる（上げたらここも上げる）
-  go: "1.26"
-
 linters:
   default: standard
   enable:
     - copyloopvar
     - errname
     - errorlint
+    - gocheckcompilerdirectives
     - gocritic
     - gosec
     - misspell

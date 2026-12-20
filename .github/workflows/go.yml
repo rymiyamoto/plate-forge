@@ -73,7 +73,7 @@ jobs:
           cache: false
       - run: go version
       # 第三者の action を通さず、ハッシュを固定した公式のリリースを入れる
-      # 版を上げたら README の版も直す
+      # 版を上げたら README の版と Makefile の GOLANGCI_LINT_MINOR も直す
       - name: Install golangci-lint
         shell: bash
         env:
