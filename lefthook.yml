@@ -23,25 +23,21 @@ pre-commit:
       glob: "apps/web/**"
       run: make -s web-lint
 
-# glob は push するコミットで変わったファイルと照らし、合うものが無いジョブは飛ばす
+# 絞らずに毎回すべて流す。lefthook の絞りは HEAD と @{push} の差で決まり、消したファイルも数えないので、
+# 消すだけの push や別のブランチを名前で push したときに検査が飛ぶ。
+# lefthook 2.3.3 は glob が無くても push するファイルが無いジョブを飛ばし、飛ばさないのは run の {files} を
+# 置き換えたときだけなので、必ずある Makefile を files で返して make -f に渡す
 pre-push:
   parallel: true
+  files: git ls-files -- Makefile
   jobs:
     - name: 🔬 Go の vet
-      glob: &go
-        - "packages/core/**"
-        - ".golangci.yml"
-      run: make -s vet
+      run: make -s -f {files} vet
     - name: 🔍 Go の lint
-      glob: *go
-      run: make -s golangci
+      run: make -s -f {files} golangci
     - name: 🧪 Go のテスト
-      glob: *go
-      run: make -s test
+      run: make -s -f {files} test
     - name: 🔤 web の型検査
-      glob: &web
-        - "apps/web/**"
-      run: make -s web-typecheck
+      run: make -s -f {files} web-typecheck
     - name: 🧪 web のテスト
-      glob: *web
-      run: make -s web-test
+      run: make -s -f {files} web-test
