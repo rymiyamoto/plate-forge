@@ -2,8 +2,8 @@
 # shellcheck disable=SC2016 # awk のプログラムの $ は awk のもの
 # 手元の mise と CI が別々に固定している道具の版（と CI が照らす sha256）が揃っているかを確かめる。
 # CI は第三者の action を使えず mise を入れないので、mise.toml・mise.lock を読んで workflow と比べる。
-# 読めない書き方（決まった形から外れた行）は、比べ漏れになるので揃っていても落とす。
-# リポジトリの最上位で動かす
+# CI でも固定する道具を足すときは、下の TINYGO|GOLANGCI_LINT の箇所と check_pinned を直す。
+# リポジトリの最上位で、git の作業ツリーの中で動かす
 set -eu
 
 fail=0
@@ -33,51 +33,59 @@ one() {
 	exit 1
 }
 
-# mise は mise.toml のほかにも設定ファイルや版のファイルを探して読み、[env] の _.source・[hooks]・[tasks] は
-# コマンドを動かせるので、決めた 3 つのほかは置かせない（サブディレクトリのものも、そこで mise を使うと読まれる）
-others=$(find . \( -name .git -o -name node_modules \) -prune -o \( -type f -o -type l \) -print | awk '
-	{ n = $0; sub(/.*\//, "", n) }
-	$0 == "./mise.toml" || $0 == "./mise.lock" || $0 == "./.node-version" { next }
-	n ~ /^\.?mise(\..*)?\.(toml|lock)$/ || n ~ /^\.?rtx(\..*)?\.toml$/ ||
-	n == ".tool-versions" || n == ".node-version" || n == ".nvmrc" ||
-	$0 ~ /\/\.config\/mise(\.toml|\/)/ || $0 ~ /\/\.?mise\// { print }
-') || {
-	echo "リポジトリのファイルを一覧できない" >&2
+# mise は mise.toml のほかにも設定ファイル・版のファイル・タスクのディレクトリを探して読み、[env] の _.source・
+# [hooks]・[tasks] はコマンドを動かせるので、決めた 3 つのほかはリポジトリに入れさせない
+files=$(git ls-files) || {
+	echo "git ls-files が失敗した（git の作業ツリーの中で動かす）" >&2
 	exit 1
 }
+others=$(printf '%s\n' "$files" | awk '
+	{ n = $0; sub(/.*\//, "", n) }
+	$0 == "mise.toml" || $0 == "mise.lock" || $0 == ".node-version" { next }
+	n ~ /^\.?mise(\..*)?\.(toml|lock)$/ || n ~ /^\.?rtx(\..*)?\.toml$/ ||
+	n == ".tool-versions" || n == ".node-version" || n == ".nvmrc" ||
+	$0 ~ /(^|\/)\.config\/mise(\.toml|\/)/ || $0 ~ /(^|\/)\.?mise(-tasks)?\// { print }
+')
 [ -z "$others" ] || err "mise.toml・mise.lock・.node-version のほかに mise が読むファイルがある:
 $others"
 
-# mise.toml は [tools] と [settings] だけにし、[tools] は 名前 = "版" の 1 行で書く。[settings] は今使うものだけを認める。
-# 節の前のキーは env.x = ... のように別の節を書けるので置かせない
-toml_bad=$(awk '
-	/^[ \t]*(#|$)/ { next }
-	/^[ \t]*\[/ {
-		if ($0 == "[tools]" || $0 == "[settings]") { sec = $0; next }
-		print "mise.toml に [tools]・[settings] 以外の節がある: " $0; sec = "bad"; next
+# mise.toml を、行末のコメント・空白・CRLF を除いて読む。[tools] は 名前 = "数字の版"（backend なし）、
+# [settings] は下の 3 つを値まで決めた形でだけ認める（照合を緩める設定や、node 以外の版のファイルを読ませない）。
+# tool <名前> <版>・bad <理由> を出す
+toml=$(awk '
+	BEGIN { want["locked=true"]; want["lockfile=true"]; want["idiomatic_version_file_enable_tools=[\"node\"]"] }
+	{ sub(/\r$/, ""); sub(/[ \t]*#.*$/, ""); sub(/^[ \t]+/, "") }
+	$0 == "" { next }
+	/^\[/ {
+		sec = $0
+		if (sec != "[tools]" && sec != "[settings]") print "bad mise.toml に [tools]・[settings] 以外の節がある: " $0
+		next
 	}
-	sec == "" { print "mise.toml の節の前にキーがある: " $0; next }
-	sec == "[tools]" && $0 !~ /^[a-z0-9-]+ = "[0-9.]+"$/ { print "mise.toml の [tools] は 名前 = \"版\" の形で書く: " $0; next }
-	sec == "[tools]" && $1 == "node" { print "mise.toml に node を書かない（.node-version から読む）"; next }
-	sec == "[settings]" && $1 != "idiomatic_version_file_enable_tools" && $1 != "lockfile" && $1 != "locked" {
-		print "mise.toml の [settings] に決めたもののほかの設定がある（照合を緩める設定もあるので、足すならこの検査も直す）: " $0; next
+	sec == "" { print "bad mise.toml の節の前にキーがある: " $0; next }
+	sec == "[tools]" {
+		if ($0 !~ /^[a-z0-9-]+[ \t]*=[ \t]*"[0-9.]+"$/) { print "bad mise.toml の [tools] は 名前 = \"版\" で書く: " $0; next }
+		v = $0; sub(/[ \t]*=.*/, ""); sub(/^[^"]*"/, "", v); sub(/"$/, "", v)
+		if ($0 == "node") print "bad mise.toml に node を書かない（.node-version から読む）"
+		else print "tool " $0 " " v
+		next
 	}
-	sec == "[settings]" && $0 !~ /^[a-z_]+ = [^{]/ { print "mise.toml の [settings] は 名前 = 値 の形で書く: " $0 }
+	sec == "[settings]" {
+		s = $0; gsub(/[ \t]/, "", s)
+		if (s in want) seen[s]++
+		else { print "bad mise.toml の [settings] は locked = true・lockfile = true・idiomatic_version_file_enable_tools = [\"node\"] だけを認める: " $0; other = 1 }
+	}
+	END { if (!other) for (s in want) if (seen[s] != 1) print "bad mise.toml の [settings] に " s " が 1 つでない" }
 ' mise.toml) || {
 	echo "mise.toml を読めない" >&2
 	exit 1
 }
-[ -z "$toml_bad" ] || err "$toml_bad"
-
-mise_tools() {
-	awk '/^\[/ { sec = $0; next } sec == "[tools]" && /^[a-z0-9-]+ = "/ { print $1 }' mise.toml
-}
+bad=$(printf '%s\n' "$toml" | sed -n 's/^bad //p')
+[ -z "$bad" ] || err "$bad"
 
 mise_tool() {
-	one "mise.toml の $1" awk -v t="$1" '
-		/^\[/ { sec = $0; next }
-		sec == "[tools]" && $1 == t && $2 == "=" { v = $3; gsub(/"/, "", v); print v }
-	' mise.toml
+	one "mise.toml の $1" awk -v t="$1" '$1 == "tool" && $2 == t { print $3 }' <<EOF
+$toml
+EOF
 }
 
 # mise.lock の [[tools.<名前>]] の version・specifiers と、linux-x64（CI の runner）の checksum
@@ -92,8 +100,7 @@ lock_field() {
 }
 
 # mise.toml の版（系列でも）で mise.lock が作られているか
-tools=$(mise_tools)
-[ -n "$tools" ] || err "mise.toml の [tools] に道具が無い"
+tools=$(printf '%s\n' "$toml" | awk '$1 == "tool" { print $2 }')
 for t in $tools; do
 	v=$(mise_tool "$t")
 	spec=$(lock_field "$t" specifiers)
@@ -106,20 +113,15 @@ for t in $tools; do
 done
 
 # CI が版を書く場所。action を workflow の外に分けても見落とさないよう、.github/actions の下も見る
-wfs=$(
-	find .github/workflows -type f \( -name '*.yml' -o -name '*.yaml' \)
-	[ ! -d .github/actions ] || find .github/actions -type f \( -name action.yml -o -name action.yaml \)
-) || {
-	echo ".github の workflow を一覧できない" >&2
-	exit 1
-}
+wfs=$(printf '%s\n' "$files" | grep -E '^\.github/(workflows/[^/]*\.ya?ml|actions/(.*/)?action\.ya?ml)$' || :)
 [ -n "$wfs" ] || {
 	echo ".github/workflows に workflow が無い" >&2
 	exit 1
 }
 
-# 版と sha256 は step の env に 1 行ずつ書き、ダウンロードと sha256sum の行はその変数を使う形だけを読む。
-# def <名前> <値> <場所>・gover <値> <場所>・読めない行の bad <場所> <理由> を出す
+# 版と sha256 は step の env に NAME: 値 の 1 行で書く。ダウンロードするファイルでは、URL を *_VERSION から作り、
+# sha256sum で *_SHA256 と照らしていることを確かめる（版や sha256 を直書きすると、ここで比べられない）。
+# def <名前> <値>・gover <値>・bad <場所> <理由> を出す
 oldifs=$IFS
 IFS='
 '
@@ -127,39 +129,40 @@ set -f
 # shellcheck disable=SC2086 # 改行区切りのファイルの一覧を引数に分ける
 scan=$(awk '
 	/^[ \t]*#/ { next }
-	{ at = FILENAME ":" FNR; l = $0 }
-	l ~ /(TINYGO|GOLANGCI_LINT)_/ {
-		if (l ~ /^[ \t]+(TINYGO|GOLANGCI_LINT)_(VERSION|SHA256): ("[0-9a-f.]+"|[0-9a-f.]+)[ \t]*$/) {
-			k = l; sub(/^[ \t]+/, "", k); v = k; sub(/:.*/, "", k); sub(/^[^:]*: /, "", v)
-			gsub(/[" \t]/, "", v); print "def " k " " v " " at; defs[FILENAME, k] = 1
-		} else {
-			t = l; gsub(/\$\{(TINYGO|GOLANGCI_LINT)_(VERSION|SHA256)\}/, "", t)
-			if (t ~ /(TINYGO|GOLANGCI_LINT)_/) print "bad " at " 読めない書き方（env に 名前: 値 の 1 行で書く）"
-		}
+	{ l = $0; sub(/\r$/, "", l); at = FILENAME ":" FNR; x = (l ~ /TINYGO_/) ? "TINYGO" : "GOLANGCI_LINT" }
+	l ~ /^[ \t]+(TINYGO|GOLANGCI_LINT)_(VERSION|SHA256)[ \t]*:/ {
+		k = l; sub(/^[ \t]+/, "", k); sub(/[ \t]*:.*/, "", k)
+		v = l; sub(/^[^:]*:[ \t]*/, "", v); sub(/[ \t]+#.*$/, "", v); sub(/[ \t]+$/, "", v)
+		if (v ~ /^"[0-9a-f.]+"$/ || v ~ /^\047[0-9a-f.]+\047$/) v = substr(v, 2, length(v) - 2)
+		if (v ~ /^[0-9a-f.]+$/) { print "def " k " " v; defs[FILENAME, k] = 1 }
+		else { print "bad " at " " k " の値を読めない: " v; ng[FILENAME, x] = 1 }
+		next
 	}
-	l ~ /go-version/ {
-		t = l; gsub(/go-version-file/, "", t)
-		if (t ~ /go-version/) {
-			if (l ~ /^[ \t]+go-version: ("[0-9.x]+"|[0-9.x]+)[ \t]*$/) {
-				v = l; sub(/^[^:]*: /, "", v); gsub(/[" \t]/, "", v); print "gover " v " " at
-			} else print "bad " at " go-version が読めない書き方（with に go-version: 値 の 1 行で書く）"
-		}
+	l ~ /(TINYGO|GOLANGCI_LINT)_(VERSION|SHA256)["\047]?[ \t]*:/ {
+		print "bad " at " 読めない書き方（env に NAME: 値 の 1 行で書く）"; ng[FILENAME, x] = 1; next
+	}
+	l ~ /^[ \t]+go-version[ \t]*:/ {
+		v = l; sub(/^[^:]*:[ \t]*/, "", v); sub(/[ \t]+#.*$/, "", v); gsub(/["\047 \t]/, "", v)
+		if (v ~ /^[0-9.]+(\.x)?$/) print "gover " v
 	}
 	l ~ /tinygo-org\/tinygo\/releases/ {
 		dl[FILENAME, "TINYGO"] = 1
-		if (l !~ /\$\{TINYGO_VERSION\}/) print "bad " at " TinyGo のダウンロードは ${TINYGO_VERSION} を使う"
+		if (l !~ /TINYGO_VERSION/) { print "bad " at " TinyGo の URL を TINYGO_VERSION から作っていない"; ng[FILENAME, "TINYGO"] = 1 }
 	}
 	l ~ /golangci\/golangci-lint\/releases/ {
 		dl[FILENAME, "GOLANGCI_LINT"] = 1
-		if (l !~ /\$\{GOLANGCI_LINT_VERSION\}/) print "bad " at " golangci-lint のダウンロードは ${GOLANGCI_LINT_VERSION} を使う"
+		if (l !~ /GOLANGCI_LINT_VERSION/) { print "bad " at " golangci-lint の URL を GOLANGCI_LINT_VERSION から作っていない"; ng[FILENAME, "GOLANGCI_LINT"] = 1 }
 	}
-	l ~ /sha256sum/ && l ~ /tinygo/ && l !~ /\$\{TINYGO_SHA256\}/ { print "bad " at " TinyGo の sha256sum は ${TINYGO_SHA256} を使う" }
-	l ~ /sha256sum/ && l ~ /golangci/ && l !~ /\$\{GOLANGCI_LINT_SHA256\}/ { print "bad " at " golangci-lint の sha256sum は ${GOLANGCI_LINT_SHA256} を使う" }
+	l ~ /sha256sum/ && l ~ /TINYGO_SHA256/ { sha[FILENAME, "TINYGO"] = 1 }
+	l ~ /sha256sum/ && l ~ /GOLANGCI_LINT_SHA256/ { sha[FILENAME, "GOLANGCI_LINT"] = 1 }
 	END {
 		for (fk in dl) {
+			if (fk in ng) continue
 			split(fk, p, SUBSEP)
 			if (!((p[1], p[2] "_VERSION") in defs) || !((p[1], p[2] "_SHA256") in defs))
-				print "bad " p[1] " " p[2] "_VERSION と " p[2] "_SHA256 を env に書かずにダウンロードしている"
+				print "bad " p[1] " で落としているのに、" p[2] "_VERSION・" p[2] "_SHA256 を env に書いていない"
+			else if (!(fk in sha))
+				print "bad " p[1] " で落としたものを、sha256sum で " p[2] "_SHA256 と照らしていない"
 		}
 	}
 ' $wfs) || {
@@ -170,7 +173,10 @@ IFS=$oldifs
 set +f
 
 bad=$(printf '%s\n' "$scan" | sed -n 's/^bad //p')
-[ -z "$bad" ] || err "$bad"
+[ -z "$bad" ] || {
+	err "$bad"
+	exit 1
+}
 
 # def の値を並べる（1 件も無ければ、名前を変えたなどで比べられていないので落とす）
 def_values() {
@@ -207,13 +213,13 @@ case "$gl" in
 *) err "mise.toml の golangci-lint $gl が Makefile の GOLANGCI_LINT_MINOR $minor の系列でない" ;;
 esac
 
-# Go は「1.27」のように系列で固定し、TinyGo の job の go-version（1.27.x）と比べる。
-# go-version-file で go.mod から取る job は、go.mod の最小の版で確かめるので比べない
+# Go は「1.27」のように系列で固定する。workflow の go-version: に数字で書いた版（今は TinyGo の job だけ）は
+# すべてこの系列（1.27 か 1.27.x）と比べる。式（matrix など）と go-version-file は比べない
 go=$(mise_tool go)
 printf '%s\n' "$go" | grep -Eqx '[0-9]+\.[0-9]+' || err "mise.toml の go は 1.27 のように系列で書く: $go"
 gvs=$(printf '%s\n' "$scan" | awk '$1 == "gover" { print $2 }')
 for w in $gvs; do
-	[ "$w" = "$go.x" ] || err "workflow の go-version が $w で mise.toml の go $go と違う"
+	[ "$w" = "$go" ] || [ "$w" = "$go.x" ] || err "workflow の go-version が $w で mise.toml の go $go と違う"
 done
 # go.mod は 1.26 とも 1.26.0 とも書けるので、系列どうしで比べる
 mod=$(one "core/go.mod の go" sed -n 's/^go \([0-9][0-9.]*\)$/\1/p' core/go.mod)

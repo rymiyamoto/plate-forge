@@ -29,7 +29,7 @@ mise install        # mise.toml（Node は .node-version）の版を、mise.lock
 
 シェルで mise を有効にしていなければ（`mise activate`）、`mise exec -- make lint` のように mise の道具を PATH の先にして流す。
 mise は mise.toml のほかにも、`.mise.toml`・`mise.local.toml`・`mise.<env>.toml`・`.config/mise.toml`・`.config/mise/config.toml`・`mise/config.toml`・`.tool-versions` などの設定ファイルを、今いるディレクトリから上に向かって探して読む。設定ファイルの `[env]` の `_.source`・`[hooks]`・`[tasks]` はシェルのコマンドを動かせるので、mise は信頼していない場所の設定ファイルを読まない（`mise trust` は場所ごとに覚え、中身が変わっても聞き直さない）。取り込んだ変更で mise の設定ファイルが変わったら中身を見る。
-このリポジトリでは mise の設定ファイルを最上位の `mise.toml` だけにし、`[tools]` と決めた `[settings]` のほかを書かない（CI の検査で落とす。手元だけの `mise.local.toml`・`mise.*.local.toml` は .gitignore に入れてある）。
+このリポジトリでは mise の設定ファイルを最上位の `mise.toml` だけにし（`mise-tasks/` のようなタスクのディレクトリも置かない）、`[tools]` と決めた `[settings]` のほかを書かない（CI の検査で落とす。手元だけの `mise.local.toml`・`mise.*.local.toml` は .gitignore に入れてある）。
 `mise.toml` は `locked = true` なので、mise.lock に無い版は入れずに止まる。
 
 ```sh
@@ -74,6 +74,8 @@ WASM（`core.wasm`）と `wasm_exec.js` はビルドのたびに作るので、�
   - Node.js: `.node-version` だけ（mise も setup-node もこれを読む。パッチの版は手元が mise.lock、CI がその時点の最新）
   - jq: `mise.toml` の `jq` だけ（CI は runner に入っているものを使う）
   - README のこの節と「必要なもの」の版
+- `mise.toml` の `[tools]` は `名前 = "版"`（数字の版で、`aqua:` のような backend は書かない）の 1 行で書く。`[settings]` は今の 3 つを値まで決めてあり、変えると CI の検査で落ちる
+- CI でも固定する道具を足すときは、`.github/scripts/check-mise-versions.sh` の対象の名前（`TINYGO|GOLANGCI_LINT` の箇所と `check_pinned`）も直す
 - gh と gh の拡張の gh actions-lock（`gh extension install github/gh-actions-lock`）は mise では入れない
 - web の依存の install スクリプトは承認制。`make web-install` が止まったら変更内容を見て、`npm ci --prefix ./web --ignore-scripts` → `npm approve-scripts --prefix ./web <pkg>`（古い版の項目は置き換わる）→ `make web-install` で承認し直す
 - Go のミューテーションテストは gomu で、`make mutation`（すべて）か `make mutation-diff MUTATION_BASE=<ref>`（差分のファイルと、テストか testdata を変えたパッケージ。`.gomuignore` を変えたら core 全体）。`.gomuignore` で外したファイルと、先頭に `// Code generated ... DO NOT EDIT.` がある生成コードは門に掛からないので、差分版は外れるファイルが増えると落とす。レビューで認めたら PR に `mutation-ignore-reviewed` のラベルを付ける（手元では `MUTATION_ALLOW_IGNORE=true`）。ラベルを付けている間は、外れるファイルが増えても通す。後の push で外すファイルを増やすときはレビューで見る（気になるならラベルを外す）。しきい値は 85% で、1 回に流した合計とファイルごとの両方に掛ける（ファイルごとの確かめに jq を使う）。流す前に `go test` が通ることを確かめる。CI は PR で差分版、毎日 03:00 JST と手動で全体を流す
