@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/rymiyamoto/plate-forge/core/params"
+	"github.com/rymiyamoto/plate-forge/packages/core/params"
 )
 
 // Worker が入力エラーとして扱うよう、値の誤りも JSON の誤りと同じ invalid params にする

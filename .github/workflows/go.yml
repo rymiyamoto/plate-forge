@@ -3,7 +3,7 @@ name: Go
 on:
   pull_request:
     paths:
-      - 'core/**'
+      - 'packages/core/**'
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'
@@ -14,7 +14,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'core/**'
+      - 'packages/core/**'
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'
@@ -41,9 +41,9 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version-file: core/go.mod
+          go-version-file: packages/core/go.mod
           check-latest: true
-          # go.mod が core/ の下にあり、依存も無いのでキャッシュしない
+          # go.mod が packages/core/ の下にあり、依存も無いのでキャッシュしない
           cache: false
       - run: go version
       - run: make fmt
@@ -58,7 +58,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version-file: core/go.mod
+          go-version-file: packages/core/go.mod
           check-latest: true
           cache: false
       - run: go version
@@ -74,7 +74,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version-file: core/go.mod
+          go-version-file: packages/core/go.mod
           check-latest: true
           cache: false
       - run: go version
@@ -90,7 +90,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version-file: core/go.mod
+          go-version-file: packages/core/go.mod
           check-latest: true
           cache: false
       - run: go version
@@ -117,7 +117,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version-file: core/go.mod
+          go-version-file: packages/core/go.mod
           check-latest: true
           cache: false
       - run: go version

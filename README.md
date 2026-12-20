@@ -7,13 +7,15 @@
 
 ## 構成
 
+配るもの（今は画面だけ）は `apps/`、それらが使うもの（Go のコア）は `packages/` に置く。
+
 ```
-core/params/    寸法の読み取り（JSON）、既定値、範囲の検査と警告
-core/mesh/      三角形の組み立て
-core/plate/     プレートの生成（ジオメトリ本体）
-core/wasmapi/   WASM の入口の補助（入力の読み取り、panic を error で返す）
-core/cmd/wasm/  JS 向けの入口（globalThis.plateForge）と Node での確認（smoke.mjs）
-web/            Vue＋three.js のプレビュー画面。コアは src/worker/ の Web Worker の中で動かす
+apps/web/                 Vue＋three.js のプレビュー画面。コアは src/worker/ の Web Worker の中で動かす
+packages/core/params/     寸法の読み取り（JSON）、既定値、範囲の検査と警告
+packages/core/mesh/       三角形の組み立て
+packages/core/plate/      プレートの生成（ジオメトリ本体）
+packages/core/wasmapi/    WASM の入口の補助（入力の読み取り、panic を error で返す）
+packages/core/cmd/wasm/   JS 向けの入口（globalThis.plateForge）と Node での確認（smoke.mjs）
 ```
 
 ## 始め方
@@ -27,7 +29,7 @@ mise trust          # 初回だけ。mise.toml を読み込ませる
 mise install        # mise.toml（Node は .node-version）の版を、mise.lock の sha256 と照らして入れる
 ```
 
-ふだんは `make dev` だけで開発サーバーが立つ。web の依存が入っていないか web/package-lock.json が入れた後に変わっていれば、先に `make web-install` を流してから `make web-dev` を流す。開くのは http://localhost:5173/ （IPv6 の `::1` だけで待ち受けるので、`127.0.0.1` では開けない）。
+ふだんは `make dev` だけで開発サーバーが立つ。web の依存が入っていないか apps/web/package-lock.json が入れた後に変わっていれば、先に `make web-install` を流してから `make web-dev` を流す。開くのは http://localhost:5173/ （IPv6 の `::1` だけで待ち受けるので、`127.0.0.1` では開けない）。
 
 ```sh
 make dev            # シェルで mise を有効にしていなければ mise exec -- make dev

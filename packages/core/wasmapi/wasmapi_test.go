@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rymiyamoto/plate-forge/core/params"
-	"github.com/rymiyamoto/plate-forge/core/wasmapi"
+	"github.com/rymiyamoto/plate-forge/packages/core/params"
+	"github.com/rymiyamoto/plate-forge/packages/core/wasmapi"
 )
 
 func TestParseParams(t *testing.T) {

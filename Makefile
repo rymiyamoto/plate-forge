@@ -1,4 +1,4 @@
-# PATH 上のコマンド名か絶対パスで渡す（レシピは core で動くので相対パスは不可）
+# PATH 上のコマンド名か絶対パスで渡す（レシピは packages/core で動くので相対パスは不可）
 GO ?= go
 GO_TEST_FLAGS ?=
 GOLANGCI_LINT ?= golangci-lint
@@ -11,7 +11,7 @@ NPM ?= npm
 JQ ?= jq
 # 消す場所を決めるので、WASM_DIR_BIN か WASM_DIR_WEB を引数でだけ受ける
 override WASM_DIR_BIN := bin/wasm
-override WASM_DIR_WEB := web/public/wasm
+override WASM_DIR_WEB := apps/web/public/wasm
 WASM_DIR ?= bin/wasm
 # 引数の値はレシピの環境へ書き出すときに展開されるので書き出さない
 unexport WASM_DIR
@@ -73,7 +73,7 @@ override gomu_in = (cd "$(1)" && rm -f .gomu_history.json mutation-report.txt mu
 	exit $$r; })
 # テストが落ちたままだと、gomu はどの変異も killed と数えて門を通すので、先に流して止める。
 # gomu_get の後で使う（TMPDIR に $$tmp/t を使う）
-override test_core = (cd ./core && TMPDIR="$$tmp/t" $(GO) test ./...)
+override test_core = (cd ./packages/core && TMPDIR="$$tmp/t" $(GO) test ./...)
 # (1) の下の (2) までの途中にシンボリックリンクがあれば止める。リンクの先に書いたり読んだりすると、
 # 比べる 2 つの木が同じものを見てしまうため
 override no_link_under = r="$(2)" && q="$(1)" && \
@@ -81,14 +81,14 @@ override no_link_under = r="$(2)" && q="$(1)" && \
 		[ ! -L "$$q" ] || { echo "$$q がシンボリックリンクなので比べられない" >&2; exit 1; }; \
 		case "$$r" in */*) r="$${r\#*/}" ;; *) r= ;; esac; done
 # .gomuignore で外したファイルと、先頭に「// Code generated ... DO NOT EDIT.」がある生成コードは
-# 門に掛からないので、core ごと流しても外れたことは見えない。そこで HEAD の木を、HEAD の
+# 門に掛からないので、packages/core ごと流しても外れたことは見えない。そこで HEAD の木を、HEAD の
 # .gomuignore のまま gomu --dry-run にかけたものと、base の .gomuignore にして生成コードも含めて
 # （--include-generated）かけたものとで比べ、HEAD 側でだけ外れるファイルがあれば落とす。
 # 生成コードの印は .gomuignore を変えなくても付けられるので、差分版では毎回確かめる。
 # 生成コードを足すときも、外れるファイルとして出るのでレビューで認める。
 # base の時点ですでに生成コードだったファイルは、認めて入れたものなので比べない
-# （base の木を、生成コードを含めた dry-run と含めない dry-run にかけ、その差を除く）。比べるのは、最上位（差分版を流す所）・core（全体版を
-# 流す所）・変えた .gomuignore のある core の下のディレクトリ（gomu は近いほうの .gomuignore だけを
+# （base の木を、生成コードを含めた dry-run と含めない dry-run にかけ、その差を除く）。比べるのは、最上位（差分版を流す所）・packages/core（全体版を
+# 流す所）・変えた .gomuignore のある packages/core の下のディレクトリ（gomu は近いほうの .gomuignore だけを
 # 読み、パスも流した場所からの相対で比べるので、場所ごとに当たり方が変わる）。
 # 木は一時の index から checkout-index で取り出す。git archive は .gitattributes の export-ignore で
 # .gomuignore を落とせてしまい、比べる前に外れ方が変わるため。
@@ -103,7 +103,7 @@ override ignore_check = ( \
 	GIT_INDEX_FILE="$$tmp/index" git checkout-index -a -f --prefix="$$tmp/b/" && \
 	mkdir "$$tmp/g" && GIT_INDEX_FILE="$$tmp/index.base" git read-tree "$$base" && \
 	GIT_INDEX_FILE="$$tmp/index.base" git checkout-index -a -f --prefix="$$tmp/g/" && \
-	[ -f "$$tmp/h/core/go.mod" ] && [ -f "$$tmp/b/core/go.mod" ] && \
+	[ -f "$$tmp/h/packages/core/go.mod" ] && [ -f "$$tmp/b/packages/core/go.mod" ] && \
 	odd="$$(find "$$tmp/h" -name .gomuignore ! -type f)" && \
 	{ [ -z "$$odd" ] || { echo "HEAD の .gomuignore に通常のファイルでないものがある:" >&2; printf '%s\n' "$$odd" >&2; exit 1; }; } && \
 	find "$$tmp/b" -name .gomuignore -type f -exec rm -f {} + && \
@@ -120,7 +120,7 @@ override ignore_check = ( \
 		git cat-file blob "$$base:$$p" > "$$tmp/b/$$p" || exit 1; \
 	done && \
 	bad= && \
-	for d in . core $$(printf '%s\n' "$$list" | sed -n 's/^ignoredir //p'); do \
+	for d in . packages/core $$(printf '%s\n' "$$list" | sed -n 's/^ignoredir //p'); do \
 		$(call no_link_under,$$tmp/h,$$d); \
 		[ -d "$$tmp/h/$$d" ] || continue; \
 		$(call no_link_under,$$tmp/g,$$d); \
@@ -132,7 +132,7 @@ override ignore_check = ( \
 				printf '%s\n' "$$out" | sed -n 's/ ([0-9]* mutants)$$//p' | sort > "$$tmp/$$v.files" || exit 1; \
 			else : > "$$tmp/$$v.files" || exit 1; fi; \
 		done; \
-		case "$$d" in .|core) [ -s "$$tmp/b.files" ] || { echo "gomu --dry-run から $$d の対象を読めない" >&2; exit 1; } ;; esac; \
+		case "$$d" in .|packages/core) [ -s "$$tmp/b.files" ] || { echo "gomu --dry-run から $$d の対象を読めない" >&2; exit 1; } ;; esac; \
 		comm -23 "$$tmp/gi.files" "$$tmp/gn.files" > "$$tmp/gen.files" || exit 1; \
 		gone="$$(comm -13 "$$tmp/h.files" "$$tmp/b.files" | comm -23 - "$$tmp/gen.files")"; \
 		[ -z "$$gone" ] || { echo "HEAD で、$$d で流すときに門から外れるファイル（.gomuignore か生成コードの印）が増えた（外すならレビューで認めてから）:" >&2; \
@@ -144,9 +144,9 @@ override ignore_check = ( \
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
 $(error リポジトリの最上位で make か make -C <repo> として実行する（別の Makefile を先に読ませない）)
 endif
-override IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f core/go.mod ]; } || \
+override IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f packages/core/go.mod ]; } || \
 	{ echo "リポジトリの最上位で実行する（make -C <repo>）: $$(pwd)" >&2; exit 1; }
-# 空のままだと "cd core && test ./..." がシェル組み込みの test になり、黙って成功する
+# 空のままだと "cd packages/core && test ./..." がシェル組み込みの test になり、黙って成功する
 override require = $(if $(strip $($(1))),,$(error $(1) が空))
 override have = command -v $(1) >/dev/null || { echo "$(1) が見つからない" >&2; exit 1; }
 override need_out = [ -n "$(WASM_OUT)" ] || { echo "WASM_OUT が空" >&2; exit 1; }
@@ -163,10 +163,10 @@ unexport CDPATH
 # smoke は成果物を読むので、-j でも書いた順に動かす
 .NOTPARALLEL:
 
-# mtime だけを見るので、core の下でファイルを足したり消したりしても古いとみなす
-override fresh = newer="$$(find core \( -type d -o \( -name '*.go' ! -name '*_test.go' \) -o -name go.mod -o -name go.sum \) \
+# mtime だけを見るので、packages/core の下でファイルを足したり消したりしても古いとみなす
+override fresh = newer="$$(find packages/core \( -type d -o \( -name '*.go' ! -name '*_test.go' \) -o -name go.mod -o -name go.sum \) \
 	-newer "$(1)" -print)" && \
-	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
+	{ [ -z "$$newer" ] || { echo "$(1) が packages/core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
 .PHONY: lint fmt vet golangci go-build test wasm wasm-std smoke smoke-std clean \
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
@@ -174,25 +174,25 @@ override fresh = newer="$$(find core \( -type d -o \( -name '*.go' ! -name '*_te
 
 lint: fmt vet golangci
 
-# go.mod による toolchain の切り替えに揃えるため、core の中で調べた GOROOT の gofmt を使う
+# go.mod による toolchain の切り替えに揃えるため、packages/core の中で調べた GOROOT の gofmt を使う
 fmt:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	gofmt="$$(cd ./core && $(GO) env GOROOT)/bin/gofmt" && \
-	out="$$(cd ./core && "$$gofmt" -l .)" && \
+	gofmt="$$(cd ./packages/core && $(GO) env GOROOT)/bin/gofmt" && \
+	out="$$(cd ./packages/core && "$$gofmt" -l .)" && \
 	{ [ -z "$$out" ] || { echo "gofmt にかけていないファイルがある:" >&2; echo "$$out" >&2; exit 1; }; }
 
 # 環境変数の GOOS・GOARCH を引き継ぐと最初の回も js/wasm 向けになるので、手元の OS・CPU を明示する
-override NATIVE_ENV = goos="$$(cd ./core && $(GO) env GOHOSTOS)" && goarch="$$(cd ./core && $(GO) env GOHOSTARCH)"
+override NATIVE_ENV = goos="$$(cd ./packages/core && $(GO) env GOHOSTOS)" && goarch="$$(cd ./packages/core && $(GO) env GOHOSTARCH)"
 
 # コアは WASM にもするので、js/wasm 向けでも vet する
 vet:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	$(NATIVE_ENV) && cd ./core && GOOS="$$goos" GOARCH="$$goarch" $(GO) vet ./...
-	cd ./core && GOOS=js GOARCH=wasm $(GO) vet ./...
+	$(NATIVE_ENV) && cd ./packages/core && GOOS="$$goos" GOARCH="$$goarch" $(GO) vet ./...
+	cd ./packages/core && GOOS=js GOARCH=wasm $(GO) vet ./...
 
 # vet と同じく js/wasm 向けでも調べる。設定は上の階層から探させず、リポジトリのものに決める。
 # run は設定のキーの綴り違いを黙って読み飛ばすので、先に config verify で止める。
@@ -209,7 +209,7 @@ golangci:
 	gl="$$(command -v "$$gl")" || \
 		{ echo "golangci-lint が見つからない: $(GOLANGCI_LINT)" >&2; exit 1; }; \
 	case "$$gl" in /*) ;; *) \
-		echo "golangci-lint は core に移ってから動かすので、絶対パスか PATH 上のコマンド名で渡す: $$gl" >&2; exit 1 ;; \
+		echo "golangci-lint は packages/core に移ってから動かすので、絶対パスか PATH 上のコマンド名で渡す: $$gl" >&2; exit 1 ;; \
 	esac; \
 	if [ "$(GO)" != go ]; then \
 		a="$(GO)" && case "$$a" in "~/"*) a="$$HOME/$${a#"~/"}" ;; esac && \
@@ -217,28 +217,28 @@ golangci:
 		b="$$(command -v go)" && b="$$(realpath "$$b")" && [ "$$a" = "$$b" ] || \
 		{ echo "golangci-lint は PATH の go を使うので、GO と PATH の go を揃える: $(GO)" >&2; exit 1; }; \
 	fi; \
-	v="$$(cd ./core && "$$gl" version --short)" || \
+	v="$$(cd ./packages/core && "$$gl" version --short)" || \
 		{ echo "golangci-lint を動かせない: $$gl" >&2; exit 1; }; \
 	case "$$v" in *[!0-9.]*) v_ok= ;; $(GOLANGCI_LINT_MINOR).*) v_ok=1 ;; *) v_ok= ;; esac; \
 	[ -n "$$v_ok" ] || \
 		{ echo "golangci-lint は $(GOLANGCI_LINT_MINOR).x を使う（いまは $$v）: $$gl" >&2; exit 1; }; \
-	(cd ./core && "$$gl" config verify --config ../.golangci.yml) && \
+	(cd ./packages/core && "$$gl" config verify --config ../../.golangci.yml) && \
 	$(NATIVE_ENV) && \
-	(cd ./core && GOOS="$$goos" GOARCH="$$goarch" "$$gl" run --config ../.golangci.yml ./...) && \
-	(cd ./core && GOOS=js GOARCH=wasm "$$gl" run --config ../.golangci.yml ./...)
+	(cd ./packages/core && GOOS="$$goos" GOARCH="$$goarch" "$$gl" run --config ../../.golangci.yml ./...) && \
+	(cd ./packages/core && GOOS=js GOARCH=wasm "$$gl" run --config ../../.golangci.yml ./...)
 
 # タグの無いファイルが main パッケージに混ざると、vet は通ってもネイティブのビルドが壊れる
 go-build:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	$(NATIVE_ENV) && cd ./core && GOOS="$$goos" GOARCH="$$goarch" $(GO) build ./...
+	$(NATIVE_ENV) && cd ./packages/core && GOOS="$$goos" GOARCH="$$goarch" $(GO) build ./...
 
 test:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	cd ./core && $(GO) test $(GO_TEST_FLAGS) ./...
+	cd ./packages/core && $(GO) test $(GO_TEST_FLAGS) ./...
 
 mutation:
 	$(call require,GO)
@@ -248,14 +248,14 @@ mutation:
 	$(call have,$(JQ))
 	$(gomu_get) && \
 	$(test_core) && \
-	$(call gomu_in,./core,--incremental=false)
+	$(call gomu_in,./packages/core,--incremental=false)
 
 # MUTATION_BASE からの差分にある Go のファイル（_test.go を除く）を流す。
 # gomu は渡した場所の直下に .git が無いと黙ってすべてを流し、git diff のパスを
-# その場所からの相対で読むので、core でなくリポジトリの最上位で動かす。
+# その場所からの相対で読むので、packages/core でなくリポジトリの最上位で動かす。
 # gomu は _test.go と testdata の変更を見ず、テストを弱めただけの差分が通ってしまうので、
 # それらを変えたパッケージはディレクトリごと流す。外れるファイルが増えていないかは毎回 ignore_check で
-# 確かめ、.gomuignore を変えたときは、外すのをやめたファイルも門に掛かるよう core ごと流す。
+# 確かめ、.gomuignore を変えたときは、外すのをやめたファイルも門に掛かるよう packages/core ごと流す。
 # gomu はディレクトリを下の階層まで流すので、差分の Go ファイルがどれもディレクトリごと流す所にあるなら、差分だけを流す回は省く。
 # 差分の一覧は、どの文字を含むファイル名も落とさないよう NUL 区切りで読み、改行は ? に
 # 置き換える（Go のパッケージのディレクトリ名に改行や ? は使えないので、見分けには障らない）。
@@ -277,11 +277,11 @@ mutation-diff:
 		{ echo "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
 	{ list="$$( { git diff -z --no-renames --name-only "$$base" HEAD && printf '\000/'; } | tr '\012\000' '?\012' | \
 		awk '$$0 == "/" { ok = 1; next } \
-			/(^|\/)\.gomuignore$$/ { dir["core"] = 1; \
-				if ($$0 ~ /^core\//) { d = $$0; sub(/\/[^\/]*$$/, "", d); idir[d] = 1 } next } \
-			/^core\// && (i = index($$0, "/testdata/")) { dir[substr($$0, 1, i - 1)] = 1; next } \
+			/(^|\/)\.gomuignore$$/ { dir["packages/core"] = 1; \
+				if ($$0 ~ /^packages\/core\//) { d = $$0; sub(/\/[^\/]*$$/, "", d); idir[d] = 1 } next } \
+			/^packages\/core\// && (i = index($$0, "/testdata/")) { dir[substr($$0, 1, i - 1)] = 1; next } \
 			/\/testdata\// { next } \
-			/^core\/.*_test\.go$$/ { d = $$0; sub(/\/[^\/]*$$/, "", d); dir[d] = 1; next } \
+			/^packages\/core\/.*_test\.go$$/ { d = $$0; sub(/\/[^\/]*$$/, "", d); dir[d] = 1; next } \
 			/\.go$$/ && !/_test\.go$$/ { src[$$0] = 1; nsrc++ } \
 			END { if (!ok) exit 1; \
 				for (d in idir) print "ignoredir " d; \
@@ -326,7 +326,7 @@ wasm:
 	{ [ -f "$$root/targets/wasm_exec.js" ] || { echo "TinyGo の wasm_exec.js が見つからない: $$root" >&2; exit 1; }; } && \
 	mkdir -p "$(WASM_OUT)" && \
 	out="$$(cd "./$(WASM_OUT)" && pwd)" && \
-	(cd ./core && GOTOOLCHAIN=local $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
+	(cd ./packages/core && GOTOOLCHAIN=local $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
 	$(call put_js,$$root/targets/wasm_exec.js,$$out/wasm_exec.js)
 
 wasm-std:
@@ -334,10 +334,10 @@ wasm-std:
 	$(IN_ROOT) && \
 	$(call have,$(GO)) && \
 	$(call no_link,bin) && \
-	goroot="$$(cd ./core && $(GO) env GOROOT)" && \
+	goroot="$$(cd ./packages/core && $(GO) env GOROOT)" && \
 	{ [ -n "$$goroot" ] && [ -f "$$goroot/lib/wasm/wasm_exec.js" ] || { echo "Go の wasm_exec.js が見つからない: $$goroot" >&2; exit 1; }; } && \
 	mkdir -p bin && \
-	(cd ./core && GOOS=js GOARCH=wasm $(GO) build -o ../bin/core-std.wasm ./cmd/wasm) && \
+	(cd ./packages/core && GOOS=js GOARCH=wasm $(GO) build -o ../../bin/core-std.wasm ./cmd/wasm) && \
 	$(call put_js,$$goroot/lib/wasm/wasm_exec.js,bin/wasm_exec-std.js)
 
 # smoke・smoke-std はビルドしない（make wasm smoke のように並べる）
@@ -349,7 +349,7 @@ smoke:
 	$(call have,$(NODE)) && \
 	{ [ -f "$(WASM_OUT)/core.wasm" ] && [ -f "$(WASM_OUT)/wasm_exec.js" ] || { echo "先に make wasm を流す: $(WASM_OUT)" >&2; exit 1; }; } && \
 	$(call fresh,$(WASM_OUT)/core.wasm,wasm) && \
-	$(NODE) core/cmd/wasm/smoke.mjs "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/core.wasm"
+	$(NODE) packages/core/cmd/wasm/smoke.mjs "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/core.wasm"
 
 smoke-std:
 	$(call require,NODE)
@@ -357,7 +357,7 @@ smoke-std:
 	$(call have,$(NODE)) && \
 	{ [ -f bin/core-std.wasm ] && [ -f bin/wasm_exec-std.js ] || { echo "先に make wasm-std を流す" >&2; exit 1; }; } && \
 	$(call fresh,bin/core-std.wasm,wasm-std) && \
-	$(NODE) core/cmd/wasm/smoke.mjs bin/wasm_exec-std.js bin/core-std.wasm
+	$(NODE) packages/core/cmd/wasm/smoke.mjs bin/wasm_exec-std.js bin/core-std.wasm
 
 # mkdir -p で作った途中のディレクトリは、前からあったものと区別できないので残す
 clean:
@@ -373,15 +373,15 @@ clean:
 	done
 
 # npm ci はリンク先を消し、Vite は中にキャッシュを書くので、リンクなら止める
-override need_installed = $(call no_link,web/node_modules) && \
-	{ [ -d web/node_modules ] || { echo "web/node_modules がない。先に make web-install を実行する" >&2; exit 1; }; }
+override need_installed = $(call no_link,apps/web/node_modules) && \
+	{ [ -d apps/web/node_modules ] || { echo "apps/web/node_modules がない。先に make web-install を実行する" >&2; exit 1; }; }
 
 web-install:
 	$(call require,NPM)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
-	$(call no_link,web/node_modules) && \
-	$(NPM) ci --prefix ./web
+	$(call no_link,apps/web/node_modules) && \
+	$(NPM) ci --prefix ./apps/web
 
 # 引数の WASM_DIR より、ここで渡す値が勝つ
 web-wasm:
@@ -393,16 +393,16 @@ web-dev: web-wasm
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
-	$(NPM) run dev --prefix ./web
+	$(NPM) run dev --prefix ./apps/web
 
 # npm ci は入れ終えたときに node_modules/.package-lock.json を書くので、それが無いか package-lock.json の方が
 # 新しければ、入れていないか入れた後に依存が変わった（ブランチの切り替えなど）とみなして入れ直す
 dev:
 	$(call require,NPM)
 	$(IN_ROOT) && \
-	$(call no_link,web/node_modules) && \
-	if [ ! -f web/node_modules/.package-lock.json ] || \
-		[ -n "$$(find web/package-lock.json -newer web/node_modules/.package-lock.json -print)" ]; then \
+	$(call no_link,apps/web/node_modules) && \
+	if [ ! -f apps/web/node_modules/.package-lock.json ] || \
+		[ -n "$$(find apps/web/package-lock.json -newer apps/web/node_modules/.package-lock.json -print)" ]; then \
 		$(MAKE) web-install; \
 	fi && \
 	$(MAKE) web-dev
@@ -421,41 +421,41 @@ web-typecheck:
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
 	$(call have,$(NODE)) && \
-	$(NODE) web/scripts/check-tsconfig.ts web && \
-	$(NPM) run typecheck --prefix ./web
+	$(NODE) apps/web/scripts/check-tsconfig.ts apps/web && \
+	$(NPM) run typecheck --prefix ./apps/web
 
 web-lint:
 	$(call require,NPM)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
-	$(NPM) run lint --prefix ./web
+	$(NPM) run lint --prefix ./apps/web
 
 web-fmt:
 	$(call require,NPM)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
-	$(NPM) run fmt --prefix ./web
+	$(NPM) run fmt --prefix ./apps/web
 
 web-fmt-check:
 	$(call require,NPM)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
-	$(NPM) run fmt:check --prefix ./web
+	$(NPM) run fmt:check --prefix ./apps/web
 
 web-test:
 	$(call require,NPM)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
-	$(NPM) run test --prefix ./web
+	$(NPM) run test --prefix ./apps/web
 
 # 前のレポートが残っていると今回のものと取り違えるので、流す前に消す。
 # 引数は環境変数で、Stryker と、流した一覧を確かめるファイルごとの検査の両方に渡す
-override stryker_run = $(call no_link,web/reports/mutation) && rm -rf web/reports/mutation && \
-	$(1) $(NPM) run mutation --prefix ./web && $(1) $(NODE) web/scripts/mutation-per-file.ts
+override stryker_run = $(call no_link,apps/web/reports/mutation) && rm -rf apps/web/reports/mutation && \
+	$(1) $(NPM) run mutation --prefix ./apps/web && $(1) $(NODE) apps/web/scripts/mutation-per-file.ts
 
 web-mutation:
 	$(call require,NPM)
@@ -466,10 +466,10 @@ web-mutation:
 	$(need_installed) && \
 	$(stryker_run)
 
-# MUTATION_BASE からの差分にある web/src の .ts・.vue を流す。
+# MUTATION_BASE からの差分にある apps/web/src の .ts・.vue を流す。
 # 差分は MUTATION_BASE と HEAD の分かれ目から HEAD までのコミット済みのもの（MUTATION_BASE が進んでもその変更は入らず、
 # コミットしていない変更は見ない）。
-# web/test・Vitest と Stryker の設定・ファイルごとの検査・package の json・この Makefile・.node-version・
+# apps/web/test・Vitest と Stryker の設定・ファイルごとの検査・package の json・この Makefile・.node-version・
 # web-mutation.yml・actions.lock を変えた差分は、弱めたテストや流し方の変更が通ってしまわないよう web 全体を流す
 web-mutation-diff:
 	$(call require,NPM)
@@ -485,15 +485,15 @@ web-mutation-diff:
 	{ base="$$(git merge-base "$$base" HEAD)" && [ -n "$$base" ] || \
 		{ echo "MUTATION_BASE と HEAD の分かれ目が無い（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
 	changed="$$(git -c core.quotePath=false diff --no-renames --name-only "$$base" HEAD -- \
-		web Makefile .node-version .github/workflows/web-mutation.yml .github/workflows/actions.lock)" && \
+		apps/web Makefile .node-version .github/workflows/web-mutation.yml .github/workflows/actions.lock)" && \
 	{ ! printf '%s\n' "$$changed" | grep -q '^"' || \
 		{ echo "改行や引用符を含むファイル名は扱えない" >&2; exit 1; }; } && \
-	if printf '%s\n' "$$changed" | grep -qE '^web/(test/|vitest\.config\.ts$$|stryker\.config\.ts$$|scripts/mutation-per-file\.ts$$|package(-lock)?\.json$$)|^(Makefile|\.node-version|\.github/workflows/(web-mutation\.yml|actions\.lock))$$'; then \
+	if printf '%s\n' "$$changed" | grep -qE '^apps/web/(test/|vitest\.config\.ts$$|stryker\.config\.ts$$|scripts/mutation-per-file\.ts$$|package(-lock)?\.json$$)|^(Makefile|\.node-version|\.github/workflows/(web-mutation\.yml|actions\.lock))$$'; then \
 		echo "テスト・設定・流し方を変えたので web 全体を流す"; \
 		$(stryker_run); \
 	else \
-		files="$$(printf '%s\n' "$$changed" | grep -E '^web/src/.*\.(ts|vue)$$' | grep -vE '\.d\.ts$$' | \
-			while IFS= read -r f; do [ ! -f "$$f" ] || printf '%s\n' "$${f#web/}"; done)"; \
+		files="$$(printf '%s\n' "$$changed" | grep -E '^apps/web/src/.*\.(ts|vue)$$' | grep -vE '\.d\.ts$$' | \
+			while IFS= read -r f; do [ ! -f "$$f" ] || printf '%s\n' "$${f#apps/web/}"; done)"; \
 		if [ -z "$$files" ]; then \
 			echo "差分に変異の対象の web のファイルがないので流さない"; \
 		else \
@@ -508,14 +508,14 @@ build: web-wasm
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
-	$(NPM) run build --prefix ./web
+	$(NPM) run build --prefix ./apps/web
 
 web-preview: build
 	$(call require,NPM)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
-	$(NPM) run preview --prefix ./web
+	$(NPM) run preview --prefix ./apps/web
 
 # Playwright のブラウザ（Chromium の headless shell）を手元のキャッシュに入れる。OS のライブラリは入れない
 web-e2e-install:
@@ -523,7 +523,7 @@ web-e2e-install:
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
-	$(NPM) run e2e:install --prefix ./web
+	$(NPM) run e2e:install --prefix ./apps/web
 
 # Playwright が結果を左右する環境変数として読むものは引き継がない。報告の差し替え（PW_TEST_REPORTER）は
 # 失敗しても終了コードを 0 にでき、ソースの変換（PW_TEST_SOURCE_TRANSFORM*）はテストの中身を、
@@ -541,21 +541,21 @@ web-e2e: build
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
-	E2E_NPM="$(NPM)" $(NPM) run e2e --prefix ./web
+	E2E_NPM="$(NPM)" $(NPM) run e2e --prefix ./apps/web
 
-# 開発サーバーのローカルのデータ（web/.cloudflare/state）は作り直せないことがあるので残す
+# 開発サーバーのローカルのデータ（apps/web/.cloudflare/state）は作り直せないことがあるので残す
 web-clean:
 	$(IN_ROOT) && \
 	$(call no_link,$(WASM_DIR_WEB)) && \
-	$(call no_link,web/.cloudflare) && \
-	$(call no_link,web/reports) && \
-	$(call no_link,web/.stryker-tmp) && \
-	$(call no_link,web/test-results) && \
-	$(call no_link,web/playwright-report) && \
-	$(call no_link,web/blob-report) && \
+	$(call no_link,apps/web/.cloudflare) && \
+	$(call no_link,apps/web/reports) && \
+	$(call no_link,apps/web/.stryker-tmp) && \
+	$(call no_link,apps/web/test-results) && \
+	$(call no_link,apps/web/playwright-report) && \
+	$(call no_link,apps/web/blob-report) && \
 	rm -f "$(WASM_DIR_WEB)/core.wasm" "$(WASM_DIR_WEB)/wasm_exec.js" "$(WASM_DIR_WEB)/wasm_exec.js.tmp" && \
-	rm -rf web/.cloudflare/output web/.cloudflare/types web/reports web/.stryker-tmp \
-		web/test-results web/playwright-report web/blob-report && \
-	for d in "$(WASM_DIR_WEB)" web/public web/.cloudflare; do \
+	rm -rf apps/web/.cloudflare/output apps/web/.cloudflare/types apps/web/reports apps/web/.stryker-tmp \
+		apps/web/test-results apps/web/playwright-report apps/web/blob-report && \
+	for d in "$(WASM_DIR_WEB)" apps/web/public apps/web/.cloudflare; do \
 		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
 	done

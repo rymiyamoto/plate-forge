@@ -3,7 +3,7 @@ name: Web
 on:
   pull_request:
     paths:
-      - 'web/**'
+      - 'apps/web/**'
       - 'Makefile'
       - '.node-version'
       - '.github/workflows/web.yml'
@@ -11,7 +11,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'web/**'
+      - 'apps/web/**'
       - 'Makefile'
       - '.node-version'
       - '.github/workflows/web.yml'
@@ -37,7 +37,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: apps/web/package-lock.json
       - run: node --version
       - run: npm --version
       - run: make web-install
@@ -55,7 +55,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: apps/web/package-lock.json
       - run: node --version
       - run: npm --version
       - run: make web-install
@@ -73,7 +73,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: apps/web/package-lock.json
       - run: node --version
       - run: npm --version
       - run: make web-install
@@ -91,7 +91,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: apps/web/package-lock.json
       - run: node --version
       - run: npm --version
       - run: make web-install

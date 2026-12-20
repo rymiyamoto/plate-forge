@@ -5,9 +5,9 @@ on:
     # ラベルで門から外れるファイルが増えるのを認めるので、付け外しでも流し直す
     types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
-      - 'core/**'
+      - 'packages/core/**'
       - 'Makefile'
-      # 外すファイルを変えると門に掛かるファイルが変わるので、core の外の .gomuignore も見る
+      # 外すファイルを変えると門に掛かるファイルが変わるので、packages/core の外の .gomuignore も見る
       - '.gomuignore'
       - '**/.gomuignore'
       - '.github/workflows/mutation.yml'
@@ -37,7 +37,7 @@ jobs:
       ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
       github.event.label.name == 'mutation-ignore-reviewed')
     runs-on: ubuntu-latest
-    # core 直下のテストを変えると core 全体を流すので、full と同じだけ取る
+    # packages/core 直下のテストを変えると packages/core 全体を流すので、full と同じだけ取る
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
@@ -47,7 +47,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version-file: core/go.mod
+          go-version-file: packages/core/go.mod
           check-latest: true
           cache: false
       - run: go version
@@ -78,7 +78,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version-file: core/go.mod
+          go-version-file: packages/core/go.mod
           check-latest: true
           cache: false
       - run: go version
