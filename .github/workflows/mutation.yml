@@ -1,0 +1,85 @@
+name: Mutation
+
+on:
+  pull_request:
+    # ラベルで門から外れるファイルが増えるのを認めるので、付け外しでも流し直す
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths:
+      - 'core/**'
+      - 'Makefile'
+      # 外すファイルを変えると門に掛かるファイルが変わるので、core の外の .gomuignore も見る
+      - '.gomuignore'
+      - '**/.gomuignore'
+      - '.github/workflows/mutation.yml'
+      - '.github/workflows/actions.lock'
+  schedule:
+    # 03:00 JST
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # ほかのラベルの付け外しの回が、走っている回を取り消さないよう、run_id で group を分ける
+  # （その回は diff を skip して skipped として残る。このチェックを必須にするなら、
+  # ラベルの処理を別の workflow に分ける）
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'mutation-ignore-reviewed' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  diff:
+    name: gomu (changed files)
+    # ほかのラベルの付け外しでは結果が変わらないので、labeled・unlabeled は mutation-ignore-reviewed の
+    # ときだけ走らせる（外した回は、ラベルが無い状態で確かめ直す）
+    if: >-
+      github.event_name == 'pull_request' &&
+      ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
+      github.event.label.name == 'mutation-ignore-reviewed')
+    runs-on: ubuntu-latest
+    # core 直下のテストを変えると core 全体を流すので、full と同じだけ取る
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          # マージコミットの親まで取れば、gomu が第 1 親と木どうしで比べられる
+          fetch-depth: 2
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: core/go.mod
+          check-latest: true
+          cache: false
+      - run: go version
+      # checkout したマージコミットの第 1 親と比べる。base.sha はイベントの時点の値で、
+      # マージコミットを作り直したあとの第 1 親とずれると、fetch-depth: 2 では取れずに落ちる。
+      # checkout する ref を変えて HEAD がマージコミットでなくなると、比べる範囲が黙って狭まるので止める
+      - name: Check HEAD is the PR merge commit
+        run: |
+          git rev-parse -q --verify 'HEAD^2' >/dev/null || {
+            echo "HEAD がマージコミットでない（checkout の ref を確かめる）" >&2
+            exit 1
+          }
+      # .gomuignore や生成コードの印で門から外れるファイルが増える PR は、mutation-ignore-reviewed の
+      # ラベルを付けている間は通す（後の push でも効く）。後の push で外すファイルを増やすときは
+      # レビューで見る（気になるならラベルを外す）
+      - run: make mutation-diff MUTATION_BASE=HEAD^1
+        env:
+          MUTATION_ALLOW_IGNORE: ${{ contains(github.event.pull_request.labels.*.name, 'mutation-ignore-reviewed') }}
+
+  full:
+    name: gomu (all files)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: core/go.mod
+          check-latest: true
+          cache: false
+      - run: go version
+      - run: make mutation

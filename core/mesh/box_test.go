@@ -62,6 +62,10 @@ func checkBox(t *testing.T, b [6]float64, pos []float32) {
 	if len(pos) != 12*9 {
 		t.Fatalf("%v: len = %d, want %d", b, len(pos), 12*9)
 	}
+	// 頂点の数は決まっているので、確保は 1 回で余りなく済ませる（足りないと append が確保し直す）
+	if cap(pos) != len(pos) {
+		t.Errorf("%v: cap = %d, want %d", b, cap(pos), len(pos))
+	}
 	tris := make([][3]vtx, 0, len(pos)/9)
 	for i := 0; i < len(pos); i += 9 {
 		tris = append(tris, [3]vtx{

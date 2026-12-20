@@ -14,8 +14,12 @@ vi.mock(import("../src/composables/useCore"), () => ({
   useCore: () => core as Core,
 }));
 
-async function setup(stale: boolean, extra: Partial<Record<keyof Core, unknown>> = {}) {
-  const result: GenerateResult = { parts: [], warnings: ["svg_not_supported"] };
+async function setup(
+  stale: boolean,
+  extra: Partial<Record<keyof Core, unknown>> = {},
+  warnings = ["svg_not_supported"],
+) {
+  const result: GenerateResult = { parts: [], warnings };
   Object.assign(core, {
     version: ref("v"),
     result: ref(result),
@@ -30,6 +34,8 @@ async function setup(stale: boolean, extra: Partial<Record<keyof Core, unknown>>
     retry: vi.fn<() => void>(),
     ...extra,
   });
+  // 定数（初期値や警告の文言）も読み込み直し、ミューテーションテストの変異をテストごとに効かせる
+  vi.resetModules();
   const { default: App } = await import("../src/App.vue");
   return mount(App, { global: { stubs: { PlatePreview: true } } });
 }
@@ -42,13 +48,61 @@ describe("警告", () => {
     const wrapper = await setup(stale);
     expect(wrapper.find(".warnings").exists()).toBe(shown);
   });
+
+  // 文言はコアの警告のコードに合わせて画面が持つ
+  it.each([
+    { code: "exceeds_bed", want: "プレートが A1 mini のベッド（180 mm）より大きいです" },
+    { code: "base_too_thin", want: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです" },
+    { code: "base_too_thick", want: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです" },
+    {
+      code: "svg_not_supported",
+      want: "ロゴ（SVG）の押し出しにはまだ対応していないため、土台だけを作りました",
+    },
+    { code: "unknown_code", want: "unknown_code" },
+  ])("警告 $code は「$want」と出す", async ({ code, want }) => {
+    const wrapper = await setup(false, {}, [code]);
+    expect(wrapper.findAll(".warnings li").map((li) => li.text())).toStrictEqual([want]);
+  });
 });
 
 describe("入力欄", () => {
-  it("平面の大きさは横と縦、厚みは土台と盛り上げで書く", async () => {
+  // 初期値は core/params の Default、平面の大きさは横と縦、厚みは土台と盛り上げで書く
+  it.each([
+    { name: "widthMm", label: "横 (mm)", step: "1", value: 170 },
+    { name: "heightMm", label: "縦 (mm)", step: "1", value: 100 },
+    { name: "baseMm", label: "土台の厚さ (mm)", step: "0.1", value: 2.6 },
+    { name: "raiseMm", label: "盛り上げ (mm)", step: "0.1", value: 1.6 },
+  ])("$name は「$label」、刻み $step、初期値 $value", async ({ name, label, step, value }) => {
     const wrapper = await setup(false);
-    const labels = wrapper.findAll("label").map((l) => l.text());
-    expect(labels).toStrictEqual(["横 (mm)", "縦 (mm)", "土台の厚さ (mm)", "盛り上げ (mm)"]);
+    const input = wrapper.get(`input[name=${name}]`);
+    expect(input.element.closest("label")?.textContent?.trim()).toBe(label);
+    expect(input.attributes("step")).toBe(step);
+    expect((input.element as HTMLInputElement).valueAsNumber).toBe(value);
+  });
+
+  it("入力の順は横・縦・土台・盛り上げ", async () => {
+    const wrapper = await setup(false);
+    expect(wrapper.findAll("input").map((i) => i.attributes("name"))).toStrictEqual([
+      "widthMm",
+      "heightMm",
+      "baseMm",
+      "raiseMm",
+    ]);
+  });
+
+  it("開いたらすぐ初期値で生成し、入力を変えたら変えた値で生成する", async () => {
+    const wrapper = await setup(false);
+    const generate = core.generate as ReturnType<typeof vi.fn>;
+    expect(generate.mock.calls).toStrictEqual([
+      [{ widthMm: 170, heightMm: 100, baseMm: 2.6, raiseMm: 1.6 }],
+    ]);
+    await wrapper.get("input[name=heightMm]").setValue("120");
+    expect(generate).toHaveBeenLastCalledWith({
+      widthMm: 170,
+      heightMm: 120,
+      baseMm: 2.6,
+      raiseMm: 1.6,
+    });
   });
 });
 

@@ -30,6 +30,8 @@ interface Env {
 }
 
 let env: Env;
+// importScripts と fetch に渡された URL
+let requested: string[];
 const g = globalThis as Record<string, unknown>;
 
 function plate(positions: Float32Array) {
@@ -52,6 +54,7 @@ function memoryBuffer() {
 }
 
 beforeEach(() => {
+  requested = [];
   env = {
     posted: [],
     exited: false,
@@ -87,8 +90,14 @@ beforeEach(() => {
   g.self = globalThis;
   g.postMessage = (msg: WorkerResponse, transfer: Transferable[] = []) =>
     env.posted.push({ msg, transfer });
-  g.importScripts = () => env.importScripts();
-  vi.stubGlobal("fetch", () => env.fetch());
+  g.importScripts = (url: string) => {
+    requested.push(url);
+    env.importScripts();
+  };
+  vi.stubGlobal("fetch", (url: string) => {
+    requested.push(url);
+    return env.fetch();
+  });
   vi.resetModules();
 });
 
@@ -150,6 +159,21 @@ describe("読み込み", () => {
       pattern: /HTTP 404/u,
     },
     {
+      name: "Error でない失敗も文字列にして返す",
+      arrange: () => {
+        // oxlint-disable-next-line eslint/prefer-promise-reject-errors -- Error でない失敗の扱いを確かめる
+        env.fetch = () => Promise.reject("offline");
+      },
+      pattern: /core\.wasm を取得できませんでした（offline）/u,
+    },
+    {
+      name: "Content-Type がなければ「なし」と返す",
+      arrange: () => {
+        env.fetch = async () => new Response(new Uint8Array([0x3c, 0x21, 0x64, 0x6f]));
+      },
+      pattern: /WASM ではありません（Content-Type: なし）/u,
+    },
+    {
       name: "wasm_exec.js を読めなければ手がかりを付けて返す",
       arrange: () => {
         env.importScripts = () => {
@@ -186,6 +210,13 @@ describe("読み込み", () => {
         env.runError = new Error(" ");
       },
       pattern: /^コアの読み込みに失敗しました$/u,
+    },
+    {
+      name: "Go の run の文の前後の空白は落とす",
+      arrange: () => {
+        env.runError = new Error(" _start で落ちた ");
+      },
+      pattern: /^コアの読み込みに失敗しました: _start で落ちた$/u,
     },
     {
       name: "Go の run が文の無い TypeError を投げたら名前を返す",
@@ -325,6 +356,23 @@ describe("読み込み", () => {
     },
   );
 
+  it("読んだ大きさが Content-Length を超えたら、残りを取り消して上限を超えたと返す", async () => {
+    const body = new Uint8Array(17);
+    body.set(magic);
+    let cancels = 0;
+    // 閉じずに置き、取り消さなければ次のかたまりを待ち続けるかたちにする
+    const stream = new ReadableStream<Uint8Array>({
+      start: (c) => c.enqueue(body),
+      cancel: () => {
+        cancels++;
+      },
+    });
+    env.fetch = async () => new Response(stream, { headers: { "Content-Length": "16" } });
+    const msg = await load();
+    expect(msg.kind === "init-error" && msg.message.includes(tooLarge(16))).toBe(true);
+    expect(cancels).toBe(1);
+  });
+
   // 圧縮されていると Content-Length は圧縮後の大きさなので上限に使わない
   it.each([
     { name: "なし", headers: {} as Record<string, string>, over: true },
@@ -438,9 +486,21 @@ describe("読み込み", () => {
 describe("生成", () => {
   it("started を先に送り、結果の positions を転送する", async () => {
     await load();
+    const positions = new Float32Array([1, 2, 3]);
+    env.generate = () => plate(positions);
     const msgs = send();
     expect(msgs.map((m) => m.kind)).toStrictEqual(["started", "result"]);
-    expect(env.posted[1]?.transfer).toHaveLength(1);
+    expect(env.posted[0]?.transfer).toStrictEqual([]);
+    // WASM のメモリでないビューはコピーせずに転送する
+    expect(env.posted[1]?.transfer).toStrictEqual([positions.buffer]);
+    const [, res] = msgs;
+    expect(res?.kind === "result" && res.result.parts[0]?.positions).toBe(positions);
+  });
+
+  it("決まった場所から wasm_exec.js と core.wasm を読み、ready は何も転送しない", async () => {
+    await expect(load()).resolves.toStrictEqual({ kind: "ready", version: "test" });
+    expect(requested).toStrictEqual(["/wasm/wasm_exec.js", "/wasm/core.wasm"]);
+    expect(env.posted.find((p) => p.msg.kind === "ready")?.transfer).toStrictEqual([]);
   });
 
   it.each([
@@ -484,6 +544,23 @@ describe("生成", () => {
     {
       name: "warnings が配列でなければ panic",
       generate: () => ({ parts: [], warnings: null }),
+      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
+    },
+    {
+      name: "空白だけの文の例外は種類の名前だけで panic",
+      generate: () => {
+        throw new TypeError(" ");
+      },
+      want: { kind: "panic", message: "TypeError" },
+    },
+    {
+      name: "null の戻り値は panic",
+      generate: () => null,
+      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
+    },
+    {
+      name: "undefined の戻り値は panic",
+      generate: () => {},
       want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
     },
     {

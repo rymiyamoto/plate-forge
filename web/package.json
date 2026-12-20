@@ -12,7 +12,8 @@
     "fmt:check": "oxfmt --check && vize fmt --check '**/*.vue'",
     "test": "vitest run",
     "e2e": "playwright test",
-    "e2e:install": "playwright install --only-shell --no-remove chromium"
+    "e2e:install": "playwright install --only-shell --no-remove chromium",
+    "mutation": "stryker run stryker.config.ts"
   },
   "dependencies": {
     "three": "^0.187.0",
@@ -21,6 +22,9 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.2.0",
     "@playwright/test": "1.66.1",
+    "@stryker-mutator/api": "10.2.0",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/vitest-runner": "10.2.0",
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-vue": "^6.1.2",

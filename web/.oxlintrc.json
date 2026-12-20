@@ -78,7 +78,7 @@
   "overrides": [
     {
       // Node で動かす検査のスクリプトとそのテスト。CLI として同期で順に流す
-      "files": ["scripts/**", "test/check-tsconfig.test.ts"],
+      "files": ["scripts/**", "test/check-tsconfig.test.ts", "test/mutation-per-file.test.ts"],
       "rules": {
         "import/no-nodejs-modules": "off",
         "node/no-sync": "off",
@@ -159,5 +159,5 @@
     }
   ],
   "env": { "builtin": true },
-  "ignorePatterns": ["dist/**", ".cloudflare/**", "public/wasm/**"]
+  "ignorePatterns": ["dist/**", ".cloudflare/**", "public/wasm/**", "reports/**", ".stryker-tmp/**"]
 }

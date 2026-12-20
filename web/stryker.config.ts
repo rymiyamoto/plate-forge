@@ -1,0 +1,53 @@
+import type { PartialStrykerOptions } from "@stryker-mutator/api/core";
+
+// mutate は glob として読まれ、Stryker がバックスラッシュを / に変えるので逃がせない。
+// 記号や . で始まる名前（Stryker は隠しファイルを合わせない）があると、黙って 0 件で通る
+const unsafeName = /[\\*?[\]{}()!+@]|(?:^|\/)\./u;
+
+// 置き場所のパスに glob の記号があると、Stryker はどのファイルにも当たらず黙って通る。
+// 差分版でもこれを足して流し、レポートにあれば当たる場所で流れたと分かる。
+// そのうえで差分のファイルがレポートに無ければ、変異が 0 件のファイルだと分かる
+export const canary = "src/main.ts";
+
+// 差分版は make web-mutation-diff が 1 行 1 ファイルで渡す。渡されなければ全体を流す
+export function mutateFrom(raw: string | undefined): string[] | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const listed = raw.split("\n").filter(Boolean);
+  // 空の一覧で流すと何も変異させずに通るので止める
+  if (listed.length === 0) {
+    throw new Error("STRYKER_MUTATE が空");
+  }
+  const unsafe = listed.find((f) => unsafeName.test(f));
+  if (unsafe !== undefined) {
+    throw new Error(`glob の記号か . で始まる名前を含むファイルは扱えない: ${unsafe}`);
+  }
+  return listed;
+}
+
+// oxlint-disable-next-line node/no-process-env -- 差分版の対象は make から環境変数で受け取るしかない
+export const listed = mutateFrom(process.env.STRYKER_MUTATE);
+
+export default {
+  testRunner: "vitest",
+  vitest: {
+    configFile: "vitest.config.ts",
+    // Worker は文字列の動的 import で読むので、import をたどって選ばせると Worker のテストが流れない
+    related: false,
+  },
+  mutate:
+    listed === undefined
+      ? ["src/**/*.ts", "src/**/*.vue", "!src/**/*.d.ts"]
+      : [...new Set([...listed, canary])],
+  coverageAnalysis: "perTest",
+  concurrency: 4,
+  reporters: ["clear-text", "progress", "html", "json"],
+  clearTextReporter: { allowEmojis: false, logTests: false },
+  // break の 85 は core の gomu（Makefile の MUTATION_THRESHOLD）に揃える。今の実測（全体で 97 台、いちばん低いファイルでも 96 台）より下げてあるのは、
+  // 少ない変異しか持たない新しいファイルや、等価で殺せない変異が 1〜2 件残っただけで止めないため。
+  // break は mutation-per-file.ts がファイルごとにも当てる。low・high は報告の色分けで、実測が緑に入る値にしている
+  thresholds: { high: 95, low: 90, break: 85 },
+  tempDirName: ".stryker-tmp",
+  cleanTempDir: "always",
+} satisfies PartialStrykerOptions;
