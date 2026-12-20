@@ -31,7 +31,7 @@ override MUTATION_THRESHOLD := 85
 # 取ってくる gomu を sum.golang.org の記録と照らすよう、入れるときだけ照合を外せる設定を
 # 環境変数でも go env のファイル（GOENV）でも効かせない。流すときは手元の環境のままにして、
 # gomu が中で流す go test を test_core と同じ環境にする
-override gomu_get = tmp="$$(mktemp -d)" && [ -d "$$tmp" ] && trap 'rm -rf "$$tmp"' EXIT && \
+override gomu_get = tmp="$$(mktemp -d)" && [ -d "$$tmp" ] && trap 'rm -rf "$$tmp"' EXIT && trap 'exit 1' HUP INT TERM && \
 	GOENV=off GOSUMDB=sum.golang.org GONOSUMDB= GOPRIVATE= GOINSECURE= GOFLAGS= GOBIN="$$tmp/bin" \
 	$(GO) install $(GOMU) && gomu="$$tmp/bin/gomu" && [ -x "$$gomu" ]
 GOMU_RUN = "$$gomu" run . --ci-mode --threshold $(MUTATION_THRESHOLD) --workers 4 --output text
