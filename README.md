@@ -7,13 +7,15 @@
 
 ## 構成
 
+配るもの（今は画面だけ）は `apps/`、それらが使うもの（Go のコア）は `packages/` に置く。
+
 ```
-core/params/    寸法の読み取り（JSON）、既定値、範囲の検査と警告
-core/mesh/      三角形の組み立て
-core/plate/     プレートの生成（ジオメトリ本体）
-core/wasmapi/   WASM の入口の補助（入力の読み取り、panic を error で返す）
-core/cmd/wasm/  JS 向けの入口（globalThis.plateForge）と Node での確認（smoke.mjs）
-web/            Vue＋three.js のプレビュー画面。コアは src/worker/ の Web Worker の中で動かす
+apps/web/                 Vue＋three.js のプレビュー画面。コアは src/worker/ の Web Worker の中で動かす
+packages/core/params/     寸法の読み取り（JSON）、既定値、範囲の検査と警告
+packages/core/mesh/       三角形の組み立て
+packages/core/plate/      プレートの生成（ジオメトリ本体）
+packages/core/wasmapi/    WASM の入口の補助（入力の読み取り、panic を error で返す）
+packages/core/cmd/wasm/   JS 向けの入口（globalThis.plateForge）と Node での確認（smoke.mjs）
 ```
 
 ## 始め方
@@ -24,7 +26,7 @@ web/            Vue＋three.js のプレビュー画面。コアは src/worker/ 
 mise trust          # 初回だけ。mise.toml を読み込ませる
 mise install        # mise.toml（Node は .node-version）の版を、mise.lock の sha256 と照らして入れる
 make web-install    # web の依存を入れる（npm ci）
-make web-dev        # WASM を web/public/wasm に作り、Vite の開発サーバーを起動する
+make web-dev        # WASM を apps/web/public/wasm に作り、Vite の開発サーバーを起動する
 ```
 
 ## ドキュメント

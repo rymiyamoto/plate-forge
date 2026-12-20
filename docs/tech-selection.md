@@ -87,7 +87,7 @@
 - Static Assets へのリクエストは無料かつ無制限で、ファイルは 1 つ 25 MiB まで。WASM とフォントはそのまま置ける。
 - 後で API（共有リンク・OGP）を足すときは API 用の Worker（`syumai/workers-go`）を使い、API（`/api/*`）を API 用の Worker に通し、残りは静的アセットのままにする（共有リンクのパスの扱いは §8 の未決）。
   - `/api/*` へのリクエストは API 用の Worker が動くので Workers のリクエストとして数えられる（Paid は課金、Free は日ごとの上限あり。超えたときの挙動は §8 の未決）。
-- モノレポ構成案: `core/`（Go）、`web/`（Vue）、`worker/`（後で workers-go）。
+- モノレポ構成案: `core/`（Go）、`web/`（Vue）、`worker/`（後で workers-go）。のちに `apps/web`・`packages/core` に移し、workers-go の API は `apps/api` に置くことにした（README の「構成」）。
 
 ## 7. JS↔WASM の受け渡し
 

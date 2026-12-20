@@ -4,8 +4,8 @@ make はリポジトリの最上位で実行する（別の場所からは `make
 
 ```sh
 make web-install    # web の依存を入れる（npm ci）
-make web-dev        # WASM を web/public/wasm に作り、Vite の開発サーバーを起動する
-make build          # 配信用のビルド（web/.cloudflare/output）
+make web-dev        # WASM を apps/web/public/wasm に作り、Vite の開発サーバーを起動する
+make build          # 配信用のビルド（apps/web/.cloudflare/output）
 make web-preview    # 配信用のビルドを Workers のランタイムで開く
 make web-typecheck  # web の型検査（vize check）
 make web-lint       # web の lint（ts・js は oxlint、.vue は vize lint も）
