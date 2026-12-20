@@ -120,8 +120,8 @@
       }
     },
     {
-      // Vite・Vitest・Cloudflare・Playwright の設定は default export で渡す決まり
-      "files": ["*.config.ts"],
+      // Vite・Vitest・Cloudflare・Playwright の設定と Playwright の globalSetup は default export で渡す決まり
+      "files": ["*.config.ts", "e2e/global-setup.ts"],
       "rules": { "import/no-default-export": "off" }
     },
     {

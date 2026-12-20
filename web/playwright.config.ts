@@ -1,11 +1,28 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Vite の既定（5173・4173）で動かしている手元のサーバーとぶつけない
-const port = 4319;
+// 既定は Vite の既定（5173・4173）で動かしている手元のサーバーとぶつけない番号。
+// コマンドと URL に埋め込むので、数字だけを受け付ける
+function e2ePort(raw: string | undefined): number {
+  if (raw === undefined || raw === "") {
+    return 4319;
+  }
+  const n = /^\d{1,5}$/u.test(raw) ? Number(raw) : Number.NaN;
+  if (!(n >= 1 && n <= 65_535)) {
+    throw new Error(`E2E_PORT は 1〜65535 の数字にする: ${raw}`);
+  }
+  return n;
+}
+
+const port = e2ePort(process.env["E2E_PORT"]);
+// make web-e2e が $(NPM) を渡す
+const npm = process.env["E2E_NPM"] || "npm";
+// localhost は ::1 と 127.0.0.1 のどちらにもなりうるので、待ち先と開く先を 1 つに決める
+const origin = `http://127.0.0.1:${port}`;
 const inCI = Boolean(process.env["CI"]);
 
 export default defineConfig({
   testDir: "e2e",
+  globalSetup: "./e2e/global-setup.ts",
   // コアの WASM の読み込みと Worker の起動を含む
   timeout: 30_000,
   expect: { timeout: 10_000 },
@@ -17,7 +34,7 @@ export default defineConfig({
   failOnFlakyTests: inCI,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
-    baseURL: `http://localhost:${port}`,
+    baseURL: origin,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
@@ -26,8 +43,9 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     // 配信用のビルド（.cloudflare/output）を Workers のランタイムで開く。ビルドは make web-e2e がする
-    command: `npm run preview -- --port ${port} --strictPort`,
-    url: `http://localhost:${port}/`,
+    // 番号が使われていたら --strictPort で止まり、別のサーバーを試さない
+    command: `${npm} run preview -- --host 127.0.0.1 --port ${port} --strictPort`,
+    url: `${origin}/`,
     // 別のサーバーの古いビルドを試さないよう、自分で立てたものだけを使う
     reuseExistingServer: false,
   },
