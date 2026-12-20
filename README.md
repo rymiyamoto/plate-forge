@@ -18,7 +18,7 @@ web/            Vue＋three.js のプレビュー画面。コアは src/worker/ 
 
 ## 手元で動かす
 
-必要なもの: Go 1.26〜1.27（go.mod が 1.26、TinyGo 0.42 が 1.27 まで）、[TinyGo](https://tinygo.org/getting-started/install/) 0.42.0、Node.js 26、GNU Make。
+必要なもの: Go 1.26〜1.27（go.mod が 1.26、TinyGo 0.42 が 1.27 まで）、[TinyGo](https://tinygo.org/getting-started/install/) 0.42.0、Node.js 26、GNU Make、golangci-lint 2.16.x（`make lint` だけ）。
 TinyGo は[技術選定](docs/tech-selection.md)で挙動を確かめた 0.42.0 にそろえている（上げるときは確かめ直す）。
 make はリポジトリの最上位で実行する（別の場所からは `make -C <repo>`）。
 
@@ -27,7 +27,10 @@ make web-install    # web の依存を入れる（npm ci）
 make web-dev        # WASM を web/public/wasm に作り、Vite の開発サーバーを起動する
 make build          # 配信用のビルド（web/.cloudflare/output）
 make web-preview    # 配信用のビルドを Workers のランタイムで開く
-make web-typecheck  # web の型検査
+make web-typecheck  # web の型検査（vize check）
+make web-lint       # web の lint（ts・js は oxlint、.vue は vize lint も）
+make web-fmt        # web の整形（.vue は vize fmt、ほかは oxfmt）
+make web-fmt-check  # 整形済みかを確かめる（CI）
 make web-test       # web の単体テスト（Vitest）
 make lint go-build test  # Go の検査とテスト
 make wasm smoke     # TinyGo の WASM を作り、入口を Node で確かめる
@@ -50,10 +53,13 @@ WASM（`core.wasm`）と `wasm_exec.js` はビルドのたびに作るので、�
 ## 開発
 
 - workflow の `uses:` を変えたら `gh actions-lock` でロックを作り直してコミットする（ロックとのずれは CI の verify-lockfile で落とす）
+- `make lint` は golangci-lint v2.16.x（CI は 2.16.0）を使う（`.golangci.yml`）。公式のリリースを入れて PATH に置くか、`make lint GOLANGCI_LINT=/絶対/パス/golangci-lint` で渡す
+- `.golangci.yml` は linter を全部有効にして、合わないものだけ理由付きで外している。golangci-lint を上げて増えた linter の指摘は、外す前にまずコードで直す
 - TinyGo を上げるときは wasm.yml と web-build.yml の版と sha256 を両方直す（gh actions-lock も Dependabot も見ない）
 - web の依存の install スクリプトは承認制。`make web-install` が止まったら変更内容を見て、`npm ci --prefix ./web --ignore-scripts` → `npm approve-scripts --prefix ./web <pkg>`（古い版の項目は置き換わる）→ `make web-install` で承認し直す
 - ミューテーションテストは gomu で、`make mutation`（すべて）か `make mutation-diff MUTATION_BASE=<ref>`（差分のファイルと、テストか testdata を変えたパッケージ。`.gomuignore` を変えたら core 全体）。`.gomuignore` で外したファイルと、先頭に `// Code generated ... DO NOT EDIT.` がある生成コードは門に掛からないので、差分版は外れるファイルが増えると落とす。レビューで認めたら PR に `mutation-ignore-reviewed` のラベルを付ける（手元では `MUTATION_ALLOW_IGNORE=true`）。ラベルが効くのは付けたときの回だけなので、後で push したらラベルを外して見直し、付け直す。しきい値は 85% で、1 回に流した合計とファイルごとの両方に掛ける（ファイルごとの確かめに jq を使う）。流す前に `go test` が通ることを確かめる。CI は PR で差分版、毎日 03:00 JST と手動で全体を流す
 - gomu の版は Makefile の `GOMU` で固定していて、Dependabot は見ないので手で上げる
+- `.vue` の lint と整形は web の下のすべての `.vue` が対象。vize は .gitignore にあるもの（node_modules・dist・.cloudflare・public/wasm）を飛ばす
 
 ## ライセンス
 
