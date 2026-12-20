@@ -278,13 +278,21 @@ web-e2e-install:
 	$(need_installed) && \
 	$(NPM) run e2e:install --prefix ./web
 
-# 本物の WASM を含む配信用のビルドを作り直してから試す（古いビルドを試さない）
+# Playwright が結果を左右する環境変数として読むものは引き継がない。報告の差し替え（PW_TEST_REPORTER）は
+# 失敗しても終了コードを 0 にでき、ソースの変換（PW_TEST_SOURCE_TRANSFORM*）はテストの中身を、
+# 接続先（PW_TEST_CONNECT_*）は試すブラウザを、PW_TEST_REUSE_CONTEXT・PWDEBUG は動かし方を、
+# PLAYWRIGHT_HTML_* は CI が上げる報告の置き場所を変える
+unexport PW_TEST_REPORTER PW_TEST_SOURCE_TRANSFORM PW_TEST_SOURCE_TRANSFORM_SCOPE \
+	PW_TEST_CONNECT_WS_ENDPOINT PW_TEST_CONNECT_HEADERS PW_TEST_CONNECT_EXPOSE_NETWORK \
+	PW_TEST_REUSE_CONTEXT PWDEBUG PLAYWRIGHT_HTML_REPORT PLAYWRIGHT_HTML_OUTPUT_DIR
+# 本物の WASM を含む配信用のビルドを作り直してから試す（古いビルドを試さない）。
+# プレビューのサーバーも同じ npm で立てるよう、E2E_NPM で渡す
 web-e2e: build
 	$(call require,NPM)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
-	$(NPM) run e2e --prefix ./web
+	E2E_NPM="$(NPM)" $(NPM) run e2e --prefix ./web
 
 # 開発サーバーのローカルのデータ（web/.cloudflare/state）は作り直せないことがあるので残す
 web-clean:
