@@ -120,7 +120,7 @@ mutation-diff:
 	{ [ -e .git ] || { echo ".git が無いと gomu が差分でなくすべてを流す" >&2; exit 1; }; } && \
 	{ base="$$(git rev-parse --verify --quiet --end-of-options "$${MUTATION_BASE}^{commit}")" && [ -n "$$base" ] || \
 		{ echo "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
-	changed="$$(git -c core.quotePath=false diff --name-only "$$base" HEAD)" && \
+	changed="$$(git -c core.quotePath=false diff --no-renames --name-only "$$base" HEAD)" && \
 	pkgs="$$(printf '%s\n' "$$changed" | awk '/^core\// { i = index($$0, "/testdata/"); \
 		if (i) print substr($$0, 1, i - 1); else if ($$0 ~ /_test\.go$$/) { sub(/\/[^\/]*$$/, ""); print } }' | sort -u)" && \
 	{ rc=0; ran=; \

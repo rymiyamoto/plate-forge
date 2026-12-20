@@ -50,6 +50,10 @@ func checkBox(t *testing.T, b [6]float64, pos []float32) {
 	if len(pos) != 12*9 {
 		t.Fatalf("%v: len = %d, want %d", b, len(pos), 12*9)
 	}
+	// 頂点の数は決まっているので、確保は 1 回で余りなく済ませる（足りないと append が確保し直す）
+	if cap(pos) != len(pos) {
+		t.Errorf("%v: cap = %d, want %d", b, cap(pos), len(pos))
+	}
 	lo, hi := vec{b[0], b[1], b[2]}, vec{b[3], b[4], b[5]}
 	size := hi.sub(lo)
 	center := vec{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2}
