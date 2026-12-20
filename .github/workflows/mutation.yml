@@ -52,10 +52,12 @@ jobs:
             echo "HEAD がマージコミットでない（checkout の ref を確かめる）" >&2
             exit 1
           }
-      # .gomuignore で門から外れるファイルが増える PR は、mutation-ignore-reviewed のラベルで認めたときだけ通す
+      # .gomuignore で門から外れるファイルが増える PR は、mutation-ignore-reviewed のラベルを付けたときの
+      # 回だけ通す。付けた後の push（synchronize）ではラベルを見ないので、push したらラベルを外して
+      # 見直し、付け直す
       - run: make mutation-diff MUTATION_BASE=HEAD^1
         env:
-          MUTATION_ALLOW_IGNORE: ${{ contains(github.event.pull_request.labels.*.name, 'mutation-ignore-reviewed') }}
+          MUTATION_ALLOW_IGNORE: ${{ github.event.action == 'labeled' && github.event.label.name == 'mutation-ignore-reviewed' }}
 
   full:
     name: gomu (all files)

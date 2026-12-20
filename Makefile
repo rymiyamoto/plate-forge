@@ -38,11 +38,13 @@ GOMU_RUN = "$$gomu" run . --ci-mode --threshold $(MUTATION_THRESHOLD) --workers 
 # gomu の門は 1 回に流したファイルの合計の点だけを見て、ファイルごとには見ないので、
 # --ci-mode で書く mutation-report.json からファイルごとの点も同じしきい値で確かめる。
 # 点は killed ÷ (全体 − not viable) で、not viable を除くと 0 になるファイルは見ない。
-# レポートを書いたのに中身が空・files が 0 件なら、何も確かめていないので落とす
+# レポートの中身が空か files が無ければ、何も確かめられないので落とす。files が 0 件なのは、
+# 型や定数だけのファイルのように変異が 1 件も作られなかったときで、確かめるものが無いので通す
+override gomu_count_files = $(JQ) -n -r \
+	'input | if (.files | type) != "object" then error("files が無い") else .files | length end' mutation-report.json
 override gomu_low_files = $(JQ) -n -r --argjson t $(MUTATION_THRESHOLD) \
-	'input | if (.files | type) != "object" or (.files | length) == 0 then error("files が無いか 0 件") else .files[] | \
-	(.totalMutants - .notViable) as $$v | \
-	select($$v > 0 and .killedMutants * 100 < $$t * $$v) | "  \(.filePath): \(.killedMutants)/\($$v)" end' mutation-report.json
+	'input | .files[] | (.totalMutants - .notViable) as $$v | \
+	select($$v > 0 and .killedMutants * 100 < $$t * $$v) | "  \(.filePath): \(.killedMutants)/\($$v)"' mutation-report.json
 # 引数は (1) 流すディレクトリ、(2) gomu に足すフラグ。
 # 門で落ちても生き残った変異が見えるよう、レポートを出してから終了コードを返す。
 # .gomu_history.json が残っていると前回から変わっていないファイルを飛ばし、
@@ -51,7 +53,9 @@ override gomu_low_files = $(JQ) -n -r --argjson t $(MUTATION_THRESHOLD) \
 override gomu_in = (cd "$(1)" && rm -f .gomu_history.json mutation-report.txt mutation-report.json && \
 	{ r=0; $(GOMU_RUN) $(2) || r=$$?; [ ! -f mutation-report.txt ] || cat mutation-report.txt; \
 	if [ -f mutation-report.json ]; then \
-		low= && low="$$($(gomu_low_files))" || { echo "mutation-report.json からファイルごとの点を読めない" >&2; r=1; }; \
+		low= && cnt="$$($(gomu_count_files))" && \
+		{ [ "$$cnt" != 0 ] || echo "変異が 0 件だったので、ファイルごとの点は確かめない"; } && \
+		low="$$($(gomu_low_files))" || { echo "mutation-report.json からファイルごとの点を読めない" >&2; r=1; }; \
 		[ -z "$$low" ] || { echo "ファイルごとの点がしきい値 $(MUTATION_THRESHOLD)% を下回る（killed/viable）:" >&2; \
 			printf '%s\n' "$$low" >&2; r=1; }; \
 	elif [ -f mutation-report.txt ]; then echo "mutation-report.json が無く、ファイルごとの点を確かめられない" >&2; r=1; fi; \
@@ -60,15 +64,19 @@ override gomu_in = (cd "$(1)" && rm -f .gomu_history.json mutation-report.txt mu
 override test_core = (cd ./core && $(GO) test ./...)
 # 外したファイルは門に掛からないので、core ごと流しても .gomuignore で外れたことは見えない。
 # そこで HEAD の木を、HEAD の .gomuignore と base の .gomuignore のそれぞれで gomu --dry-run にかけ、
-# HEAD 側でだけ外れるファイルがあれば落とす。比べるのは core（全体版を流す所）と、変えた
-# .gomuignore のある core の下のディレクトリ（gomu は近いほうの .gomuignore だけを読むため）。
+# HEAD 側でだけ外れるファイルがあれば落とす。比べるのは、最上位（差分版を流す所）・core（全体版を
+# 流す所）・変えた .gomuignore のある core の下のディレクトリ（gomu は近いほうの .gomuignore だけを
+# 読み、パスも流した場所からの相対で比べるので、場所ごとに当たり方が変わる）。
+# 木は一時の index から checkout-index で取り出す。git archive は .gitattributes の export-ignore で
+# .gomuignore を落とせてしまい、比べる前に外れ方が変わるため。
 # 改行を含む名前の .gomuignore は ? に置き換わって base から取り出せず、そこで止まる。
 # レビューで認めたときは環境変数 MUTATION_ALLOW_IGNORE=true で通す（CI は PR のラベルから渡す）。
 # mutation-diff の中で、$$tmp・$$gomu・$$base・$$list が決まってから使う
 override ignore_check = ( \
 	echo ".gomuignore を変えたので、HEAD で外れるファイルが増えていないかを base の .gomuignore と比べる" && \
-	mkdir "$$tmp/h" "$$tmp/b" && git archive -o "$$tmp/h.tar" HEAD && \
-	tar -xf "$$tmp/h.tar" -C "$$tmp/h" && tar -xf "$$tmp/h.tar" -C "$$tmp/b" && \
+	mkdir "$$tmp/h" "$$tmp/b" && GIT_INDEX_FILE="$$tmp/index" git read-tree HEAD && \
+	GIT_INDEX_FILE="$$tmp/index" git checkout-index -a -f --prefix="$$tmp/h/" && \
+	GIT_INDEX_FILE="$$tmp/index" git checkout-index -a -f --prefix="$$tmp/b/" && \
 	[ -f "$$tmp/h/core/go.mod" ] && [ -f "$$tmp/b/core/go.mod" ] && \
 	find "$$tmp/b" -name .gomuignore -type f -exec rm -f {} + && \
 	git ls-tree -r -z --name-only "$$base" > "$$tmp/ls" && \
@@ -80,13 +88,13 @@ override ignore_check = ( \
 		git cat-file blob "$$base:$$p" > "$$tmp/b/$$p" || exit 1; \
 	done && \
 	bad= && \
-	for d in core $$(printf '%s\n' "$$list" | sed -n 's/^ignoredir //p'); do \
+	for d in . core $$(printf '%s\n' "$$list" | sed -n 's/^ignoredir //p'); do \
 		[ -d "$$tmp/h/$$d" ] || continue; \
 		for v in h b; do \
 			out="$$(cd "$$tmp/$$v/$$d" && "$$gomu" run . --dry-run --incremental=false)" || exit 1; \
 			printf '%s\n' "$$out" | sed -n 's/ ([0-9]* mutants)$$//p' | sort > "$$tmp/$$v.files" || exit 1; \
 		done; \
-		[ "$$d" != core ] || [ -s "$$tmp/b.files" ] || { echo "gomu --dry-run から core の対象を読めない" >&2; exit 1; }; \
+		case "$$d" in .|core) [ -s "$$tmp/b.files" ] || { echo "gomu --dry-run から $$d の対象を読めない" >&2; exit 1; } ;; esac; \
 		gone="$$(comm -13 "$$tmp/h.files" "$$tmp/b.files")"; \
 		[ -z "$$gone" ] || { echo "HEAD の .gomuignore で、$$d で流すときに門から外れるファイルが増えた（外すならレビューで認めてから）:" >&2; \
 			printf '%s\n' "$$gone" >&2; bad=1; }; \
