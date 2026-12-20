@@ -1,7 +1,13 @@
-// 失敗の経路ではブラウザが読み込みの失敗をコンソールに出すので、support の test（エラーを咎める）は使わない
-import { expect, test } from "@playwright/test";
-
-import { defaultPlate, expectReady, field, preview, previewName, staleNote } from "./support";
+import {
+  defaultPlate,
+  expect,
+  expectReady,
+  field,
+  preview,
+  staleNote,
+  stalePreviewName,
+  test,
+} from "./support";
 
 const loadHint = "開発中なら make web-wasm で web/public/wasm を作ってから再試行してください";
 
@@ -83,7 +89,7 @@ test("生成中にコアが落ちたら作り直し、入力を変えると戻�
     "コアの内部でエラーが起きたため作り直しました: e2e で起こした障害。入力を変えるか、再試行してください",
   );
   await expect(page.getByText(staleNote)).toBeVisible();
-  await expect(preview(page)).toHaveAccessibleName(previewName(defaultPlate));
+  await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate));
   // 作り直した Worker がもう一度 wasm_exec.js を読む
   await expect.poll(() => loads).toBe(2);
 

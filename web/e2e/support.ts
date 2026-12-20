@@ -30,6 +30,10 @@ export function previewName(p: Plate): string {
   return `プレートのプレビュー（フィラメント 1: ${p.widthMm} × ${p.heightMm} × ${p.baseMm} mm）`;
 }
 
+export function stalePreviewName(p: Plate): string {
+  return `${previewName(p)}（前の入力の結果）`;
+}
+
 export function field(page: Page, key: keyof typeof fieldLabels): Locator {
   return page.getByRole("spinbutton", { name: fieldLabels[key], exact: true });
 }
@@ -45,14 +49,15 @@ export async function expectReady(page: Page, plate: Plate = defaultPlate): Prom
   await expect(page.getByRole("alert")).toHaveCount(0);
 }
 
-// 正しく動いているときにブラウザへ出たエラーを、そのテストの失敗にする
+// ブラウザへ出たエラー（Worker の console も page に届く）を、そのテストの失敗にする。
+// コアの失敗を試すテストでも、失敗は画面で知らせ、コンソールのエラーにはならない
 export const test = base.extend<{ browserErrors: string[] }>({
   browserErrors: [
     async ({ page }, use) => {
       const errors: string[] = [];
       page.on("console", (m) => {
         if (m.type() === "error") {
-          errors.push(m.text());
+          errors.push(`${m.text()} @ ${m.location().url}`);
         }
       });
       page.on("pageerror", (e) => errors.push(e.message));

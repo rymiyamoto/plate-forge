@@ -6,6 +6,7 @@ import {
   preview,
   previewName,
   staleNote,
+  stalePreviewName,
   test,
   warningTexts,
 } from "./support";
@@ -82,6 +83,12 @@ const rows: Row[] = [
     value: "1000.1",
     want: { error: "widthMm must be between 0.1 and 1000 mm: 1000.1" },
   },
+  {
+    name: "横がベッドをわずかに超える",
+    key: "widthMm",
+    value: "180.1",
+    want: { plate: { widthMm: 180.1 }, warnings: [warningTexts.exceedsBed] },
+  },
   { name: "横が空欄", key: "widthMm", value: "", want: { error: "widthMm must be a number" } },
   {
     name: "縦がベッドちょうど",
@@ -100,6 +107,30 @@ const rows: Row[] = [
     key: "heightMm",
     value: "0",
     want: { error: "heightMm must be between 0.1 and 1000 mm: 0" },
+  },
+  {
+    name: "縦が下限より小さい",
+    key: "heightMm",
+    value: "0.09",
+    want: { error: "heightMm must be between 0.1 and 1000 mm: 0.09" },
+  },
+  {
+    name: "縦が下限",
+    key: "heightMm",
+    value: "0.1",
+    want: { plate: { heightMm: 0.1 }, warnings: [] },
+  },
+  {
+    name: "縦が上限",
+    key: "heightMm",
+    value: "1000",
+    want: { plate: { heightMm: 1000 }, warnings: [warningTexts.exceedsBed] },
+  },
+  {
+    name: "縦が上限より大きい",
+    key: "heightMm",
+    value: "1000.1",
+    want: { error: "heightMm must be between 0.1 and 1000 mm: 1000.1" },
   },
   {
     name: "土台が下限より小さい",
@@ -131,6 +162,18 @@ const rows: Row[] = [
     value: "3.1",
     want: { plate: { baseMm: 3.1 }, warnings: [warningTexts.baseTooThick] },
   },
+  {
+    name: "土台が上限",
+    key: "baseMm",
+    value: "1000",
+    want: { plate: { baseMm: 1000 }, warnings: [warningTexts.baseTooThick] },
+  },
+  {
+    name: "土台が上限より大きい",
+    key: "baseMm",
+    value: "1000.1",
+    want: { error: "baseMm must be between 0.1 and 1000 mm: 1000.1" },
+  },
   { name: "盛り上げなし", key: "raiseMm", value: "0", want: { plate: {}, warnings: [] } },
   {
     name: "盛り上げが 0 と下限のあいだ",
@@ -149,13 +192,14 @@ const rows: Row[] = [
 ];
 
 for (const { name, key, value, want } of rows) {
-  test(`入力の検査: ${name}（${value || "空欄"}）`, async ({ page }) => {
+  test(`入力の検査: ${name}${value === "" ? "" : `（${value}）`}`, async ({ page }) => {
     await page.goto("/");
     await expectReady(page);
     // 結果が既定と変わらない行でも応答を待てるよう、どの欄でも受け付けない値で先にエラーを出しておく
     await field(page, key).fill("-1");
     await expect(page.getByRole("alert")).toContainText(`${key} must be`);
     await expect(page.getByText(staleNote)).toBeVisible();
+    await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate));
 
     await field(page, key).fill(value);
     if ("error" in want) {
@@ -163,6 +207,8 @@ for (const { name, key, value, want } of rows) {
         `generate: invalid params: ${want.error}`,
       );
       await expect(page.getByText(staleNote)).toBeVisible();
+      await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate));
+      await expect(page.getByRole("listitem")).toHaveCount(0);
       // 入力の誤りは同じ入力で再試行しても変わらないので、再試行を出さない
       await expect(page.getByRole("button", { name: "再試行" })).toHaveCount(0);
       return;
@@ -183,7 +229,25 @@ test("受け付けない値を正しい値に戻すと、エラーが消えて�
   // 横が受け付けない値のままなので、別の欄を変えてもエラーは続く
   await expect(page.getByRole("alert")).toContainText(widthError);
   await expect(page.getByText(staleNote)).toBeVisible();
+  await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate));
   await field(page, "widthMm").fill("120");
   await expectReady(page, { ...defaultPlate, widthMm: 120, heightMm: 50 });
   await expect(page.getByText(staleNote)).toHaveCount(0);
+});
+
+test("警告の出ていた結果が古くなったら、警告も消す", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  await field(page, "widthMm").fill("181");
+  await expectReady(page, { ...defaultPlate, widthMm: 181 });
+  await expect(page.getByRole("listitem")).toHaveText([warningTexts.exceedsBed]);
+  // 横の警告は前の入力のものなので、別の欄の誤りで結果が古くなったら出さない
+  await field(page, "heightMm").fill("0");
+  await expect(page.getByRole("alert")).toContainText(
+    "heightMm must be between 0.1 and 1000 mm: 0",
+  );
+  await expect(preview(page)).toHaveAccessibleName(
+    stalePreviewName({ ...defaultPlate, widthMm: 181 }),
+  );
+  await expect(page.getByRole("listitem")).toHaveCount(0);
 });
