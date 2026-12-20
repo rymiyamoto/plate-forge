@@ -24,3 +24,5 @@ mise の設定ファイルはコマンドを動かせる。
 - `mise trust` はディレクトリ単位で覚え、取り込んだ変更で設定ファイルの中身が変わっても聞き直さずに読む。TTY の無い実行（Claude やスクリプトからの `mise exec`・`mise install`）では、聞かずに trust することもある
 - そのため、取り込む差分の mise.toml・mise.lock・mise の設定ファイルは読む（mise.lock は url と checksum が変わっていないか）。心配なら手元の全体設定（`~/.config/mise/config.toml`）の `[settings]` に `paranoid = true` を入れると、設定ファイルの中身が変わるたびに trust し直しを求められる（paranoid では `.node-version` も別に `mise trust .node-version` する）
 - CI の検査（[道具の版](tool-versions.md)の `Verify mise pins`）は、mise.toml の形・mise.lock の URL と sha256 の形・知っている名前の設定ファイルを見るが、mise が読むファイルの名前は版で増えるので網羅はできない
+
+入れ終わったら、ふだんは `make dev` で始める。ほかのターゲットは[make のターゲット](commands.md)にある。
