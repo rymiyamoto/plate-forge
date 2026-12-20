@@ -104,7 +104,7 @@ export function useCore() {
     w.onerror = (ev: ErrorEvent) => {
       if (w !== worker) return;
       ev.preventDefault();
-      const msg = ev.message || "Worker の読み込みか実行に失敗しました";
+      const msg = ev.message.trim() || "Worker の読み込みか実行に失敗しました";
       if (ready) crash(msg);
       else fail(`コアを起動できませんでした: ${msg.replace(/[。.]$/, "")}。${reloadHint}`);
     };

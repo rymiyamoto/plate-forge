@@ -304,6 +304,7 @@ describe("初期化", () => {
     { name: "句点なし", message: "読めません", want: "読めません。" },
     { name: "途中に句点", message: "a。b", want: "a。b。" },
     { name: "空", message: "", want: "Worker の読み込みか実行に失敗しました。" },
+    { name: "空白だけ", message: " ", want: "Worker の読み込みか実行に失敗しました。" },
   ])("ready の前の onerror で文が $name なら、再読み込みを勧める", ({ message, want }) => {
     const { core } = setup();
     let prevented = false;

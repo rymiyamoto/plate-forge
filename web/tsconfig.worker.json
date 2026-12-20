@@ -1,7 +1,6 @@
 {
   "extends": "@vue/tsconfig/tsconfig.json",
   "compilerOptions": {
-    // DOM と WebWorker の型は衝突する
     "lib": ["ES2022", "WebWorker"],
     "types": ["vite/client"],
     "noUnusedLocals": true,
