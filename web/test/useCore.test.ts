@@ -650,6 +650,19 @@ describe("送る要求と捨てる応答", () => {
     });
   });
 
+  it.each([{ kind: "result" }, { kind: "input-error" }] as const)(
+    "未着手が無ければ $kind で生成中を下ろす",
+    ({ kind }) => {
+      const { core } = setup();
+      last().emit({ kind: "ready", version: "v" });
+      core.generate(params(1));
+      expect(core.busy.value).toBe(true);
+      const id = lastSent().id;
+      last().emit(kind === "result" ? { kind, id, result } : { kind, id, message: "入力エラー" });
+      expect(core.busy.value).toBe(false);
+    },
+  );
+
   it("入力エラーのあとは未着手の要求を送る", () => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
