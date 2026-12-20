@@ -77,7 +77,9 @@ override no_link_under = r="$(2)" && q="$(1)" && \
 # .gomuignore のまま gomu --dry-run にかけたものと、base の .gomuignore にして生成コードも含めて
 # （--include-generated）かけたものとで比べ、HEAD 側でだけ外れるファイルがあれば落とす。
 # 生成コードの印は .gomuignore を変えなくても付けられるので、差分版では毎回確かめる。
-# 生成コードを足すときも、外れるファイルとして出るのでレビューで認める。比べるのは、最上位（差分版を流す所）・core（全体版を
+# 生成コードを足すときも、外れるファイルとして出るのでレビューで認める。
+# base の時点ですでに生成コードだったファイルは、認めて入れたものなので比べない
+# （base の木を、生成コードを含めた dry-run と含めない dry-run にかけ、その差を除く）。比べるのは、最上位（差分版を流す所）・core（全体版を
 # 流す所）・変えた .gomuignore のある core の下のディレクトリ（gomu は近いほうの .gomuignore だけを
 # 読み、パスも流した場所からの相対で比べるので、場所ごとに当たり方が変わる）。
 # 木は一時の index から checkout-index で取り出す。git archive は .gitattributes の export-ignore で
@@ -91,6 +93,8 @@ override ignore_check = ( \
 	mkdir "$$tmp/h" "$$tmp/b" && GIT_INDEX_FILE="$$tmp/index" git read-tree HEAD && \
 	GIT_INDEX_FILE="$$tmp/index" git checkout-index -a -f --prefix="$$tmp/h/" && \
 	GIT_INDEX_FILE="$$tmp/index" git checkout-index -a -f --prefix="$$tmp/b/" && \
+	mkdir "$$tmp/g" && GIT_INDEX_FILE="$$tmp/index.base" git read-tree "$$base" && \
+	GIT_INDEX_FILE="$$tmp/index.base" git checkout-index -a -f --prefix="$$tmp/g/" && \
 	[ -f "$$tmp/h/core/go.mod" ] && [ -f "$$tmp/b/core/go.mod" ] && \
 	odd="$$(find "$$tmp/h" -name .gomuignore ! -type f)" && \
 	{ [ -z "$$odd" ] || { echo "HEAD の .gomuignore に通常のファイルでないものがある:" >&2; printf '%s\n' "$$odd" >&2; exit 1; }; } && \
@@ -111,13 +115,18 @@ override ignore_check = ( \
 	for d in . core $$(printf '%s\n' "$$list" | sed -n 's/^ignoredir //p'); do \
 		$(call no_link_under,$$tmp/h,$$d); \
 		[ -d "$$tmp/h/$$d" ] || continue; \
-		for v in h b; do \
-			gen=; [ "$$v" = h ] || gen=--include-generated; \
-			out="$$(cd "$$tmp/$$v/$$d" && TMPDIR="$$tmp/t" "$$gomu" run . --dry-run --incremental=false $$gen)" || exit 1; \
-			printf '%s\n' "$$out" | sed -n 's/ ([0-9]* mutants)$$//p' | sort > "$$tmp/$$v.files" || exit 1; \
+		$(call no_link_under,$$tmp/g,$$d); \
+		for v in h b gi gn; do \
+			case "$$v" in h) w=h; gen= ;; b) w=b; gen=--include-generated ;; \
+				gi) w=g; gen=--include-generated ;; *) w=g; gen= ;; esac; \
+			if [ -d "$$tmp/$$w/$$d" ]; then \
+				out="$$(cd "$$tmp/$$w/$$d" && TMPDIR="$$tmp/t" "$$gomu" run . --dry-run --incremental=false $$gen)" || exit 1; \
+				printf '%s\n' "$$out" | sed -n 's/ ([0-9]* mutants)$$//p' | sort > "$$tmp/$$v.files" || exit 1; \
+			else : > "$$tmp/$$v.files" || exit 1; fi; \
 		done; \
 		case "$$d" in .|core) [ -s "$$tmp/b.files" ] || { echo "gomu --dry-run から $$d の対象を読めない" >&2; exit 1; } ;; esac; \
-		gone="$$(comm -13 "$$tmp/h.files" "$$tmp/b.files")"; \
+		comm -23 "$$tmp/gi.files" "$$tmp/gn.files" > "$$tmp/gen.files" || exit 1; \
+		gone="$$(comm -13 "$$tmp/h.files" "$$tmp/b.files" | comm -23 - "$$tmp/gen.files")"; \
 		[ -z "$$gone" ] || { echo "HEAD で、$$d で流すときに門から外れるファイル（.gomuignore か生成コードの印）が増えた（外すならレビューで認めてから）:" >&2; \
 			printf '%s\n' "$$gone" >&2; bad=1; }; \
 	done && { [ -z "$$bad" ] || { [ "$${MUTATION_ALLOW_IGNORE:-}" = true ] && \

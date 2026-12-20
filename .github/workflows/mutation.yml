@@ -21,7 +21,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  # ほかのラベルの付け外しの回は diff を skip するだけなので、同じ group に入ると走っている回を
+  # 取り消し、skip（成功扱い）が最新になって赤が消える。そうならないよう run_id で group を分ける
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'mutation-ignore-reviewed' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
