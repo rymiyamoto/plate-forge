@@ -43,10 +43,9 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     // 配信用のビルド（.cloudflare/output）を Workers のランタイムで開く。ビルドは make web-e2e がする
-    // 番号が使われていたら --strictPort で止まり、別のサーバーを試さない
     command: `${npm} run preview -- --host 127.0.0.1 --port ${port} --strictPort`,
     url: `${origin}/`,
-    // 別のサーバーの古いビルドを試さないよう、自分で立てたものだけを使う
+    // 別のサーバーの古いビルドを試さないよう、自分で立てたものだけを使う（番号が使われていたら --strictPort で止まる）
     reuseExistingServer: false,
   },
 });

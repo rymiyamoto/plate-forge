@@ -97,7 +97,7 @@
       }
     },
     {
-      // CI でだけ、やり直しの回数と test.only の禁止を切り替える
+      // 環境変数の CI・E2E_PORT・E2E_NPM で、やり直しの回数・ポート・npm を切り替える
       "files": ["playwright.config.ts"],
       "rules": { "node/no-process-env": "off" }
     },
