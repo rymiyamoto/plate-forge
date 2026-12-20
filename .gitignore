@@ -158,3 +158,12 @@ vite.config.ts.timestamp-*
 
 # go test -c の成果物
 /core/**/*.test
+
+# make wasm・wasm-std の成果物
+*.wasm
+/bin/
+/web/public/wasm/
+# Cloudflare
+.cloudflare
+.dev.vars
+.wrangler
