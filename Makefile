@@ -146,7 +146,7 @@ clean:
 		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
 	done
 
-# npm ci はリンク先を消し、vue-tsc・Vite は中にキャッシュを書くので、リンクなら止める
+# npm ci はリンク先を消し、Vite は中にキャッシュを書くので、リンクなら止める
 override need_installed = $(call no_link,web/node_modules) && \
 	{ [ -d web/node_modules ] || { echo "web/node_modules がない。先に make web-install を実行する" >&2; exit 1; }; }
 
