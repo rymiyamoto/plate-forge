@@ -1,5 +1,8 @@
 # commit・push の前の検査。中身は Makefile のターゲットだけにして、CI と同じものを流す。
 # 入れるのは clone のあとに 1 回 `lefthook install`（docs/setup.md）。ミューテーション・e2e・WASM は重いので CI に任せる
+# PATH の古い lefthook が先に当たったときに止める。mise.toml の lefthook と揃える
+min_version: 2.3.3
+
 # 成功したものの出力は出さず、落ちたものの出力と、何が通って何が落ちたかの一覧だけを出す
 output:
   - execution_info
