@@ -1,12 +1,18 @@
 // @vitest-environment happy-dom
+
+import { mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
-import { mount } from "@vue/test-utils";
-import type { GenerateResult } from "../src/core/types";
+
+import type { useCore } from "../src/composables/useCore";
+import type { GenerateResult, PlateParams } from "../src/core/types";
 
 const core = vi.hoisted(() => ({}) as Record<string, unknown>);
 
-vi.mock("../src/composables/useCore", () => ({ useCore: () => core }));
+vi.mock(import("../src/composables/useCore"), () => ({
+  // 使う値だけを setup で入れる
+  useCore: () => core as ReturnType<typeof useCore>,
+}));
 
 async function setup(
   stale: boolean,
@@ -17,15 +23,15 @@ async function setup(
   Object.assign(core, {
     version: ref("v"),
     result: ref(result),
-    error: ref(),
-    fatal: ref(),
+    error: ref<string>(),
+    fatal: ref<string>(),
     stale: ref(stale),
     busy: ref(false),
     retryable: ref(false),
     retrying: ref(false),
-    loadedBytes: ref(),
-    generate: vi.fn(),
-    retry: vi.fn(),
+    loadedBytes: ref<number>(),
+    generate: vi.fn<(params: PlateParams) => void>(),
+    retry: vi.fn<() => void>(),
     ...extra,
   });
   // 定数（初期値や警告の文言）も読み込み直し、ミューテーションテストの変異をテストごとに効かせる
@@ -55,7 +61,7 @@ describe("警告", () => {
     { code: "unknown_code", want: "unknown_code" },
   ])("警告 $code は「$want」と出す", async ({ code, want }) => {
     const wrapper = await setup(false, {}, [code]);
-    expect(wrapper.findAll(".warnings li").map((li) => li.text())).toEqual([want]);
+    expect(wrapper.findAll(".warnings li").map((li) => li.text())).toStrictEqual([want]);
   });
 });
 
@@ -69,14 +75,14 @@ describe("入力欄", () => {
   ])("$name は「$label」、刻み $step、初期値 $value", async ({ name, label, step, value }) => {
     const wrapper = await setup(false);
     const input = wrapper.get(`input[name=${name}]`);
-    expect(input.element.closest("label")!.textContent!.trim()).toBe(label);
+    expect(input.element.closest("label")?.textContent?.trim()).toBe(label);
     expect(input.attributes("step")).toBe(step);
     expect((input.element as HTMLInputElement).valueAsNumber).toBe(value);
   });
 
   it("入力の順は横・縦・土台・盛り上げ", async () => {
     const wrapper = await setup(false);
-    expect(wrapper.findAll("input").map((i) => i.attributes("name"))).toEqual([
+    expect(wrapper.findAll("input").map((i) => i.attributes("name"))).toStrictEqual([
       "widthMm",
       "heightMm",
       "baseMm",
@@ -87,7 +93,7 @@ describe("入力欄", () => {
   it("開いたらすぐ初期値で生成し、入力を変えたら変えた値で生成する", async () => {
     const wrapper = await setup(false);
     const generate = core.generate as ReturnType<typeof vi.fn>;
-    expect(generate.mock.calls).toEqual([
+    expect(generate.mock.calls).toStrictEqual([
       [{ widthMm: 170, heightMm: 100, baseMm: 2.6, raiseMm: 1.6 }],
     ]);
     await wrapper.get("input[name=heightMm]").setValue("120");
@@ -107,7 +113,7 @@ describe("エラーの再試行", () => {
       retryable: ref(true),
     });
     await wrapper.get("button").trigger("click");
-    expect(core.retry).toHaveBeenCalledOnce();
+    expect(core.retry).toHaveBeenCalledTimes(1);
   });
 
   it("fatal のときは、再試行できても再試行のボタンは 1 つ", async () => {

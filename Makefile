@@ -173,8 +173,13 @@ web-dev: web-wasm
 	$(need_installed) && \
 	$(NPM) run dev --prefix ./web
 
-# vize はこれらの環境変数があると型の検査器をそれに差し替えるので、引き継がない
-unexport CORSA_PATH TSGO_PATH TSRS_PATH
+# vize が結果を左右する環境変数として挙げるもの（node_modules/vize/dist/cli.mjs の TURBO_HASHED_ENV）は引き継がない。
+# 型の検査器の差し替え（CORSA・TSGO・TSRS の _PATH・_EXECUTABLE）、型の解決先や進め方（VIZE_CHECKERS など、NODE_PATH）、
+# ネイティブの読み込み（NAPI_RS_*、VIZE_ALLOW_NATIVE_VERSION_MISMATCH）を変え、型の誤りがあっても通りうる
+unexport CORSA_PATH CORSA_EXECUTABLE TSGO_PATH TSGO_EXECUTABLE TSRS_PATH TSRS_EXECUTABLE \
+	VIZE_CHECKERS VIZE_CHECK_SHARE_DECLARATIONS VIZE_RUNTIME_NODE_MODULES \
+	VIZE_VUE_PACKAGE VIZE_VUE_NAMESPACE_PACKAGE VIZE_VUE_RUNTIME_DOM_PACKAGE VIZE_VITE_PACKAGE NODE_PATH \
+	NAPI_RS_FORCE_WASI NAPI_RS_NATIVE_LIBRARY_PATH VIZE_ALLOW_NATIVE_VERSION_MISMATCH
 web-typecheck:
 	$(call require,NPM)
 	$(call require,NODE)

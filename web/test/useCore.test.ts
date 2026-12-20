@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope } from "vue";
+
 import { useCore } from "../src/composables/useCore";
 import type { PlateParams, WorkerRequest, WorkerResponse } from "../src/core/types";
 
 class FakeWorker {
   static instances: FakeWorker[] = [];
   onmessage?: (ev: { data: WorkerResponse }) => void;
-  onerror?: (ev: { message: string; preventDefault(): void }) => void;
+  // 読み込みの失敗では message の無い Event が届く
+  onerror?: (ev: { message?: string; preventDefault: () => void }) => void;
   onmessageerror?: () => void;
   posted: WorkerRequest[] = [];
   terminated = false;
@@ -30,14 +32,57 @@ const params = (widthMm: number | string): PlateParams =>
   ({ widthMm, heightMm: 100, baseMm: 2.6, raiseMm: 1.6 }) as PlateParams;
 const result = { parts: [], warnings: ["exceeds_bed"] };
 const workers = () => FakeWorker.instances;
-const last = () => workers()[workers().length - 1]!;
-const lastSent = () => last().posted[last().posted.length - 1]!;
+
+function must<T>(v: T | undefined, what: string): T {
+  if (v === undefined) {
+    throw new Error(`${what}が無い`);
+  }
+  return v;
+}
+
+const last = () => must(workers().at(-1), "Worker ");
+const lastSent = () => must(last().posted.at(-1), "送った要求");
 
 function setup() {
   const scope = effectScope();
-  const core = scope.run(() => useCore())!;
+  const core = must(
+    scope.run(() => useCore()),
+    "useCore の戻り値",
+  );
   return { core, scope };
 }
+
+function failThenFatal() {
+  const s = setup();
+  last().emit({ kind: "ready", version: "v" });
+  s.core.generate(params(200));
+  last().emit({ kind: "result", id: lastSent().id, result });
+  s.core.generate(params(""));
+  last().emit({ kind: "input-error", id: lastSent().id, message: "bad" });
+  last().onerror?.({ message: "boom", preventDefault() {} });
+  return s.core;
+}
+
+function retryBeforeReady() {
+  const s = setup();
+  last().emit({ kind: "ready", version: "v" });
+  s.core.generate(params(1));
+  last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+  s.core.retry();
+  expect(s.core.retrying.value).toBe(true);
+  return s;
+}
+
+const inputError = () =>
+  last().emit({
+    kind: "input-error",
+    id: lastSent().id,
+    message: "generate: invalid params: widthMm is out of range",
+  });
+const panicThenReady = () => {
+  last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+  last().emit({ kind: "ready", version: "v" });
+};
 
 beforeEach(() => {
   FakeWorker.instances = [];
@@ -56,13 +101,13 @@ describe("要求の送り方", () => {
     core.generate(params(1));
     expect(last().posted).toHaveLength(0);
     last().emit({ kind: "ready", version: "v" });
-    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toEqual([1]);
+    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toStrictEqual([1]);
     core.generate(params(2));
     core.generate(params(3));
     expect(last().posted).toHaveLength(1);
     last().emit({ kind: "started", id: lastSent().id });
     last().emit({ kind: "result", id: lastSent().id, result });
-    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toEqual([1, 3]);
+    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toStrictEqual([1, 3]);
     expect(core.busy.value).toBe(true);
   });
 
@@ -88,7 +133,7 @@ describe("要求の送り方", () => {
     expect(core.error.value).toBeUndefined();
     expect(core.busy.value).toBe(true);
     expect(workers()).toHaveLength(1);
-    vi.advanceTimersByTime(5_000);
+    vi.advanceTimersByTime(5000);
     expect(workers()).toHaveLength(2);
     expect(core.error.value).toContain("生成を始めなかった");
   });
@@ -106,7 +151,7 @@ describe("要求の送り方", () => {
     core.generate(params(1));
     last().emit({ kind: "panic", id: lastSent().id, message: "boom" });
     const errorBefore = core.error.value;
-    fire(workers()[0]!);
+    fire(must(workers()[0], "最初の Worker "));
     expect(workers()).toHaveLength(2);
     expect(core.fatal.value).toBeUndefined();
     expect(core.error.value).toBe(errorBefore);
@@ -146,7 +191,7 @@ describe("作り直し", () => {
     expect(core.error.value).toContain("作り直しました");
     expect(core.stale.value).toBe(false);
     last().emit({ kind: "ready", version: "v" });
-    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toEqual([5]);
+    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toStrictEqual([5]);
   });
 
   it("落ちた入力と同じ未着手の要求は送らない", () => {
@@ -174,7 +219,7 @@ describe("作り直し", () => {
 describe.each([
   {
     name: "started を待つ 5 秒",
-    ms: 5_000,
+    ms: 5000,
     arrange: (core: ReturnType<typeof useCore>) => {
       last().emit({ kind: "ready", version: "v" });
       core.generate(params(1));
@@ -190,7 +235,7 @@ describe.each([
     arrange: (core: ReturnType<typeof useCore>) => {
       last().emit({ kind: "ready", version: "v" });
       core.generate(params(1));
-      vi.advanceTimersByTime(4_000);
+      vi.advanceTimersByTime(4000);
       last().emit({ kind: "started", id: lastSent().id });
     },
     advance: (ms: number) => vi.advanceTimersByTime(ms),
@@ -243,7 +288,7 @@ describe("メインスレッドが塞がったときのタイマー", () => {
     { delay: 50, reviewed: false },
     { delay: 51, reviewed: true },
     { delay: 100, reviewed: true },
-    { delay: 7_000, reviewed: true },
+    { delay: 7000, reviewed: true },
   ])(
     "$delay ms 遅れたとき、見直して見直しのあいだの started を受けるのは $reviewed",
     ({ delay, reviewed }) => {
@@ -251,11 +296,13 @@ describe("メインスレッドが塞がったときのタイマー", () => {
       last().emit({ kind: "ready", version: "v" });
       core.generate(params(1));
       vi.setSystemTime(Date.now() + delay);
-      vi.advanceTimersByTime(5_000);
+      vi.advanceTimersByTime(5000);
       expect(workers()).toHaveLength(reviewed ? 1 : 2);
-      if (!reviewed) return;
+      if (!reviewed) {
+        return;
+      }
       last().emit({ kind: "started", id: lastSent().id });
-      vi.advanceTimersByTime(1_000);
+      vi.advanceTimersByTime(1000);
       expect(workers()).toHaveLength(1);
       expect(core.busy.value).toBe(true);
     },
@@ -271,8 +318,8 @@ describe("メインスレッドが塞がったときのタイマー", () => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(1));
-    vi.setSystemTime(Date.now() + 7_000);
-    vi.advanceTimersByTime(5_000);
+    vi.setSystemTime(Date.now() + 7000);
+    vi.advanceTimersByTime(5000);
     vi.advanceTimersByTime(wait);
     expect(workers()).toHaveLength(cut ? 2 : 1);
   });
@@ -294,7 +341,7 @@ describe("初期化", () => {
     expect(core.loadedBytes.value).toBe(1024);
     vi.advanceTimersByTime(14_000);
     expect(core.fatal.value).toBeUndefined();
-    vi.advanceTimersByTime(1_000);
+    vi.advanceTimersByTime(1000);
     expect(core.fatal.value).toContain("15 秒進まなかった");
     expect(last().terminated).toBe(true);
   });
@@ -307,11 +354,16 @@ describe("初期化", () => {
     { name: "途中に句点", message: "a。b", want: "a。b。" },
     { name: "空", message: "", want: "Worker の読み込みか実行に失敗しました。" },
     { name: "空白だけ", message: " ", want: "Worker の読み込みか実行に失敗しました。" },
+    {
+      name: "無い（ただの Event）",
+      message: undefined,
+      want: "Worker の読み込みか実行に失敗しました。",
+    },
   ])("ready の前の onerror で文が $name なら、再読み込みを勧める", ({ message, want }) => {
     const { core } = setup();
     let prevented = false;
     last().onerror?.({
-      message,
+      ...(message === undefined ? {} : { message }),
       preventDefault() {
         prevented = true;
       },
@@ -324,17 +376,6 @@ describe("初期化", () => {
 });
 
 describe("fatal のあいだの表示", () => {
-  function failThenFatal() {
-    const s = setup();
-    last().emit({ kind: "ready", version: "v" });
-    s.core.generate(params(200));
-    last().emit({ kind: "result", id: lastSent().id, result });
-    s.core.generate(params(""));
-    last().emit({ kind: "input-error", id: lastSent().id, message: "bad" });
-    last().onerror?.({ message: "boom", preventDefault() {} });
-    return s.core;
-  }
-
   it.each([
     {
       name: "失敗した入力のままなら失敗の文と stale を出す",
@@ -356,7 +397,9 @@ describe("fatal のあいだの表示", () => {
     },
   ])("$name", ({ next, error, stale }) => {
     const core = failThenFatal();
-    if (next !== undefined) core.generate(params(next));
+    if (next !== undefined) {
+      core.generate(params(next));
+    }
     expect(core.fatal.value).toBeDefined();
     expect(core.error.value).toBe(error);
     expect(core.stale.value).toBe(stale);
@@ -475,13 +518,13 @@ describe("panic やタイムアウトのあとの再試行", () => {
     const json = lastSent().paramsJSON;
     last().emit({ kind: "started", id: lastSent().id });
     last().emit({ kind: "panic", id: lastSent().id, message: "x" });
-    expect(core.error.value).toMatch(/入力を変えるか、再試行してください$/);
+    expect(core.error.value).toMatch(/入力を変えるか、再試行してください$/u);
     last().emit({ kind: "ready", version: "v" });
     expect(last().posted).toHaveLength(0);
     expect(core.retryable.value).toBe(true);
     core.retry();
     core.retry();
-    expect(last().posted.map((m) => m.paramsJSON)).toEqual([json]);
+    expect(last().posted.map((m) => m.paramsJSON)).toStrictEqual([json]);
     expect(core.retryable.value).toBe(false);
     expect(workers()).toHaveLength(2);
   });
@@ -507,16 +550,6 @@ describe("panic やタイムアウトのあとの再試行", () => {
     expect(core.retrying.value).toBe(false);
   });
 
-  function retryBeforeReady() {
-    const s = setup();
-    last().emit({ kind: "ready", version: "v" });
-    s.core.generate(params(1));
-    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
-    s.core.retry();
-    expect(s.core.retrying.value).toBe(true);
-    return s;
-  }
-
   it("再試行のあと作り直しの初期化が止まったら、再試行中を下ろし、fatal と前の失敗の文を出す", () => {
     const { core } = retryBeforeReady();
     vi.advanceTimersByTime(15_000);
@@ -532,7 +565,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     core.generate(params(2));
     expect(core.retrying.value).toBe(false);
     last().emit({ kind: "ready", version: "v" });
-    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toEqual([2]);
+    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toStrictEqual([2]);
   });
 
   it("再試行がまた panic になったら、再試行中を下ろしてまた再試行を出す", () => {
@@ -582,19 +615,10 @@ describe("panic やタイムアウトのあとの再試行", () => {
     expect(core.retryable.value).toBe(false);
   });
 
-  const inputError = () =>
-    last().emit({
-      kind: "input-error",
-      id: lastSent().id,
-      message: "generate: invalid params: widthMm is out of range",
-    });
-  const panicThenReady = () => {
-    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
-    last().emit({ kind: "ready", version: "v" });
-  };
   it.each([
     {
       name: "入力エラーのあと",
+      busy: false,
       arrange: (core: ReturnType<typeof useCore>) => {
         core.generate(params(1));
         inputError();
@@ -602,6 +626,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     },
     {
       name: "panic のあとの入力が入力エラーになったあと",
+      busy: false,
       arrange: (core: ReturnType<typeof useCore>) => {
         core.generate(params(1));
         panicThenReady();
@@ -611,6 +636,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     },
     {
       name: "panic のあと作り直しの ready の前に入力を変えたあと",
+      busy: false,
       arrange: (core: ReturnType<typeof useCore>) => {
         core.generate(params(1));
         last().emit({ kind: "panic", id: lastSent().id, message: "x" });
@@ -619,20 +645,22 @@ describe("panic やタイムアウトのあとの再試行", () => {
     },
     {
       name: "panic のあと作り直してから入力を変え、生成中のあいだ",
+      busy: true,
       arrange: (core: ReturnType<typeof useCore>) => {
         core.generate(params(1));
         panicThenReady();
         core.generate(params(2));
       },
     },
-  ])("$name は再試行を出さず、retry しても送らない", ({ arrange }) => {
+  ])("$name は再試行を出さず、retry しても送らない（生成中は $busy）", ({ arrange, busy }) => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
     arrange(core);
+    expect(core.busy.value).toBe(busy);
     expect(core.retryable.value).toBe(false);
     const sent = workers().map((w) => w.posted.length);
     core.retry();
-    expect(workers().map((w) => w.posted.length)).toEqual(sent);
+    expect(workers().map((w) => w.posted.length)).toStrictEqual(sent);
     expect(core.retrying.value).toBe(false);
   });
 });
@@ -640,10 +668,10 @@ describe("panic やタイムアウトのあとの再試行", () => {
 describe("送る要求と捨てる応答", () => {
   it("Worker は core.worker.ts から作り、generate の要求を送る", () => {
     const { core } = setup();
-    expect(last().url).toMatch(/\/worker\/core\.worker\.ts$/);
+    expect(last().url).toMatch(/\/worker\/core\.worker\.ts$/u);
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(1));
-    expect(lastSent()).toEqual({
+    expect(lastSent()).toStrictEqual({
       kind: "generate",
       id: lastSent().id,
       paramsJSON: JSON.stringify(params(1)),
@@ -657,7 +685,7 @@ describe("送る要求と捨てる応答", () => {
       last().emit({ kind: "ready", version: "v" });
       core.generate(params(1));
       expect(core.busy.value).toBe(true);
-      const id = lastSent().id;
+      const { id } = lastSent();
       last().emit(kind === "result" ? { kind, id, result } : { kind, id, message: "入力エラー" });
       expect(core.busy.value).toBe(false);
     },
@@ -669,7 +697,7 @@ describe("送る要求と捨てる応答", () => {
     core.generate(params(1));
     core.generate(params(2));
     last().emit({ kind: "input-error", id: lastSent().id, message: "入力エラー" });
-    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toEqual([1, 2]);
+    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toStrictEqual([1, 2]);
   });
 
   // 済んだ要求の応答がもう一度届いても、処理できない応答として作り直さない
@@ -679,7 +707,7 @@ describe("送る要求と捨てる応答", () => {
       const { core } = setup();
       last().emit({ kind: "ready", version: "v" });
       core.generate(params(1));
-      const id = lastSent().id;
+      const { id } = lastSent();
       last().emit({ kind: "result", id, result });
       last().emit(
         kind === "result"

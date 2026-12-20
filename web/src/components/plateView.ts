@@ -13,7 +13,9 @@ export function framing(
   box: THREE.Box3,
   fovDeg: number,
 ): { position: THREE.Vector3; target: THREE.Vector3 } | undefined {
-  if (box.isEmpty()) return undefined;
+  if (box.isEmpty()) {
+    return undefined;
+  }
   const sphere = box.getBoundingSphere(new THREE.Sphere());
   const dist = sphere.radius / Math.sin(THREE.MathUtils.degToRad(fovDeg / 2));
   const dir = new THREE.Vector3(0, -1, 1).normalize();

@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { mount } from "@vue/test-utils";
 import * as THREE from "three";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import PlatePreview from "../src/components/PlatePreview.vue";
 import { aspect, framing, partColor } from "../src/components/plateView";
 import type { PlatePart } from "../src/core/types";
@@ -10,14 +12,14 @@ const gl = vi.hoisted(() => ({
   // 投げる値。undefined なら作れる
   fail: undefined as unknown,
   options: undefined as unknown,
-  render: vi.fn(),
-  setSize: vi.fn(),
-  setPixelRatio: vi.fn(),
-  dispose: vi.fn(),
-  scene: undefined as import("three").Scene | undefined,
-  camera: undefined as import("three").PerspectiveCamera | undefined,
+  render: vi.fn<() => void>(),
+  setSize: vi.fn<(w: number, h: number) => void>(),
+  setPixelRatio: vi.fn<(r: number) => void>(),
+  dispose: vi.fn<() => void>(),
+  scene: undefined as THREE.Scene | undefined,
+  camera: undefined as THREE.PerspectiveCamera | undefined,
   controls: undefined as
-    | { dispatchEvent(e: { type: "change" }): void; dispose(): void }
+    | { dispatchEvent: (e: { type: "change" }) => void; dispose: () => void }
     | undefined,
   observed: [] as Element[],
   disconnected: 0,
@@ -25,12 +27,14 @@ const gl = vi.hoisted(() => ({
 }));
 
 // happy-dom には WebGL がないので、描画するところだけ偽物にする
-vi.mock("three", async (importOriginal) => {
-  const three = await importOriginal<typeof import("three")>();
+vi.mock(import("three"), async (importOriginal) => {
+  const three = await importOriginal<typeof THREE>();
   class WebGLRenderer {
     domElement = document.createElement("canvas");
     constructor(options: unknown) {
-      if (gl.fail !== undefined) throw gl.fail;
+      if (gl.fail !== undefined) {
+        throw gl.fail;
+      }
       gl.options = options;
     }
     setPixelRatio(r: number) {
@@ -48,18 +52,18 @@ vi.mock("three", async (importOriginal) => {
       gl.dispose();
     }
   }
-  return { ...three, WebGLRenderer };
+  return { ...three, WebGLRenderer: WebGLRenderer as unknown as typeof three.WebGLRenderer };
 });
 
-vi.mock("three/addons/controls/OrbitControls.js", async (importOriginal) => {
-  const mod = await importOriginal<typeof import("three/addons/controls/OrbitControls.js")>();
+vi.mock(import("three/addons/controls/OrbitControls.js"), async (importOriginal) => {
+  const mod = await importOriginal();
   class OrbitControls extends mod.OrbitControls {
     constructor(...args: ConstructorParameters<typeof mod.OrbitControls>) {
       super(...args);
       gl.controls = this as unknown as typeof gl.controls;
     }
   }
-  return { OrbitControls };
+  return { OrbitControls: OrbitControls as typeof mod.OrbitControls };
 });
 
 beforeEach(() => {
@@ -72,12 +76,14 @@ beforeEach(() => {
   gl.observed = [];
   gl.disconnected = 0;
   gl.resize = undefined;
-  for (const f of [gl.render, gl.setSize, gl.setPixelRatio, gl.dispose]) f.mockClear();
+  for (const f of [gl.render, gl.setSize, gl.setPixelRatio, gl.dispose]) {
+    f.mockClear();
+  }
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      constructor(cb: () => void) {
-        gl.resize = cb;
+      constructor(onResize: () => void) {
+        gl.resize = onResize;
       }
       observe(el: Element) {
         gl.observed.push(el);
@@ -111,9 +117,30 @@ function setup(parts: PlatePart[] = [], stale = false) {
   return { wrapper, canvas };
 }
 
+function must<T>(v: T | undefined, what: string): T {
+  if (v === undefined) {
+    throw new Error(`${what}がない`);
+  }
+  return v;
+}
+
+const scene = () => must(gl.scene, "描いたシーン");
+const camera = () => must(gl.camera, "描いたカメラ");
+const controls = () => must(gl.controls, "視点の操作");
+
 function meshes(): THREE.Mesh[] {
-  const group = gl.scene!.children.find((c) => c instanceof THREE.Group)!;
+  const group = must(
+    scene().children.find((c) => c instanceof THREE.Group),
+    "部品のグループ",
+  );
   return group.children as THREE.Mesh[];
+}
+
+function bedGrid() {
+  return must(
+    scene().children.find((c) => c instanceof THREE.GridHelper),
+    "ベッドの格子",
+  );
 }
 
 describe("色・視点・縦横比", () => {
@@ -138,9 +165,9 @@ describe("色・視点・縦横比", () => {
   ])("画角 $fov 度で中心 $center・一辺 $size の箱を斜め上から収める", ({ fov, center, size }) => {
     const c = new THREE.Vector3(...center);
     const box = new THREE.Box3().setFromCenterAndSize(c, new THREE.Vector3(size, size, size));
-    const view = framing(box, fov)!;
+    const view = must(framing(box, fov), "視点");
     const dist = (Math.sqrt(3) * size) / 2 / Math.sin(((fov / 2) * Math.PI) / 180);
-    expect(view.target.toArray()).toEqual(c.toArray());
+    expect(view.target.toArray()).toStrictEqual(c.toArray());
     const off = view.position.clone().sub(c);
     expect(off.x).toBeCloseTo(0);
     expect(off.y).toBeCloseTo(-dist / Math.SQRT2);
@@ -161,30 +188,36 @@ describe("色・視点・縦横比", () => {
 describe("描画", () => {
   it("ベッドは 180 mm 四方で 10 mm ごとの格子を XY 平面に敷き、カメラの上は Z", () => {
     setup();
-    const grid = gl.scene!.children.find((c) => c instanceof THREE.GridHelper)!;
+    const grid = bedGrid();
     const box = new THREE.Box3().setFromObject(grid);
     expect(box.max.x - box.min.x).toBeCloseTo(180);
     expect(box.max.y - box.min.y).toBeCloseTo(180);
     expect(box.max.z - box.min.z).toBeCloseTo(0);
     // 線は縦横 19 本ずつ、1 本 2 頂点
     expect(grid.geometry.getAttribute("position").count).toBe(19 * 2 * 2);
-    expect(gl.camera!.up.toArray()).toEqual([0, 0, 1]);
+    expect(camera().up.toArray()).toStrictEqual([0, 0, 1]);
+  });
+
+  it("空と地面からの光と、斜め上からの光で照らす", () => {
+    setup();
+    const lights = scene().children.filter((c) => c instanceof THREE.Light);
+    expect(lights.map((l) => l.type)).toStrictEqual(["HemisphereLight", "DirectionalLight"]);
   });
 
   it("滑らかに描き、画面の画素の比で描く", () => {
     vi.stubGlobal("devicePixelRatio", 2);
     setup();
-    expect(gl.options).toEqual({ antialias: true });
+    expect(gl.options).toStrictEqual({ antialias: true });
     expect(gl.setPixelRatio).toHaveBeenCalledWith(2);
   });
 
   it("部品ごとに名前と色を付けたメッシュを作る", () => {
     setup([part("base", 1), part("raise", 2), part("other", 9)]);
-    expect(meshes().map((m) => m.name)).toEqual(["base", "raise", "other"]);
-    expect(meshes().map((m) => (m.material as THREE.MeshStandardMaterial).color.getHex())).toEqual([
-      0xf2f2f2, 0x2b6cb0, 0x888888,
-    ]);
-    const geometry = meshes()[0]!.geometry;
+    expect(meshes().map((m) => m.name)).toStrictEqual(["base", "raise", "other"]);
+    expect(
+      meshes().map((m) => (m.material as THREE.MeshStandardMaterial).color.getHex()),
+    ).toStrictEqual([0xf2f2f2, 0x2b6cb0, 0x888888]);
+    const [{ geometry }] = meshes();
     expect(geometry.getAttribute("position").itemSize).toBe(3);
     expect(geometry.getAttribute("position").count).toBe(6);
     expect(geometry.getAttribute("normal")).toBeDefined();
@@ -192,15 +225,15 @@ describe("描画", () => {
 
   it("部品が変わったら前のメッシュを捨てて作り直し、描き直す", async () => {
     const { wrapper } = setup([part("base", 1)]);
-    const old = meshes()[0]!;
+    const [old] = meshes();
     const disposed: string[] = [];
     old.geometry.addEventListener("dispose", () => disposed.push("geometry"));
     (old.material as THREE.Material).addEventListener("dispose", () => disposed.push("material"));
     gl.render.mockClear();
     await wrapper.setProps({ parts: [part("raise", 2)] });
-    expect(disposed).toEqual(["geometry", "material"]);
-    expect(meshes().map((m) => m.name)).toEqual(["raise"]);
-    expect(gl.render).toHaveBeenCalled();
+    expect(disposed).toStrictEqual(["geometry", "material"]);
+    expect(meshes().map((m) => m.name)).toStrictEqual(["raise"]);
+    expect(gl.render).toHaveBeenCalledWith();
   });
 
   it.each([
@@ -208,54 +241,58 @@ describe("描画", () => {
     { name: "空のあとで部品が届く", empty: true },
   ])("$name とき、部品が届いた最初の 1 回だけ視点を合わせる", async ({ empty }) => {
     const { wrapper } = setup(empty ? [] : [part("base", 1, 10)]);
+    // 空で始めたときは、部品が届いて初めて視点が動く
+    const before = camera().position.clone();
     if (empty) {
-      const before = gl.camera!.position.clone();
       await wrapper.setProps({ parts: [part("base", 1, 10)] });
-      expect(gl.camera!.position.equals(before)).toBe(false);
     }
-    const want = framing(new THREE.Box3().setFromObject(meshes()[0]!), gl.camera!.fov)!;
-    expect(gl.camera!.position.distanceTo(want.position)).toBeCloseTo(0);
+    expect(camera().position.equals(before)).toBe(!empty);
+    const want = must(
+      framing(new THREE.Box3().setFromObject(meshes()[0] as THREE.Mesh), camera().fov),
+      "視点",
+    );
+    expect(camera().position.distanceTo(want.position)).toBeCloseTo(0);
     await wrapper.setProps({ parts: [part("base", 1, 100)] });
-    expect(gl.camera!.position.distanceTo(want.position)).toBeCloseTo(0);
+    expect(camera().position.distanceTo(want.position)).toBeCloseTo(0);
   });
 
   it("視点を動かしたら描き直す", () => {
     setup();
     gl.render.mockClear();
-    gl.controls!.dispatchEvent({ type: "change" });
-    expect(gl.render).toHaveBeenCalledOnce();
+    controls().dispatchEvent({ type: "change" });
+    expect(gl.render).toHaveBeenCalledTimes(1);
   });
 
   it("入れ物の大きさに合わせ、大きさが変わったら合わせ直す", () => {
     const { wrapper } = setup();
     const el = wrapper.element as HTMLElement;
-    expect(gl.observed).toEqual([el]);
+    expect(gl.observed).toStrictEqual([el]);
     expect(gl.setSize).toHaveBeenCalledWith(0, 0);
     Object.defineProperty(el, "clientWidth", { value: 400 });
     Object.defineProperty(el, "clientHeight", { value: 200 });
     gl.render.mockClear();
-    gl.resize!();
+    must(gl.resize, "大きさの通知")();
     expect(gl.setSize).toHaveBeenLastCalledWith(400, 200);
-    expect(gl.camera!.aspect).toBe(2);
+    expect(camera().aspect).toBe(2);
     // 縦横比を射影に反映している
-    const m = gl.camera!.projectionMatrix.elements;
-    expect(m[0]).toBeCloseTo(m[5]! / 2);
-    expect(gl.render).toHaveBeenCalledOnce();
+    const m = camera().projectionMatrix.elements;
+    expect(m[0]).toBeCloseTo(must(m[5], "射影の要素") / 2);
+    expect(gl.render).toHaveBeenCalledTimes(1);
   });
 
-  it("外したら片付け、そのあとに大きさの通知が来ても何もしない", () => {
+  it("外したらメッシュ・ベッド・操作・監視・描画を片付け、そのあとの知らせでは何もしない", () => {
     const { wrapper, canvas } = setup([part("base", 1)]);
     const disposed: string[] = [];
-    meshes()[0]!.geometry.addEventListener("dispose", () => disposed.push("mesh"));
-    const grid = gl.scene!.children.find((c) => c instanceof THREE.GridHelper)!;
-    grid.geometry.addEventListener("dispose", () => disposed.push("bed"));
-    const controlsDispose = vi.spyOn(gl.controls!, "dispose");
+    const [mesh] = meshes();
+    mesh?.geometry.addEventListener("dispose", () => disposed.push("mesh"));
+    bedGrid().geometry.addEventListener("dispose", () => disposed.push("bed"));
+    const controlsDispose = vi.spyOn(controls(), "dispose");
     wrapper.unmount();
-    expect(disposed).toEqual(["mesh", "bed"]);
+    expect(disposed).toStrictEqual(["mesh", "bed"]);
     expect(meshes()).toHaveLength(0);
-    expect(controlsDispose).toHaveBeenCalledOnce();
+    expect(controlsDispose).toHaveBeenCalledTimes(1);
     expect(gl.disconnected).toBe(1);
-    expect(gl.dispose).toHaveBeenCalledOnce();
+    expect(gl.dispose).toHaveBeenCalledTimes(1);
     // 外したあとはコンテキストの知らせを受けない
     canvas.dispatchEvent(new Event("webglcontextlost"));
     expect(vi.getTimerCount()).toBe(0);
@@ -263,7 +300,7 @@ describe("描画", () => {
     canvas.dispatchEvent(new Event("webglcontextrestored"));
     expect(gl.render).not.toHaveBeenCalled();
     gl.setSize.mockClear();
-    expect(() => gl.resize!()).not.toThrow();
+    expect(must(gl.resize, "大きさの通知")).not.toThrow();
     expect(gl.setSize).not.toHaveBeenCalled();
   });
 
@@ -308,8 +345,8 @@ describe("WebGL のコンテキスト", () => {
 
   it.each([
     { elapsed: 0, hint: false },
-    { elapsed: 5_000, hint: false },
-    { elapsed: 9_999, hint: false },
+    { elapsed: 5000, hint: false },
+    { elapsed: 9999, hint: false },
     { elapsed: 10_000, hint: true },
     { elapsed: 10_001, hint: true },
   ])("失われて $elapsed ms で再読み込みを勧めるのは $hint", async ({ elapsed, hint }) => {
@@ -330,9 +367,9 @@ describe("WebGL のコンテキスト", () => {
     async ({ elapsed, hint }) => {
       const { wrapper, canvas } = setup();
       canvas.dispatchEvent(new Event("webglcontextlost"));
-      vi.advanceTimersByTime(5_000);
+      vi.advanceTimersByTime(5000);
       canvas.dispatchEvent(new Event("webglcontextlost"));
-      vi.advanceTimersByTime(elapsed - 5_000);
+      vi.advanceTimersByTime(elapsed - 5000);
       await wrapper.vm.$nextTick();
       expect(wrapper.text().includes("ページを再読み込みしてください")).toBe(hint);
     },
@@ -344,7 +381,7 @@ describe("WebGL のコンテキスト", () => {
     gl.render.mockClear();
     canvas.dispatchEvent(new Event("webglcontextrestored"));
     await wrapper.vm.$nextTick();
-    expect(gl.render).toHaveBeenCalled();
+    expect(gl.render).toHaveBeenCalledWith();
     expect(wrapper.find(".stale-note").exists()).toBe(false);
     vi.advanceTimersByTime(60_000);
     canvas.dispatchEvent(new Event("webglcontextlost"));

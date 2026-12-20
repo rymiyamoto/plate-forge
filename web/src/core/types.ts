@@ -27,12 +27,12 @@ export interface GenerateResult {
   warnings: string[];
 }
 
-export type WorkerRequest = {
+export interface WorkerRequest {
   kind: "generate";
   id: number;
   paramsJSON: string;
   svg?: Uint8Array;
-};
+}
 
 export type WorkerResponse =
   | { kind: "ready"; version: string }

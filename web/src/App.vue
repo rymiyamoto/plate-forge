@@ -2,7 +2,8 @@
 import { reactive, watch } from "vue";
 import PlatePreview from "./components/PlatePreview.vue";
 import { useCore } from "./composables/useCore";
-import { defaultParams, warningMessages, type PlateParams } from "./core/types";
+import { defaultParams, warningMessages } from "./core/types";
+import type { PlateParams } from "./core/types";
 
 const params = reactive<PlateParams>({ ...defaultParams });
 const {

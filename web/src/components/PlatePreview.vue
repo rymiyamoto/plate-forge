@@ -25,14 +25,14 @@ scene.background = new THREE.Color(0xe9edf2);
 // コアは Z が上。y と z を入れ替えると鏡映になるので、座標は変えずカメラの上を Z にする
 const camera = new THREE.PerspectiveCamera(40, 1, 1, 5000);
 camera.up.set(0, 0, 1);
-// 部品が届くまでの視点と光は見た目の調整で、値を固定するテストは仕様を表さない
-// Stryker disable all
+// 部品が届くまでの視点と光の向きは見た目の調整で、値を固定するテストは仕様を表さない
+// Stryker disable next-line UnaryOperator
 camera.position.set(0, -220, 200);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+// Stryker disable next-line UnaryOperator
 sun.position.set(100, -150, 300);
 scene.add(sun);
-// Stryker restore all
 // XZ 平面に敷かれるので、Z が上のコアに合わせて回す
 const bed = new THREE.GridHelper(bedMm, bedMm / 10, 0x8c959f, 0xc8d1da);
 bed.rotation.x = Math.PI / 2;
@@ -52,7 +52,9 @@ function render() {
 
 function frame() {
   const view = framing(new THREE.Box3().setFromObject(meshes), camera.fov);
-  if (!view) return;
+  if (!view) {
+    return;
+  }
   camera.position.copy(view.position);
   controls?.target.copy(view.target);
   controls?.update();
@@ -77,7 +79,9 @@ function rebuild(next: PlatePart[]) {
     mesh.name = part.name;
     meshes.add(mesh);
   }
-  if (!framed) frame();
+  if (!framed) {
+    frame();
+  }
   render();
 }
 
@@ -97,7 +101,9 @@ function onContextRestored() {
 
 function resize() {
   const el = container.value;
-  if (!el || !renderer) return;
+  if (!el || !renderer) {
+    return;
+  }
   const { clientWidth: w, clientHeight: h } = el;
   renderer.setSize(w, h);
   camera.aspect = aspect(w, h);
@@ -106,15 +112,19 @@ function resize() {
 }
 
 onMounted(() => {
-  const el = container.value!;
+  const el = container.value;
+  // マウントの後なのでテンプレートの ref は入っている。型の上で undefined を外す
+  if (!el) {
+    return;
+  }
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true });
-  } catch (e) {
-    webglError.value = `3D の表示（WebGL）を使えません: ${e instanceof Error ? e.message : String(e)}`;
+  } catch (error) {
+    webglError.value = `3D の表示（WebGL）を使えません: ${error instanceof Error ? error.message : String(error)}`;
     return;
   }
   renderer.setPixelRatio(window.devicePixelRatio);
-  el.appendChild(renderer.domElement);
+  el.append(renderer.domElement);
   renderer.domElement.addEventListener("webglcontextlost", onContextLost);
   renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
   controls = new OrbitControls(camera, renderer.domElement);

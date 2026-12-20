@@ -1,4 +1,5 @@
 import { computed, onScopeDispose, ref, shallowRef } from "vue";
+
 import type { GenerateResult, PlateParams, WorkerRequest, WorkerResponse } from "../core/types";
 
 // Worker から何も届かない時間で数え、progress が届くたびに数え直す
@@ -6,7 +7,7 @@ const initIdleTimeoutMs = 15_000;
 // 約 50 kbit/s でも 5 分で約 1.8 MiB 読める
 const initTotalTimeoutMs = 5 * 60_000;
 // Worker は onmessage の最初で started を送るので、遅れるのは Worker のイベントループが generate の外で塞がっているとき
-const startTimeoutMs = 5_000;
+const startTimeoutMs = 5000;
 // started から数える（Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）
 const generateTimeoutMs = 10_000;
 // 期限から lateThresholdMs より遅れたらメインスレッドが塞がっていたとみなし、1 回だけ見直す。
@@ -14,7 +15,7 @@ const generateTimeoutMs = 10_000;
 const lateThresholdMs = 50;
 const reviewDelayMs = 200;
 
-function setDeadline(ms: number, onExpire: () => void): { cancel(): void } {
+function setDeadline(ms: number, onExpire: () => void): { cancel: () => void } {
   const due = Date.now() + ms;
   let reviewed = false;
   let id: ReturnType<typeof setTimeout>;
@@ -40,7 +41,7 @@ interface Request {
 
 interface Running extends Request {
   id: number;
-  timer?: { cancel(): void };
+  timer?: { cancel: () => void };
 }
 
 // 送る要求は同時に 1 件、未着手は最新の 1 件だけ持つ。実行中の要求はタイムアウトのときだけ止める
@@ -61,7 +62,9 @@ export function useCore() {
   const retrying = ref(false);
   // fatal のあいだは要求が送られず失敗の文が消えないので、別の入力に変えたら出さない
   const error = computed(() => {
-    if (retrying.value || (fatal.value && failedJSON.value !== latestJSON.value)) return undefined;
+    if (retrying.value || (fatal.value && failedJSON.value !== latestJSON.value)) {
+      return;
+    }
     return lastError.value;
   });
   const stale = computed(
@@ -80,8 +83,8 @@ export function useCore() {
 
   let worker: Worker | undefined;
   let ready = false;
-  let initTimer: { cancel(): void } | undefined;
-  let initTotalTimer: { cancel(): void } | undefined;
+  let initTimer: { cancel: () => void } | undefined;
+  let initTotalTimer: { cancel: () => void } | undefined;
   let running: Running | undefined;
   let pending: Request | undefined;
   // 同じ panic やタイムアウトを繰り返さないよう、作り直しの原因になった入力は送り直さない
@@ -94,22 +97,32 @@ export function useCore() {
     const w = new Worker(new URL("../worker/core.worker.ts", import.meta.url));
     worker = w;
     w.onmessage = (ev: MessageEvent<WorkerResponse>) => {
-      if (w !== worker) return;
+      if (w !== worker) {
+        return;
+      }
       try {
         onMessage(ev.data);
-      } catch (e) {
-        crash(`Worker からの応答を処理できませんでした: ${String(e)}`);
+      } catch (error_) {
+        crash(`Worker からの応答を処理できませんでした: ${String(error_)}`);
       }
     };
     w.onerror = (ev: ErrorEvent) => {
-      if (w !== worker) return;
+      if (w !== worker) {
+        return;
+      }
       ev.preventDefault();
-      const msg = ev.message.trim() || "Worker の読み込みか実行に失敗しました";
-      if (ready) crash(msg);
-      else fail(`コアを起動できませんでした: ${msg.replace(/[。.]$/, "")}。${reloadHint}`);
+      // スクリプトが 404 や MIME 違いのとき、ブラウザは message の無いただの Event を送る
+      const msg = (ev.message ?? "").trim() || "Worker の読み込みか実行に失敗しました";
+      if (ready) {
+        crash(msg);
+      } else {
+        fail(`コアを起動できませんでした: ${msg.replace(/[。.]$/u, "")}。${reloadHint}`);
+      }
     };
     w.onmessageerror = () => {
-      if (w === worker) crash("Worker からの応答を受け取れませんでした");
+      if (w === worker) {
+        crash("Worker からの応答を受け取れませんでした");
+      }
     };
     armInitTimer();
     initTotalTimer = setDeadline(initTotalTimeoutMs, () =>
@@ -155,7 +168,7 @@ export function useCore() {
     crashedJSON = running.paramsJSON;
     failedJSON.value = running.paramsJSON;
     stop();
-    lastError.value = `${message.replace(/[。.]$/, "")}。入力を変えるか、再試行してください`;
+    lastError.value = `${message.replace(/[。.]$/u, "")}。入力を変えるか、再試行してください`;
     crashed.value = true;
     retrying.value = false;
     start();
@@ -163,33 +176,45 @@ export function useCore() {
 
   function onMessage(msg: WorkerResponse) {
     switch (msg.kind) {
-      case "progress":
-        if (ready) return;
+      case "progress": {
+        if (ready) {
+          return;
+        }
         loadedBytes.value = msg.loaded;
         armInitTimer();
         return;
-      case "ready":
+      }
+      case "ready": {
         clearInitTimers();
         loadedBytes.value = undefined;
         ready = true;
         version.value = msg.version;
-        if (pending && pending.paramsJSON === crashedJSON) pending = undefined;
+        if (pending && pending.paramsJSON === crashedJSON) {
+          pending = undefined;
+        }
         crashedJSON = undefined;
         sendNext();
         return;
-      case "init-error":
+      }
+      case "init-error": {
         fail(msg.message);
         return;
-      case "started":
-        if (!running || msg.id !== running.id) return;
+      }
+      case "started": {
+        if (!running || msg.id !== running.id) {
+          return;
+        }
         running.timer?.cancel();
         running.timer = setDeadline(generateTimeoutMs, () =>
           crash(`生成が ${generateTimeoutMs / 1000} 秒で終わらなかったため止めました`),
         );
         return;
+      }
       case "result": {
         const json = running?.paramsJSON;
-        if (!finish(msg.id)) return;
+        if (!finish(msg.id)) {
+          return;
+        }
         lastError.value = undefined;
         retrying.value = false;
         result.value = msg.result;
@@ -199,7 +224,9 @@ export function useCore() {
       }
       case "input-error": {
         const json = running?.paramsJSON;
-        if (!finish(msg.id)) return;
+        if (!finish(msg.id)) {
+          return;
+        }
         failedJSON.value = json;
         lastError.value = msg.message;
         crashed.value = false;
@@ -208,18 +235,26 @@ export function useCore() {
         return;
       }
       case "panic": {
-        if (!running || msg.id !== running.id) return;
+        if (!running || msg.id !== running.id) {
+          return;
+        }
         // 文が空だと「: 。」だけが残るので、見出しだけにする
         const detail = msg.message.trim();
         const head = "コアの内部でエラーが起きたため作り直しました";
         crash(detail ? `${head}: ${detail}` : head);
         return;
       }
+      default: {
+        // 型の上では来ないが、Worker との食い違いで来たら作り直す
+        throw new Error(`知らない応答: ${JSON.stringify(msg satisfies never)}`);
+      }
     }
   }
 
   function finish(id: number): boolean {
-    if (!running || id !== running.id) return false;
+    if (!running || id !== running.id) {
+      return false;
+    }
     running.timer?.cancel();
     running = undefined;
     busy.value = false;
@@ -227,7 +262,9 @@ export function useCore() {
   }
 
   function sendNext() {
-    if (!worker || !ready || running || !pending) return;
+    if (!worker || !ready || running || !pending) {
+      return;
+    }
     const req = pending;
     pending = undefined;
     running = { ...req, id: ++lastId };
@@ -253,7 +290,9 @@ export function useCore() {
       start();
       return;
     }
-    if (!retryable.value || latestJSON.value === undefined) return;
+    if (!retryable.value || latestJSON.value === undefined) {
+      return;
+    }
     crashedJSON = undefined;
     crashed.value = false;
     retrying.value = true;
