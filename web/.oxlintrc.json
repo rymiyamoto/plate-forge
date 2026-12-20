@@ -8,5 +8,5 @@
   "env": {
     "builtin": true
   },
-  "ignorePatterns": ["dist/**", ".cloudflare/**", "public/wasm/**"]
+  "ignorePatterns": ["dist/**", ".cloudflare/**", "public/wasm/**", "reports/**", ".stryker-tmp/**"]
 }

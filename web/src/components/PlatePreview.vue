@@ -4,6 +4,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PlatePart } from "../core/types";
 
+// 既定値を変異させると、defineProps がローカルの値を参照するとして Vue のコンパイラが通らない
+// Stryker disable next-line all
 const { parts, stale = false } = defineProps<{ parts: PlatePart[]; stale?: boolean }>();
 
 const filamentColors: Record<number, number> = { 1: 0xf2f2f2, 2: 0x2b6cb0 };

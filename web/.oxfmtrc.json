@@ -6,6 +6,8 @@
     "package-lock.json",
     "dist/**",
     ".cloudflare/**",
-    "public/wasm/**"
+    "public/wasm/**",
+    "reports/**",
+    ".stryker-tmp/**"
   ]
 }

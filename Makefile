@@ -18,9 +18,13 @@ else ifeq ($(value WASM_DIR),$(WASM_DIR_WEB))
 override WASM_OUT := $(WASM_DIR_WEB)
 endif
 # $ を含む値は展開すると別のコマンドが走りうるので、展開する前に止める
-ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)$(value NPM)),)
-$(error GO・GO_TEST_FLAGS・TINYGO・NODE・NPM に $$ は使えない)
+ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)$(value NPM)$(value MUTATION_BASE)),)
+$(error GO・GO_TEST_FLAGS・TINYGO・NODE・NPM・MUTATION_BASE に $$ は使えない)
 endif
+# 差分版で比べるコミット。値をレシピに展開せず、環境変数としてシェルに渡す
+export MUTATION_BASE
+# 外から渡ると web-mutation が全体でなくその一覧だけを流すので、web-mutation-diff の中でだけ置く
+unexport STRYKER_MUTATE
 
 # 守りの補助は引数や make -e で差し替えられないよう override にする
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
@@ -51,7 +55,7 @@ override fresh = newer="$$(find core \( -type d -o \( -name '*.go' ! -name '*_te
 	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
 .PHONY: lint fmt vet go-build test wasm wasm-std smoke smoke-std clean \
-	web-install web-wasm web-dev web-typecheck web-lint web-fmt web-fmt-check web-test build web-preview web-clean
+	web-install web-wasm web-dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview web-clean
 
 lint: fmt vet
 
@@ -203,6 +207,45 @@ web-test:
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
 	$(NPM) run test --prefix ./web
+
+# 前のレポートが残っていると今回のものと取り違えるので、流す前に消す。$(1) は npm に渡す環境変数
+override stryker_run = $(call no_link,web/reports/mutation) && rm -rf web/reports/mutation && \
+	$(1) $(NPM) run mutation --prefix ./web
+
+web-mutation:
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(stryker_run)
+
+# MUTATION_BASE からの差分にある web/src の .ts・.vue を流す。
+# テストや設定だけを変えた差分は、弱めたテストが通ってしまわないよう web 全体を流す
+web-mutation-diff:
+	$(call require,NPM)
+	$(call require,MUTATION_BASE)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(call have,git) && \
+	$(need_installed) && \
+	{ base="$$(git rev-parse --verify --quiet --end-of-options "$${MUTATION_BASE}^{commit}")" && [ -n "$$base" ] || \
+		{ echo "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
+	changed="$$(git -c core.quotePath=false diff --no-renames --name-only "$$base" HEAD -- web)" && \
+	{ ! printf '%s\n' "$$changed" | grep -q '^"' || \
+		{ echo "改行や引用符を含むファイル名は扱えない" >&2; exit 1; }; } && \
+	if printf '%s\n' "$$changed" | grep -qE '^web/(test/|vitest\.config\.ts$$|stryker\.config\.mjs$$|package(-lock)?\.json$$)'; then \
+		echo "テストか設定を変えたので web 全体を流す"; \
+		$(stryker_run); \
+	else \
+		files="$$(printf '%s\n' "$$changed" | grep -E '^web/src/.*\.(ts|vue)$$' | grep -vE '\.d\.ts$$' | \
+			while IFS= read -r f; do [ ! -f "$$f" ] || printf '%s\n' "$${f#web/}"; done)"; \
+		if [ -z "$$files" ]; then \
+			echo "差分に変異の対象の web のファイルがないので流さない"; \
+		else \
+			printf '%s\n' "$$files" | sed 's/^/流す: /'; \
+			$(call stryker_run,STRYKER_MUTATE="$$files"); \
+		fi; \
+	fi
 
 # 型検査は web-typecheck で別に流す
 build: web-wasm
