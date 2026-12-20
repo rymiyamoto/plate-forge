@@ -8,6 +8,7 @@
   - Go: mise.toml の `go` は 1.27 のように系列で書く。パッチの版は手元が mise.lock、CI（TinyGo の job）はその時点の最新の 1.27.x。ほかの job は packages/core/go.mod の版で動かす
   - Node.js: パッチの版は手元が mise.lock、CI はその時点の最新
   - jq: CI は runner に入っているものを使う
+  - lefthook: docs/setup.md の「必要なもの」の版。CI では使わない
 - CI でも mise の版で入れる道具を足すときは、tool-pin.sh の case に backend と URL の形を足す
 - gomu は Makefile の `GOMU`（@v0.3.0）と sum.golang.org で版と中身が決まるので mise では扱わない
 - gomu の版は Makefile の `GOMU` で固定していて、Dependabot は見ないので手で上げる

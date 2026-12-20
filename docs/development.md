@@ -2,6 +2,8 @@
 
 道具の版の出どころと上げ方は[道具の版](tool-versions.md)にある。
 
+- commit と push の前の検査は lefthook（`lefthook.yml`）が Makefile のターゲットを流す。commit の前は Go が変わったら `make fmt`、apps/web が変わったら `make web-fmt-check`・`make web-lint`。push の前は push するコミットで変わったファイルで絞り、packages/core か `.golangci.yml` が変わったら `make vet`・`make golangci`・`make test`、apps/web が変わったら `make web-typecheck`・`make web-test`。どれも作業ツリー全体を見る（commit に入れていない変更も見る）。web の検査は `make web-install` 済みが前提。ミューテーション・e2e・WASM は CI だけで流す。飛ばすときは `git commit --no-verify`・`git push --no-verify`
+
 - workflow の `uses:` を変えたら `gh actions-lock` でロックを作り直してコミットする（ロックとのずれは CI の verify-lockfile で落とす）
 - `make lint` は golangci-lint 2.16.0（mise・CI とも）を使う（`.golangci.yml`）。mise で入るもの以外を使うときは `make lint GOLANGCI_LINT=/絶対/パス/golangci-lint` で渡す
 - `.golangci.yml` は linter を全部有効にして、合わないものだけ理由付きで外している。golangci-lint を上げて増えた linter の指摘は、外す前にまずコードで直す
