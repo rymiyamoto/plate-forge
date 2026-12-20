@@ -145,6 +145,27 @@ describe("読み込み", () => {
       pattern: /コアの読み込みに失敗しました: _start で落ちた/,
     },
     {
+      name: "Go の run が空の文で投げたら見出しだけを返す",
+      arrange: () => {
+        env.runError = new Error("");
+      },
+      pattern: /^コアの読み込みに失敗しました$/,
+    },
+    {
+      name: "Go の run が空白だけの文で投げたら見出しだけを返す",
+      arrange: () => {
+        env.runError = new Error(" ");
+      },
+      pattern: /^コアの読み込みに失敗しました$/,
+    },
+    {
+      name: "Go の run が文の無い TypeError を投げたら名前を返す",
+      arrange: () => {
+        env.runError = new TypeError("");
+      },
+      pattern: /^コアの読み込みに失敗しました: TypeError$/,
+    },
+    {
       name: "コアが plateForge を置かなければ返す",
       arrange: () => {
         env.setsCore = false;

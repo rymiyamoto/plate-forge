@@ -12,7 +12,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-// files はルートからの相対パスと中身
+// キーはルートからの相対パス、値は中身
 function arrange(files: Record<string, string>) {
   root = mkdtempSync(join(tmpdir(), "check-tsconfig-"));
   for (const [name, body] of Object.entries(files)) {
@@ -216,6 +216,20 @@ describe("checkTsconfig", () => {
     writeFileSync(slow, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
     expect(checkTsconfig(root, slow, 100)).toEqual([
       "tsconfig.json を読めない: tsc が全体の期限（0.1 秒）までに終わらなかった",
+    ]);
+  });
+
+  it("設定は読めてもファイルを集められなければ tsc の文で止める", () => {
+    arrange(app({ include: ["src/**/*.ts"] }));
+    // --showConfig は本物に任せ、--listFilesOnly だけ落とす
+    const flaky = join(root, "flaky-tsc");
+    writeFileSync(
+      flaky,
+      `#!/bin/sh\ncase " $* " in *" --listFilesOnly "*) echo "error TS9999: 集められない"; exit 1;; esac\nexec "${tsc}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    expect(checkTsconfig(root, flaky)).toEqual([
+      "./tsconfig.app.json の検査する ts のファイルを集められない: error TS9999: 集められない",
     ]);
   });
 });

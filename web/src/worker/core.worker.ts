@@ -29,7 +29,14 @@ function post(msg: WorkerResponse, transfer: Transferable[] = []) {
 
 function describe(e: unknown): string {
   if (!(e instanceof Error)) return String(e);
+  if (!e.message.trim()) return e.name === "Error" ? "" : e.name;
   return e.name === "Error" ? e.message : `${e.name}: ${e.message}`;
+}
+
+// 文が空だと「: 」だけが残るので、見出しだけにする（panic や onerror と同じ）
+function withDetail(head: string, detail: string): string {
+  const d = detail.trim();
+  return d ? `${head}: ${d}` : head;
 }
 
 let go: Go | undefined;
@@ -141,7 +148,7 @@ async function load(): Promise<string> {
 load().then(
   (version) => post({ kind: "ready", version }),
   (e: unknown) =>
-    post({ kind: "init-error", message: `コアの読み込みに失敗しました: ${describe(e)}` }),
+    post({ kind: "init-error", message: withDetail("コアの読み込みに失敗しました", describe(e)) }),
 );
 
 function toResult(raw: unknown): GenerateResult {

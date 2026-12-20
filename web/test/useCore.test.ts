@@ -6,7 +6,8 @@ import type { PlateParams, WorkerRequest, WorkerResponse } from "../src/core/typ
 class FakeWorker {
   static instances: FakeWorker[] = [];
   onmessage?: (ev: { data: WorkerResponse }) => void;
-  onerror?: (ev: { message: string; preventDefault(): void }) => void;
+  // 読み込みの失敗では message の無い Event が届く
+  onerror?: (ev: { message?: string; preventDefault(): void }) => void;
   onmessageerror?: () => void;
   posted: WorkerRequest[] = [];
   terminated = false;
@@ -305,11 +306,16 @@ describe("初期化", () => {
     { name: "途中に句点", message: "a。b", want: "a。b。" },
     { name: "空", message: "", want: "Worker の読み込みか実行に失敗しました。" },
     { name: "空白だけ", message: " ", want: "Worker の読み込みか実行に失敗しました。" },
+    {
+      name: "無い（ただの Event）",
+      message: undefined,
+      want: "Worker の読み込みか実行に失敗しました。",
+    },
   ])("ready の前の onerror で文が $name なら、再読み込みを勧める", ({ message, want }) => {
     const { core } = setup();
     let prevented = false;
     last().onerror?.({
-      message,
+      ...(message === undefined ? {} : { message }),
       preventDefault() {
         prevented = true;
       },
@@ -593,6 +599,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
   it.each([
     {
       name: "入力エラーのあと",
+      busy: false,
       arrange: (core: ReturnType<typeof useCore>) => {
         core.generate(params(1));
         inputError();
@@ -600,6 +607,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     },
     {
       name: "panic のあとの入力が入力エラーになったあと",
+      busy: false,
       arrange: (core: ReturnType<typeof useCore>) => {
         core.generate(params(1));
         panicThenReady();
@@ -609,6 +617,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     },
     {
       name: "panic のあと作り直しの ready の前に入力を変えたあと",
+      busy: false,
       arrange: (core: ReturnType<typeof useCore>) => {
         core.generate(params(1));
         last().emit({ kind: "panic", id: lastSent().id, message: "x" });
@@ -617,16 +626,18 @@ describe("panic やタイムアウトのあとの再試行", () => {
     },
     {
       name: "panic のあと作り直してから入力を変え、生成中のあいだ",
+      busy: true,
       arrange: (core: ReturnType<typeof useCore>) => {
         core.generate(params(1));
         panicThenReady();
         core.generate(params(2));
       },
     },
-  ])("$name は再試行を出さず、retry しても送らない", ({ arrange }) => {
+  ])("$name は再試行を出さず、retry しても送らない（生成中は $busy）", ({ arrange, busy }) => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
     arrange(core);
+    expect(core.busy.value).toBe(busy);
     expect(core.retryable.value).toBe(false);
     const sent = workers().map((w) => w.posted.length);
     core.retry();
