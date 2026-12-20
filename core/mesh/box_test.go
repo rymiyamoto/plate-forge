@@ -7,24 +7,32 @@ import (
 )
 
 func TestBox(t *testing.T) {
-	boxes := [][6]float64{
-		{-85, -50, 0, 85, 50, 2.6},
-		{0, 0, 0, 1, 1, 1},
-		{10, -20, 5, 10.1, 300, 5.2},
-		{-1000, -1000, -1000, 1000, 1000, 1000},
+	tests := []struct {
+		name string
+		box  [6]float64
+	}{
+		{name: "default plate", box: [6]float64{-85, -50, 0, 85, 50, 2.6}},
+		{name: "unit cube", box: [6]float64{0, 0, 0, 1, 1, 1}},
+		{name: "thin and offset", box: [6]float64{10, -20, 5, 10.1, 300, 5.2}},
+		{name: "large", box: [6]float64{-1000, -1000, -1000, 1000, 1000, 1000}},
 	}
-	r := rand.New(rand.NewPCG(1, 2))
-	for range 100 {
-		var b [6]float64
-		for k := range 3 {
-			lo := r.Float64()*200 - 100
-			b[k], b[k+3] = lo, lo+0.1+r.Float64()*100
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := tt.box
+			checkBox(t, b, Box(b[0], b[1], b[2], b[3], b[4], b[5]))
+		})
+	}
+	t.Run("random", func(t *testing.T) {
+		r := rand.New(rand.NewPCG(1, 2))
+		for range 100 {
+			var b [6]float64
+			for k := range 3 {
+				lo := r.Float64()*200 - 100
+				b[k], b[k+3] = lo, lo+0.1+r.Float64()*100
+			}
+			checkBox(t, b, Box(b[0], b[1], b[2], b[3], b[4], b[5]))
 		}
-		boxes = append(boxes, b)
-	}
-	for _, b := range boxes {
-		checkBox(t, b, Box(b[0], b[1], b[2], b[3], b[4], b[5]))
-	}
+	})
 }
 
 type vec [3]float64
