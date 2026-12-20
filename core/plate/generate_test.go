@@ -74,11 +74,10 @@ func TestGenerateWarnings(t *testing.T) {
 	}
 }
 
-// 画面がこの値で色と文言を引くので固定する
-func TestContractValues(t *testing.T) {
+// 画面が文言を引くので固定する
+func TestWarningCodes(t *testing.T) {
 	tests := []struct{ name, got, want string }{
-		{name: "base part", got: PartBase, want: "base"},
-		{name: "svg warning", got: WarnSVGNotSupported, want: "svg_not_supported"},
+		{name: "svg not supported", got: WarnSVGNotSupported, want: "svg_not_supported"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
