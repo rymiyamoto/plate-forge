@@ -97,7 +97,22 @@
       }
     },
     {
-      // Vite・Vitest・Cloudflare の設定は default export で渡す決まり
+      // CI でだけ、やり直しの回数と test.only の禁止を切り替える
+      "files": ["playwright.config.ts"],
+      "rules": { "node/no-process-env": "off" }
+    },
+    {
+      // Playwright の e2e。Vitest の対象（test/**）と分けるため、Playwright の慣例の .spec.ts にする
+      "files": ["e2e/**"],
+      "rules": {
+        "vitest/consistent-test-filename": "off",
+        "eslint/no-await-in-loop": "off", // 画面の操作と確かめは前のものを待ってから順にする
+        "vitest/padding-around-all": "off", // 空行の入れ方は oxfmt に任せる
+        "vitest/padding-around-expect-groups": "off" // 同上
+      }
+    },
+    {
+      // Vite・Vitest・Cloudflare・Playwright の設定は default export で渡す決まり
       "files": ["*.config.ts"],
       "rules": { "import/no-default-export": "off" }
     },

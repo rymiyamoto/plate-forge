@@ -167,3 +167,7 @@ vite.config.ts.timestamp-*
 .cloudflare
 .dev.vars
 .wrangler
+# Playwright の結果（make web-e2e）
+/web/test-results/
+/web/playwright-report/
+/web/blob-report/
