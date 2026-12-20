@@ -1,0 +1,14 @@
+# CI は mise を使わずに同じ版を入れる。版を変えるときは README の「開発」の一覧を見る
+[tools]
+# TinyGo 0.42 が受け付ける 1.27 系にする（CI の TinyGo の job の go-version と同じ）
+go = "1.27"
+tinygo = "0.42.0"
+golangci-lint = "2.16.0"
+jq = "1.8.1"
+
+[settings]
+# Node は CI の setup-node と同じく .node-version から読む
+idiomatic_version_file_enable_tools = ["node"]
+lockfile = true
+# mise.lock に無い版は入れない（入れるものは mise.lock の sha256 と照らす）
+locked = true

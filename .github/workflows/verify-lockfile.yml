@@ -24,3 +24,14 @@ jobs:
       - uses: github/gh-actions-lock@verify/v0.5.1
         with:
           args: --verify --fail-on-warning
+
+  # CI は mise を使わずに道具を入れるので、手元の mise.toml・mise.lock と版がずれていないかを見る
+  mise-versions:
+    name: Verify mise versions match CI
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh .github/scripts/check-mise-versions.sh
