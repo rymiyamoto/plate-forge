@@ -1,9 +1,11 @@
 # PATH 上のコマンド名か絶対パスで渡す（レシピは core で動くので相対パスは不可）
 GO ?= go
 GO_TEST_FLAGS ?=
+# 版は CI（.github/workflows/go.yml）の GOLANGCI_LINT_VERSION に揃える
+GOLANGCI_LINT ?= golangci-lint
 # $ を含む値は make が展開して別のコマンドが走りうるので、展開する前に止める
-ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)),)
-$(error GO・GO_TEST_FLAGS に $$ は使えない)
+ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value GOLANGCI_LINT)),)
+$(error GO・GO_TEST_FLAGS・GOLANGCI_LINT に $$ は使えない)
 endif
 
 # レシピはカレントディレクトリからの相対パスで動くので、リポジトリの最上位以外では止める
@@ -22,9 +24,9 @@ override .SHELLFLAGS := -c
 # 環境変数の CDPATH があると cd core が別の場所に入りうる
 unexport CDPATH
 
-.PHONY: lint fmt vet test
+.PHONY: lint fmt vet golangci test
 
-lint: fmt vet
+lint: fmt vet golangci
 
 # go.mod による toolchain の切り替えに揃えるため、core の中で調べた GOROOT の gofmt を使う
 fmt:
@@ -40,6 +42,13 @@ vet:
 	$(IN_ROOT)
 	cd ./core && $(GO) vet ./...
 	cd ./core && GOOS=js GOARCH=wasm $(GO) vet ./...
+
+# vet と同じく js/wasm 向けでも調べる。設定は上の階層から探させず、リポジトリのものに決める
+golangci:
+	$(call require,GOLANGCI_LINT)
+	$(IN_ROOT)
+	cd ./core && $(GOLANGCI_LINT) run --config ../.golangci.yml ./...
+	cd ./core && GOOS=js GOARCH=wasm $(GOLANGCI_LINT) run --config ../.golangci.yml ./...
 
 test:
 	$(call require,GO)

@@ -23,7 +23,7 @@ func TestBox(t *testing.T) {
 		})
 	}
 	t.Run("random", func(t *testing.T) {
-		r := rand.New(rand.NewPCG(1, 2))
+		r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // 失敗を再現できるよう種を固定した疑似乱数で箱を作るだけで、秘密には使わない
 		for range 100 {
 			var b [6]float64
 			for k := range 3 {
