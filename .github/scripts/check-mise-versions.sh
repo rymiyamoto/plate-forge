@@ -35,8 +35,14 @@ one() {
 
 # mise は mise.toml のほかにも設定ファイル・版のファイル・タスクのディレクトリを探して読み、[env] の _.source・
 # [hooks]・[tasks] はコマンドを動かせるので、決めた 3 つのほかはリポジトリに入れさせない
-files=$(git ls-files) || {
+# quotePath を切っても、改行や " を含む名前は引用符で囲まれて読み違えるので止める
+files=$(git -c core.quotePath=false ls-files) || {
 	echo "git ls-files が失敗した（git の作業ツリーの中で動かす）" >&2
+	exit 1
+}
+quoted=$(printf '%s\n' "$files" | grep '^"' || :)
+[ -z "$quoted" ] || {
+	printf '改行や " を含むファイル名は扱えない:\n%s\n' "$quoted" >&2
 	exit 1
 }
 others=$(printf '%s\n' "$files" | awk '
@@ -141,10 +147,13 @@ scan=$(awk '
 	l ~ /(TINYGO|GOLANGCI_LINT)_(VERSION|SHA256)["\047]?[ \t]*:/ {
 		print "bad " at " 読めない書き方（env に NAME: 値 の 1 行で書く）"; ng[FILENAME, x] = 1; next
 	}
-	l ~ /^[ \t]+go-version[ \t]*:/ {
+	l ~ /^[ \t]*(-[ \t]+)?go-version[ \t]*:/ {
 		v = l; sub(/^[^:]*:[ \t]*/, "", v); sub(/[ \t]+#.*$/, "", v); gsub(/["\047 \t]/, "", v)
 		if (v ~ /^[0-9.]+(\.x)?$/) print "gover " v
+		else if (v !~ /^\$\{\{matrix\./) print "bad " at " go-version は数字の版か ${{ matrix.… }} で書く: " v
+		next
 	}
+	l ~ /go-version["\047]?[ \t]*:/ { print "bad " at " go-version が読めない書き方（with に go-version: 値 の 1 行で書く）"; next }
 	l ~ /tinygo-org\/tinygo\/releases/ {
 		dl[FILENAME, "TINYGO"] = 1
 		if (l !~ /TINYGO_VERSION/) { print "bad " at " TinyGo の URL を TINYGO_VERSION から作っていない"; ng[FILENAME, "TINYGO"] = 1 }
@@ -214,7 +223,7 @@ case "$gl" in
 esac
 
 # Go は「1.27」のように系列で固定する。workflow の go-version: に数字で書いた版（今は TinyGo の job だけ）は
-# すべてこの系列（1.27 か 1.27.x）と比べる。式（matrix など）と go-version-file は比べない
+# すべてこの系列（1.27 か 1.27.x）と比べる。${{ matrix.… }} と go-version-file は比べない（ほかの書き方は上で落とす）
 go=$(mise_tool go)
 printf '%s\n' "$go" | grep -Eqx '[0-9]+\.[0-9]+' || err "mise.toml の go は 1.27 のように系列で書く: $go"
 gvs=$(printf '%s\n' "$scan" | awk '$1 == "gover" { print $2 }')
