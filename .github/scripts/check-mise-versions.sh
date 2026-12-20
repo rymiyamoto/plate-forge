@@ -92,7 +92,7 @@ hits=$(awk '
 IFS=$oldifs
 set +f
 [ -z "$hits" ] || err "$hits"
-! grep -n '^toolchain' core/go.mod >&2 || err "core/go.mod に toolchain を書かない（Go の版は mise.toml と go 行で決める）"
+! grep -n '^toolchain' packages/core/go.mod >&2 || err "packages/core/go.mod に toolchain を書かない（Go の版は mise.toml と go 行で決める）"
 
 gl=$(sh .github/scripts/tool-pin.sh series golangci-lint)
 minor=$(sed -n 's/^override GOLANGCI_LINT_MINOR := \([0-9.]*\)$/\1/p' Makefile)
@@ -103,9 +103,9 @@ esac
 
 # go.mod は 1.26 とも 1.26.0 とも書けるので、系列どうしで比べる
 go=$(sh .github/scripts/tool-pin.sh series go)
-mod=$(sed -n 's/^go \([0-9][0-9.]*\)$/\1/p' core/go.mod | cut -d. -f1-2)
+mod=$(sed -n 's/^go \([0-9][0-9.]*\)$/\1/p' packages/core/go.mod | cut -d. -f1-2)
 lower=$(printf '%s\n%s\n' "$mod" "$go" | sort -t. -k1,1n -k2,2n | head -n 1)
-[ -n "$mod" ] && [ "$lower" = "$mod" ] || err "mise.toml の go $go が core/go.mod の go（$mod）より古いか、go 行が読めない"
+[ -n "$mod" ] && [ "$lower" = "$mod" ] || err "mise.toml の go $go が packages/core/go.mod の go（$mod）より古いか、go 行が読めない"
 
 [ "$fail" -eq 0 ] || exit 1
 echo "mise.toml・mise.lock と CI の道具の入れ方は揃っている"

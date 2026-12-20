@@ -3,7 +3,7 @@ name: WASM
 on:
   pull_request:
     paths:
-      - 'core/**'
+      - 'packages/core/**'
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'
@@ -14,7 +14,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'core/**'
+      - 'packages/core/**'
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'
@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version-file: core/go.mod
+          go-version-file: packages/core/go.mod
           check-latest: true
           cache: false
       - run: go version
