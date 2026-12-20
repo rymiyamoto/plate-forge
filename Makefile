@@ -26,6 +26,10 @@ endif
 ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value GOLANGCI_LINT)$(value TINYGO)$(value NODE)$(value NPM)$(value JQ)$(value MUTATION_BASE)$(value MUTATION_ALLOW_IGNORE)),)
 $(error GO・GO_TEST_FLAGS・GOLANGCI_LINT・TINYGO・NODE・NPM・JQ・MUTATION_BASE・MUTATION_ALLOW_IGNORE に $$ は使えない)
 endif
+# 差分版で比べるコミット。値をレシピに展開せず、環境変数としてシェルに渡す
+export MUTATION_BASE
+# 外から渡ると web-mutation が全体でなくその一覧だけを流すので、web-mutation-diff の中でだけ置く
+unexport STRYKER_MUTATE
 
 override GOMU := github.com/sivchari/gomu/cmd/gomu@v0.3.0
 override MUTATION_THRESHOLD := 85
@@ -135,8 +139,6 @@ override ignore_check = ( \
 			printf '%s\n' "$$gone" >&2; bad=1; }; \
 	done && { [ -z "$$bad" ] || { [ "$${MUTATION_ALLOW_IGNORE:-}" = true ] && \
 		echo "MUTATION_ALLOW_IGNORE=true なので、レビューで認めたものとして続ける" >&2; }; } )
-# 差分版で比べるコミット。値をレシピに展開せず、環境変数としてシェルに渡す
-export MUTATION_BASE
 
 # 守りの補助は引数や make -e で差し替えられないよう override にする
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
@@ -167,7 +169,7 @@ override fresh = newer="$$(find core \( -type d -o \( -name '*.go' ! -name '*_te
 	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
 .PHONY: lint fmt vet golangci go-build test wasm wasm-std smoke smoke-std clean \
-	web-install web-wasm web-dev web-typecheck web-lint web-fmt web-fmt-check web-test build web-preview web-clean \
+	web-install web-wasm web-dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview web-clean \
 	mutation mutation-diff
 
 lint: fmt vet golangci
@@ -437,6 +439,56 @@ web-test:
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
 	$(NPM) run test --prefix ./web
+
+# 前のレポートが残っていると今回のものと取り違えるので、流す前に消す。
+# 引数は環境変数で、Stryker と、流した一覧を確かめるファイルごとの検査の両方に渡す
+override stryker_run = $(call no_link,web/reports/mutation) && rm -rf web/reports/mutation && \
+	$(1) $(NPM) run mutation --prefix ./web && $(1) $(NODE) web/scripts/mutation-per-file.ts
+
+web-mutation:
+	$(call require,NPM)
+	$(call require,NODE)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(call have,$(NODE)) && \
+	$(need_installed) && \
+	$(stryker_run)
+
+# MUTATION_BASE からの差分にある web/src の .ts・.vue を流す。
+# 差分は MUTATION_BASE と HEAD の分かれ目から HEAD までのコミット済みのもの（MUTATION_BASE が進んでもその変更は入らず、
+# コミットしていない変更は見ない）。
+# web/test・Vitest と Stryker の設定・ファイルごとの検査・package の json・この Makefile・.node-version・
+# web-mutation.yml・actions.lock を変えた差分は、弱めたテストや流し方の変更が通ってしまわないよう web 全体を流す
+web-mutation-diff:
+	$(call require,NPM)
+	$(call require,NODE)
+	$(call require,MUTATION_BASE)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(call have,$(NODE)) && \
+	$(call have,git) && \
+	$(need_installed) && \
+	{ base="$$(git rev-parse --verify --quiet --end-of-options "$${MUTATION_BASE}^{commit}")" && [ -n "$$base" ] || \
+		{ echo "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
+	{ base="$$(git merge-base "$$base" HEAD)" && [ -n "$$base" ] || \
+		{ echo "MUTATION_BASE と HEAD の分かれ目が無い（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
+	changed="$$(git -c core.quotePath=false diff --no-renames --name-only "$$base" HEAD -- \
+		web Makefile .node-version .github/workflows/web-mutation.yml .github/workflows/actions.lock)" && \
+	{ ! printf '%s\n' "$$changed" | grep -q '^"' || \
+		{ echo "改行や引用符を含むファイル名は扱えない" >&2; exit 1; }; } && \
+	if printf '%s\n' "$$changed" | grep -qE '^web/(test/|vitest\.config\.ts$$|stryker\.config\.ts$$|scripts/mutation-per-file\.ts$$|package(-lock)?\.json$$)|^(Makefile|\.node-version|\.github/workflows/(web-mutation\.yml|actions\.lock))$$'; then \
+		echo "テスト・設定・流し方を変えたので web 全体を流す"; \
+		$(stryker_run); \
+	else \
+		files="$$(printf '%s\n' "$$changed" | grep -E '^web/src/.*\.(ts|vue)$$' | grep -vE '\.d\.ts$$' | \
+			while IFS= read -r f; do [ ! -f "$$f" ] || printf '%s\n' "$${f#web/}"; done)"; \
+		if [ -z "$$files" ]; then \
+			echo "差分に変異の対象の web のファイルがないので流さない"; \
+		else \
+			printf '%s\n' "$$files" | sed 's/^/流す: /'; \
+			$(call stryker_run,STRYKER_MUTATE="$$files"); \
+		fi; \
+	fi
 
 # 型検査は web-typecheck で別に流す
 build: web-wasm

@@ -172,3 +172,6 @@ mutation-report.json
 .cloudflare
 .dev.vars
 .wrangler
+# make web-mutation・web-mutation-diff のレポートと作業場所
+/web/reports/
+/web/.stryker-tmp/

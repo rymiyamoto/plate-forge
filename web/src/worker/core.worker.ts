@@ -143,14 +143,9 @@ async function fetchWasm(): Promise<ArrayBuffer> {
     });
   }
   const type = res.headers.get("Content-Type") ?? "なし";
+  // 4 バイトに足りない分は undefined になり、どのバイトとも一致しない
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
-  if (
-    head.length < 4 ||
-    head[0] !== 0x00 ||
-    head[1] !== 0x61 ||
-    head[2] !== 0x73 ||
-    head[3] !== 0x6d
-  ) {
+  if (head[0] !== 0x00 || head[1] !== 0x61 || head[2] !== 0x73 || head[3] !== 0x6d) {
     throw new Error(`${wasmUrl} が WASM ではありません（Content-Type: ${type}）。${loadHint}`);
   }
   return buf;
@@ -199,7 +194,8 @@ async function start() {
 start();
 
 function toResult(raw: unknown): GenerateResult {
-  const r = raw as { parts?: unknown; warnings?: unknown };
+  // null のままだと parts を読むところで落ち、形が違うときと同じ文にならない
+  const r = (raw ?? {}) as { parts?: unknown; warnings?: unknown };
   if (!Array.isArray(r.parts) || !Array.isArray(r.warnings)) {
     throw new PlainTypeError("コアの戻り値の形が想定と違います");
   }

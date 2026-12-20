@@ -1,0 +1,105 @@
+// Stryker の break は流した範囲の合計で判定し、変異が 0 件だとスコアが NaN のまま通るので、
+// 0 件でないこと・ファイルごとにも break を下回らないことを確かめる。
+// スコアの式は Stryker と同じ（検出 / (検出 + 生き残り + 未到達)、Ignored と型・実行のエラーは数えない）
+import { readFileSync, realpathSync } from "node:fs";
+
+import config, { canary, listed } from "../stryker.config.ts";
+
+export interface Report {
+  files: Record<string, { mutants: { status?: string }[] }>;
+}
+
+export interface Checked {
+  errors: string[];
+  // 落とさずに知らせるもの
+  notes: string[];
+}
+
+const detectedStatuses = ["Killed", "Timeout"];
+const undetectedStatuses = ["Survived", "NoCoverage"];
+// スコアに数えない状態。版上げで知らない状態が増えたら、数え方を決めるまで落とす
+const invalidStatuses = ["Ignored", "CompileError", "RuntimeError"];
+
+// 丸め上げて break ちょうどに見えないよう、小数 2 桁で切り捨てる。浮動小数の誤差を避けて件数の整数で割る
+function floor2(detected: number, valid: number): string {
+  const hundredths = Math.floor((detected * 10_000) / valid);
+  return `${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, "0")}`;
+}
+
+// 差分版では流したファイルの一覧を渡す。全体を流したときは渡さない
+export function check(report: Report, min: number, files?: string[]): Checked {
+  const errors: string[] = [];
+  const notes: string[] = [];
+  let total = 0;
+  let skipped = false;
+  for (const [file, { mutants }] of Object.entries(report.files)) {
+    const unknown = mutants
+      .map((m) => m.status ?? "（状態なし）")
+      .filter((s) => ![...detectedStatuses, ...undetectedStatuses, ...invalidStatuses].includes(s));
+    if (unknown.length > 0) {
+      errors.push(
+        `${file}: 知らない状態 ${[...new Set(unknown)].join("・")} があり、数え方が決まらない`,
+      );
+      skipped = true;
+      continue;
+    }
+    const count = (statuses: string[]) =>
+      mutants.filter((m) => statuses.includes(m.status ?? "")).length;
+    const detected = count(detectedStatuses);
+    const valid = detected + count(undetectedStatuses);
+    total += valid;
+    if (valid === 0) {
+      // Stryker disable all などで外したファイル。前は有効だったかは分からないので、差分版で流したものだけ落とす
+      const invalid = `${file}: 変異が 0 件（すべて無効）`;
+      if (files === undefined) {
+        notes.push(invalid);
+      } else if (file === canary) {
+        errors.push(
+          `${invalid}。canary は変異を持っていないと当たったか確かめられないので、stryker.config.ts の canary を確かめる`,
+        );
+      } else {
+        errors.push(
+          `${invalid}。差分のファイルの変異をすべて外すと門から外れるので、外す理由を見直す`,
+        );
+      }
+      continue;
+    }
+    if ((detected / valid) * 100 < min) {
+      errors.push(
+        `${file}: ${floor2(detected, valid)}（${detected}/${valid}）が break の ${min} を下回る`,
+      );
+    }
+  }
+  if (files === undefined) {
+    // 知らない状態で飛ばしたファイルがあれば、0 件はそのせいなので設定の案内は出さない
+    if (total === 0 && !skipped) {
+      errors.push("変異が 0 件。mutate や除外の設定と、置き場所のパスの glob の記号を確かめる");
+    }
+    return { errors, notes };
+  }
+  // Stryker は変異が 0 件のファイルをレポートに載せないので、当たらなかったのと見分けるために canary を足して流している
+  if (!(canary in report.files)) {
+    errors.push(
+      `${canary} がレポートに無い。どのファイルにも当たっていないか、${canary} が消えた・名前が変わった・変異が 0 件になった。` +
+        "除外の設定、置き場所のパスの glob の記号、stryker.config.ts の canary を確かめる",
+    );
+    return { errors, notes };
+  }
+  for (const f of files.filter((listedFile) => !(listedFile in report.files))) {
+    notes.push(`${f}: 変異が 0 件`);
+  }
+  return { errors, notes };
+}
+
+// シンボリックリンク越しに呼ばれても入口と分かるよう、実体のパスで比べる
+const [, entry] = process.argv;
+if (entry && realpathSync(entry) === realpathSync(import.meta.filename)) {
+  const report = JSON.parse(
+    readFileSync(new URL("../reports/mutation/mutation.json", import.meta.url), "utf8"),
+  ) as Report;
+  const { errors, notes } = check(report, config.thresholds.break, listed);
+  for (const line of [...notes, ...errors]) {
+    console.error(line);
+  }
+  process.exitCode = errors.length > 0 ? 1 : 0;
+}

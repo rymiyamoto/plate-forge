@@ -3,10 +3,12 @@ import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PlatePart } from "../core/types";
+import { aspect, framing, partColor } from "./plateView";
 
+// 既定値を変異させると、defineProps がローカルの値を参照するとして Vue のコンパイラが通らない
+// Stryker disable next-line all
 const { parts, stale = false } = defineProps<{ parts: PlatePart[]; stale?: boolean }>();
 
-const filamentColors: Record<number, number> = { 1: 0xf2f2f2, 2: 0x2b6cb0 };
 // A1 mini（mm）
 const bedMm = 180;
 
@@ -23,9 +25,12 @@ scene.background = new THREE.Color(0xe9edf2);
 // コアは Z が上。y と z を入れ替えると鏡映になるので、座標は変えずカメラの上を Z にする
 const camera = new THREE.PerspectiveCamera(40, 1, 1, 5000);
 camera.up.set(0, 0, 1);
+// 部品が届くまでの視点と光の向きは見た目の調整で、値を固定するテストは仕様を表さない
+// Stryker disable next-line UnaryOperator,CallExpression
 camera.position.set(0, -220, 200);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+// Stryker disable next-line UnaryOperator,CallExpression
 sun.position.set(100, -150, 300);
 scene.add(sun);
 // XZ 平面に敷かれるので、Z が上のコアに合わせて回す
@@ -46,15 +51,12 @@ function render() {
 }
 
 function frame() {
-  const box = new THREE.Box3().setFromObject(meshes);
-  if (box.isEmpty()) {
+  const view = framing(new THREE.Box3().setFromObject(meshes), camera.fov);
+  if (!view) {
     return;
   }
-  const sphere = box.getBoundingSphere(new THREE.Sphere());
-  const dist = sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
-  const dir = new THREE.Vector3(0, -1, 1).normalize();
-  camera.position.copy(sphere.center).addScaledVector(dir, dist);
-  controls?.target.copy(sphere.center);
+  camera.position.copy(view.position);
+  controls?.target.copy(view.target);
   controls?.update();
   framed = true;
 }
@@ -70,7 +72,7 @@ function rebuild(next: PlatePart[]) {
     geometry.setAttribute("position", new THREE.BufferAttribute(part.positions, 3));
     geometry.computeVertexNormals();
     const material = new THREE.MeshStandardMaterial({
-      color: filamentColors[part.filament] ?? 0x888888,
+      color: partColor(part.filament),
       roughness: 0.7,
     });
     const mesh = new THREE.Mesh(geometry, material);
@@ -104,7 +106,7 @@ function resize() {
   }
   const { clientWidth: w, clientHeight: h } = el;
   renderer.setSize(w, h);
-  camera.aspect = w / Math.max(h, 1);
+  camera.aspect = aspect(w, h);
   camera.updateProjectionMatrix();
   render();
 }
