@@ -7,9 +7,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "vize check",
-    "lint": "oxlint --deny-warnings && vize lint --max-warnings 0 'src/**/*.vue'",
-    "fmt": "oxfmt && vize fmt --write 'src/**/*.vue'",
-    "fmt:check": "oxfmt --check && vize fmt --check 'src/**/*.vue'",
+    "lint": "oxlint --deny-warnings && vize lint --max-warnings 0 '**/*.vue'",
+    "fmt": "oxfmt && vize fmt --write '**/*.vue'",
+    "fmt:check": "oxfmt --check && vize fmt --check '**/*.vue'",
     "test": "vitest run"
   },
   "dependencies": {

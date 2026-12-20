@@ -169,11 +169,23 @@ web-dev: web-wasm
 	$(need_installed) && \
 	$(NPM) run dev --prefix ./web
 
+# vize はこれらの環境変数があると型の検査器をそれに差し替えるので、引き継がない
+unexport CORSA_PATH TSGO_PATH TSRS_PATH
+# vize check は references の打ち間違いを黙って読み飛ばし、残りだけを検査して通る
+override refs_exist = refs="$$(grep -o '"path"[[:space:]]*:[[:space:]]*"[^"]*"' web/tsconfig.json | \
+	sed 's/.*"\([^"]*\)"$$/\1/')" && \
+	{ [ -n "$$refs" ] || { echo "web/tsconfig.json に references が無い" >&2; exit 1; }; } && \
+	printf '%s\n' "$$refs" | { while IFS= read -r p; do \
+		[ -f "web/$$p" ] || [ -f "web/$$p/tsconfig.json" ] || \
+		{ echo "web/tsconfig.json の references にあるファイルが無い: $$p" >&2; exit 1; }; \
+	done; }
+
 web-typecheck:
 	$(call require,NPM)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
+	$(refs_exist) && \
 	$(NPM) run typecheck --prefix ./web
 
 web-lint:
