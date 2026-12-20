@@ -259,7 +259,7 @@ web-test:
 	$(NPM) run test --prefix ./web
 
 # 前のレポートが残っていると今回のものと取り違えるので、流す前に消す。
-# $(1) は Stryker と、流した一覧を確かめるファイルごとの検査の両方に渡す環境変数
+# 引数は環境変数で、Stryker と、流した一覧を確かめるファイルごとの検査の両方に渡す
 override stryker_run = $(call no_link,web/reports/mutation) && rm -rf web/reports/mutation && \
 	$(1) $(NPM) run mutation --prefix ./web && $(1) $(NODE) web/scripts/mutation-per-file.ts
 

@@ -62,20 +62,20 @@ describe(check, () => {
   });
 
   it("差分で canary がレポートに無ければ、どれにも当たらなかったとして落とす", () => {
-    const { errors, empty } = check(report({}), 85, ["src/a.ts"]);
+    const { errors, notes } = check(report({}), 85, ["src/a.ts"]);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain(`${canary} がレポートに無い。`);
     expect(errors[0]).toContain("名前が変わった");
-    expect(empty).toStrictEqual([]);
+    expect(notes).toStrictEqual([]);
   });
 
   it("差分で canary があれば、レポートに無いファイルは変異が 0 件として通す", () => {
-    const { errors, empty } = check(report({ [canary]: file(1, 0), "src/a.ts": file(1, 0) }), 85, [
+    const { errors, notes } = check(report({ [canary]: file(1, 0), "src/a.ts": file(1, 0) }), 85, [
       "src/a.ts",
       "src/types-only.ts",
     ]);
     expect(errors).toStrictEqual([]);
-    expect(empty).toStrictEqual(["src/types-only.ts"]);
+    expect(notes).toStrictEqual(["src/types-only.ts: 変異が 0 件"]);
   });
 
   it("差分でも break を下回るファイルは落とす", () => {
@@ -84,6 +84,39 @@ describe(check, () => {
     ]);
     expect(errors).toStrictEqual(["src/a.ts: 50.00（1/2）が break の 85 を下回る"]);
   });
+
+  it("全体では、変異がすべて無効なファイルを落とさずに知らせる", () => {
+    const { errors, notes } = check(
+      report({ "src/a.ts": file(1, 0), "src/b.ts": file(0, 0, ["Ignored", "CompileError"]) }),
+      85,
+    );
+    expect(errors).toStrictEqual([]);
+    expect(notes).toStrictEqual(["src/b.ts: 変異が 0 件（すべて無効）"]);
+  });
+
+  it("差分で流したファイルの変異がすべて無効なら、門から外れたとして落とす", () => {
+    const { errors } = check(
+      report({ [canary]: file(1, 0), "src/b.ts": file(0, 0, ["Ignored"]) }),
+      85,
+      ["src/b.ts"],
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^src\/b\.ts: 変異が 0 件（すべて無効）。.*門から外れる/u);
+  });
+
+  it.each([
+    { name: "全体", files: undefined },
+    { name: "差分", files: ["src/a.ts"] },
+  ])("$name で知らない状態があれば、数から外さずに落とす", ({ files }) => {
+    const { errors } = check(
+      report({ [canary]: file(1, 0), "src/a.ts": file(9, 0, ["Pending", "Pending", "Gone"]) }),
+      85,
+      files,
+    );
+    expect(errors).toStrictEqual([
+      "src/a.ts: 知らない状態 Pending・Gone があり、数え方が決まらない",
+    ]);
+  });
 });
 
 describe(mutateFrom, () => {
@@ -91,6 +124,8 @@ describe(mutateFrom, () => {
     { name: "渡されない", raw: undefined, want: undefined },
     { name: "1 つ", raw: "src/a.ts", want: ["src/a.ts"] },
     { name: "空行を挟む", raw: "src/a.ts\n\nsrc/b.vue\n", want: ["src/a.ts", "src/b.vue"] },
+    { name: "空白入り", raw: "src/a b.ts", want: ["src/a b.ts"] },
+    { name: "途中に . と - と _", raw: "src/a.b-c_d.ts", want: ["src/a.b-c_d.ts"] },
   ])("一覧が $name なら $want", ({ raw, want }) => {
     expect(mutateFrom(raw)).toStrictEqual(want);
   });
@@ -98,8 +133,11 @@ describe(mutateFrom, () => {
   it.each([
     { name: "空", raw: "", want: "STRYKER_MUTATE が空" },
     { name: "改行だけ", raw: "\n", want: "STRYKER_MUTATE が空" },
-    { name: "glob の記号", raw: "src/x(1).ts", want: "glob の記号か" },
-    { name: "バックスラッシュ", raw: String.raw`src/a\b.ts`, want: "glob の記号か" },
+    ...["*", "?", "[", "]", "{", "}", "(", ")", "!", "+", "@", "\\"].map((c) => ({
+      name: `記号 ${c}`,
+      raw: `src/a${c}b.ts`,
+      want: "glob の記号か",
+    })),
     { name: ". で始まる名前", raw: "src/.a.ts", want: "glob の記号か" },
     { name: ". で始まるディレクトリ", raw: ".x/a.ts", want: "glob の記号か" },
   ])("一覧が $name なら止める", ({ raw, want }) => {
