@@ -169,7 +169,7 @@ override fresh = newer="$$(find packages/core \( -type d -o \( -name '*.go' ! -n
 	{ [ -z "$$newer" ] || { echo "$(1) が packages/core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
 .PHONY: lint fmt vet golangci go-build test wasm wasm-std smoke smoke-std clean \
-	web-install web-wasm web-dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
+	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
 	web-e2e-install web-e2e web-clean mutation mutation-diff
 
 lint: fmt vet golangci
@@ -394,6 +394,18 @@ web-dev: web-wasm
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
 	$(NPM) run dev --prefix ./apps/web
+
+# npm ci は入れ終えたときに node_modules/.package-lock.json を書くので、それが無いか package-lock.json の方が
+# 新しければ、入れていないか入れた後に依存が変わった（ブランチの切り替えなど）とみなして入れ直す
+dev:
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call no_link,apps/web/node_modules) && \
+	if [ ! -f apps/web/node_modules/.package-lock.json ] || \
+		[ -n "$$(find apps/web/package-lock.json -newer apps/web/node_modules/.package-lock.json -print)" ]; then \
+		$(MAKE) web-install; \
+	fi && \
+	$(MAKE) web-dev
 
 # vize が結果を左右する環境変数として挙げるもの（node_modules/vize/dist/cli.mjs の TURBO_HASHED_ENV）は引き継がない。
 # 型の検査器の差し替え（CORSA・TSGO・TSRS の _PATH・_EXECUTABLE）、型の解決先や進め方（VIZE_CHECKERS など、NODE_PATH）、

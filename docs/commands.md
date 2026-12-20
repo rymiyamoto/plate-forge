@@ -3,6 +3,7 @@
 make はリポジトリの最上位で実行する（別の場所からは `make -C <repo>`）。道具は[手元で動かす準備](setup.md)で入れておく。
 
 ```sh
+make dev            # 依存が無いか古ければ入れ、web-dev を流す（ふだんはこれ）
 make web-install    # web の依存を入れる（npm ci）
 make web-dev        # WASM を apps/web/public/wasm に作り、Vite の開発サーバーを起動する
 make build          # 配信用のビルド（apps/web/.cloudflare/output）
