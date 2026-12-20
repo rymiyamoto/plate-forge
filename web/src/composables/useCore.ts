@@ -104,7 +104,7 @@ export function useCore() {
     w.onerror = (ev: ErrorEvent) => {
       if (w !== worker) return;
       ev.preventDefault();
-      const msg = ev.message || "Worker の読み込みか実行に失敗しました";
+      const msg = ev.message.trim() || "Worker の読み込みか実行に失敗しました";
       if (ready) crash(msg);
       else fail(`コアを起動できませんでした: ${msg.replace(/[。.]$/, "")}。${reloadHint}`);
     };
@@ -207,10 +207,14 @@ export function useCore() {
         sendNext();
         return;
       }
-      case "panic":
+      case "panic": {
         if (!running || msg.id !== running.id) return;
-        crash(`コアの内部でエラーが起きたため作り直しました: ${msg.message}`);
+        // 文が空だと「: 。」だけが残るので、見出しだけにする
+        const detail = msg.message.trim();
+        const head = "コアの内部でエラーが起きたため作り直しました";
+        crash(detail ? `${head}: ${detail}` : head);
         return;
+      }
     }
   }
 

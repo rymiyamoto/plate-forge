@@ -173,11 +173,16 @@ web-dev: web-wasm
 	$(need_installed) && \
 	$(NPM) run dev --prefix ./web
 
+# vize はこれらの環境変数があると型の検査器をそれに差し替えるので、引き継がない
+unexport CORSA_PATH TSGO_PATH TSRS_PATH
 web-typecheck:
 	$(call require,NPM)
+	$(call require,NODE)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
+	$(call have,$(NODE)) && \
+	$(NODE) web/scripts/check-tsconfig.ts web && \
 	$(NPM) run typecheck --prefix ./web
 
 web-lint:
@@ -210,7 +215,7 @@ web-test:
 
 # 前のレポートが残っていると今回のものと取り違えるので、流す前に消す。$(1) は npm に渡す環境変数
 override stryker_run = $(call no_link,web/reports/mutation) && rm -rf web/reports/mutation && \
-	$(1) $(NPM) run mutation --prefix ./web && $(NODE) web/scripts/mutation-per-file.mjs
+	$(1) $(NPM) run mutation --prefix ./web && $(NODE) web/scripts/mutation-per-file.ts
 
 web-mutation:
 	$(call require,NPM)
@@ -237,7 +242,7 @@ web-mutation-diff:
 	changed="$$(git -c core.quotePath=false diff --no-renames --name-only "$$base" HEAD -- web)" && \
 	{ ! printf '%s\n' "$$changed" | grep -q '^"' || \
 		{ echo "改行や引用符を含むファイル名は扱えない" >&2; exit 1; }; } && \
-	if printf '%s\n' "$$changed" | grep -qE '^web/(test/|vitest\.config\.ts$$|stryker\.config\.mjs$$|package(-lock)?\.json$$)'; then \
+	if printf '%s\n' "$$changed" | grep -qE '^web/(test/|vitest\.config\.ts$$|stryker\.config\.ts$$|scripts/mutation-per-file\.ts$$|package(-lock)?\.json$$)'; then \
 		echo "テストか設定を変えたので web 全体を流す"; \
 		$(stryker_run); \
 	else \

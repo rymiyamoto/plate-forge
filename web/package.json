@@ -7,11 +7,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "vize check",
-    "lint": "oxlint --deny-warnings && vize lint --max-warnings 0 'src/**/*.vue'",
-    "fmt": "oxfmt && vize fmt --write 'src/**/*.vue'",
-    "fmt:check": "oxfmt --check && vize fmt --check 'src/**/*.vue'",
+    "lint": "oxlint --deny-warnings && vize lint --max-warnings 0 '**/*.vue'",
+    "fmt": "oxfmt && vize fmt --write '**/*.vue'",
+    "fmt:check": "oxfmt --check && vize fmt --check '**/*.vue'",
     "test": "vitest run",
-    "mutation": "stryker run"
+    "mutation": "stryker run stryker.config.ts"
   },
   "dependencies": {
     "three": "^0.187.0",
@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.2.0",
+    "@stryker-mutator/api": "10.2.0",
     "@stryker-mutator/core": "10.2.0",
     "@stryker-mutator/vitest-runner": "10.2.0",
     "@types/node": "^26.6.12",

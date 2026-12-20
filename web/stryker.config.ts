@@ -1,4 +1,5 @@
-// @ts-check
+import type { PartialStrykerOptions } from "@stryker-mutator/api/core";
+
 // 差分版は make web-mutation-diff が STRYKER_MUTATE に 1 行 1 ファイルで渡す
 const listed = process.env.STRYKER_MUTATE?.split("\n").filter(Boolean);
 // 空の一覧で流すと何も変異させずに通るので止める
@@ -9,7 +10,6 @@ const unsafe = listed?.find((f) => /[\\*?[\]{}()!+@]|(^|\/)\./.test(f));
 if (unsafe !== undefined)
   throw new Error(`glob の記号か . で始まる名前を含むファイルは扱えない: ${unsafe}`);
 
-/** @type {import("@stryker-mutator/api/core").PartialStrykerOptions} */
 export default {
   testRunner: "vitest",
   vitest: {
@@ -25,4 +25,4 @@ export default {
   thresholds: { high: 99, low: 98, break: 85 },
   tempDirName: ".stryker-tmp",
   cleanTempDir: "always",
-};
+} satisfies PartialStrykerOptions;
