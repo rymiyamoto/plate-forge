@@ -182,18 +182,39 @@ override ignore_check = ( \
 # 取り違えないため（import の書き換えで 9 割を切ると対にならず、安全側に落ちる）。
 # 改行を含む名前は ? に置き換わって一致しないので、移したものと見なさない。
 # gomu の --base-sha は git diff --name-only の一覧をすべて流し、中身が同じまま移ったファイルも流すので、
-# base の木でそれらを移動先に置き換えた木を $$rbase にして差分を取る。.gomuignore は移すと当たる場所が
-# 変わるので置き換えない。木はリポジトリに書かず一時の object の置き場に入れる（置き場をつなぐ
-# 環境変数は : で区切るので、: を含むパスなら置き換えずに base のまま比べる）
+# base の木でそれらを移動先に置き換えた木を $$rbase にして差分を取る。置き換えるのは、同じディレクトリの中での
+# 名前の変更と、ディレクトリ丸ごとの移動（移動元の base のファイルがすべて中身が同じまま同じ名前で一つの
+# 移動先へ移り、移動元は HEAD に無く、移動先は base で空で、ほかから移ってくるものも無い）だけ。
+# ファイルをパッケージの間で移すと周りのテストが変わるので、それ以外は差分に残す。
+# .gomuignore は移すと当たる場所が変わるので置き換えない（それを含むディレクトリは丸ごとの移動にならない）。
+# 木はリポジトリに書かず一時の object の置き場に入れる（置き場をつなぐ環境変数は : で区切るので、
+# : を含むパスなら置き換えずに base のまま比べる）
 override mutation_renames = { \
 	{ git diff -z --raw --no-abbrev -M90% --diff-filter=R "$$base" HEAD > "$$tmp/ren.z" && \
 		tr '\012\000' '?\012' < "$$tmp/ren.z" | awk 'NR % 3 == 1 { if (NF != 5 || $$1 !~ /^:/ || $$5 !~ /^R[0-9]+$$/) exit 1; \
 			print $$2 " " $$4 " " ($$3 == $$4); next } { print } END { if (NR % 3) exit 1 }' > "$$tmp/ren"; } || \
 		{ echo "MUTATION_BASE から HEAD への移動を読めない" >&2; exit 1; }; \
-	pure='NR % 3 == 1 { s = $$3; m = $$1 " " $$2 } NR % 3 == 2 { o = $$0 } \
-		NR % 3 == 0 && s && index(o $$0, "?") == 0 && o !~ /(^|\/)\.gomuignore$$/ && $$0 !~ /(^|\/)\.gomuignore$$/'; \
-	awk "$$pure"' { print o }' "$$tmp/ren" > "$$tmp/pure.rm" && \
-	awk "$$pure"' { print m "\t" $$0 }' "$$tmp/ren" > "$$tmp/pure.add" && \
+	git ls-tree -r -z --name-only "$$base" > "$$tmp/ls.bz" && tr '\012\000' '?\012' < "$$tmp/ls.bz" > "$$tmp/ls.b" && \
+	git ls-tree -r -z --name-only HEAD > "$$tmp/ls.hz" && tr '\012\000' '?\012' < "$$tmp/ls.hz" > "$$tmp/ls.h" && \
+	RM="$$tmp/pure.rm" ADD="$$tmp/pure.add" awk ' \
+		function dn(p) { if (p !~ /\//) return "."; sub(/\/[^\/]*$$/, "", p); return p } \
+		function bn(p) { sub(/^.*\//, "", p); return p } \
+		FNR == 1 { f++ } \
+		f == 1 { nb[dn($$0)]++; next } \
+		f == 2 { p = $$0; while (p ~ /\//) { sub(/\/[^\/]*$$/, "", p); hd[p] = 1 } next } \
+		FNR % 3 == 1 { s = $$3; m = $$1 " " $$2; next } \
+		FNR % 3 == 2 { o = $$0; next } \
+		!s || index(o $$0, "?") || o ~ /(^|\/)\.gomuignore$$/ || $$0 ~ /(^|\/)\.gomuignore$$/ { next } \
+		{ n++; O[n] = o; N[n] = $$0; M[n] = m; od = dn(o); nd = dn($$0); \
+			if (od == nd) { same[n] = 1; next } \
+			if (bn(o) != bn($$0) || (od in tgt && tgt[od] != nd)) bad[od] = 1; \
+			tgt[od] = nd; cnt[od]++ } \
+		END { for (od in tgt) if ((tgt[od] in src) && src[tgt[od]] != od) { bad[od] = 1; bad[src[tgt[od]]] = 1 } else src[tgt[od]] = od; \
+			for (i = 1; i <= n; i++) { od = dn(O[i]); \
+				if (same[i] || (od != "." && !(od in bad) && cnt[od] == nb[od] && !(od in hd) && !(tgt[od] in nb))) { \
+					print O[i] > (ENVIRON["RM"]); print M[i] "\t" N[i] > (ENVIRON["ADD"]) } } }' \
+		"$$tmp/ls.b" "$$tmp/ls.h" "$$tmp/ren" && \
+	touch "$$tmp/pure.rm" "$$tmp/pure.add" && \
 	rbase="$$base" && objs="$$(git rev-parse --path-format=absolute --git-path objects)" && \
 	if [ -s "$$tmp/pure.rm" ]; then case "$$objs" in \
 		*:*) echo "object の置き場のパスに : があるので、中身が同じまま移ったファイルも差分に残す: $$objs" ;; \
@@ -325,7 +346,8 @@ mutation:
 # それらを変えたパッケージはディレクトリごと流す。外れるファイルが増えていないかは毎回 ignore_check で
 # 確かめ、.gomuignore を変えたときは、外すのをやめたファイルも門に掛かるよう packages/core ごと流す。
 # gomu はディレクトリを下の階層まで流すので、差分の Go ファイルがどれもディレクトリごと流す所にあるなら、差分だけを流す回は省く。
-# 中身が同じまま移ったファイルは、テストや testdata も含めて差分に入れない（mutation_renames の $$rbase と比べる）。
+# 中身が同じまま、同じディレクトリの中で名前を変えたかディレクトリ丸ごと移したファイルは、テストや testdata も
+# 含めて差分に入れない（mutation_renames の $$rbase と比べる）。
 # 差分の一覧は、どの文字を含むファイル名も落とさないよう NUL 区切りで読み、改行は ? に
 # 置き換える（Go のパッケージのディレクトリ名に改行や ? は使えないので、見分けには障らない）。
 # git が成功したことは、最後に足した「/」だけの行（git のパスには無い形）で確かめる。
