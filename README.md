@@ -52,7 +52,7 @@ WASM（`core.wasm`）と `wasm_exec.js` はビルドのたびに作るので、�
 - workflow の `uses:` を変えたら `gh actions-lock` でロックを作り直してコミットする（ロックとのずれは CI の verify-lockfile で落とす）
 - TinyGo を上げるときは wasm.yml と web-build.yml の版と sha256 を両方直す（gh actions-lock も Dependabot も見ない）
 - web の依存の install スクリプトは承認制。`make web-install` が止まったら変更内容を見て、`npm ci --prefix ./web --ignore-scripts` → `npm approve-scripts --prefix ./web <pkg>`（古い版の項目は置き換わる）→ `make web-install` で承認し直す
-- ミューテーションテストは gomu で、`make mutation`（すべて）か `make mutation-diff MUTATION_BASE=<ref>`（差分のファイルと、テストか testdata を変えたパッケージ。`.gomuignore` を変えたら core 全体）。`.gomuignore` で外したファイルは門に掛からないので、差分版は外れるファイルが増えると落とす。レビューで認めたら PR に `mutation-ignore-reviewed` のラベルを付ける（手元では `MUTATION_ALLOW_IGNORE=true`）。ラベルが効くのは付けたときの回だけなので、後で push したらラベルを外して見直し、付け直す。しきい値は 85% で、1 回に流した合計とファイルごとの両方に掛ける（ファイルごとの確かめに jq を使う）。流す前に `go test` が通ることを確かめる。CI は PR で差分版、毎日 03:00 JST と手動で全体を流す
+- ミューテーションテストは gomu で、`make mutation`（すべて）か `make mutation-diff MUTATION_BASE=<ref>`（差分のファイルと、テストか testdata を変えたパッケージ。`.gomuignore` を変えたら core 全体）。`.gomuignore` で外したファイルと、先頭に `// Code generated ... DO NOT EDIT.` がある生成コードは門に掛からないので、差分版は外れるファイルが増えると落とす。レビューで認めたら PR に `mutation-ignore-reviewed` のラベルを付ける（手元では `MUTATION_ALLOW_IGNORE=true`）。ラベルが効くのは付けたときの回だけなので、後で push したらラベルを外して見直し、付け直す。しきい値は 85% で、1 回に流した合計とファイルごとの両方に掛ける（ファイルごとの確かめに jq を使う）。流す前に `go test` が通ることを確かめる。CI は PR で差分版、毎日 03:00 JST と手動で全体を流す
 - gomu の版は Makefile の `GOMU` で固定していて、Dependabot は見ないので手で上げる
 
 ## ライセンス

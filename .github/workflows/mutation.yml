@@ -27,7 +27,12 @@ concurrency:
 jobs:
   diff:
     name: gomu (changed files)
-    if: github.event_name == 'pull_request'
+    # ほかのラベルの付け外しで走らせると、MUTATION_ALLOW_IGNORE が false の回になって結果が変わるので、
+    # labeled・unlabeled は mutation-ignore-reviewed のときだけ走らせる（外した回は認めずに確かめ直す）
+    if: >-
+      github.event_name == 'pull_request' &&
+      ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
+      github.event.label.name == 'mutation-ignore-reviewed')
     runs-on: ubuntu-latest
     # core 直下のテストを変えると core 全体を流すので、full と同じだけ取る
     timeout-minutes: 30
