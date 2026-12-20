@@ -5,6 +5,9 @@ on:
     paths:
       - 'core/**'
       - 'Makefile'
+      # 外すファイルを変えると門に掛かるファイルが変わるので、core の外の .gomuignore も見る
+      - '.gomuignore'
+      - '**/.gomuignore'
       - '.github/workflows/mutation.yml'
       - '.github/workflows/actions.lock'
   schedule:

@@ -4,6 +4,7 @@ GO_TEST_FLAGS ?=
 TINYGO ?= tinygo
 NODE ?= node
 NPM ?= npm
+JQ ?= jq
 # 消す場所を決めるので、WASM_DIR_BIN か WASM_DIR_WEB を引数でだけ受ける
 override WASM_DIR_BIN := bin/wasm
 override WASM_DIR_WEB := web/public/wasm
@@ -18,24 +19,39 @@ else ifeq ($(value WASM_DIR),$(WASM_DIR_WEB))
 override WASM_OUT := $(WASM_DIR_WEB)
 endif
 # $ を含む値は展開すると別のコマンドが走りうるので、展開する前に止める
-ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)$(value NPM)$(value MUTATION_BASE)),)
-$(error GO・GO_TEST_FLAGS・TINYGO・NODE・NPM・MUTATION_BASE に $$ は使えない)
+ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)$(value NPM)$(value JQ)$(value MUTATION_BASE)),)
+$(error GO・GO_TEST_FLAGS・TINYGO・NODE・NPM・JQ・MUTATION_BASE に $$ は使えない)
 endif
 
-# 取得は Go の module proxy 経由で、sum.golang.org の記録と照らされる
 override GOMU := github.com/sivchari/gomu/cmd/gomu@v0.3.0
 override MUTATION_THRESHOLD := 85
 # --ci-mode を付けないと --threshold を見ずに 0 で終わる。console の出力は数だけなので、
-# 生き残った変異の場所が載る text のレポート（mutation-report.txt）も書かせる
-GOMU_RUN = $(GO) run $(GOMU) run . --ci-mode --threshold $(MUTATION_THRESHOLD) --workers 4 --output text
-# 引数は (1) 流すディレクトリ、(2) gomu に足すフラグ、(3) gomu の前に置く環境変数。
-# 門で落ちても生き残った変異が見えるよう、レポートを出してから gomu の終了コードで返す。
+# 生き残った変異の場所が載る text のレポート（mutation-report.txt）も書かせる。
+# 取ってくる gomu を sum.golang.org の記録と照らすよう、照合を外せる設定を環境変数でも
+# go env のファイル（GOENV）でも効かせない。gomu が中で流す go test にも同じ環境が渡る
+GOMU_RUN = GOENV=off GOSUMDB=sum.golang.org GONOSUMDB= GOPRIVATE= GOINSECURE= GOFLAGS= \
+	$(GO) run $(GOMU) run . --ci-mode --threshold $(MUTATION_THRESHOLD) --workers 4 --output text
+# gomu の門は 1 回に流したファイルの合計の点だけを見て、ファイルごとには見ないので、
+# --ci-mode で書く mutation-report.json からファイルごとの点も同じしきい値で確かめる。
+# 点は killed ÷ (全体 − not viable) で、not viable を除くと 0 になるファイルは見ない
+override gomu_low_files = $(JQ) -r --argjson t $(MUTATION_THRESHOLD) \
+	'if (.files | type) != "object" then error("files が無い") else .files[] | (.totalMutants - .notViable) as $$v | \
+	select($$v > 0 and .killedMutants * 100 < $$t * $$v) | "  \(.filePath): \(.killedMutants)/\($$v)" end' mutation-report.json
+# 引数は (1) 流すディレクトリ、(2) gomu に足すフラグ。
+# 門で落ちても生き残った変異が見えるよう、レポートを出してから終了コードを返す。
 # .gomu_history.json が残っていると前回から変わっていないファイルを飛ばし、
-# 前のレポートが残っていると今回のものと取り違えるので、流す前に消す
+# 前のレポートが残っていると今回のものと取り違えるので、流す前に消す。
+# 対象が無いと gomu はレポートを書かずに 0 で終わるので、そのときは何も確かめない
 override gomu_in = (cd "$(1)" && rm -f .gomu_history.json mutation-report.txt mutation-report.json && \
-	{ r=0; $(3) $(GOMU_RUN) $(2) || r=$$?; [ ! -f mutation-report.txt ] || cat mutation-report.txt; exit $$r; })
-# ASCII 以外のファイル名を git が引用符で囲むと、gomu が Go のファイルと見なさずに黙って飛ばす
-override GIT_NO_QUOTE := GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false
+	{ r=0; $(GOMU_RUN) $(2) || r=$$?; [ ! -f mutation-report.txt ] || cat mutation-report.txt; \
+	if [ -f mutation-report.json ]; then \
+		low= && low="$$($(gomu_low_files))" || { echo "mutation-report.json からファイルごとの点を読めない" >&2; r=1; }; \
+		[ -z "$$low" ] || { echo "ファイルごとの点がしきい値 $(MUTATION_THRESHOLD)% を下回る（killed/viable）:" >&2; \
+			printf '%s\n' "$$low" >&2; r=1; }; \
+	elif [ -f mutation-report.txt ]; then echo "mutation-report.json が無く、ファイルごとの点を確かめられない" >&2; r=1; fi; \
+	exit $$r; })
+# テストが落ちたままだと、gomu はどの変異も killed と数えて門を通すので、先に流して止める
+override test_core = (cd ./core && $(GO) test ./...)
 # 差分版で比べるコミット。値をレシピに展開せず、環境変数としてシェルに渡す
 export MUTATION_BASE
 
@@ -104,33 +120,63 @@ test:
 
 mutation:
 	$(call require,GO)
+	$(call require,JQ)
 	$(IN_ROOT)
 	$(call have,$(GO))
+	$(call have,$(JQ))
+	$(test_core)
 	$(call gomu_in,./core,--incremental=false)
 
 # MUTATION_BASE からの差分にある Go のファイル（_test.go を除く）を流す。
 # gomu は渡した場所の直下に .git が無いと黙ってすべてを流し、git diff のパスを
 # その場所からの相対で読むので、core でなくリポジトリの最上位で動かす。
 # gomu は _test.go と testdata の変更を見ず、テストを弱めただけの差分が通ってしまうので、
-# それらを変えたパッケージはディレクトリごと流す。対象が無いと gomu は何も出さずに 0 で終わる
+# それらを変えたパッケージはディレクトリごと流す。.gomuignore を変えると外したファイルが
+# 門から消えうるので、そのときは core ごと流す。gomu はディレクトリを下の階層まで流すので、
+# 差分の Go ファイルがどれもディレクトリごと流す所にあるなら、差分だけを流す回は省く。
+# 差分の一覧は、どの文字を含むファイル名も落とさないよう NUL 区切りで読み、改行は ? に
+# 置き換える（Go のパッケージのディレクトリ名に改行や ? は使えないので、見分けには障らない）。
+# git が成功したことは、最後に足した「/」だけの行（git のパスには無い形）で確かめる。
+# gomu の中の git が ASCII 以外のファイル名を引用符で囲むと、gomu が Go のファイルと見なさずに
+# 黙って飛ばすので core.quotePath を切る。手元の GIT_CONFIG_COUNT の設定は残して後ろに足す
 mutation-diff:
 	$(call require,GO)
+	$(call require,JQ)
 	$(call require,MUTATION_BASE)
 	$(IN_ROOT)
 	$(call have,$(GO))
+	$(call have,$(JQ))
+	n="$${GIT_CONFIG_COUNT:-0}" && \
+	case "$$n" in *[!0-9]*|0?*) echo "GIT_CONFIG_COUNT が 0 以上の整数でない: $$n" >&2; exit 1;; esac && \
+	export "GIT_CONFIG_KEY_$$n=core.quotePath" "GIT_CONFIG_VALUE_$$n=false" "GIT_CONFIG_COUNT=$$((n + 1))" && \
 	{ [ -e .git ] || { echo ".git が無いと gomu が差分でなくすべてを流す" >&2; exit 1; }; } && \
 	{ base="$$(git rev-parse --verify --quiet --end-of-options "$${MUTATION_BASE}^{commit}")" && [ -n "$$base" ] || \
 		{ echo "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
-	changed="$$(git -c core.quotePath=false diff --no-renames --name-only "$$base" HEAD)" && \
-	pkgs="$$(printf '%s\n' "$$changed" | awk '/^core\// { i = index($$0, "/testdata/"); \
-		if (i) print substr($$0, 1, i - 1); else if ($$0 ~ /_test\.go$$/) { sub(/\/[^\/]*$$/, ""); print } }' | sort -u)" && \
+	{ list="$$( { git diff -z --no-renames --name-only "$$base" HEAD && printf '\000/'; } | tr '\012\000' '?\012' | \
+		awk '$$0 == "/" { ok = 1; next } \
+			/(^|\/)\.gomuignore$$/ { dir["core"] = 1; next } \
+			/^core\// && (i = index($$0, "/testdata/")) { dir[substr($$0, 1, i - 1)] = 1; next } \
+			/\/testdata\// { next } \
+			/^core\/.*_test\.go$$/ { d = $$0; sub(/\/[^\/]*$$/, "", d); dir[d] = 1; next } \
+			/\.go$$/ && !/_test\.go$$/ { src[$$0] = 1; nsrc++ } \
+			END { if (!ok) exit 1; \
+				for (d in dir) { top = 1; for (e in dir) if (e != d && index(d, e "/") == 1) top = 0; if (top) print "dir " d } \
+				for (s in src) { hit = 0; for (d in dir) if (index(s, d "/") == 1) hit = 1; if (!hit) { print "diff"; exit 0 } } \
+				if (nsrc) print "covered" }')" || \
+		{ echo "MUTATION_BASE からの差分のファイルを読めない" >&2; exit 1; }; } && \
+	$(test_core) && \
 	{ rc=0; ran=; \
-		$(call gomu_in,.,--base-sha "$$base",$(GIT_NO_QUOTE)) || rc=$$?; \
-		[ ! -f mutation-report.txt ] || ran=1; \
+		dirs="$$(printf '%s\n' "$$list" | sed -n 's/^dir //p' | sort)"; \
+		if printf '%s\n' "$$list" | grep -qx diff; then \
+			$(call gomu_in,.,--base-sha "$$base") || rc=$$?; \
+			[ ! -f mutation-report.txt ] || ran=1; \
+		elif printf '%s\n' "$$list" | grep -qx covered; then \
+			echo "差分の Go ファイルはどれもディレクトリごと流すので、差分だけを流す回は省く"; \
+		fi; \
 		nl="$$(printf '\nx')"; nl="$${nl%x}"; oldifs="$$IFS"; IFS="$$nl"; set -f; \
-		for d in $$pkgs; do \
+		for d in $$dirs; do \
 			[ -d "$$d" ] || continue; \
-			echo "テストか testdata を変えたので、$$d をディレクトリごと流す"; \
+			echo "テストか testdata か .gomuignore を変えたので、$$d をディレクトリごと流す"; \
 			$(call gomu_in,$$d,--incremental=false) || rc=$$?; \
 			[ ! -f "$$d/mutation-report.txt" ] || ran=1; \
 		done; \
