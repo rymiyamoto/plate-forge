@@ -12,7 +12,7 @@ export default async function globalSetup(): Promise<void> {
     throw new Error(
       missing
         ? `Chromium が入っていない。make web-e2e-install で入れる: ${why}`
-        : `Chromium を起動できない（理由: ${why}）。Linux で OS のライブラリが足りないときは README の手順で入れる`,
+        : `Chromium を起動できない（理由: ${why}）。Linux で OS のライブラリが足りないときは docs/development.md の手順で入れる`,
       { cause: error },
     );
   }
