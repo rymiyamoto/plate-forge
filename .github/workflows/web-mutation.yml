@@ -1,0 +1,70 @@
+name: Web mutation
+
+on:
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'Makefile'
+      - '.node-version'
+      - '.github/workflows/web-mutation.yml'
+      - '.github/workflows/actions.lock'
+  schedule:
+    # 03:30 JST
+    - cron: '30 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  diff:
+    name: Stryker (changed files)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    # テストを変えると web 全体を流すので、full と同じだけ取る
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          # マージコミットの第 1 親と比べるので、親まで取る
+          fetch-depth: 2
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: node --version
+      - run: npm --version
+      # checkout する ref を変えて HEAD がマージコミットでなくなると、比べる範囲が黙って狭まるので止める
+      - name: Check HEAD is the PR merge commit
+        run: |
+          git rev-parse -q --verify 'HEAD^2' >/dev/null || {
+            echo "HEAD がマージコミットでない（checkout の ref を確かめる）" >&2
+            exit 1
+          }
+      - run: make web-install
+      - run: make web-mutation-diff MUTATION_BASE=HEAD^1
+
+  full:
+    name: Stryker (all files)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: node --version
+      - run: npm --version
+      - run: make web-install
+      - run: make web-mutation
