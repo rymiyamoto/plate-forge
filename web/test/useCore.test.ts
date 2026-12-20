@@ -503,6 +503,7 @@ describe("そのほかの応答", () => {
   });
 
   const panicHead = "コアの内部でエラーが起きたため作り直しました";
+
   it.each([
     { name: "末尾が句点", message: "落ちた。", want: `${panicHead}: 落ちた。` },
     { name: "末尾がピリオド", message: "failed.", want: `${panicHead}: failed。` },
@@ -525,6 +526,37 @@ describe("そのほかの応答", () => {
     last().onmessage?.({ data: null as unknown as WorkerResponse });
     expect(workers()).toHaveLength(2);
     expect(core.error.value).toContain("Worker からの応答を処理できませんでした");
+  });
+
+  it.each([
+    {
+      name: "生成中なら作り直す",
+      generating: true,
+      workers: 2,
+      error: expect.stringContaining(
+        "Worker からの応答を処理できませんでした: Error: 知らない応答:",
+      ),
+      fatal: undefined,
+    },
+    {
+      name: "生成していなければ作り直さず fatal にする",
+      generating: false,
+      workers: 1,
+      error: undefined,
+      fatal: expect.stringContaining(
+        "Worker からの応答を処理できませんでした: Error: 知らない応答:",
+      ),
+    },
+  ])("知らない kind の応答は$name", ({ generating, workers: n, error, fatal }) => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    if (generating) {
+      core.generate(params(1));
+    }
+    last().emit({ kind: "unknown" } as unknown as WorkerResponse);
+    expect(workers()).toHaveLength(n);
+    expect(core.error.value).toStrictEqual(error);
+    expect(core.fatal.value).toStrictEqual(fatal);
   });
 
   it("onmessageerror は生成中なら作り直す", () => {

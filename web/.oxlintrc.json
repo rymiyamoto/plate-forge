@@ -43,7 +43,6 @@
     "eslint/no-inline-comments": ["error", { "ignorePattern": "@vite-ignore" }], // Vite への指示は式の中に書くしかない
     "eslint/no-use-before-define": ["error", { "functions": false }], // 関数は宣言の巻き上げに任せ、呼ぶ順に上から並べる
     "typescript/explicit-function-return-type": "off", // 戻り値は推論に任せ、型の誤りは vize check が見る
-    "typescript/explicit-module-boundary-types": "off", // 同上
     "typescript/explicit-member-accessibility": "off", // TypeScript の既定の public を書かない
     "import/no-named-export": "off", // 名前つきの export を使う（no-default-export と相容れない）
     "import/prefer-default-export": "off", // 同上
@@ -114,9 +113,9 @@
         "eslint/no-empty-function": "off", // 偽物は何もしない関数で足りる
         "eslint/class-methods-use-this": "off", // 同上
         "eslint/require-await": "off", // fetch などの偽物は Promise を返すために async にする
-        "vitest/no-importing-vitest-globals": "off",
+        "vitest/no-importing-vitest-globals": "off", // globals を有効にせず、import して使う
         "vitest/prefer-called-once": "off", // prefer-called-times と相容れない
-        "vitest/valid-title": ["error", { "allowArguments": true }], // describe に関数を渡す（prefer-describe-function-title） // globals を有効にせず、import して使う
+        "vitest/valid-title": ["error", { "allowArguments": true }], // describe に関数を渡す（prefer-describe-function-title）
         "vitest/no-hooks": "off", // 一時ディレクトリや偽物の差し替えを beforeEach・afterEach で戻す
         "vitest/require-top-level-describe": "off",
         "vitest/prefer-lowercase-title": "off", // 名前は日本語や型の名前で始まる
@@ -127,8 +126,7 @@
         "vitest/no-conditional-in-test": "off", // 判別共用体を kind で絞ってから中を確かめる
         "vitest/max-expects": "off", // 1 つの流れで状態を順に確かめる
         "vitest/padding-around-all": "off", // 空行の入れ方は oxfmt に任せる
-        "vitest/padding-around-expect-groups": "off", // 同上
-        "vitest/padding-around-test-blocks": "off" // 同上
+        "vitest/padding-around-expect-groups": "off" // 同上
       }
     }
   ],

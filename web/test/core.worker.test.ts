@@ -12,7 +12,7 @@ const magic = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
 const withMemory = new Uint8Array([
   ...magic,
   0x05, 0x03, 0x01, 0x00, 0x01,
-  0x07, 0x0A, 0x01, 0x06, 0x6D, 0x65, 0x6D, 0x6F, 0x72, 0x79, 0x02, 0x00,
+  0x07, 0x0a, 0x01, 0x06, 0x6d, 0x65, 0x6d, 0x6f, 0x72, 0x79, 0x02, 0x00,
 ]);
 
 type Generate = (paramsJSON: string, svg?: Uint8Array) => unknown;
@@ -241,6 +241,7 @@ describe("読み込み", () => {
   });
 
   const flip = (i: number) => magic.map((b, j) => (j === i ? b ^ 0xff : b));
+
   // 4 バイトの \0asm だけなら検査を通り、instantiate で落ちる
   it.each([
     { name: "0 バイト", body: [], notWasm: true },
@@ -257,24 +258,37 @@ describe("読み込み", () => {
     expect(msg.kind === "init-error" && msg.message.includes("WASM ではありません")).toBe(notWasm);
   });
 
-  it("Content-Length が 8 MiB より大きくても 8 MiB で止める", async () => {
-    let sent = 0;
-    env.fetch = async () =>
-      new Response(
-        new ReadableStream({
-          pull(c) {
-            if (sent >= 16 << 20) {
-              return c.error(new Error("テストのストリームが 16 MiB に達した"));
-            }
-            sent += 1 << 20;
-            c.enqueue(new Uint8Array(1 << 20));
-          },
-        }),
-        { headers: { "Content-Length": String(100 << 20) } },
-      );
-    const msg = await load();
-    expect(msg.kind === "init-error" && msg.message).toContain(`${8 * 1024 * 1024} バイト`);
-  });
+  it.each([
+    { name: "すぐ決着する", cancel: async () => {} },
+    { name: "決着しない", cancel: () => Promise.withResolvers<never>().promise },
+    {
+      name: "失敗する",
+      cancel: async () => {
+        throw new Error("x");
+      },
+    },
+  ])(
+    "Content-Length が 8 MiB より大きくても 8 MiB で止める（取り消しが $name）",
+    async ({ cancel }) => {
+      let sent = 0;
+      env.fetch = async () =>
+        new Response(
+          new ReadableStream({
+            cancel,
+            pull(c) {
+              if (sent >= 16 << 20) {
+                return c.error(new Error("テストのストリームが 16 MiB に達した"));
+              }
+              sent += 1 << 20;
+              c.enqueue(new Uint8Array(1 << 20));
+            },
+          }),
+          { headers: { "Content-Length": String(100 << 20) } },
+        );
+      const msg = await load();
+      expect(msg.kind === "init-error" && msg.message).toContain(`${8 * 1024 * 1024} バイト`);
+    },
+  );
 
   function noBody(total: number, headers: Record<string, string> = {}) {
     let read = false;
@@ -525,12 +539,12 @@ describe("生成", () => {
     {
       name: "parts が配列でなければ panic",
       generate: () => ({ parts: null, warnings: [] }),
-      want: { kind: "panic", message: "TypeError: コアの戻り値の形が想定と違います" },
+      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
     },
     {
       name: "warnings が配列でなければ panic",
       generate: () => ({ parts: [], warnings: null }),
-      want: { kind: "panic", message: "TypeError: コアの戻り値の形が想定と違います" },
+      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
     },
     {
       name: "空白だけの文の例外は種類の名前だけで panic",
@@ -542,17 +556,17 @@ describe("生成", () => {
     {
       name: "null の戻り値は panic",
       generate: () => null,
-      want: { kind: "panic", message: "TypeError: コアの戻り値の形が想定と違います" },
+      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
     },
     {
       name: "undefined の戻り値は panic",
       generate: () => {},
-      want: { kind: "panic", message: "TypeError: コアの戻り値の形が想定と違います" },
+      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
     },
     {
       name: "オブジェクトでない戻り値は panic",
       generate: () => "x",
-      want: { kind: "panic", message: "TypeError: コアの戻り値の形が想定と違います" },
+      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
     },
     {
       name: "戻り値の形が違えば panic",
