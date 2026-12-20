@@ -40,20 +40,23 @@ linux-x64 | linux-arm64 | macos-x64 | macos-arm64) ;;
 	;;
 esac
 
-# [[tools.<道具>]] は 1 つだけ（版が 2 つあると、どちらを使うか決まらない）
+# [[tools.<道具>]] は 1 つだけ（版が 2 つあると、どちらを使うか決まらない）。値は "…" の中を丸ごと取り出し、
+# 形はあとで確かめる（空白や引用符を含む値を前だけ読んで通さない）
 lock=$(awk -v t="$tool" -v p="$mode" '
+	{ sub(/\r$/, "") }
 	/^\[/ { sec = $0; if (sec == "[[tools." t "]]") n++; next }
-	sec == "[[tools." t "]]" && ($1 == "version" || $1 == "backend") { print $1, $3 }
-	sec == "[tools." t ".\"platforms." p "\"]" && ($1 == "url" || $1 == "checksum") { print $1, $3 }
-	END { if (n != 1) print "entries", n }
-' mise.lock | tr -d '"')
+	{ k = $1; v = $0; if (!sub(/^[a-z_]+[ \t]*=[ \t]*"/, "", v) || !sub(/"[ \t]*$/, "", v)) next }
+	sec == "[[tools." t "]]" && (k == "version" || k == "backend") { print k "\t" v }
+	sec == "[tools." t ".\"platforms." p "\"]" && (k == "url" || k == "checksum") { print k "\t" v }
+	END { if (n != 1) print "entries\t" n }
+' mise.lock)
 field() {
-	printf '%s\n' "$lock" | awk -v k="$1" '$1 == k { print $2; c++ } END { if (c != 1) exit 1 }' || {
+	printf '%s\n' "$lock" | awk -F '\t' -v k="$1" '$1 == k { print $2; c++ } END { if (c != 1) exit 1 }' || {
 		echo "mise.lock の $tool（$mode）の $1 が 1 つでない" >&2
 		exit 1
 	}
 }
-! printf '%s\n' "$lock" | grep -q '^entries ' || {
+! printf '%s\n' "$lock" | grep -q '^entries' || {
 	echo "mise.lock の [[tools.$tool]] が 1 つでない（mise lock で作り直す）" >&2
 	exit 1
 }
@@ -62,10 +65,15 @@ backend=$(field backend)
 url=$(field url)
 checksum=$(field checksum)
 
-case "$version" in
-"$series" | "$series".*) ;;
+# URL に入れる版なので、数字と . だけにする。go・node は系列で、ほかは mise.toml の版そのもので固定する
+printf '%s\n' "$version" | grep -Eqx '[0-9]+(\.[0-9]+)*' || {
+	echo "mise.lock の $tool の version が数字の版でない: $version" >&2
+	exit 1
+}
+case "$tool:$version" in
+go:"$series".* | node:"$series".* | *:"$series") ;;
 *)
-	echo "mise.lock の $tool $version が mise.toml の $series の系列でない（mise lock を流す）" >&2
+	echo "mise.lock の $tool $version が mise.toml の $series と合わない（mise lock を流す）" >&2
 	exit 1
 	;;
 esac
@@ -90,9 +98,15 @@ esac
 	echo "mise.lock の $tool の backend が $want_backend でない: $backend" >&2
 	exit 1
 }
-# 前を決まった形と比べ、残りはファイル名に使う文字だけにする（.. や ? で別の場所を指させない）
+# 前を決まった形と比べ、残りはファイル名に使う文字だけにする。URL 全体にも、別の場所を指せる
+# ..・%（%2e など）・スキームの後の //・空白が無いことを確かめる
 rest=${url#"$prefix"}
-[ "$rest" != "$url" ] && printf '%s\n' "$rest" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9._-]*' && case "$rest" in *..*) false ;; *) true ;; esac || {
+ok=
+case "$url" in
+*..* | *%* | https://*//* | *[[:space:]]*) ;;
+*) [ "$rest" = "$url" ] || ! printf '%s\n' "$rest" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9._-]*' || ok=1 ;;
+esac
+[ -n "$ok" ] || {
 	echo "mise.lock の $tool（$mode）の URL が決まった形でない: $url" >&2
 	exit 1
 }
