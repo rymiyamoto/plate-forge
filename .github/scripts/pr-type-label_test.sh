@@ -38,6 +38,10 @@ type: ci	ci: x
 -	feat !: type の後に空白
 -	feat : コロンの前に空白
 -	Bump actions/checkout from 7.0.0 to 7.0.1
+type: ci	ci: bump actions/checkout from 7.0.0 to 7.0.1
+type: ci	ci: Bump actions/checkout from 7.0.0 to 7.0.1
+type: chore	chore: bump the dev group in /apps/web with 3 updates
+type: chore	chore: Bump vite from 8.0.0 to 8.0.1 in /apps/web
 -	feat:　全角空白で区切る
 -	feat:　 全角空白の後に半角空白
 type: feat	feat: 　要約が全角空白で始まる
