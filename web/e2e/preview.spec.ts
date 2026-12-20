@@ -1,0 +1,189 @@
+import {
+  defaultPlate,
+  expect,
+  expectReady,
+  field,
+  preview,
+  previewName,
+  staleNote,
+  test,
+  warningTexts,
+} from "./support";
+import type { Plate } from "./support";
+
+test("開くとコアが読み込まれ、既定の寸法の土台を描く", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  for (const [key, value] of [
+    ["widthMm", "170"],
+    ["heightMm", "100"],
+    ["baseMm", "2.6"],
+    ["raiseMm", "1.6"],
+  ] as const) {
+    await expect(field(page, key)).toHaveValue(value);
+  }
+  await expect(page.getByRole("listitem")).toHaveCount(0);
+  await expect(page.getByText("読み込み中")).toHaveCount(0);
+});
+
+test("寸法を変えると描き直す", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  const before = await preview(page).screenshot();
+  await field(page, "widthMm").fill("60");
+  await expect(preview(page)).toHaveAccessibleName(previewName({ ...defaultPlate, widthMm: 60 }));
+  expect(await preview(page).screenshot()).not.toStrictEqual(before);
+});
+
+interface Row {
+  name: string;
+  key: "widthMm" | "heightMm" | "baseMm" | "raiseMm";
+  value: string;
+  // 受け付けたときは形と警告、受け付けないときはコアのエラーの文
+  want: { plate: Partial<Plate>; warnings: string[] } | { error: string };
+}
+
+// 範囲は core/params/params.go（寸法は 0.1〜1000 mm、盛り上げは 0 か 0.1〜1000 mm、
+// ベッドは 180 mm、土台の推奨は 2.4〜3.0 mm）
+const rows: Row[] = [
+  {
+    name: "横が下限より小さい",
+    key: "widthMm",
+    value: "0.09",
+    want: { error: "widthMm must be between 0.1 and 1000 mm: 0.09" },
+  },
+  {
+    name: "横が下限",
+    key: "widthMm",
+    value: "0.1",
+    want: { plate: { widthMm: 0.1 }, warnings: [] },
+  },
+  {
+    name: "横がベッドちょうど",
+    key: "widthMm",
+    value: "180",
+    want: { plate: { widthMm: 180 }, warnings: [] },
+  },
+  {
+    name: "横がベッドより大きい",
+    key: "widthMm",
+    value: "181",
+    want: { plate: { widthMm: 181 }, warnings: [warningTexts.exceedsBed] },
+  },
+  {
+    name: "横が上限",
+    key: "widthMm",
+    value: "1000",
+    want: { plate: { widthMm: 1000 }, warnings: [warningTexts.exceedsBed] },
+  },
+  {
+    name: "横が上限より大きい",
+    key: "widthMm",
+    value: "1000.1",
+    want: { error: "widthMm must be between 0.1 and 1000 mm: 1000.1" },
+  },
+  { name: "横が空欄", key: "widthMm", value: "", want: { error: "widthMm must be a number" } },
+  {
+    name: "縦がベッドちょうど",
+    key: "heightMm",
+    value: "180",
+    want: { plate: { heightMm: 180 }, warnings: [] },
+  },
+  {
+    name: "縦がベッドより大きい",
+    key: "heightMm",
+    value: "181",
+    want: { plate: { heightMm: 181 }, warnings: [warningTexts.exceedsBed] },
+  },
+  {
+    name: "縦が 0",
+    key: "heightMm",
+    value: "0",
+    want: { error: "heightMm must be between 0.1 and 1000 mm: 0" },
+  },
+  {
+    name: "土台が下限より小さい",
+    key: "baseMm",
+    value: "0.09",
+    want: { error: "baseMm must be between 0.1 and 1000 mm: 0.09" },
+  },
+  {
+    name: "土台が推奨より薄い",
+    key: "baseMm",
+    value: "2.3",
+    want: { plate: { baseMm: 2.3 }, warnings: [warningTexts.baseTooThin] },
+  },
+  {
+    name: "土台が推奨の下端",
+    key: "baseMm",
+    value: "2.4",
+    want: { plate: { baseMm: 2.4 }, warnings: [] },
+  },
+  {
+    name: "土台が推奨の上端",
+    key: "baseMm",
+    value: "3",
+    want: { plate: { baseMm: 3 }, warnings: [] },
+  },
+  {
+    name: "土台が推奨より厚い",
+    key: "baseMm",
+    value: "3.1",
+    want: { plate: { baseMm: 3.1 }, warnings: [warningTexts.baseTooThick] },
+  },
+  { name: "盛り上げなし", key: "raiseMm", value: "0", want: { plate: {}, warnings: [] } },
+  {
+    name: "盛り上げが 0 と下限のあいだ",
+    key: "raiseMm",
+    value: "0.05",
+    want: { error: "raiseMm must be 0 or between 0.1 and 1000 mm: 0.05" },
+  },
+  { name: "盛り上げが下限", key: "raiseMm", value: "0.1", want: { plate: {}, warnings: [] } },
+  { name: "盛り上げが上限", key: "raiseMm", value: "1000", want: { plate: {}, warnings: [] } },
+  {
+    name: "盛り上げが上限より大きい",
+    key: "raiseMm",
+    value: "1000.1",
+    want: { error: "raiseMm must be 0 or between 0.1 and 1000 mm: 1000.1" },
+  },
+];
+
+for (const { name, key, value, want } of rows) {
+  test(`入力の検査: ${name}（${value || "空欄"}）`, async ({ page }) => {
+    await page.goto("/");
+    await expectReady(page);
+    // 結果が既定と変わらない行でも応答を待てるよう、どの欄でも受け付けない値で先にエラーを出しておく
+    await field(page, key).fill("-1");
+    await expect(page.getByRole("alert")).toContainText(`${key} must be`);
+    await expect(page.getByText(staleNote)).toBeVisible();
+
+    await field(page, key).fill(value);
+    if ("error" in want) {
+      await expect(page.getByRole("alert")).toContainText(
+        `generate: invalid params: ${want.error}`,
+      );
+      await expect(page.getByText(staleNote)).toBeVisible();
+      // 入力の誤りは同じ入力で再試行しても変わらないので、再試行を出さない
+      await expect(page.getByRole("button", { name: "再試行" })).toHaveCount(0);
+      return;
+    }
+    await expectReady(page, { ...defaultPlate, ...want.plate });
+    await expect(page.getByText(staleNote)).toHaveCount(0);
+    await expect(page.getByRole("listitem")).toHaveText(want.warnings);
+  });
+}
+
+test("受け付けない値を正しい値に戻すと、エラーが消えて描き直す", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  const widthError = "widthMm must be between 0.1 and 1000 mm: 0";
+  await field(page, "widthMm").fill("0");
+  await expect(page.getByRole("alert")).toContainText(widthError);
+  await field(page, "heightMm").fill("50");
+  // 横が受け付けない値のままなので、別の欄を変えてもエラーは続く
+  await expect(page.getByRole("alert")).toContainText(widthError);
+  await expect(page.getByText(staleNote)).toBeVisible();
+  await field(page, "widthMm").fill("120");
+  await expectReady(page, { ...defaultPlate, widthMm: 120, heightMm: 50 });
+  await expect(page.getByText(staleNote)).toHaveCount(0);
+});
