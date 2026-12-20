@@ -1,0 +1,170 @@
+/// <reference lib="webworker" />
+// wasm_exec.js をバンドルすると Node の判定が崩れるので、importScripts で読むクラシックな Worker にしている。
+// 開発サーバーは import 文（型だけでも export {} が）を残して構文エラーになるので、import 文は書かない
+type GenerateResult = import("../core/types").GenerateResult;
+type PlatePart = import("../core/types").PlatePart;
+type WorkerRequest = import("../core/types").WorkerRequest;
+type WorkerResponse = import("../core/types").WorkerResponse;
+
+interface CoreApi {
+  generate(paramsJSON: string, svg?: Uint8Array): unknown;
+  version(): string;
+}
+
+declare const self: DedicatedWorkerGlobalScope & { plateForge?: CoreApi };
+
+// サイトの最上位で配信する前提。開発サーバーはクラシックな Worker の import.meta.env を置き換えない
+const wasmExecUrl = "/wasm/wasm_exec.js";
+const wasmUrl = "/wasm/core.wasm";
+// 名前が固定なので、ファイルが無いのは make web-wasm を流していないときくらい（SPA のフォールバックで index.html が返る）。
+// wasm_exec.js と core.wasm の TinyGo の版が食い違うと、読み込みで落ちることがある（版は見ていない）
+const loadHint = "開発中なら make web-wasm で web/public/wasm を作ってから再試行してください。公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください";
+// core/wasmapi の Recover と core/cmd/wasm の generate が panic を error で返すときの接頭辞
+const internalErrorPrefix = "generate: internal error:";
+
+function post(msg: WorkerResponse, transfer: Transferable[] = []) {
+  self.postMessage(msg, transfer);
+}
+
+function describe(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  return e.name === "Error" ? e.message : `${e.name}: ${e.message}`;
+}
+
+let go: Go | undefined;
+let core: CoreApi | undefined;
+let memory: WebAssembly.Memory | undefined;
+
+const progressIntervalMs = 250;
+
+// 終わらない応答を溜め続けないための上限（バイト）
+const maxWasmBytes = 8 * 1024 * 1024;
+
+function tooLarge(limit: number): Error {
+  return new Error(`応答が大きすぎます（${limit} バイトを超えました）`);
+}
+
+async function readWithProgress(res: Response): Promise<ArrayBuffer> {
+  // 圧縮されていると Content-Length は圧縮後の大きさになるので、圧縮されていないときだけ使う
+  const encoding = res.headers.get("Content-Encoding");
+  const length = Number(res.headers.get("Content-Length"));
+  const limit = (!encoding || encoding === "identity") && length > 0 ? Math.min(length, maxWasmBytes) : maxWasmBytes;
+  if (!res.body) {
+    if (length > limit) throw tooLarge(limit);
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength > limit) throw tooLarge(limit);
+    return buf;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  // 最初のかたまりから送るため
+  let lastPost = -Infinity;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.byteLength;
+    if (loaded > limit) {
+      void reader.cancel();
+      throw tooLarge(limit);
+    }
+    const now = performance.now();
+    if (now - lastPost >= progressIntervalMs) {
+      lastPost = now;
+      post({ kind: "progress", loaded });
+    }
+  }
+  const out = new Uint8Array(loaded);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  post({ kind: "progress", loaded });
+  return out.buffer;
+}
+
+// SPA のフォールバックの index.html が 200 で返りうるので、マジックバイト（\0asm）で確かめる
+async function fetchWasm(): Promise<ArrayBuffer> {
+  let res: Response;
+  let buf: ArrayBuffer;
+  try {
+    res = await fetch(wasmUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    buf = await readWithProgress(res);
+  } catch (e) {
+    throw new Error(`${wasmUrl} を取得できませんでした（${describe(e)}）。${loadHint}`);
+  }
+  const type = res.headers.get("Content-Type") ?? "なし";
+  const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+  if (head.length < 4 || head[0] !== 0x00 || head[1] !== 0x61 || head[2] !== 0x73 || head[3] !== 0x6d) {
+    throw new Error(`${wasmUrl} が WASM ではありません（Content-Type: ${type}）。${loadHint}`);
+  }
+  return buf;
+}
+
+async function load(): Promise<string> {
+  try {
+    self.importScripts(wasmExecUrl);
+  } catch (e) {
+    throw new Error(`${wasmExecUrl} を読み込めませんでした（${describe(e)}）。${loadHint}`);
+  }
+  if (typeof Go !== "function") throw new Error(`${wasmExecUrl} が Go を定義しませんでした`);
+  const buf = await fetchWasm();
+  go = new Go();
+  const { instance } = await WebAssembly.instantiate(buf, go.importObject);
+  const mem = instance.exports.memory ?? instance.exports.mem;
+  if (mem instanceof WebAssembly.Memory) memory = mem;
+  // Go の main が select {} で終わらないので run は待たない。_start は同期で走り、投げたら run が reject する
+  let runError: unknown;
+  go.run(instance).catch((e: unknown) => {
+    runError = e;
+  });
+  await Promise.resolve();
+  if (runError !== undefined) throw runError;
+  if (!self.plateForge) throw new Error("コアが plateForge を置きませんでした");
+  core = self.plateForge;
+  return core.version();
+}
+
+load().then(
+  (version) => post({ kind: "ready", version }),
+  (e: unknown) => post({ kind: "init-error", message: `コアの読み込みに失敗しました: ${describe(e)}` }),
+);
+
+function toResult(raw: unknown): GenerateResult {
+  const r = raw as { parts?: unknown; warnings?: unknown };
+  if (!Array.isArray(r.parts) || !Array.isArray(r.warnings)) throw new Error("コアの戻り値の形が想定と違います");
+  const parts: PlatePart[] = r.parts.map((p: PlatePart) => {
+    if (!(p.positions instanceof Float32Array)) throw new Error("positions が Float32Array ではありません");
+    // WebAssembly.Memory の buffer は転送できない（DataCloneError）
+    const positions = p.positions.buffer === memory?.buffer ? p.positions.slice() : p.positions;
+    return { name: String(p.name), filament: Number(p.filament), positions };
+  });
+  return { parts, warnings: r.warnings.map(String) };
+}
+
+self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
+  let id = -1;
+  try {
+    const req = ev.data;
+    id = req.id;
+    if (req.kind !== "generate") throw new Error(`知らない要求: ${String(req.kind)}`);
+    if (!core || !go) throw new Error("コアの読み込みが終わる前に要求が来ました");
+    post({ kind: "started", id });
+    const raw = core.generate(req.paramsJSON, req.svg);
+    // 標準 Go では recover されなかった panic は投げずに戻り、go.exited が true になる
+    if (go.exited) throw new Error("Go のプログラムが終了しました（panic）");
+    if (raw !== null && typeof raw === "object" && "error" in raw) {
+      const message = String((raw as { error: unknown }).error);
+      if (message.startsWith(internalErrorPrefix)) throw new Error(message);
+      post({ kind: "input-error", id, message });
+      return;
+    }
+    const result = toResult(raw);
+    post({ kind: "result", id, result }, result.parts.map((p) => p.positions.buffer));
+  } catch (e) {
+    post({ kind: "panic", id, message: describe(e) });
+  }
+};
