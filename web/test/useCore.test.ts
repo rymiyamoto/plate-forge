@@ -10,7 +10,9 @@ class FakeWorker {
   onmessageerror?: () => void;
   posted: WorkerRequest[] = [];
   terminated = false;
-  constructor() {
+  url: string;
+  constructor(url: URL | string) {
+    this.url = String(url);
     FakeWorker.instances.push(this);
   }
   postMessage(msg: WorkerRequest) {
@@ -643,5 +645,60 @@ describe("panic やタイムアウトのあとの再試行", () => {
     expect(core.retryable.value).toBe(false);
     core.retry();
     expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toEqual([3]);
+  });
+});
+
+describe("送る要求と捨てる応答", () => {
+  it("Worker は core.worker.ts から作り、generate の要求を送る", () => {
+    const { core } = setup();
+    expect(last().url).toMatch(/\/worker\/core\.worker\.ts$/);
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    expect(lastSent()).toEqual({
+      kind: "generate",
+      id: lastSent().id,
+      paramsJSON: JSON.stringify(params(1)),
+    });
+  });
+
+  it("入力エラーのあとは未着手の要求を送る", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    core.generate(params(2));
+    last().emit({ kind: "input-error", id: lastSent().id, message: "入力エラー" });
+    expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toEqual([1, 2]);
+  });
+
+  // 済んだ要求の応答がもう一度届いても、処理できない応答として作り直さない
+  it.each([{ kind: "result" }, { kind: "input-error" }] as const)(
+    "済んだあとに届いた $kind は捨てる",
+    ({ kind }) => {
+      const { core } = setup();
+      last().emit({ kind: "ready", version: "v" });
+      core.generate(params(1));
+      const id = lastSent().id;
+      last().emit({ kind: "result", id, result });
+      last().emit(
+        kind === "result"
+          ? { kind, id, result: { parts: [], warnings: [] } }
+          : { kind, id, message: "入力エラー" },
+      );
+      expect(workers()).toHaveLength(1);
+      expect(core.fatal.value).toBeUndefined();
+      expect(core.error.value).toBeUndefined();
+      expect(core.result.value).toBe(result);
+    },
+  );
+
+  it("再試行を出していないときの retry は何もしない", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "result", id: lastSent().id, result });
+    core.retry();
+    expect(core.retrying.value).toBe(false);
+    expect(last().posted).toHaveLength(1);
+    expect(workers()).toHaveLength(1);
   });
 });

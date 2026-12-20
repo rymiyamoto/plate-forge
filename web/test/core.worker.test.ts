@@ -43,6 +43,8 @@ interface Env {
 }
 
 let env: Env;
+// importScripts と fetch に渡された URL
+let requested: string[] = [];
 const g = globalThis as Record<string, unknown>;
 
 function plate(positions: Float32Array) {
@@ -50,6 +52,7 @@ function plate(positions: Float32Array) {
 }
 
 beforeEach(() => {
+  requested = [];
   env = {
     posted: [],
     exited: false,
@@ -79,8 +82,14 @@ beforeEach(() => {
   g.self = globalThis;
   g.postMessage = (msg: WorkerResponse, transfer: Transferable[] = []) =>
     env.posted.push({ msg, transfer });
-  g.importScripts = () => env.importScripts();
-  vi.stubGlobal("fetch", () => env.fetch());
+  g.importScripts = (url: string) => {
+    requested.push(url);
+    env.importScripts();
+  };
+  vi.stubGlobal("fetch", (url: string) => {
+    requested.push(url);
+    return env.fetch();
+  });
   vi.resetModules();
 });
 
@@ -134,6 +143,20 @@ describe("読み込み", () => {
         env.fetch = async () => new Response("nf", { status: 404 });
       },
       pattern: /HTTP 404/,
+    },
+    {
+      name: "Error でない失敗も文字列にして返す",
+      arrange: () => {
+        env.fetch = () => Promise.reject("offline");
+      },
+      pattern: /core\.wasm を取得できませんでした（offline）/,
+    },
+    {
+      name: "Content-Type がなければ「なし」と返す",
+      arrange: () => {
+        env.fetch = async () => new Response(new Uint8Array([0x3c, 0x21, 0x64, 0x6f]));
+      },
+      pattern: /WASM ではありません（Content-Type: なし）/,
     },
     {
       name: "wasm_exec.js を読めなければ手がかりを付けて返す",
@@ -379,9 +402,21 @@ describe("読み込み", () => {
 describe("生成", () => {
   it("started を先に送り、結果の positions を転送する", async () => {
     await load();
+    const positions = new Float32Array([1, 2, 3]);
+    env.generate = () => plate(positions);
     const msgs = send();
     expect(msgs.map((m) => m.kind)).toEqual(["started", "result"]);
-    expect(env.posted[1]!.transfer).toHaveLength(1);
+    expect(env.posted[0]!.transfer).toEqual([]);
+    // WASM のメモリでないビューはコピーせずに転送する
+    expect(env.posted[1]!.transfer).toEqual([positions.buffer]);
+    const res = msgs[1]!;
+    expect(res.kind === "result" && res.result.parts[0]!.positions).toBe(positions);
+  });
+
+  it("決まった場所から wasm_exec.js と core.wasm を読み、ready は何も転送しない", async () => {
+    expect(await load()).toEqual({ kind: "ready", version: "test" });
+    expect(requested).toEqual(["/wasm/wasm_exec.js", "/wasm/core.wasm"]);
+    expect(env.posted.find((p) => p.msg.kind === "ready")!.transfer).toEqual([]);
   });
 
   const exitedWith = (ret: unknown) => () => {
