@@ -95,9 +95,11 @@ override no_link_under = r="$(2)" && q="$(1)" && \
 # 改行を含む名前の .gomuignore は ? に置き換わって base から取り出せず、そこで止まる。
 # .gomuignore がシンボリックリンクだと両側で同じものを読むので、通常のファイルでなければ止める。
 # 移したファイルは、base の同じ場所の .gomuignore では外れないので増えたように見える。そこで HEAD 側でだけ
-# 外れるファイルのうち、base のファイルから移ったもの（mutation_renames の対）で、流した場所から下のパスが
-# 移る前と同じものは、移る前の場所で base を流したときにも外れていたなら（.gomuignore か生成コード）数えない。
+# 外れるファイルのうち、base のファイルから移ったもの（mutation_renames の対）は、base を流したときにも
+# 外れていたなら（.gomuignore か生成コード）数えない。base を流す場所は、流した場所から下のパスが移る前と
+# 同じならその前の場所（モジュールの根を移したとき）、移動元が流した場所の下にあれば同じ場所とする。
 # 移った先で外れるようになったものは、移る前に外れていないので今までどおり落とす。
+# base の dry-run は場所ごとに 1 回だけ流し、$$tmp/c に置いて使い回す。
 # レビューで認めたときは環境変数 MUTATION_ALLOW_IGNORE=true で通す（CI は PR のラベルから渡す）。
 # mutation-diff の中で、$$tmp・$$gomu・$$base・$$list と $$tmp/ren が決まってから使う
 override ignore_check = ( \
@@ -125,6 +127,18 @@ override ignore_check = ( \
 		[ -d "$$tmp/b/$$d" ] || continue; \
 		git cat-file blob "$$base:$$p" > "$$tmp/b/$$p" || exit 1; \
 	done && \
+	mkdir "$$tmp/c" && : > "$$tmp/c/map" && \
+	base_lists() { \
+		k="$$(D="$$1" awk '{ i = index($$0, "\t"); if (substr($$0, i + 1) == ENVIRON["D"]) { print substr($$0, 1, i - 1); exit } }' "$$tmp/c/map")" || exit 1; \
+		[ -z "$$k" ] || return 0; \
+		k="$$(($$(wc -l < "$$tmp/c/map") + 1))"; \
+		$(call no_link_under,$$tmp/g,$$1); \
+		$(call no_link_under,$$tmp/g0,$$1); \
+		out="$$(cd "$$tmp/g0/$$1" && TMPDIR="$$tmp/t" "$$gomu" run . --dry-run --incremental=false --include-generated)" || exit 1; \
+		printf '%s\n' "$$out" | sed -n 's/ ([0-9]* mutants)$$//p' > "$$tmp/c/$$k.all" || exit 1; \
+		out="$$(cd "$$tmp/g/$$1" && TMPDIR="$$tmp/t" "$$gomu" run . --dry-run --incremental=false)" || exit 1; \
+		printf '%s\n' "$$out" | sed -n 's/ ([0-9]* mutants)$$//p' > "$$tmp/c/$$k.in" || exit 1; \
+		printf '%s\t%s\n' "$$k" "$$1" >> "$$tmp/c/map" || exit 1; } && \
 	bad= && \
 	for d in . packages/core $$(printf '%s\n' "$$list" | sed -n 's/^ignoredir //p'); do \
 		$(call no_link_under,$$tmp/h,$$d); \
@@ -146,16 +160,15 @@ override ignore_check = ( \
 			case "$$d" in .) t="$$x" ;; *) t="$$d/$$x" ;; esac; \
 			o="$$(T="$$t" awk 'NR % 3 == 2 { o = $$0 } NR % 3 == 0 && $$0 == ENVIRON["T"] { print o; exit }' "$$tmp/ren")" || exit 1; \
 			case "$$o" in "") db= ;; "$$x") db=. ;; */"$$x") db="$${o%/"$$x"}" ;; *) db= ;; esac; \
-			if [ -n "$$db" ]; then \
-				$(call no_link_under,$$tmp/g,$$db); \
-				$(call no_link_under,$$tmp/g0,$$db); \
-				ina="$$(cd "$$tmp/g0/$$db" && TMPDIR="$$tmp/t" "$$gomu" run . --dry-run --incremental=false --include-generated)" || exit 1; \
-				inb="$$(cd "$$tmp/g/$$db" && TMPDIR="$$tmp/t" "$$gomu" run . --dry-run --incremental=false)" || exit 1; \
-				if printf '%s\n' "$$ina" | sed -n 's/ ([0-9]* mutants)$$//p' | grep -Fxq -- "$$x" && \
-					! printf '%s\n' "$$inb" | sed -n 's/ ([0-9]* mutants)$$//p' | grep -Fxq -- "$$x"; then \
-					echo "$$t は base の $$o から移ったもので、base でも外れていたので数えない"; continue; \
-				fi; \
-			fi; \
+			case "$$d" in .) rel="$$o" ;; *) case "$$o" in "$$d"/*) rel="$${o\#"$$d"/}" ;; *) rel= ;; esac ;; esac; \
+			ok=; \
+			for pr in "$$db$$nl$$x" "$$d$$nl$$rel"; do \
+				pd="$${pr%%"$$nl"*}"; pf="$${pr\#*"$$nl"}"; \
+				[ -n "$$o" ] && [ -n "$$pd" ] && [ -n "$$pf" ] || continue; \
+				base_lists "$$pd"; \
+				grep -Fxq -- "$$pf" "$$tmp/c/$$k.all" && ! grep -Fxq -- "$$pf" "$$tmp/c/$$k.in" && ok=1 && break; \
+			done; \
+			[ -z "$$ok" ] || { echo "$$t は base の $$o から移ったもので、base でも外れていたので数えない"; continue; }; \
 			kept="$$kept$$x$$nl"; \
 		done; \
 		gone="$${kept%"$$nl"}"; \
