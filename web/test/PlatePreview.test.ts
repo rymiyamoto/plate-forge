@@ -113,31 +113,45 @@ describe("プレビューの読み上げ名", () => {
   const plate = "フィラメント 1: 170 × 100 × 2.6 mm";
 
   it.each([
-    { parts: [], stale: false, label: "プレートのプレビュー（まだ形がありません）" },
+    {
+      parts: [],
+      stale: false,
+      result: "最新の結果",
+      label: "プレートのプレビュー（まだ形がありません）",
+    },
     // 形がないときは古い結果の案内も出ない
-    { parts: [], stale: true, label: "プレートのプレビュー（まだ形がありません）" },
+    {
+      parts: [],
+      stale: true,
+      result: "古い結果",
+      label: "プレートのプレビュー（まだ形がありません）",
+    },
     {
       parts: [partOf(1, [170, 100, 2.6])],
       stale: false,
+      result: "最新の結果",
       label: `プレートのプレビュー（${plate}）`,
     },
     {
       parts: [partOf(1, [170, 100, 2.6])],
       stale: true,
+      result: "古い結果",
       label: `プレートのプレビュー（${plate}）（前の入力の結果）`,
     },
     {
       // コアが受け付ける寸法の下限と上限。float32 の 0.1 は 0.10000000149 になる
       parts: [partOf(1, [0.1, 1000, 0.1])],
       stale: false,
+      result: "最新の結果",
       label: "プレートのプレビュー（フィラメント 1: 0.1 × 1000 × 0.1 mm）",
     },
     {
       parts: [partOf(1, [170, 100, 2.6]), partOf(2, [20, 10, 1.6])],
       stale: false,
+      result: "最新の結果",
       label: `プレートのプレビュー（${plate}、フィラメント 2: 20 × 10 × 1.6 mm）`,
     },
-  ])("形を $parts.length 個・古さ $stale で「$label」", async ({ parts, stale, label }) => {
+  ])("形 $parts.length 個の$result は「$label」", async ({ parts, stale, label }) => {
     const wrapper = mount(PlatePreview, { props: { parts: [partOf(1, [1, 1, 1])] } });
     await wrapper.setProps({ parts, stale });
     const canvas = wrapper.find("canvas");

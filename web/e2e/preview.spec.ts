@@ -139,6 +139,12 @@ const rows: Row[] = [
     want: { error: "baseMm must be between 0.1 and 1000 mm: 0.09" },
   },
   {
+    name: "土台が下限",
+    key: "baseMm",
+    value: "0.1",
+    want: { plate: { baseMm: 0.1 }, warnings: [warningTexts.baseTooThin] },
+  },
+  {
     name: "土台が推奨より薄い",
     key: "baseMm",
     value: "2.3",
