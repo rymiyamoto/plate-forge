@@ -3,6 +3,8 @@
 set -eu
 
 fail=0
+# 呼ぶ側のロケールで結果が変わらないことを見るため、どのケースも 2 つのロケールで流す
+locales='C C.UTF-8'
 # 期待するラベル（当てはまらないものは -）と、タイトルをタブで区切る
 cases='type: feat	feat: 日本語の要約
 type: fix	fix: 直す
@@ -35,24 +37,30 @@ type: ci	ci: x
 -	feat!(web): ! が scope の前
 -	feat !: type の後に空白
 -	feat : コロンの前に空白
--	Bump actions/checkout from 7.0.0 to 7.0.1'
+-	Bump actions/checkout from 7.0.0 to 7.0.1
+-	feat:　全角空白で区切る
+-	feat:　 全角空白の後に半角空白
+type: feat	feat: 　要約が全角空白で始まる
+type: feat	feat: 要約の中に　全角空白'
 
 tab=$(printf '\t')
 while IFS= read -r line; do
 	want=${line%%"$tab"*}
 	title=${line#*"$tab"}
-	if got=$(sh .github/scripts/pr-type-label.sh "$title" 2>/dev/null); then
-		code=0
-	else
-		code=$?
-	fi
-	if [ "$want" = - ]; then
-		[ "$code" -eq 1 ] && [ -z "$got" ] && continue
-	else
-		[ "$code" -eq 0 ] && [ "$got" = "$want" ] && continue
-	fi
-	echo "「${title}」: 期待 ${want}、結果 ${got}（終了コード ${code}）" >&2
-	fail=1
+	for loc in $locales; do
+		if got=$(LC_ALL=$loc sh .github/scripts/pr-type-label.sh "$title" 2>/dev/null); then
+			code=0
+		else
+			code=$?
+		fi
+		if [ "$want" = - ]; then
+			[ "$code" -eq 1 ] && [ -z "$got" ] && continue
+		else
+			[ "$code" -eq 0 ] && [ "$got" = "$want" ] && continue
+		fi
+		echo "「${title}」（LC_ALL=${loc}）: 期待 ${want}、結果 ${got}（終了コード ${code}）" >&2
+		fail=1
+	done
 done <<CASES
 $cases
 CASES
@@ -61,12 +69,14 @@ CASES
 expect() {
 	want_code=$1
 	shift
-	code=0
-	sh .github/scripts/pr-type-label.sh "$@" >/dev/null 2>&1 || code=$?
-	[ "$code" -eq "$want_code" ] || {
-		echo "引数 $# 個（$*）: 期待する終了コード ${want_code}、結果 $code" >&2
-		fail=1
-	}
+	for loc in $locales; do
+		code=0
+		LC_ALL=$loc sh .github/scripts/pr-type-label.sh "$@" >/dev/null 2>&1 || code=$?
+		[ "$code" -eq "$want_code" ] || {
+			echo "引数 $# 個（$*、LC_ALL=${loc}）: 期待する終了コード ${want_code}、結果 $code" >&2
+			fail=1
+		}
+	done
 }
 expect 1 ''
 expect 1 'feat: '
