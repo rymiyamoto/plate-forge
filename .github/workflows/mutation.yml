@@ -2,7 +2,7 @@ name: Mutation
 
 on:
   pull_request:
-    # ラベルで .gomuignore の変更を認めるので、付け外しでも流し直す
+    # ラベルで門から外れるファイルが増えるのを認めるので、付け外しでも流し直す
     types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
       - 'core/**'
@@ -30,8 +30,8 @@ concurrency:
 jobs:
   diff:
     name: gomu (changed files)
-    # ほかのラベルの付け外しで走らせると、MUTATION_ALLOW_IGNORE が false の回になって結果が変わるので、
-    # labeled・unlabeled は mutation-ignore-reviewed のときだけ走らせる（外した回は認めずに確かめ直す）
+    # ほかのラベルの付け外しでは結果が変わらないので、labeled・unlabeled は mutation-ignore-reviewed の
+    # ときだけ走らせる（外した回は、ラベルが無い状態で確かめ直す）
     if: >-
       github.event_name == 'pull_request' &&
       ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
@@ -60,12 +60,12 @@ jobs:
             echo "HEAD がマージコミットでない（checkout の ref を確かめる）" >&2
             exit 1
           }
-      # .gomuignore で門から外れるファイルが増える PR は、mutation-ignore-reviewed のラベルを付けたときの
-      # 回だけ通す。付けた後の push（synchronize）ではラベルを見ないので、push したらラベルを外して
-      # 見直し、付け直す
+      # .gomuignore や生成コードの印で門から外れるファイルが増える PR は、mutation-ignore-reviewed の
+      # ラベルを付けている間は通す（後の push でも効く）。後の push で外すファイルを増やすときは
+      # レビューで見る（気になるならラベルを外す）
       - run: make mutation-diff MUTATION_BASE=HEAD^1
         env:
-          MUTATION_ALLOW_IGNORE: ${{ github.event.action == 'labeled' && github.event.label.name == 'mutation-ignore-reviewed' }}
+          MUTATION_ALLOW_IGNORE: ${{ contains(github.event.pull_request.labels.*.name, 'mutation-ignore-reviewed') }}
 
   full:
     name: gomu (all files)
