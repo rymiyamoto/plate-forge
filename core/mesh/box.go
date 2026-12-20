@@ -14,10 +14,13 @@ func Box(x0, y0, z0, x1, y1, z1 float64) []float32 {
 		{1, 2, 6, 5}, // +x
 		{3, 0, 4, 7}, // -x
 	}
-	out := make([]float32, 0, 6*2*3*3)
+	// 四角形 q を q[0], q[1], q[2] と q[0], q[2], q[3] の 2 枚の三角形に分ける
+	split := [6]int{0, 1, 2, 0, 2, 3}
+	out := make([]float32, 0, len(quads)*len(split)*len(v[0]))
 	for _, q := range quads {
-		for _, i := range [6]int{q[0], q[1], q[2], q[0], q[2], q[3]} {
-			out = append(out, float32(v[i][0]), float32(v[i][1]), float32(v[i][2]))
+		for _, k := range split {
+			p := v[q[k]]
+			out = append(out, float32(p[0]), float32(p[1]), float32(p[2]))
 		}
 	}
 	return out

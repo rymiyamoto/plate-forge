@@ -1,6 +1,10 @@
 # PATH 上のコマンド名か絶対パスで渡す（レシピは core で動くので相対パスは不可）
 GO ?= go
 GO_TEST_FLAGS ?=
+GOLANGCI_LINT ?= golangci-lint
+# 版ごとに検査の結果が変わるので、手元の版をここで止める。CI（.github/workflows/go.yml）の
+# GOLANGCI_LINT_VERSION はこの系列に入れる（CI も make golangci を通るので、ずれると CI が落ちる）
+override GOLANGCI_LINT_MINOR := 2.16
 TINYGO ?= tinygo
 NODE ?= node
 NPM ?= npm
@@ -18,8 +22,8 @@ else ifeq ($(value WASM_DIR),$(WASM_DIR_WEB))
 override WASM_OUT := $(WASM_DIR_WEB)
 endif
 # $ を含む値は展開すると別のコマンドが走りうるので、展開する前に止める
-ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)$(value NPM)),)
-$(error GO・GO_TEST_FLAGS・TINYGO・NODE・NPM に $$ は使えない)
+ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)$(value NPM)$(value GOLANGCI_LINT)),)
+$(error GO・GO_TEST_FLAGS・TINYGO・NODE・NPM・GOLANGCI_LINT に $$ は使えない)
 endif
 
 # 守りの補助は引数や make -e で差し替えられないよう override にする
@@ -50,10 +54,10 @@ override fresh = newer="$$(find core \( -type d -o \( -name '*.go' ! -name '*_te
 	-newer "$(1)" -print)" && \
 	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
-.PHONY: lint fmt vet go-build test wasm wasm-std smoke smoke-std clean \
+.PHONY: lint fmt vet golangci go-build test wasm wasm-std smoke smoke-std clean \
 	web-install web-wasm web-dev web-typecheck web-lint web-fmt web-fmt-check web-test build web-preview web-clean
 
-lint: fmt vet
+lint: fmt vet golangci
 
 # go.mod による toolchain の切り替えに揃えるため、core の中で調べた GOROOT の gofmt を使う
 fmt:
@@ -64,20 +68,56 @@ fmt:
 	out="$$(cd ./core && "$$gofmt" -l .)" && \
 	{ [ -z "$$out" ] || { echo "gofmt にかけていないファイルがある:" >&2; echo "$$out" >&2; exit 1; }; }
 
+# 環境変数の GOOS・GOARCH を引き継ぐと最初の回も js/wasm 向けになるので、手元の OS・CPU を明示する
+override NATIVE_ENV = goos="$$(cd ./core && $(GO) env GOHOSTOS)" && goarch="$$(cd ./core && $(GO) env GOHOSTARCH)"
+
 # コアは WASM にもするので、js/wasm 向けでも vet する
 vet:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	cd ./core && $(GO) vet ./...
+	$(NATIVE_ENV) && cd ./core && GOOS="$$goos" GOARCH="$$goarch" $(GO) vet ./...
 	cd ./core && GOOS=js GOARCH=wasm $(GO) vet ./...
+
+# vet と同じく js/wasm 向けでも調べる。設定は上の階層から探させず、リポジトリのものに決める。
+# run は設定のキーの綴り違いを黙って読み飛ばすので、先に config verify で止める。
+# 版を確かめたものと同じものを流すよう、最初に絶対パスに決める（相対パスになったら止める）。
+# 空白を含むパスのため引用符で囲むので、シェルがしない先頭の ~/ の展開はここでする
+# 版は数字と . だけの 1 行で比べる（* は改行にも合うので、後ろに別の行が続く出力も通ってしまう）
+# golangci-lint は GO でなく PATH の go を呼ぶので、GO を変えたときは PATH の go と同じものか確かめる
+golangci:
+	$(call require,GO)
+	$(call require,GOLANGCI_LINT)
+	$(IN_ROOT)
+	$(call have,$(GO))
+	gl="$(GOLANGCI_LINT)"; case "$$gl" in "~/"*) gl="$$HOME/$${gl#"~/"}" ;; esac; \
+	gl="$$(command -v "$$gl")" || \
+		{ echo "golangci-lint が見つからない: $(GOLANGCI_LINT)" >&2; exit 1; }; \
+	case "$$gl" in /*) ;; *) \
+		echo "golangci-lint は core に移ってから動かすので、絶対パスか PATH 上のコマンド名で渡す: $$gl" >&2; exit 1 ;; \
+	esac; \
+	if [ "$(GO)" != go ]; then \
+		a="$(GO)" && case "$$a" in "~/"*) a="$$HOME/$${a#"~/"}" ;; esac && \
+		a="$$(command -v "$$a")" && a="$$(realpath "$$a")" && \
+		b="$$(command -v go)" && b="$$(realpath "$$b")" && [ "$$a" = "$$b" ] || \
+		{ echo "golangci-lint は PATH の go を使うので、GO と PATH の go を揃える: $(GO)" >&2; exit 1; }; \
+	fi; \
+	v="$$(cd ./core && "$$gl" version --short)" || \
+		{ echo "golangci-lint を動かせない: $$gl" >&2; exit 1; }; \
+	case "$$v" in *[!0-9.]*) v_ok= ;; $(GOLANGCI_LINT_MINOR).*) v_ok=1 ;; *) v_ok= ;; esac; \
+	[ -n "$$v_ok" ] || \
+		{ echo "golangci-lint は $(GOLANGCI_LINT_MINOR).x を使う（いまは $$v）: $$gl" >&2; exit 1; }; \
+	(cd ./core && "$$gl" config verify --config ../.golangci.yml) && \
+	$(NATIVE_ENV) && \
+	(cd ./core && GOOS="$$goos" GOARCH="$$goarch" "$$gl" run --config ../.golangci.yml ./...) && \
+	(cd ./core && GOOS=js GOARCH=wasm "$$gl" run --config ../.golangci.yml ./...)
 
 # タグの無いファイルが main パッケージに混ざると、vet は通ってもネイティブのビルドが壊れる
 go-build:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	cd ./core && $(GO) build ./...
+	$(NATIVE_ENV) && cd ./core && GOOS="$$goos" GOARCH="$$goarch" $(GO) build ./...
 
 test:
 	$(call require,GO)
