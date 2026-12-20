@@ -94,8 +94,12 @@ override no_link_under = r="$(2)" && q="$(1)" && \
 # .gomuignore を落とせてしまい、比べる前に外れ方が変わるため。
 # 改行を含む名前の .gomuignore は ? に置き換わって base から取り出せず、そこで止まる。
 # .gomuignore がシンボリックリンクだと両側で同じものを読むので、通常のファイルでなければ止める。
+# 移したファイルは、base の同じ場所の .gomuignore では外れないので増えたように見える。そこで HEAD 側でだけ
+# 外れるファイルのうち、base のファイルから移ったもの（mutation_renames の対）で、流した場所から下のパスが
+# 移る前と同じものは、移る前の場所で base を流したときにも外れていたなら（.gomuignore か生成コード）数えない。
+# 移った先で外れるようになったものは、移る前に外れていないので今までどおり落とす。
 # レビューで認めたときは環境変数 MUTATION_ALLOW_IGNORE=true で通す（CI は PR のラベルから渡す）。
-# mutation-diff の中で、$$tmp・$$gomu・$$base・$$list が決まってから使う
+# mutation-diff の中で、$$tmp・$$gomu・$$base・$$list と $$tmp/ren が決まってから使う
 override ignore_check = ( \
 	echo "HEAD で門から外れるファイル（.gomuignore・生成コード）が増えていないかを確かめる" && \
 	mkdir "$$tmp/h" "$$tmp/b" && GIT_INDEX_FILE="$$tmp/index" git read-tree HEAD && \
@@ -103,6 +107,8 @@ override ignore_check = ( \
 	GIT_INDEX_FILE="$$tmp/index" git checkout-index -a -f --prefix="$$tmp/b/" && \
 	mkdir "$$tmp/g" && GIT_INDEX_FILE="$$tmp/index.base" git read-tree "$$base" && \
 	GIT_INDEX_FILE="$$tmp/index.base" git checkout-index -a -f --prefix="$$tmp/g/" && \
+	mkdir "$$tmp/g0" && GIT_INDEX_FILE="$$tmp/index.base" git checkout-index -a -f --prefix="$$tmp/g0/" && \
+	find "$$tmp/g0" -name .gomuignore -type f -exec rm -f {} + && \
 	[ -f "$$tmp/h/packages/core/go.mod" ] && [ -f "$$tmp/b/packages/core/go.mod" ] && \
 	odd="$$(find "$$tmp/h" -name .gomuignore ! -type f)" && \
 	{ [ -z "$$odd" ] || { echo "HEAD の .gomuignore に通常のファイルでないものがある:" >&2; printf '%s\n' "$$odd" >&2; exit 1; }; } && \
@@ -135,10 +141,38 @@ override ignore_check = ( \
 		case "$$d" in .|packages/core) [ -s "$$tmp/b.files" ] || { echo "gomu --dry-run から $$d の対象を読めない" >&2; exit 1; } ;; esac; \
 		comm -23 "$$tmp/gi.files" "$$tmp/gn.files" > "$$tmp/gen.files" || exit 1; \
 		gone="$$(comm -13 "$$tmp/h.files" "$$tmp/b.files" | comm -23 - "$$tmp/gen.files")"; \
+		kept=; \
+		for x in $$gone; do \
+			case "$$d" in .) t="$$x" ;; *) t="$$d/$$x" ;; esac; \
+			o="$$(T="$$t" awk 'NR % 3 == 2 { o = $$0 } NR % 3 == 0 && $$0 == ENVIRON["T"] { print o; exit }' "$$tmp/ren")" || exit 1; \
+			case "$$o" in "") db= ;; "$$x") db=. ;; */"$$x") db="$${o%/"$$x"}" ;; *) db= ;; esac; \
+			if [ -n "$$db" ]; then \
+				$(call no_link_under,$$tmp/g,$$db); \
+				$(call no_link_under,$$tmp/g0,$$db); \
+				ina="$$(cd "$$tmp/g0/$$db" && TMPDIR="$$tmp/t" "$$gomu" run . --dry-run --incremental=false --include-generated)" || exit 1; \
+				inb="$$(cd "$$tmp/g/$$db" && TMPDIR="$$tmp/t" "$$gomu" run . --dry-run --incremental=false)" || exit 1; \
+				if printf '%s\n' "$$ina" | sed -n 's/ ([0-9]* mutants)$$//p' | grep -Fxq -- "$$x" && \
+					! printf '%s\n' "$$inb" | sed -n 's/ ([0-9]* mutants)$$//p' | grep -Fxq -- "$$x"; then \
+					echo "$$t は base の $$o から移ったもので、base でも外れていたので数えない"; continue; \
+				fi; \
+			fi; \
+			kept="$$kept$$x$$nl"; \
+		done; \
+		gone="$${kept%"$$nl"}"; \
 		[ -z "$$gone" ] || { echo "HEAD で、$$d で流すときに門から外れるファイル（.gomuignore か生成コードの印）が増えた（外すならレビューで認めてから）:" >&2; \
 			printf '%s\n' "$$gone" >&2; bad=1; }; \
 	done && { [ -z "$$bad" ] || { [ "$${MUTATION_ALLOW_IGNORE:-}" = true ] && \
 		echo "MUTATION_ALLOW_IGNORE=true なので、レビューで認めたものとして続ける" >&2; }; } )
+
+# base から HEAD への移動（中身の 9 割以上が同じもの）を、$$tmp/ren に「移動先の mode・blob・中身が同じなら 1」、
+# 移動元、移動先の 3 行ずつで書く。git の既定（5 割）より上げるのは、名前が同じだけの別のファイルを移したものと
+# 取り違えないため（import の書き換えで 9 割を切ると対にならず、安全側に落ちる）。
+# 改行を含む名前は ? に置き換わって一致しないので、移したものと見なさない
+override mutation_renames = { \
+	{ git diff -z --raw --no-abbrev -M90% --diff-filter=R "$$base" HEAD > "$$tmp/ren.z" && \
+		tr '\012\000' '?\012' < "$$tmp/ren.z" | awk 'NR % 3 == 1 { if (NF != 5 || $$1 !~ /^:/ || $$5 !~ /^R[0-9]+$$/) exit 1; \
+			print $$2 " " $$4 " " ($$3 == $$4); next } { print } END { if (NR % 3) exit 1 }' > "$$tmp/ren"; } || \
+		{ echo "MUTATION_BASE から HEAD への移動を読めない" >&2; exit 1; }; }
 
 # 守りの補助は引数や make -e で差し替えられないよう override にする
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
@@ -275,6 +309,8 @@ mutation-diff:
 	{ [ -e .git ] || { echo ".git が無いと gomu が差分でなくすべてを流す" >&2; exit 1; }; } && \
 	{ base="$$(git rev-parse --verify --quiet --end-of-options "$${MUTATION_BASE}^{commit}")" && [ -n "$$base" ] || \
 		{ echo "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
+	$(gomu_get) && \
+	$(mutation_renames) && \
 	{ list="$$( { git diff -z --no-renames --name-only "$$base" HEAD && printf '\000/'; } | tr '\012\000' '?\012' | \
 		awk '$$0 == "/" { ok = 1; next } \
 			/(^|\/)\.gomuignore$$/ { dir["packages/core"] = 1; \
@@ -289,7 +325,6 @@ mutation-diff:
 				for (s in src) { hit = 0; for (d in dir) if (index(s, d "/") == 1) hit = 1; if (!hit) { print "diff"; exit 0 } } \
 				if (nsrc) print "covered" }')" || \
 		{ echo "MUTATION_BASE からの差分のファイルを読めない" >&2; exit 1; }; } && \
-	$(gomu_get) && \
 	$(test_core) && \
 	$(ignore_check) && \
 	{ rc=0; ran=; \
