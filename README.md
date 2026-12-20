@@ -18,7 +18,7 @@ web/            Vue＋three.js のプレビュー画面。コアは src/worker/ 
 
 ## 手元で動かす
 
-必要なもの: [mise](https://mise.jdx.dev/)、GNU Make。Go 1.27 系（go.mod が 1.26、TinyGo 0.42 が 1.27 まで）、TinyGo 0.42.0、Node.js 26、golangci-lint 2.16.0、jq 1.8.2 は mise で入れる。
+必要なもの: [mise](https://mise.jdx.dev/) 2026.11.15 以上（mise.lock の lockfile_version 5 と `locked` のため。mise.toml の `min_version` で止まる）、GNU Make。Go 1.27 系（go.mod が 1.26、TinyGo 0.42 が 1.27 まで）、TinyGo 0.42.0、Node.js 26、golangci-lint 2.16.0、jq 1.8.2 は mise で入れる。
 TinyGo は[技術選定](docs/tech-selection.md)で挙動を確かめた 0.42.0 にそろえている（上げるときは確かめ直す）。
 make はリポジトリの最上位で実行する（別の場所からは `make -C <repo>`）。
 
@@ -28,9 +28,13 @@ mise install        # mise.toml（Node は .node-version）の版を、mise.lock
 ```
 
 シェルで mise を有効にしていなければ（`mise activate`）、`mise exec -- make lint` のように mise の道具を PATH の先にして流す。
-mise は mise.toml のほかにも、`.mise.toml`・`mise.local.toml`・`mise.<env>.toml`・`.config/mise.toml`・`.config/mise/config.toml`・`mise/config.toml`・`.tool-versions` などの設定ファイルを、今いるディレクトリから上に向かって探して読む。設定ファイルの `[env]` の `_.source`・`[hooks]`・`[tasks]` はシェルのコマンドを動かせるので、mise は信頼していない場所の設定ファイルを読まない（`mise trust` は場所ごとに覚え、中身が変わっても聞き直さない）。取り込んだ変更で mise の設定ファイルが変わったら中身を見る。
-このリポジトリでは mise の設定ファイルを最上位の `mise.toml` だけにし（`mise-tasks/` のようなタスクのディレクトリも置かない）、`[tools]` と決めた `[settings]` のほかを書かない（CI の検査で落とす。手元だけの `mise.local.toml`・`mise.*.local.toml` は .gitignore に入れてある）。
-`mise.toml` は `locked = true` なので、mise.lock に無い版は入れずに止まる。
+mise.lock は linux-x64・linux-arm64・macos-x64・macos-arm64 の 4 つの URL と sha256 を持つ（ほかの OS・CPU では `mise lock` で足す）。`mise.toml` は `locked = true` なので、mise.lock に無い版は入れずに止まる。
+
+安全について（mise の設定ファイルはコマンドを動かせる）:
+- mise は mise.toml のほかにも、`.mise.toml`・`mise.local.toml`・`mise.<env>.toml`・`.config/mise.toml`・`.config/mise/config.toml`・`mise/config.toml`・`.miserc.toml`・`.tool-versions`・`mise-tasks/` などを、今いるディレクトリから上に向かって探して読む。`[env]` の `_.source`・`[hooks]`・`[tasks]` はシェルのコマンドを動かせる
+- `mise trust` はディレクトリ単位で覚え、取り込んだ変更で設定ファイルの中身が変わっても聞き直さずに読む。TTY の無い実行（Claude やスクリプトからの `mise exec`・`mise install`）では、聞かずに trust することもある
+- そのため、取り込む差分の mise.toml・mise.lock・mise の設定ファイルは読む（mise.lock は url と checksum が変わっていないか）。心配なら手元の全体設定（`~/.config/mise/config.toml`）の `[settings]` に `paranoid = true` を入れると、設定ファイルの中身が変わるたびに trust し直しを求められる
+- CI の検査（下の「開発」）は、mise.toml の形・mise.lock の URL と sha256 の形・知っている名前の設定ファイルを見るが、mise が読むファイルの名前は版で増えるので網羅はできない
 
 ```sh
 make web-install    # web の依存を入れる（npm ci）
@@ -67,17 +71,18 @@ WASM（`core.wasm`）と `wasm_exec.js` はビルドのたびに作るので、�
 ## 開発
 
 - workflow の `uses:` を変えたら `gh actions-lock` でロックを作り直してコミットする（ロックとのずれは CI の verify-lockfile で落とす）
-- `make lint` は golangci-lint v2.16.x（CI は 2.16.0）を使う（`.golangci.yml`）。mise で入るもの以外を使うときは `make lint GOLANGCI_LINT=/絶対/パス/golangci-lint` で渡す
+- `make lint` は golangci-lint 2.16.0（mise・CI とも）を使う（`.golangci.yml`）。mise で入るもの以外を使うときは `make lint GOLANGCI_LINT=/絶対/パス/golangci-lint` で渡す
 - `.golangci.yml` は linter を全部有効にして、合わないものだけ理由付きで外している。golangci-lint を上げて増えた linter の指摘は、外す前にまずコードで直す
-- 道具の版は手元（mise）と CI で別々に固定していて、gh actions-lock も Dependabot も見ないので手で上げる。CI の verify-lockfile の `Verify mise versions match CI`（`.github/scripts/check-mise-versions.sh`）が、ずれていたら落とす。この検査は今は必須のチェックではない（必須は `Verify actions.lock` だけ）ので、落ちていないかは PR で見る。上げるときは次をまとめて直し、`mise lock` で mise.lock を作り直してから `mise install` する
-  - TinyGo: `mise.toml` の `tinygo`、TinyGo を入れる workflow すべて（今は wasm.yml・web-build.yml・web-e2e.yml）の `TINYGO_VERSION`・`TINYGO_SHA256`（mise.lock の linux-x64 の checksum と同じ値）、wasm.yml と mise.toml のコメントの版、docs/tech-selection.md の「実装時の注意」の版。mise.lock の TinyGo の checksum は、TinyGo が checksum を公開していないので mise のサービス（`checksum_source = "mise-versions"`）から来る。上げるときは `gh api repos/tinygo-org/tinygo/releases/tags/v<版> --jq '.assets[] | "\(.name) \(.digest)"'` で GitHub のリリースの digest を出し、mise.lock の 4 つの checksum と手で照らす
-  - golangci-lint: `mise.toml` の `golangci-lint`、go.yml の `GOLANGCI_LINT_VERSION`・`GOLANGCI_LINT_SHA256`（同上）、系列が変わるなら Makefile の `GOLANGCI_LINT_MINOR` と `.golangci.yml`
-  - Go: `mise.toml` の `go`（1.27 のように系列で書く）と、TinyGo を入れる workflow すべての `go-version`（`1.27.x`）。パッチの版は、手元は mise.lock で固定し、CI はその時点の最新の 1.27.x を使う。ほかの job は core/go.mod の版で動かす
-  - Node.js: `.node-version` だけ（mise も setup-node もこれを読む。パッチの版は手元が mise.lock、CI がその時点の最新）
-  - jq: `mise.toml` の `jq` だけ（CI は runner に入っているものを使う）
-  - README のこの節と「必要なもの」の版
-- `mise.toml` の `[tools]` は `名前 = "版"`（数字の版で、`aqua:` のような backend は書かない）の 1 行で書く。`[settings]` は今の 3 つを値まで決めてあり、変えると CI の検査で落ちる
-- CI でも固定する道具を足すときは、`.github/scripts/check-mise-versions.sh` の対象の名前（`TINYGO|GOLANGCI_LINT` の箇所と `check_pinned`）も直す
+- 道具の版の出どころは mise.toml と mise.lock（Node は `.node-version`）だけ。CI は mise を入れず、TinyGo と golangci-lint は `.github/scripts/tool-pin.sh` で mise.lock の linux-x64 の URL と sha256 を読んで入れ、TinyGo の job の Go の系列も mise.toml から読む。gh actions-lock も Dependabot も見ないので手で上げる
+- CI の verify-lockfile の `Verify mise versions match CI`（`.github/scripts/check-mise-versions.sh`）は、mise.toml の形（`[tools]` は `名前 = "数字の版"` で backend を書かない、`[settings]` は今の 3 つを値まで決めてある）、mise.lock の backend・URL のホストとパス・sha256 の形・版の系列、知っている名前のほかの mise の設定ファイル、workflow での版・sha256・URL の直書きや別の入れ方（`go install …golangci-lint@`・golangci-lint-action・GOTOOLCHAIN、go.mod の toolchain 行）を落とす。この検査は必須のチェックにするべき（今の必須は `Verify actions.lock` だけ。ruleset はオーナーが変える）
+- 版を上げるときは mise.toml（Node は `.node-version`）を直し、`mise lock` で mise.lock を作り直してから `mise install` する。ほかに直すもの:
+  - TinyGo: docs/tech-selection.md の「実装時の注意」の版、README の「必要なもの」の版。mise.lock の TinyGo の checksum は、TinyGo が checksum を公開していないので mise のサービス（`checksum_source = "mise-versions"`）から来る。`gh api repos/tinygo-org/tinygo/releases/tags/v<版> --jq '.assets[] | "\(.name) \(.digest)"'` で GitHub のリリースの digest を出し、mise.lock の 4 つの checksum と手で照らす
+  - golangci-lint: README の「必要なもの」と `make lint` の行の版。系列が変わるなら Makefile の `GOLANGCI_LINT_MINOR` と `.golangci.yml`
+  - Go: mise.toml の `go` は 1.27 のように系列で書く。パッチの版は手元が mise.lock、CI（TinyGo の job）はその時点の最新の 1.27.x。ほかの job は core/go.mod の版で動かす
+  - Node.js: パッチの版は手元が mise.lock、CI はその時点の最新
+  - jq: CI は runner に入っているものを使う
+- CI でも mise の版で入れる道具を足すときは、tool-pin.sh の case に backend と URL の形を足す
+- gomu は Makefile の `GOMU`（@v0.3.0）と sum.golang.org で版と中身が決まるので mise では扱わない
 - gh と gh の拡張の gh actions-lock（`gh extension install github/gh-actions-lock`）は mise では入れない
 - web の依存の install スクリプトは承認制。`make web-install` が止まったら変更内容を見て、`npm ci --prefix ./web --ignore-scripts` → `npm approve-scripts --prefix ./web <pkg>`（古い版の項目は置き換わる）→ `make web-install` で承認し直す
 - e2e（`web/e2e/`）は `make build` の成果物を `vite preview` で開き、本物の Go/WASM のコアで画面を試す。サーバーは 127.0.0.1 の 4319 番で立てる（使われていたら止まる。`E2E_PORT=4400 make web-e2e` のように数字で変えられる）。ブラウザは Chromium だけ。Linux で OS のライブラリが足りないときは `cd web && npx playwright install-deps chromium`（sudo を使う）。失敗したときの結果は `web/playwright-report/`（`npx playwright show-report` で開く）と `web/test-results/` に残り、CI では artifact の playwright-report に上がる
