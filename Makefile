@@ -510,8 +510,10 @@ web-clean:
 	$(IN_ROOT) && \
 	$(call no_link,$(WASM_DIR_WEB)) && \
 	$(call no_link,web/.cloudflare) && \
+	$(call no_link,web/reports) && \
+	$(call no_link,web/.stryker-tmp) && \
 	rm -f "$(WASM_DIR_WEB)/core.wasm" "$(WASM_DIR_WEB)/wasm_exec.js" "$(WASM_DIR_WEB)/wasm_exec.js.tmp" && \
-	rm -rf web/.cloudflare/output web/.cloudflare/types && \
+	rm -rf web/.cloudflare/output web/.cloudflare/types web/reports web/.stryker-tmp && \
 	for d in "$(WASM_DIR_WEB)" web/public web/.cloudflare; do \
 		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
 	done

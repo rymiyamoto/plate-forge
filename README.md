@@ -45,7 +45,7 @@ make web-mutation   # web のミューテーションテスト（Stryker。全�
 make web-mutation-diff MUTATION_BASE=main  # main との分かれ目からのコミット済みの差分の src だけを流す（テスト・設定・Makefile・CI を変えたら全体。コミットしていない変更は見ない）
 make lint go-build test  # Go の検査とテスト
 make wasm smoke     # TinyGo の WASM を作り、入口を Node で確かめる
-make web-clean      # web の成果物を消す
+make web-clean      # web の成果物と Stryker のレポート・作業場所を消す
 ```
 
 WASM（`core.wasm`）と `wasm_exec.js` はビルドのたびに作るので、リポジトリには含めない。
