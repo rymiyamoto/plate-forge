@@ -13,6 +13,7 @@ import (
 )
 
 func TestValidate(t *testing.T) {
+	t.Parallel()
 	nan, inf := math.NaN(), math.Inf(1)
 	below := func(v float64) float64 { return math.Nextafter(v, math.Inf(-1)) }
 	above := func(v float64) float64 { return math.Nextafter(v, math.Inf(1)) }
@@ -77,6 +78,7 @@ func TestValidate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			p := Default()
 			tt.mod(&p)
 			warns, err := p.Validate()
@@ -92,18 +94,36 @@ func TestValidate(t *testing.T) {
 
 // 画面がこの文言を出すので固定する
 func TestValidateErrorMessages(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		p    Params
 		want string
 	}{
-		{name: "width", p: Params{WidthMM: 0, HeightMM: 1, BaseMM: 1}, want: "widthMm must be between 0.1 and 1000 mm: 0"},
-		{name: "height", p: Params{WidthMM: 1, HeightMM: 1001, BaseMM: 1}, want: "heightMm must be between 0.1 and 1000 mm: 1001"},
-		{name: "base", p: Params{WidthMM: 1, HeightMM: 1, BaseMM: 0.05}, want: "baseMm must be between 0.1 and 1000 mm: 0.05"},
-		{name: "raise", p: Params{WidthMM: 1, HeightMM: 1, BaseMM: 1, RaiseMM: -1}, want: "raiseMm must be 0 or between 0.1 and 1000 mm: -1"},
+		{
+			name: "width",
+			p:    Params{WidthMM: 0, HeightMM: 1, BaseMM: 1},
+			want: "widthMm must be between 0.1 and 1000 mm: 0",
+		},
+		{
+			name: "height",
+			p:    Params{WidthMM: 1, HeightMM: 1001, BaseMM: 1},
+			want: "heightMm must be between 0.1 and 1000 mm: 1001",
+		},
+		{
+			name: "base",
+			p:    Params{WidthMM: 1, HeightMM: 1, BaseMM: 0.05},
+			want: "baseMm must be between 0.1 and 1000 mm: 0.05",
+		},
+		{
+			name: "raise",
+			p:    Params{WidthMM: 1, HeightMM: 1, BaseMM: 1, RaiseMM: -1},
+			want: "raiseMm must be 0 or between 0.1 and 1000 mm: -1",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := tt.p.Validate()
 			if err == nil || err.Error() != tt.want {
 				t.Errorf("%+v.Validate() error = %v, want %q", tt.p, err, tt.want)
@@ -114,6 +134,7 @@ func TestValidateErrorMessages(t *testing.T) {
 
 // 画面の初期値と警告の文言の対応がこの値に依存するので固定する
 func TestContractValues(t *testing.T) {
+	t.Parallel()
 	if got, want := Default(), (Params{WidthMM: 170, HeightMM: 100, BaseMM: 2.6, RaiseMM: 1.6}); got != want {
 		t.Errorf("Default() = %+v, want %+v", got, want)
 	}
@@ -124,6 +145,7 @@ func TestContractValues(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if tt.got != tt.want {
 				t.Errorf("got %q, want %q", tt.got, tt.want)
 			}
@@ -132,6 +154,7 @@ func TestContractValues(t *testing.T) {
 }
 
 func TestParse(t *testing.T) {
+	t.Parallel()
 	def := Default()
 	tests := []struct {
 		name    string
@@ -141,25 +164,101 @@ func TestParse(t *testing.T) {
 	}{
 		{name: "empty object", in: `{}`, want: def},
 		{name: "spaces around empty object", in: ` { } `, want: def},
-		{name: "leading digit 9", in: `{"widthMm":9}`, want: Params{WidthMM: 9, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
-		{name: "space after comma", in: `{"widthMm":1, "heightMm":2}`, want: Params{WidthMM: 1, HeightMM: 2, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
-		{name: "largest float64", in: `{"widthMm":1.7976931348623157e308}`, want: Params{WidthMM: math.MaxFloat64, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
-		{name: "small normal number", in: `{"raiseMm":1e-300}`, want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 1e-300}},
-		{name: "half of size limit", in: `{"baseMm":2}` + strings.Repeat(" ", 2048-len(`{"baseMm":2}`)), want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
-		{name: "one byte under size limit", in: `{"baseMm":2}` + strings.Repeat(" ", 4095-len(`{"baseMm":2}`)), want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
-		{name: "one key", in: `{"widthMm":120}`, want: Params{WidthMM: 120, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM}},
-		{name: "all keys", in: `{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0}`, want: Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0}},
-		{name: "exponent and trailing newline", in: "{\"baseMm\": 2.5e0}\n", want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM}},
-		{name: "plus sign in exponent", in: `{"baseMm":0.25e+1}`, want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM}},
-		{name: "negative fraction", in: `{"baseMm":-0.5}`, want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: -0.5, RaiseMM: def.RaiseMM}},
-		{name: "whitespace everywhere", in: "\t{\r\n\"raiseMm\"\t:\n0 ,\"baseMm\":-0.5E-1}\r\n", want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: -0.05, RaiseMM: 0}},
-		{name: "tab after number", in: "{\"baseMm\":2\t}", want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
-		{name: "newline after number", in: "{\"baseMm\":2\n}", want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
-		{name: "CR before comma", in: "{\"baseMm\":2\r,\"raiseMm\":0 }", want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: 0}},
-		{name: "zero mantissa with huge negative exponent", in: `{"raiseMm":0e-400}`, want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 0}},
-		{name: "negative zero with huge negative exponent", in: `{"raiseMm":-0.000e-999}`, want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 0}},
-		{name: "smallest subnormal", in: `{"raiseMm":5e-324}`, want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 5e-324}},
-		{name: "exactly at size limit", in: `{"baseMm":2}` + strings.Repeat(" ", 4096-len(`{"baseMm":2}`)), want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM}},
+		{
+			name: "leading digit 9",
+			in:   `{"widthMm":9}`,
+			want: Params{WidthMM: 9, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM},
+		},
+		{
+			name: "space after comma",
+			in:   `{"widthMm":1, "heightMm":2}`,
+			want: Params{WidthMM: 1, HeightMM: 2, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM},
+		},
+		{
+			name: "largest float64",
+			in:   `{"widthMm":1.7976931348623157e308}`,
+			want: Params{WidthMM: math.MaxFloat64, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM},
+		},
+		{
+			name: "small normal number",
+			in:   `{"raiseMm":1e-300}`,
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 1e-300},
+		},
+		{
+			name: "half of size limit",
+			in:   `{"baseMm":2}` + strings.Repeat(" ", 2048-len(`{"baseMm":2}`)),
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM},
+		},
+		{
+			name: "one byte under size limit",
+			in:   `{"baseMm":2}` + strings.Repeat(" ", 4095-len(`{"baseMm":2}`)),
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM},
+		},
+		{
+			name: "one key",
+			in:   `{"widthMm":120}`,
+			want: Params{WidthMM: 120, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM},
+		},
+		{
+			name: "all keys",
+			in:   `{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0}`,
+			want: Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0},
+		},
+		{
+			name: "exponent and trailing newline",
+			in:   "{\"baseMm\": 2.5e0}\n",
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM},
+		},
+		{
+			name: "plus sign in exponent",
+			in:   `{"baseMm":0.25e+1}`,
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM},
+		},
+		{
+			name: "negative fraction",
+			in:   `{"baseMm":-0.5}`,
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: -0.5, RaiseMM: def.RaiseMM},
+		},
+		{
+			name: "whitespace everywhere",
+			in:   "\t{\r\n\"raiseMm\"\t:\n0 ,\"baseMm\":-0.5E-1}\r\n",
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: -0.05, RaiseMM: 0},
+		},
+		{
+			name: "tab after number",
+			in:   "{\"baseMm\":2\t}",
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM},
+		},
+		{
+			name: "newline after number",
+			in:   "{\"baseMm\":2\n}",
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM},
+		},
+		{
+			name: "CR before comma",
+			in:   "{\"baseMm\":2\r,\"raiseMm\":0 }",
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: 0},
+		},
+		{
+			name: "zero mantissa with huge negative exponent",
+			in:   `{"raiseMm":0e-400}`,
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 0},
+		},
+		{
+			name: "negative zero with huge negative exponent",
+			in:   `{"raiseMm":-0.000e-999}`,
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 0},
+		},
+		{
+			name: "smallest subnormal",
+			in:   `{"raiseMm":5e-324}`,
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 5e-324},
+		},
+		{
+			name: "exactly at size limit",
+			in:   `{"baseMm":2}` + strings.Repeat(" ", 4096-len(`{"baseMm":2}`)),
+			want: Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM},
+		},
 		{name: "empty input", in: ``, wantErr: true},
 		{name: "null", in: `null`, wantErr: true},
 		{name: "array", in: `[]`, wantErr: true},
@@ -211,6 +310,7 @@ func TestParse(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := Parse([]byte(tt.in))
 			if tt.wantErr {
 				if err == nil {
@@ -230,6 +330,7 @@ func TestParse(t *testing.T) {
 
 // smoke と画面がこの文言を使うので固定する
 func TestParseErrorMessages(t *testing.T) {
+	t.Parallel()
 	key := func(n int) string { return strings.Repeat("a", n) }
 	tests := []struct {
 		name string
@@ -279,7 +380,11 @@ func TestParseErrorMessages(t *testing.T) {
 		{name: "negative underflow", in: `{"raiseMm":-0.0001e-400}`, want: "raiseMm is out of range"},
 		{name: "below smallest subnormal", in: `{"raiseMm":2e-324}`, want: "raiseMm is out of range"},
 		{name: "100 character key is truncated", in: `{"` + key(100) + `":1}`, want: `unknown key "` + key(32) + `"`},
-		{name: "one byte over size limit", in: `{"baseMm":2}` + strings.Repeat(" ", 4097-len(`{"baseMm":2}`)), want: "params must be at most 4096 bytes"},
+		{
+			name: "one byte over size limit",
+			in:   `{"baseMm":2}` + strings.Repeat(" ", 4097-len(`{"baseMm":2}`)),
+			want: "params must be at most 4096 bytes",
+		},
 		{name: "8 MiB input", in: strings.Repeat("x", 8<<20), want: "params must be at most 4096 bytes"},
 		{name: "two objects", in: `{} {}`, want: "unexpected data after the JSON object"},
 		{name: "unterminated object", in: `{`, want: "invalid JSON at offset 1: expected a string"},
@@ -298,6 +403,7 @@ func TestParseErrorMessages(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := Parse([]byte(tt.in))
 			if err == nil {
 				t.Fatalf("Parse(%.64q) error = nil, want %q", tt.in, tt.want)
@@ -335,53 +441,65 @@ func FuzzParse(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		p, err := Parse(data)
-
-		// 受理したものは encoding/json でも同じ値で受理される。
-		// 逆向きは、エスケープしたキーを受け付けない分だけ狭いので、\ を含まない入力に限って比べる
-		want, wantErr := parseWithEncodingJSON(data)
-		if err == nil && (wantErr != nil || !sameBits(p, want)) {
-			t.Fatalf("Parse(%q) = %+v, encoding/json: %+v, %v", data, p, want, wantErr)
-		}
-		if err != nil && wantErr == nil && !bytes.Contains(data, []byte(`\`)) {
-			t.Fatalf("Parse(%q): %v, encoding/json accepted %+v", data, err, want)
-		}
-
+		checkAgainstEncodingJSON(t, data, p, err)
 		if err != nil {
 			if p != (Params{}) {
 				t.Fatalf("error %v with non-zero params %+v", err, p)
 			}
 			return
 		}
-
-		b, err := json.Marshal(map[string]float64{
-			"widthMm": p.WidthMM, "heightMm": p.HeightMM, "baseMm": p.BaseMM, "raiseMm": p.RaiseMM,
-		})
-		if err != nil {
-			t.Fatalf("marshal %+v: %v", p, err)
-		}
-		if q, err := Parse(b); err != nil || q != p {
-			t.Fatalf("round trip of %+v = %+v, %v", p, q, err)
-		}
-
-		warns, err := p.Validate()
-		if err != nil {
-			return
-		}
-		if warns == nil {
-			t.Fatal("warnings is nil")
-		}
-		for _, v := range []float64{p.WidthMM, p.HeightMM, p.BaseMM} {
-			if !(v >= 0.1 && v <= 1000) {
-				t.Fatalf("Validate accepted %+v", p)
-			}
-		}
-		if !(p.RaiseMM == 0 || (p.RaiseMM >= 0.1 && p.RaiseMM <= 1000)) {
-			t.Fatalf("Validate accepted raiseMm %g", p.RaiseMM)
-		}
-		if exceeds := p.WidthMM > 180 || p.HeightMM > 180; exceeds != slices.Contains(warns, WarnExceedsBed) {
-			t.Fatalf("exceeds_bed = %v for %+v", !exceeds, p)
-		}
+		checkRoundTrip(t, p)
+		checkValidate(t, p)
 	})
+}
+
+// 受理したものは encoding/json でも同じ値で受理される。
+// 逆向きは、エスケープしたキーを受け付けない分だけ狭いので、\ を含まない入力に限って比べる
+func checkAgainstEncodingJSON(t *testing.T, data []byte, p Params, err error) {
+	t.Helper()
+	want, wantErr := parseWithEncodingJSON(data)
+	if err == nil && (wantErr != nil || !sameBits(p, want)) {
+		t.Fatalf("Parse(%q) = %+v, encoding/json: %+v, %v", data, p, want, wantErr)
+	}
+	if err != nil && wantErr == nil && !bytes.Contains(data, []byte(`\`)) {
+		t.Fatalf("Parse(%q): %v, encoding/json accepted %+v", data, err, want)
+	}
+}
+
+func checkRoundTrip(t *testing.T, p Params) {
+	t.Helper()
+	b, err := json.Marshal(map[string]float64{
+		"widthMm": p.WidthMM, "heightMm": p.HeightMM, "baseMm": p.BaseMM, "raiseMm": p.RaiseMM,
+	})
+	if err != nil {
+		t.Fatalf("marshal %+v: %v", p, err)
+	}
+	if q, qErr := Parse(b); qErr != nil || q != p {
+		t.Fatalf("round trip of %+v = %+v, %v", p, q, qErr)
+	}
+}
+
+func checkValidate(t *testing.T, p Params) {
+	t.Helper()
+	warns, err := p.Validate()
+	if err != nil {
+		return
+	}
+	if warns == nil {
+		t.Fatal("warnings is nil")
+	}
+	if !acceptable(p) {
+		t.Fatalf("Validate accepted %+v", p)
+	}
+	if exceeds := p.WidthMM > 180 || p.HeightMM > 180; exceeds != slices.Contains(warns, WarnExceedsBed) {
+		t.Fatalf("exceeds_bed = %v for %+v", !exceeds, p)
+	}
+}
+
+// 境界は Validate の定数を使わず、リテラルで書き直す
+func acceptable(p Params) bool {
+	inRange := func(v float64) bool { return v >= 0.1 && v <= 1000 }
+	return inRange(p.WidthMM) && inRange(p.HeightMM) && inRange(p.BaseMM) && (p.RaiseMM == 0 || inRange(p.RaiseMM))
 }
 
 func sameBits(a, b Params) bool {
@@ -403,43 +521,56 @@ func parseWithEncodingJSON(data []byte) (Params, error) {
 		"raiseMm":  &p.RaiseMM,
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
-	if tok, err := dec.Token(); err != nil {
-		return Params{}, err
-	} else if tok != json.Delim('{') {
+	tok, err := dec.Token()
+	if err != nil {
+		return Params{}, fmt.Errorf("read the opening brace: %w", err)
+	}
+	if tok != json.Delim('{') {
 		return Params{}, errors.New("not an object")
 	}
 	seen := map[string]bool{}
 	for dec.More() {
-		tok, err := dec.Token()
-		if err != nil {
+		if err := decodeMember(dec, fields, seen); err != nil {
 			return Params{}, err
-		}
-		key, _ := tok.(string)
-		dst, ok := fields[key]
-		if !ok || seen[key] {
-			return Params{}, fmt.Errorf("unknown or duplicate key %q", key)
-		}
-		seen[key] = true
-		var raw json.RawMessage
-		if err := dec.Decode(&raw); err != nil {
-			return Params{}, err
-		}
-		if string(raw) == "null" {
-			return Params{}, errors.New("null")
-		}
-		if err := json.Unmarshal(raw, dst); err != nil {
-			return Params{}, err
-		}
-		mantissa, _, _ := bytes.Cut(bytes.ToLower(raw), []byte("e"))
-		if *dst == 0 && bytes.ContainsAny(mantissa, "123456789") {
-			return Params{}, errors.New("underflow")
 		}
 	}
 	if _, err := dec.Token(); err != nil {
-		return Params{}, err
+		return Params{}, fmt.Errorf("read the closing brace: %w", err)
 	}
-	if _, err := dec.Token(); err != io.EOF {
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return Params{}, errors.New("trailing data")
 	}
 	return p, nil
+}
+
+func decodeMember(dec *json.Decoder, fields map[string]*float64, seen map[string]bool) error {
+	tok, err := dec.Token()
+	if err != nil {
+		return fmt.Errorf("read a key: %w", err)
+	}
+	// オブジェクトの中で More が真なら、次のトークンはキーの文字列になる
+	key, ok := tok.(string)
+	if !ok {
+		return fmt.Errorf("key is %T, want string", tok)
+	}
+	dst, ok := fields[key]
+	if !ok || seen[key] {
+		return fmt.Errorf("unknown or duplicate key %q", key)
+	}
+	seen[key] = true
+	var raw json.RawMessage
+	if err := dec.Decode(&raw); err != nil {
+		return fmt.Errorf("read the value of %q: %w", key, err)
+	}
+	if string(raw) == "null" {
+		return errors.New("null")
+	}
+	if err := json.Unmarshal(raw, dst); err != nil {
+		return fmt.Errorf("decode the value of %q: %w", key, err)
+	}
+	mantissa, _, _ := bytes.Cut(bytes.ToLower(raw), []byte("e"))
+	if *dst == 0 && bytes.ContainsAny(mantissa, "123456789") {
+		return errors.New("underflow")
+	}
+	return nil
 }

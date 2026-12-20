@@ -23,9 +23,10 @@ func ParseParams(paramsJSON string) (params.Params, error) {
 
 // Float32Array は実行環境のバイト順で読むので、対象はリトルエンディアンの環境（ブラウザと主な Node）に限る
 func Float32Bytes(v []float32) []byte {
-	b := make([]byte, len(v)*4)
+	const size = 4 // float32 のバイト数
+	b := make([]byte, len(v)*size)
 	for i, f := range v {
-		binary.LittleEndian.PutUint32(b[i*4:], math.Float32bits(f))
+		binary.LittleEndian.PutUint32(b[i*size:], math.Float32bits(f))
 	}
 	return b
 }

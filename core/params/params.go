@@ -24,8 +24,15 @@ type Params struct {
 }
 
 // A1 mini でうまく刷れた値
+const (
+	defaultWidthMM  = 170.0
+	defaultHeightMM = 100.0
+	defaultBaseMM   = 2.6
+	defaultRaiseMM  = 1.6
+)
+
 func Default() Params {
-	return Params{WidthMM: 170, HeightMM: 100, BaseMM: 2.6, RaiseMM: 1.6}
+	return Params{WidthMM: defaultWidthMM, HeightMM: defaultHeightMM, BaseMM: defaultBaseMM, RaiseMM: defaultRaiseMM}
 }
 
 // 正しい入力は JSON.stringify で 200 バイトに満たない。巨大な入力を読み進めない
@@ -52,7 +59,7 @@ func Parse(data []byte) (Params, error) {
 		"raiseMm":  &p.RaiseMM,
 	}
 	r := reader{data: data}
-	if err := r.object(func(key string) error {
+	setField := func(key string) error {
 		dst, ok := fields[key]
 		if !ok {
 			return fmt.Errorf("unknown key %.32q", key)
@@ -63,13 +70,21 @@ func Parse(data []byte) (Params, error) {
 		}
 		*dst = v
 		return nil
-	}); err != nil {
+	}
+	if err := r.object(setField); err != nil {
 		return Params{}, err
 	}
 	return p, nil
 }
 
-func (p Params) Validate() (warnings []string, err error) {
+func (p Params) Validate() ([]string, error) {
+	if err := p.checkRange(); err != nil {
+		return nil, err
+	}
+	return p.warnings(), nil
+}
+
+func (p Params) checkRange() error {
 	// NaN も弾くため、範囲の中にあることを肯定形で確かめる
 	for _, f := range []struct {
 		name string
@@ -80,14 +95,19 @@ func (p Params) Validate() (warnings []string, err error) {
 		{"baseMm", p.BaseMM},
 	} {
 		if !(f.v >= minDimMM && f.v <= maxDimMM) {
-			return nil, fmt.Errorf("%s must be between %g and %g mm: %g", f.name, minDimMM, maxDimMM, f.v)
+			return fmt.Errorf("%s must be between %g and %g mm: %g", f.name, minDimMM, maxDimMM, f.v)
 		}
 	}
 	// 0 は盛り上げなし
 	if !(p.RaiseMM == 0 || (p.RaiseMM >= minDimMM && p.RaiseMM <= maxDimMM)) {
-		return nil, fmt.Errorf("raiseMm must be 0 or between %g and %g mm: %g", minDimMM, maxDimMM, p.RaiseMM)
+		return fmt.Errorf("raiseMm must be 0 or between %g and %g mm: %g", minDimMM, maxDimMM, p.RaiseMM)
 	}
-	warnings = []string{}
+	return nil
+}
+
+// JS に null でなく空の配列で渡すため、警告がなくても空のスライスにする
+func (p Params) warnings() []string {
+	warnings := []string{}
 	if p.WidthMM > BedSizeMM || p.HeightMM > BedSizeMM {
 		warnings = append(warnings, WarnExceedsBed)
 	}
@@ -97,5 +117,5 @@ func (p Params) Validate() (warnings []string, err error) {
 	if p.BaseMM > MaxBaseMM {
 		warnings = append(warnings, WarnBaseTooThick)
 	}
-	return warnings, nil
+	return warnings
 }

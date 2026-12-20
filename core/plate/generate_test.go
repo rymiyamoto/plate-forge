@@ -9,6 +9,7 @@ import (
 )
 
 func TestGenerateBase(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		p    params.Params
@@ -19,6 +20,7 @@ func TestGenerateBase(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			p := tt.p
 			res, err := Generate(p, nil)
 			if err != nil {
@@ -40,6 +42,7 @@ func TestGenerateBase(t *testing.T) {
 }
 
 func TestGenerateWarnings(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		mod  func(*params.Params)
@@ -59,6 +62,7 @@ func TestGenerateWarnings(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			p := params.Default()
 			if tt.mod != nil {
 				tt.mod(&p)
@@ -76,11 +80,13 @@ func TestGenerateWarnings(t *testing.T) {
 
 // 画面が文言を引くので固定する
 func TestWarningCodes(t *testing.T) {
+	t.Parallel()
 	tests := []struct{ name, got, want string }{
 		{name: "svg not supported", got: WarnSVGNotSupported, want: "svg_not_supported"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if tt.got != tt.want {
 				t.Errorf("got %q, want %q", tt.got, tt.want)
 			}
@@ -89,13 +95,40 @@ func TestWarningCodes(t *testing.T) {
 }
 
 func TestGenerateInvalid(t *testing.T) {
-	p := params.Default()
-	p.HeightMM = -1
-	res, err := Generate(p, nil)
-	if err == nil {
-		t.Fatalf("Generate(%+v, nil) error = nil, want error", p)
+	t.Parallel()
+	tests := []struct {
+		name string
+		mod  func(*params.Params)
+		want string
+	}{
+		{
+			name: "negative height",
+			mod:  func(p *params.Params) { p.HeightMM = -1 },
+			want: "heightMm must be between 0.1 and 1000 mm: -1",
+		},
+		{
+			name: "width below min",
+			mod:  func(p *params.Params) { p.WidthMM = 0.09 },
+			want: "widthMm must be between 0.1 and 1000 mm: 0.09",
+		},
+		{
+			name: "raise above max",
+			mod:  func(p *params.Params) { p.RaiseMM = 1001 },
+			want: "raiseMm must be 0 or between 0.1 and 1000 mm: 1001",
+		},
 	}
-	if res.Parts != nil || res.Warnings != nil {
-		t.Errorf("Generate(%+v, nil) = %+v with error, want zero Result", p, res)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := params.Default()
+			tt.mod(&p)
+			res, err := Generate(p, nil)
+			if err == nil || err.Error() != tt.want {
+				t.Errorf("Generate(%+v, nil) error = %v, want %q", p, err, tt.want)
+			}
+			if res.Parts != nil || res.Warnings != nil {
+				t.Errorf("Generate(%+v, nil) = %+v with error, want zero Result", p, res)
+			}
+		})
 	}
 }

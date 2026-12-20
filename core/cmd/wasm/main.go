@@ -13,6 +13,7 @@
 package main
 
 import (
+	"errors"
 	"syscall/js"
 
 	"github.com/rymiyamoto/plate-forge/core/plate"
@@ -45,24 +46,39 @@ func generateJS(args []js.Value) any {
 	if err != nil {
 		return errorResult("generate: " + err.Error())
 	}
-	var svg []byte
-	if len(args) > 1 && !args[1].IsUndefined() && !args[1].IsNull() {
-		// Uint8Array 以外を CopyBytesToGo に渡すと panic する
-		if !args[1].InstanceOf(js.Global().Get("Uint8Array")) {
-			return errorResult("generate: svg must be a Uint8Array")
-		}
-		// 送り出し済み（detached）の配列は長さ 0 で、CopyBytesToGo に渡すと例外になる
-		if n := args[1].Get("length").Int(); n > 0 {
-			svg = make([]byte, n)
-			js.CopyBytesToGo(svg, args[1])
-		}
+	svg, err := svgArg(args[1:])
+	if err != nil {
+		return errorResult("generate: " + err.Error())
 	}
 
 	res, err := plate.Generate(p, svg)
 	if err != nil {
 		return errorResult("generate: " + err.Error())
 	}
+	return resultJS(res)
+}
 
+// 省略・undefined・null は SVG なし
+func svgArg(rest []js.Value) ([]byte, error) {
+	if len(rest) == 0 || rest[0].IsUndefined() || rest[0].IsNull() {
+		return nil, nil
+	}
+	v := rest[0]
+	// Uint8Array 以外を CopyBytesToGo に渡すと panic する
+	if !v.InstanceOf(js.Global().Get("Uint8Array")) {
+		return nil, errors.New("svg must be a Uint8Array")
+	}
+	// 送り出し済み（detached）の配列は長さ 0 で、CopyBytesToGo に渡すと例外になる
+	n := v.Get("length").Int()
+	if n <= 0 {
+		return nil, nil
+	}
+	svg := make([]byte, n)
+	js.CopyBytesToGo(svg, v)
+	return svg, nil
+}
+
+func resultJS(res plate.Result) js.Value {
 	parts := js.Global().Get("Array").New(len(res.Parts))
 	for i, part := range res.Parts {
 		o := js.Global().Get("Object").New()

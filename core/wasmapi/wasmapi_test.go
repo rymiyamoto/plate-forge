@@ -11,6 +11,7 @@ import (
 )
 
 func TestParseParams(t *testing.T) {
+	t.Parallel()
 	def := params.Default()
 	withWidth := func(w float64) params.Params {
 		p := def
@@ -25,11 +26,19 @@ func TestParseParams(t *testing.T) {
 	}{
 		{name: "empty object", in: `{}`, want: def},
 		{name: "one key", in: `{"widthMm":200}`, want: withWidth(200)},
-		{name: "width below min", in: `{"widthMm":0.09999999999999999}`, wantErr: "widthMm must be between 0.1 and 1000 mm: 0.09999999999999999"},
+		{
+			name:    "width below min",
+			in:      `{"widthMm":0.09999999999999999}`,
+			wantErr: "widthMm must be between 0.1 and 1000 mm: 0.09999999999999999",
+		},
 		{name: "width at min", in: `{"widthMm":0.1}`, want: withWidth(0.1)},
 		{name: "width in middle", in: `{"widthMm":500}`, want: withWidth(500)},
 		{name: "width at max", in: `{"widthMm":1000}`, want: withWidth(1000)},
-		{name: "width above max", in: `{"widthMm":1000.0000000000001}`, wantErr: "widthMm must be between 0.1 and 1000 mm: 1000.0000000000001"},
+		{
+			name:    "width above max",
+			in:      `{"widthMm":1000.0000000000001}`,
+			wantErr: "widthMm must be between 0.1 and 1000 mm: 1000.0000000000001",
+		},
 		{name: "empty input", in: ``, wantErr: "params must be a JSON object"},
 		{name: "unterminated object", in: `{`, wantErr: "invalid JSON at offset 1: expected a string"},
 		{name: "null", in: `null`, wantErr: "params must be a JSON object"},
@@ -41,6 +50,7 @@ func TestParseParams(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := ParseParams(tt.in)
 			if tt.wantErr != "" {
 				if want := "invalid params: " + tt.wantErr; err == nil || err.Error() != want {
@@ -62,6 +72,7 @@ func TestParseParams(t *testing.T) {
 }
 
 func TestFloat32Bytes(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   []float32
@@ -80,6 +91,7 @@ func TestFloat32Bytes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			b := Float32Bytes(tt.in)
 			if len(b) != len(tt.in)*4 {
 				t.Fatalf("len(Float32Bytes(%v)) = %d, want %d", tt.in, len(b), len(tt.in)*4)
@@ -93,7 +105,17 @@ func TestFloat32Bytes(t *testing.T) {
 	}
 }
 
+// 静的解析に定数の nil や範囲外と見抜かれないよう、値は引数で受ける
+func panicWith(v any) func() string {
+	return func() string { panic(v) }
+}
+
+func at(s []string, i int) func() string {
+	return func() string { return s[i] }
+}
+
 func TestRecover(t *testing.T) {
+	t.Parallel()
 	onPanic := func(msg string) string { return "panic: " + msg }
 	tests := []struct {
 		name   string
@@ -106,14 +128,15 @@ func TestRecover(t *testing.T) {
 		{name: "error", f: func() string { panic(errors.New("bad")) }, want: "panic: internal error: bad"},
 		{
 			name: "runtime error",
-			f:    func() string { var m map[string]int; m["x"] = 1; return "" }, //nolint:staticcheck // 実行時の panic を起こすため、わざと nil の map に書く
-			want: "panic: internal error: assignment to entry in nil map",
+			f:    at(nil, 0),
+			want: "panic: internal error: runtime error: index out of range [0] with length 0",
 		},
 		// panic(nil) の文言は Go の版で変わる
-		{name: "nil", f: func() string { panic(nil) }, want: "panic: internal error: ", prefix: true},
+		{name: "nil", f: panicWith(nil), want: "panic: internal error: ", prefix: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := Recover(tt.f, onPanic)
 			if got != tt.want && (!tt.prefix || !strings.HasPrefix(got, tt.want)) {
 				t.Errorf("Recover() = %q, want %q", got, tt.want)
@@ -125,7 +148,7 @@ func TestRecover(t *testing.T) {
 // panicnil=1 では recover が nil を返すので、戻り値で判定すると panic(nil) を取りこぼす
 func TestRecoverPanicNil(t *testing.T) {
 	t.Setenv("GODEBUG", "panicnil=1")
-	got := Recover(func() string { panic(nil) }, func(msg string) string { return "panic: " + msg })
+	got := Recover(panicWith(nil), func(msg string) string { return "panic: " + msg })
 	if want := "panic: internal error: <nil>"; got != want {
 		t.Errorf("Recover() = %q, want %q", got, want)
 	}
