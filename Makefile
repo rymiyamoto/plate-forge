@@ -51,7 +51,7 @@ override fresh = newer="$$(find core \( -type d -o \( -name '*.go' ! -name '*_te
 	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
 .PHONY: lint fmt vet go-build test wasm wasm-std smoke smoke-std clean \
-	web-install web-wasm web-dev web-typecheck web-test build web-preview web-clean
+	web-install web-wasm web-dev web-typecheck web-lint web-fmt web-fmt-check web-test build web-preview web-clean
 
 lint: fmt vet
 
@@ -175,6 +175,27 @@ web-typecheck:
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
 	$(NPM) run typecheck --prefix ./web
+
+web-lint:
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run lint --prefix ./web
+
+web-fmt:
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run fmt --prefix ./web
+
+web-fmt-check:
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run fmt:check --prefix ./web
 
 web-test:
 	$(call require,NPM)

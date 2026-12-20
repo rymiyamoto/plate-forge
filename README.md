@@ -27,7 +27,10 @@ make web-install    # web の依存を入れる（npm ci）
 make web-dev        # WASM を web/public/wasm に作り、Vite の開発サーバーを起動する
 make build          # 配信用のビルド（web/.cloudflare/output）
 make web-preview    # 配信用のビルドを Workers のランタイムで開く
-make web-typecheck  # web の型検査
+make web-typecheck  # web の型検査（vize check）
+make web-lint      # web の lint（ts・js は oxlint、.vue は vize lint も）
+make web-fmt       # web の整形（.vue は vize fmt、ほかは oxfmt）
+make web-fmt-check # 整形済みかを確かめる（CI）
 make web-test       # web の単体テスト（Vitest）
 make lint go-build test  # Go の検査とテスト
 make wasm smoke     # TinyGo の WASM を作り、入口を Node で確かめる

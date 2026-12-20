@@ -7,6 +7,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "vize check",
+    "lint": "oxlint --deny-warnings && vize lint --max-warnings 0 'src/**/*.vue'",
+    "fmt": "oxfmt && vize fmt --write 'src/**/*.vue'",
+    "fmt:check": "oxfmt --check && vize fmt --check 'src/**/*.vue'",
     "test": "vitest run"
   },
   "dependencies": {
@@ -22,6 +25,8 @@
     "@vue/tsconfig": "^0.9.1",
     "cf": "^1.2.0",
     "happy-dom": "^21.0.4",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
     "typescript": "7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
