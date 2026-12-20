@@ -29,7 +29,7 @@ type Result struct {
 func Generate(p params.Params, svg []byte) (Result, error) {
 	warnings, err := p.Validate()
 	if err != nil {
-		return Result{}, err
+		return Result{}, invalidParamsError{err: err}
 	}
 	if len(svg) > 0 {
 		warnings = append(warnings, WarnSVGNotSupported)
@@ -44,3 +44,12 @@ func Generate(p params.Params, svg []byte) (Result, error) {
 	}
 	return Result{Parts: []Part{base}, Warnings: warnings}, nil
 }
+
+// [fmt.Errorf] の %w で包むと TinyGo の WASM が約 0.12 MB 増える（0.42.0）ので、小さな型で包む
+type invalidParamsError struct {
+	err error
+}
+
+func (e invalidParamsError) Error() string { return "invalid params: " + e.err.Error() }
+
+func (e invalidParamsError) Unwrap() error { return e.err }

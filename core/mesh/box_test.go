@@ -1,8 +1,10 @@
-package mesh
+package mesh_test
 
 import (
 	"math"
 	"testing"
+
+	"github.com/rymiyamoto/plate-forge/core/mesh"
 )
 
 func TestBox(t *testing.T) {
@@ -20,7 +22,7 @@ func TestBox(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			b := tt.box
-			checkBox(t, b, Box(b[0], b[1], b[2], b[3], b[4], b[5]))
+			checkBox(t, b, mesh.Box(b[0], b[1], b[2], b[3], b[4], b[5]))
 		})
 	}
 	t.Run("every combination of axes", func(t *testing.T) {
@@ -33,7 +35,7 @@ func TestBox(t *testing.T) {
 			for _, y := range axes {
 				for _, z := range axes {
 					b := [6]float64{x.lo, y.lo, z.lo, x.lo + x.size, y.lo + y.size, z.lo + z.size}
-					checkBox(t, b, Box(b[0], b[1], b[2], b[3], b[4], b[5]))
+					checkBox(t, b, mesh.Box(b[0], b[1], b[2], b[3], b[4], b[5]))
 				}
 			}
 		}

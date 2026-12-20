@@ -13,8 +13,6 @@ linters:
     - gomodguard # 非推奨（gomodguard_v2 に置き換え）
     - nlreturn # 空行の好みで、gofmt にも Google Go Style Guide にもない規則
     - noinlineerr # `if err := f(); err != nil` は Google Go Style Guide が勧める書き方
-    - nonamedreturns # Google Go Style Guide は説明のための名前付き戻り値を認めていて、defer で戻り値を書き換えるにも要る
-    - testpackage # 非公開の関数も同じパッケージ内でテストする
     - varnamelen # Google Go Style Guide は狭いスコープでの短い名前を勧めている
     - wsl # 非推奨（wsl_v5 に置き換え）
     - wsl_v5 # 空行の好みで、gofmt にも Google Go Style Guide にもない規則
@@ -27,6 +25,9 @@ linters:
       keywords:
         - FIXME
         - BUG
+    goconst:
+      # 既定では関数の引数に渡す文字列を数えず、js.Global().Get("Object") のような重複を見落とす
+      ignore-calls: false
     godoclint:
       # linters と同じく、全部有効にして合わないものだけ理由付きで外す
       default: all
@@ -57,29 +58,22 @@ linters:
       # linters と同じく、全部有効にして合わないものだけ理由付きで外す
       enable-all-rules: true
       rules:
-        - name: add-constant # mnd と goconst で見ている（こちらはテストの期待値の文字列まで定数にさせる）
+        # 数値は mnd と重なり（こちらは配列の添字や要素まで定数にさせる）、文字列の重複は goconst と重なる
+        - name: add-constant
           disabled: true
-        - name: cognitive-complexity # gocognit で見ている
+        - name: cognitive-complexity # gocognit と重なるので外す。しきい値は gocognit の既定（30）に任せる
           disabled: true
-        - name: cyclomatic # cyclop と gocyclo で見ている
+        - name: cyclomatic # cyclop と重なるので外す。しきい値は cyclop の既定（10）に任せる
           disabled: true
         - name: exported # ドキュメントコメントを名前で始めるよう求めるが、このリポジトリではその書き方をしない
           disabled: true
-        - name: function-length # funlen で見ている
+        - name: function-length # funlen と重なるので外す。しきい値は funlen の既定（60 行・40 文）に任せる
           disabled: true
-        - name: line-length-limit # lll で見ている
+        - name: line-length-limit # lll と重なるので外す。しきい値は lll の既定（120）に任せる
           disabled: true
         - name: package-comments # exported と同じ理由
           disabled: true
-    wrapcheck:
-      ignore-package-globs:
-        # 同じモジュールのエラーは返す側で文脈を付けている。包むと TinyGo の WASM が約 0.12 MB 増える
-        # （plate.Generate で Validate のエラーを fmt.Errorf の %w で包んで 0.25 MB → 0.38 MB、TinyGo 0.42.0）
-        - github.com/rymiyamoto/plate-forge/*
   exclusions:
-    presets:
-      # gosec の unsafe 利用など、既知の誤検知だけを除外する
-      - common-false-positives
     rules:
       # テーブル駆動テストはケースを並べるぶん長くなり、同じ値も繰り返し出てくる
       - path: _test\.go$

@@ -23,7 +23,7 @@ import (
 const version = "0.0.0"
 
 func main() {
-	api := js.Global().Get("Object").New()
+	api := newObject()
 	api.Set("generate", js.FuncOf(generate))
 	api.Set("version", js.FuncOf(func(js.Value, []js.Value) any { return version }))
 	js.Global().Set("plateForge", api)
@@ -32,28 +32,25 @@ func main() {
 
 func generate(_ js.Value, args []js.Value) any {
 	// TinyGo 0.42 は wasm で recover できず、panic はそのまま例外になる
-	return wasmapi.Recover(
-		func() any { return generateJS(args) },
-		func(msg string) any { return errorResult("generate: " + msg) },
-	)
+	return wasmapi.Recover(func() any { return generateJS(args) }, generateError)
 }
 
 func generateJS(args []js.Value) any {
 	if len(args) < 1 || args[0].Type() != js.TypeString {
-		return errorResult("generate: paramsJSON (string) is required")
+		return generateError("paramsJSON (string) is required")
 	}
 	p, err := wasmapi.ParseParams(args[0].String())
 	if err != nil {
-		return errorResult("generate: " + err.Error())
+		return generateError(err.Error())
 	}
 	svg, err := svgArg(args[1:])
 	if err != nil {
-		return errorResult("generate: " + err.Error())
+		return generateError(err.Error())
 	}
 
 	res, err := plate.Generate(p, svg)
 	if err != nil {
-		return errorResult("generate: " + err.Error())
+		return generateError(err.Error())
 	}
 	return resultJS(res)
 }
@@ -81,7 +78,7 @@ func svgArg(rest []js.Value) ([]byte, error) {
 func resultJS(res plate.Result) js.Value {
 	parts := js.Global().Get("Array").New(len(res.Parts))
 	for i, part := range res.Parts {
-		o := js.Global().Get("Object").New()
+		o := newObject()
 		o.Set("name", part.Name)
 		o.Set("filament", part.Filament)
 		o.Set("positions", float32Array(part.Positions))
@@ -91,16 +88,21 @@ func resultJS(res plate.Result) js.Value {
 	for i, w := range res.Warnings {
 		warnings.SetIndex(i, w)
 	}
-	out := js.Global().Get("Object").New()
+	out := newObject()
 	out.Set("parts", parts)
 	out.Set("warnings", warnings)
 	return out
 }
 
-func errorResult(msg string) any {
-	o := js.Global().Get("Object").New()
-	o.Set("error", msg)
+// Worker と smoke は "generate: " で始まる文言でエラーの種類を見分ける
+func generateError(msg string) any {
+	o := newObject()
+	o.Set("error", "generate: "+msg)
 	return o
+}
+
+func newObject() js.Value {
+	return js.Global().Get("Object").New()
 }
 
 // WASM のメモリのビューでなく、転送できる新しい配列を返す

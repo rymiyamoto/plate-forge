@@ -81,7 +81,7 @@ vet:
 
 # vet と同じく js/wasm 向けでも調べる。設定は上の階層から探させず、リポジトリのものに決める。
 # run は設定のキーの綴り違いを黙って読み飛ばすので、先に config verify で止める。
-# 版を確かめたものと同じものを流すよう、最初に絶対パスに決める
+# 版を確かめたものと同じものを流すよう、最初に絶対パスに決める（相対パスになったら止める）
 # 版は数字と . だけの 1 行で比べる（* は改行にも合うので、後ろに別の行が続く出力も通ってしまう）
 # golangci-lint は GO でなく PATH の go を呼ぶので、GO を変えたときは PATH の go と同じものか確かめる
 golangci:
@@ -89,10 +89,13 @@ golangci:
 	$(call require,GOLANGCI_LINT)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	gl="$$(command -v $(GOLANGCI_LINT))" || \
+	gl="$$(command -v "$(GOLANGCI_LINT)")" || \
 		{ echo "golangci-lint が見つからない: $(GOLANGCI_LINT)" >&2; exit 1; }; \
+	case "$$gl" in /*) ;; *) \
+		echo "golangci-lint は core に移ってから動かすので、絶対パスか PATH 上のコマンド名で渡す: $$gl" >&2; exit 1 ;; \
+	esac; \
 	if [ "$(GO)" != go ]; then \
-		a="$$(command -v $(GO))" && a="$$(realpath "$$a")" && \
+		a="$$(command -v "$(GO)")" && a="$$(realpath "$$a")" && \
 		b="$$(command -v go)" && b="$$(realpath "$$b")" && [ "$$a" = "$$b" ] || \
 		{ echo "golangci-lint は PATH の go を使うので、GO と PATH の go を揃える: $(GO)" >&2; exit 1; }; \
 	fi; \

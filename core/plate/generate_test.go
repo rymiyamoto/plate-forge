@@ -1,11 +1,13 @@
-package plate
+package plate_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/rymiyamoto/plate-forge/core/mesh"
 	"github.com/rymiyamoto/plate-forge/core/params"
+	"github.com/rymiyamoto/plate-forge/core/plate"
 )
 
 func TestGenerateBase(t *testing.T) {
@@ -22,7 +24,7 @@ func TestGenerateBase(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := tt.p
-			res, err := Generate(p, nil)
+			res, err := plate.Generate(p, nil)
 			if err != nil {
 				t.Fatalf("Generate(%+v, nil) error = %v, want nil", p, err)
 			}
@@ -30,8 +32,8 @@ func TestGenerateBase(t *testing.T) {
 				t.Fatalf("Generate(%+v, nil) parts = %+v, want 1 part", p, res.Parts)
 			}
 			base := res.Parts[0]
-			if base.Name != PartBase || base.Filament != 1 {
-				t.Errorf("base = %q on filament %d, want %q on filament 1", base.Name, base.Filament, PartBase)
+			if base.Name != plate.PartBase || base.Filament != 1 {
+				t.Errorf("base = %q on filament %d, want %q on filament 1", base.Name, base.Filament, plate.PartBase)
 			}
 			want := mesh.Box(-p.WidthMM/2, -p.HeightMM/2, 0, p.WidthMM/2, p.HeightMM/2, p.BaseMM)
 			if !slices.Equal(base.Positions, want) {
@@ -51,13 +53,13 @@ func TestGenerateWarnings(t *testing.T) {
 	}{
 		{name: "nil svg", svg: nil, want: []string{}},
 		{name: "empty svg", svg: []byte{}, want: []string{}},
-		{name: "one byte svg", svg: []byte("<"), want: []string{WarnSVGNotSupported}},
-		{name: "svg is not supported yet", svg: []byte("<svg/>"), want: []string{WarnSVGNotSupported}},
+		{name: "one byte svg", svg: []byte("<"), want: []string{plate.WarnSVGNotSupported}},
+		{name: "svg is not supported yet", svg: []byte("<svg/>"), want: []string{plate.WarnSVGNotSupported}},
 		{
 			name: "params warnings come first",
 			mod:  func(p *params.Params) { p.WidthMM = 200 },
 			svg:  []byte("<svg/>"),
-			want: []string{params.WarnExceedsBed, WarnSVGNotSupported},
+			want: []string{params.WarnExceedsBed, plate.WarnSVGNotSupported},
 		},
 	}
 	for _, tt := range tests {
@@ -67,7 +69,7 @@ func TestGenerateWarnings(t *testing.T) {
 			if tt.mod != nil {
 				tt.mod(&p)
 			}
-			res, err := Generate(p, tt.svg)
+			res, err := plate.Generate(p, tt.svg)
 			if err != nil {
 				t.Fatalf("Generate(%+v, %q) error = %v, want nil", p, tt.svg, err)
 			}
@@ -82,8 +84,8 @@ func TestGenerateWarnings(t *testing.T) {
 func TestContractValues(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, got, want string }{
-		{name: "svg not supported", got: WarnSVGNotSupported, want: "svg_not_supported"},
-		{name: "base part", got: PartBase, want: "base"},
+		{name: "svg not supported", got: plate.WarnSVGNotSupported, want: "svg_not_supported"},
+		{name: "base part", got: plate.PartBase, want: "base"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -123,9 +125,12 @@ func TestGenerateInvalid(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
 			tt.mod(&p)
-			res, err := Generate(p, nil)
-			if err == nil || err.Error() != tt.want {
-				t.Errorf("Generate(%+v, nil) error = %v, want %q", p, err, tt.want)
+			res, err := plate.Generate(p, nil)
+			if want := "invalid params: " + tt.want; err == nil || err.Error() != want {
+				t.Fatalf("Generate(%+v, nil) error = %v, want %q", p, err, want)
+			}
+			if inner := errors.Unwrap(err); inner == nil || inner.Error() != tt.want {
+				t.Errorf("errors.Unwrap(%v) = %v, want %q", err, inner, tt.want)
 			}
 			if res.Parts != nil || res.Warnings != nil {
 				t.Errorf("Generate(%+v, nil) = %+v with error, want zero Result", p, res)

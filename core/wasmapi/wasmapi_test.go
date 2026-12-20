@@ -1,4 +1,4 @@
-package wasmapi
+package wasmapi_test
 
 import (
 	"encoding/binary"
@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/rymiyamoto/plate-forge/core/params"
+	"github.com/rymiyamoto/plate-forge/core/wasmapi"
 )
 
 func TestParseParams(t *testing.T) {
@@ -51,7 +52,7 @@ func TestParseParams(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := ParseParams(tt.in)
+			got, err := wasmapi.ParseParams(tt.in)
 			if tt.wantErr != "" {
 				if want := "invalid params: " + tt.wantErr; err == nil || err.Error() != want {
 					t.Errorf("ParseParams(%q) error = %v, want %q", tt.in, err, want)
@@ -92,7 +93,7 @@ func TestFloat32Bytes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			b := Float32Bytes(tt.in)
+			b := wasmapi.Float32Bytes(tt.in)
 			if len(b) != len(tt.in)*4 {
 				t.Fatalf("len(Float32Bytes(%v)) = %d, want %d", tt.in, len(b), len(tt.in)*4)
 			}
@@ -137,7 +138,7 @@ func TestRecover(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := Recover(tt.f, onPanic)
+			got := wasmapi.Recover(tt.f, onPanic)
 			if got != tt.want && (!tt.prefix || !strings.HasPrefix(got, tt.want)) {
 				t.Errorf("Recover() = %q, want %q", got, tt.want)
 			}
@@ -149,7 +150,7 @@ func TestRecover(t *testing.T) {
 func TestRecoverPanicNil(t *testing.T) {
 	t.Setenv("GODEBUG", "panicnil=1")
 	//nolint:govet // recover できるかを見るため、わざと panic(nil) する
-	got := Recover(func() string { panic(nil) }, func(msg string) string { return "panic: " + msg })
+	got := wasmapi.Recover(func() string { panic(nil) }, func(msg string) string { return "panic: " + msg })
 	if want := "panic: internal error: <nil>"; got != want {
 		t.Errorf("Recover() = %q, want %q", got, want)
 	}

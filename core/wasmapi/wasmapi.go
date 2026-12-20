@@ -32,15 +32,22 @@ func Float32Bytes(v []float32) []byte {
 }
 
 // 標準 Go では panic が JS へ抜けるとランタイムが止まり、以後の呼び出しがすべて失敗する
-func Recover[T any](f func() T, onPanic func(msg string) T) (res T) {
+func Recover[T any](f func() T, onPanic func(msg string) T) T {
+	var res T
 	// GODEBUG=panicnil=1 では panic(nil) の recover が nil を返すので、戻り値でなく最後まで進んだかで見る。runtime.Goexit は止められない
 	done := false
-	defer func() {
-		if !done {
-			res = onPanic(fmt.Sprintf("internal error: %v", recover()))
-		}
+	msg := ""
+	func() {
+		defer func() {
+			if !done {
+				msg = fmt.Sprintf("internal error: %v", recover())
+			}
+		}()
+		res = f()
+		done = true
 	}()
-	res = f()
-	done = true
+	if !done {
+		return onPanic(msg)
+	}
 	return res
 }
