@@ -1,0 +1,14 @@
+# 道具の版
+
+- 道具の版の出どころは mise.toml と mise.lock（Node は `.node-version`）だけ。CI は mise を入れず、TinyGo と golangci-lint は `.github/scripts/tool-pin.sh` で mise.lock の linux-x64 の URL と sha256 を読んで入れ、TinyGo の job の Go の系列も mise.toml から読む。gh actions-lock も Dependabot も見ないので手で上げる
+- CI の verify-lockfile の `Verify mise pins`（`.github/scripts/check-mise-versions.sh`）は、mise.toml の形（`[tools]` は `名前 = "数字の版"` で backend を書かない、`[settings]` は今の 3 つを値まで決めてある）、mise.lock の backend・URL のホストとパス・sha256 の形・版の系列、知っている名前のほかの mise の設定ファイル、workflow・Makefile での TinyGo・golangci-lint の版・sha256・URL の直書き、別の入れ方（`go install …golangci-lint@`・golangci-lint-action・GOTOOLCHAIN、go.mod の toolchain 行）、setup-go・setup-node に版を直に渡すもの（`go-version` は mise.toml から読んだ steps の出力か `go-version-file`、Node は `node-version-file` だけ）を落とす。変数に分けて書いた版や apt で入れるものまでは追えないので、網羅はできない。この検査は必須のチェックになっている（ruleset の必須は `Verify actions.lock` と `Verify mise pins`。job 名で結び付くので、名前を変えるときは ruleset も直す）
+- 版を上げるときは mise.toml（Node は `.node-version`）を直し、`mise lock` で mise.lock を作り直してから `mise install` する。ほかに直すもの:
+  - TinyGo: docs/tech-selection.md の「実装時の注意」の版、docs/setup.md の「必要なもの」とその下の行の版、ほかに版を書いたコメント（`git grep -n 'TinyGo 0\.'` で探す。core/cmd/wasm/main.go の recover のように、版で挙動が変わり得るものは確かめ直す）。mise.lock の TinyGo の checksum は、TinyGo が checksum を公開していないので mise のサービス（`checksum_source = "mise-versions"`）から来る。`gh api repos/tinygo-org/tinygo/releases/tags/v<版> --jq '.assets[] | "\(.name) \(.digest)"'` で GitHub のリリースの digest を出し、mise.lock の 4 つの checksum と手で照らす
+  - golangci-lint: docs/setup.md の「必要なもの」と docs/development.md の `make lint` の行の版。系列が変わるなら Makefile の `GOLANGCI_LINT_MINOR` と `.golangci.yml`
+  - Go: mise.toml の `go` は 1.27 のように系列で書く。パッチの版は手元が mise.lock、CI（TinyGo の job）はその時点の最新の 1.27.x。ほかの job は core/go.mod の版で動かす
+  - Node.js: パッチの版は手元が mise.lock、CI はその時点の最新
+  - jq: CI は runner に入っているものを使う
+- CI でも mise の版で入れる道具を足すときは、tool-pin.sh の case に backend と URL の形を足す
+- gomu は Makefile の `GOMU`（@v0.3.0）と sum.golang.org で版と中身が決まるので mise では扱わない
+- gomu の版は Makefile の `GOMU` で固定していて、Dependabot は見ないので手で上げる
+- gh と gh の拡張の gh actions-lock（`gh extension install github/gh-actions-lock`）は mise では入れない

@@ -64,7 +64,7 @@ $others"
 
 # (4) CI の TinyGo・golangci-lint・Go・Node は mise の版から読むので、CI のファイルと Makefile に版・sha256・URL を
 # 直書きしたものや、別の入れ方（go install・action・GOTOOLCHAIN）、setup-go・setup-node に版を直に渡すものがあれば
-# 落とす。変数に分けて書いたものや apt で入れるものまでは追えない（README）。コメントは行末のものも除いて見る。
+# 落とす。変数に分けて書いたものや apt で入れるものまでは追えない（docs/tool-versions.md）。コメントは行末のものも除いて見る。
 # workflow・action と、.github/scripts の別のスクリプト（版を読むこの 2 つを除く）と Makefile を見る
 wfs=$(printf '%s\n' "$list" | grep -E '^(\.github/((workflows|actions)/.*\.ya?ml|scripts/.*)|Makefile)$' |
 	grep -vxE '\.github/scripts/(tool-pin|check-mise-versions)\.sh' || :)

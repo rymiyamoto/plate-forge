@@ -1,0 +1,25 @@
+# make のターゲット
+
+make はリポジトリの最上位で実行する（別の場所からは `make -C <repo>`）。道具は[手元で動かす準備](setup.md)で入れておく。
+
+```sh
+make dev            # 依存が無いか古ければ入れ、web-dev を流す（ふだんはこれ）
+make web-install    # web の依存を入れる（npm ci）
+make web-dev        # WASM を web/public/wasm に作り、Vite の開発サーバーを起動する
+make build          # 配信用のビルド（web/.cloudflare/output）
+make web-preview    # 配信用のビルドを Workers のランタイムで開く
+make web-typecheck  # web の型検査（vize check）
+make web-lint       # web の lint（ts・js は oxlint、.vue は vize lint も）
+make web-fmt        # web の整形（.vue は vize fmt、ほかは oxfmt）
+make web-fmt-check  # 整形済みかを確かめる（CI）
+make web-test       # web の単体テスト（Vitest）
+make web-e2e-install  # e2e 用のブラウザ（Playwright の Chromium）を入れる（最初の 1 回と Playwright を上げたとき）
+make web-e2e        # WASM と配信用のビルドを作り直し、本物のコアで画面を試す（Playwright）
+make web-mutation   # web のミューテーションテスト（Stryker。全体で数分）
+make web-mutation-diff MUTATION_BASE=main  # main との分かれ目からのコミット済みの差分の src だけを流す（テスト・設定・Makefile・CI を変えたら全体。コミットしていない変更は見ない）
+make lint go-build test  # Go の検査とテスト
+make wasm smoke     # TinyGo の WASM を作り、入口を Node で確かめる
+make web-clean      # web の成果物と Stryker・Playwright の結果を消す
+```
+
+WASM（`core.wasm`）と `wasm_exec.js` はビルドのたびに作るので、リポジトリには含めない。
