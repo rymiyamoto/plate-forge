@@ -9,6 +9,7 @@ TinyGo は[技術選定](tech-selection.md)で挙動を確かめた 0.42.0 に�
 mise trust          # 初回だけ。mise.toml を読み込ませる
 mise install        # mise.toml（Node は .node-version）の版を、mise.lock の sha256 と照らして入れる
 lefthook install    # 初回だけ。commit・push の前の検査（lefthook.yml）を .git/hooks に入れる
+make web-install    # web の依存を入れる（push の前の web の検査に要る）
 ```
 
 シェルで mise を有効にしていなければ（`mise activate`）、`mise exec -- make lint` のように mise の道具を PATH の先にして流す。git の hooks も PATH の lefthook・go・node を使うので、mise を有効にしたシェルか `mise exec -- git commit` で commit・push する。
