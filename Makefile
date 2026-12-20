@@ -55,7 +55,8 @@ override fresh = newer="$$(find core \( -type d -o \( -name '*.go' ! -name '*_te
 	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
 .PHONY: lint fmt vet golangci go-build test wasm wasm-std smoke smoke-std clean \
-	web-install web-wasm web-dev web-typecheck web-lint web-fmt web-fmt-check web-test build web-preview web-clean
+	web-install web-wasm web-dev web-typecheck web-lint web-fmt web-fmt-check web-test build web-preview \
+	web-e2e-install web-e2e web-clean
 
 lint: fmt vet golangci
 
@@ -269,13 +270,32 @@ web-preview: build
 	$(need_installed) && \
 	$(NPM) run preview --prefix ./web
 
+# Playwright のブラウザ（Chromium の headless shell）を手元のキャッシュに入れる。OS のライブラリは入れない
+web-e2e-install:
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run e2e:install --prefix ./web
+
+# 本物の WASM を含む配信用のビルドを作り直してから試す（古いビルドを試さない）
+web-e2e: build
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run e2e --prefix ./web
+
 # 開発サーバーのローカルのデータ（web/.cloudflare/state）は作り直せないことがあるので残す
 web-clean:
 	$(IN_ROOT) && \
 	$(call no_link,$(WASM_DIR_WEB)) && \
 	$(call no_link,web/.cloudflare) && \
+	$(call no_link,web/test-results) && \
+	$(call no_link,web/playwright-report) && \
+	$(call no_link,web/blob-report) && \
 	rm -f "$(WASM_DIR_WEB)/core.wasm" "$(WASM_DIR_WEB)/wasm_exec.js" "$(WASM_DIR_WEB)/wasm_exec.js.tmp" && \
-	rm -rf web/.cloudflare/output web/.cloudflare/types && \
+	rm -rf web/.cloudflare/output web/.cloudflare/types web/test-results web/playwright-report web/blob-report && \
 	for d in "$(WASM_DIR_WEB)" web/public web/.cloudflare; do \
 		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
 	done
