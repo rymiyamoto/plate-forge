@@ -33,7 +33,7 @@ mise.lock は linux-x64・linux-arm64・macos-x64・macos-arm64 の 4 つの URL
 安全について（mise の設定ファイルはコマンドを動かせる）:
 - mise は mise.toml のほかにも、`.mise.toml`・`mise.local.toml`・`mise.<env>.toml`・`.config/mise.toml`・`.config/mise/config.toml`・`mise/config.toml`・`.miserc.toml`・`.tool-versions`・`mise-tasks/` などを、今いるディレクトリから上に向かって探して読む。`[env]` の `_.source`・`[hooks]`・`[tasks]` はシェルのコマンドを動かせる
 - `mise trust` はディレクトリ単位で覚え、取り込んだ変更で設定ファイルの中身が変わっても聞き直さずに読む。TTY の無い実行（Claude やスクリプトからの `mise exec`・`mise install`）では、聞かずに trust することもある
-- そのため、取り込む差分の mise.toml・mise.lock・mise の設定ファイルは読む（mise.lock は url と checksum が変わっていないか）。心配なら手元の全体設定（`~/.config/mise/config.toml`）の `[settings]` に `paranoid = true` を入れると、設定ファイルの中身が変わるたびに trust し直しを求められる
+- そのため、取り込む差分の mise.toml・mise.lock・mise の設定ファイルは読む（mise.lock は url と checksum が変わっていないか）。心配なら手元の全体設定（`~/.config/mise/config.toml`）の `[settings]` に `paranoid = true` を入れると、設定ファイルの中身が変わるたびに trust し直しを求められる（paranoid では `.node-version` も別に `mise trust .node-version` する）
 - CI の検査（下の「開発」）は、mise.toml の形・mise.lock の URL と sha256 の形・知っている名前の設定ファイルを見るが、mise が読むファイルの名前は版で増えるので網羅はできない
 
 ```sh
@@ -74,9 +74,9 @@ WASM（`core.wasm`）と `wasm_exec.js` はビルドのたびに作るので、�
 - `make lint` は golangci-lint 2.16.0（mise・CI とも）を使う（`.golangci.yml`）。mise で入るもの以外を使うときは `make lint GOLANGCI_LINT=/絶対/パス/golangci-lint` で渡す
 - `.golangci.yml` は linter を全部有効にして、合わないものだけ理由付きで外している。golangci-lint を上げて増えた linter の指摘は、外す前にまずコードで直す
 - 道具の版の出どころは mise.toml と mise.lock（Node は `.node-version`）だけ。CI は mise を入れず、TinyGo と golangci-lint は `.github/scripts/tool-pin.sh` で mise.lock の linux-x64 の URL と sha256 を読んで入れ、TinyGo の job の Go の系列も mise.toml から読む。gh actions-lock も Dependabot も見ないので手で上げる
-- CI の verify-lockfile の `Verify mise versions match CI`（`.github/scripts/check-mise-versions.sh`）は、mise.toml の形（`[tools]` は `名前 = "数字の版"` で backend を書かない、`[settings]` は今の 3 つを値まで決めてある）、mise.lock の backend・URL のホストとパス・sha256 の形・版の系列、知っている名前のほかの mise の設定ファイル、workflow での版・sha256・URL の直書きや別の入れ方（`go install …golangci-lint@`・golangci-lint-action・GOTOOLCHAIN、go.mod の toolchain 行）を落とす。この検査は必須のチェックにするべき（今の必須は `Verify actions.lock` だけ。ruleset はオーナーが変える）
+- CI の verify-lockfile の `Verify mise pins`（`.github/scripts/check-mise-versions.sh`）は、mise.toml の形（`[tools]` は `名前 = "数字の版"` で backend を書かない、`[settings]` は今の 3 つを値まで決めてある）、mise.lock の backend・URL のホストとパス・sha256 の形・版の系列、知っている名前のほかの mise の設定ファイル、workflow・Makefile での TinyGo・golangci-lint の版・sha256・URL の直書き、別の入れ方（`go install …golangci-lint@`・golangci-lint-action・GOTOOLCHAIN、go.mod の toolchain 行）、setup-go・setup-node に版を直に渡すもの（`go-version` は mise.toml から読んだ steps の出力か `go-version-file`、Node は `node-version-file` だけ）を落とす。変数に分けて書いた版や apt で入れるものまでは追えないので、網羅はできない。この検査は必須のチェックにするべき（今の必須は `Verify actions.lock` だけ。ruleset はオーナーが変える。必須にすると job 名で結び付くので、名前を決めてから）
 - 版を上げるときは mise.toml（Node は `.node-version`）を直し、`mise lock` で mise.lock を作り直してから `mise install` する。ほかに直すもの:
-  - TinyGo: docs/tech-selection.md の「実装時の注意」の版、README の「必要なもの」の版。mise.lock の TinyGo の checksum は、TinyGo が checksum を公開していないので mise のサービス（`checksum_source = "mise-versions"`）から来る。`gh api repos/tinygo-org/tinygo/releases/tags/v<版> --jq '.assets[] | "\(.name) \(.digest)"'` で GitHub のリリースの digest を出し、mise.lock の 4 つの checksum と手で照らす
+  - TinyGo: docs/tech-selection.md の「実装時の注意」の版、README の「必要なもの」とその下の行の版、ほかに版を書いたコメント（`git grep -n 'TinyGo 0\.'` で探す。core/cmd/wasm/main.go の recover のように、版で挙動が変わり得るものは確かめ直す）。mise.lock の TinyGo の checksum は、TinyGo が checksum を公開していないので mise のサービス（`checksum_source = "mise-versions"`）から来る。`gh api repos/tinygo-org/tinygo/releases/tags/v<版> --jq '.assets[] | "\(.name) \(.digest)"'` で GitHub のリリースの digest を出し、mise.lock の 4 つの checksum と手で照らす
   - golangci-lint: README の「必要なもの」と `make lint` の行の版。系列が変わるなら Makefile の `GOLANGCI_LINT_MINOR` と `.golangci.yml`
   - Go: mise.toml の `go` は 1.27 のように系列で書く。パッチの版は手元が mise.lock、CI（TinyGo の job）はその時点の最新の 1.27.x。ほかの job は core/go.mod の版で動かす
   - Node.js: パッチの版は手元が mise.lock、CI はその時点の最新
