@@ -22,7 +22,7 @@ export default {
   concurrency: 4,
   reporters: ["clear-text", "progress", "html", "json"],
   clearTextReporter: { allowEmojis: false, logTests: false },
-  thresholds: { high: 90, low: 85, break: 80 },
+  thresholds: { high: 99, low: 98, break: 85 },
   tempDirName: ".stryker-tmp",
   cleanTempDir: "always",
 };

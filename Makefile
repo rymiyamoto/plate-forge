@@ -210,12 +210,14 @@ web-test:
 
 # 前のレポートが残っていると今回のものと取り違えるので、流す前に消す。$(1) は npm に渡す環境変数
 override stryker_run = $(call no_link,web/reports/mutation) && rm -rf web/reports/mutation && \
-	$(1) $(NPM) run mutation --prefix ./web
+	$(1) $(NPM) run mutation --prefix ./web && $(NODE) web/scripts/mutation-per-file.mjs
 
 web-mutation:
 	$(call require,NPM)
+	$(call require,NODE)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
+	$(call have,$(NODE)) && \
 	$(need_installed) && \
 	$(stryker_run)
 
@@ -223,9 +225,11 @@ web-mutation:
 # テストや設定だけを変えた差分は、弱めたテストが通ってしまわないよう web 全体を流す
 web-mutation-diff:
 	$(call require,NPM)
+	$(call require,NODE)
 	$(call require,MUTATION_BASE)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
+	$(call have,$(NODE)) && \
 	$(call have,git) && \
 	$(need_installed) && \
 	{ base="$$(git rev-parse --verify --quiet --end-of-options "$${MUTATION_BASE}^{commit}")" && [ -n "$$base" ] || \
