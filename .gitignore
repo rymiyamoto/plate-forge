@@ -158,3 +158,8 @@ vite.config.ts.timestamp-*
 
 # go test -c の成果物
 /core/**/*.test
+
+# gomu の履歴とレポート
+.gomu_history.json
+mutation-report.json
+mutation-report.html

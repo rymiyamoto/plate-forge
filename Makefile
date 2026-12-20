@@ -2,9 +2,18 @@
 GO ?= go
 GO_TEST_FLAGS ?=
 # $ を含む値は make が展開して別のコマンドが走りうるので、展開する前に止める
-ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)),)
-$(error GO・GO_TEST_FLAGS に $$ は使えない)
+ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value MUTATION_BASE)),)
+$(error GO・GO_TEST_FLAGS・MUTATION_BASE に $$ は使えない)
 endif
+
+# 取得は Go の module proxy 経由で、sum.golang.org の記録と照らされる
+override GOMU := github.com/sivchari/gomu/cmd/gomu@v0.3.0
+override MUTATION_THRESHOLD := 85
+# --ci-mode を付けないと --threshold を見ずに 0 で終わる。.gomu_history.json が残っていると、
+# 前回から変わっていないファイルを差分版でも飛ばすので、流す前に消す
+GOMU_RUN = $(GO) run $(GOMU) run . --ci-mode --threshold $(MUTATION_THRESHOLD) --workers 4
+# 差分版で比べるコミット。値をレシピに展開せず、環境変数としてシェルに渡す
+export MUTATION_BASE
 
 # レシピはカレントディレクトリからの相対パスで動くので、リポジトリの最上位以外では止める
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
@@ -22,7 +31,7 @@ override .SHELLFLAGS := -c
 # 環境変数の CDPATH があると cd core が別の場所に入りうる
 unexport CDPATH
 
-.PHONY: lint fmt vet test
+.PHONY: lint fmt vet test mutation mutation-diff
 
 lint: fmt vet
 
@@ -45,3 +54,20 @@ test:
 	$(call require,GO)
 	$(IN_ROOT)
 	cd ./core && $(GO) test $(GO_TEST_FLAGS) ./...
+
+mutation:
+	$(call require,GO)
+	$(IN_ROOT)
+	cd ./core && rm -f .gomu_history.json && $(GOMU_RUN) --incremental=false
+
+# MUTATION_BASE からの差分にある Go のファイル（_test.go を除く）だけを流す。
+# gomu は渡した場所の直下に .git が無いと黙ってすべてを流し、git diff のパスを
+# その場所からの相対で読むので、core でなくリポジトリの最上位で動かす
+mutation-diff:
+	$(call require,GO)
+	$(call require,MUTATION_BASE)
+	$(IN_ROOT)
+	{ [ -e .git ] || { echo ".git が無いと gomu が差分でなくすべてを流す" >&2; exit 1; }; } && \
+	{ base="$$(git rev-parse --verify --quiet --end-of-options "$${MUTATION_BASE}^{commit}")" && [ -n "$$base" ] || \
+		{ echo "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
+	rm -f .gomu_history.json && $(GOMU_RUN) --base-sha "$$base"
