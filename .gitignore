@@ -163,3 +163,7 @@ vite.config.ts.timestamp-*
 *.wasm
 /bin/
 /web/public/wasm/
+# Cloudflare
+.cloudflare
+.dev.vars
+.wrangler

@@ -1,0 +1,62 @@
+name: Web
+
+on:
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'Makefile'
+      - '.node-version'
+      - '.github/workflows/web.yml'
+      - '.github/workflows/actions.lock'
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'Makefile'
+      - '.node-version'
+      - '.github/workflows/web.yml'
+      - '.github/workflows/actions.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  web-typecheck:
+    name: Web typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: node --version
+      - run: npm --version
+      - run: make web-install
+      - run: make web-typecheck
+
+  web-test:
+    name: Web unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: node --version
+      - run: npm --version
+      - run: make web-install
+      - run: make web-test

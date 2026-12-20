@@ -3,6 +3,7 @@ GO ?= go
 GO_TEST_FLAGS ?=
 TINYGO ?= tinygo
 NODE ?= node
+NPM ?= npm
 # 消す場所を決めるので、WASM_DIR_BIN か WASM_DIR_WEB を引数でだけ受ける
 override WASM_DIR_BIN := bin/wasm
 override WASM_DIR_WEB := web/public/wasm
@@ -17,8 +18,8 @@ else ifeq ($(value WASM_DIR),$(WASM_DIR_WEB))
 override WASM_OUT := $(WASM_DIR_WEB)
 endif
 # $ を含む値は展開すると別のコマンドが走りうるので、展開する前に止める
-ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)),)
-$(error GO・GO_TEST_FLAGS・TINYGO・NODE に $$ は使えない)
+ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)$(value NPM)),)
+$(error GO・GO_TEST_FLAGS・TINYGO・NODE・NPM に $$ は使えない)
 endif
 
 # 守りの補助は引数や make -e で差し替えられないよう override にする
@@ -49,7 +50,8 @@ override fresh = newer="$$(find core \( -type d -o \( -name '*.go' ! -name '*_te
 	-newer "$(1)" -print)" && \
 	{ [ -z "$$newer" ] || { echo "$(1) が core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
 
-.PHONY: lint fmt vet go-build test wasm wasm-std smoke smoke-std clean
+.PHONY: lint fmt vet go-build test wasm wasm-std smoke smoke-std clean \
+	web-install web-wasm web-dev web-typecheck web-test build web-preview web-clean
 
 lint: fmt vet
 
@@ -141,5 +143,68 @@ clean:
 	rm -f bin/core-std.wasm bin/wasm_exec-std.js bin/wasm_exec-std.js.tmp \
 		"$(WASM_OUT)/core.wasm" "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/wasm_exec.js.tmp" && \
 	for d in "$(WASM_OUT)" bin; do \
+		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
+	done
+
+# npm ci はリンク先を消し、vue-tsc・Vite は中にキャッシュを書くので、リンクなら止める
+override need_installed = $(call no_link,web/node_modules) && \
+	{ [ -d web/node_modules ] || { echo "web/node_modules がない。先に make web-install を実行する" >&2; exit 1; }; }
+
+web-install:
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(call no_link,web/node_modules) && \
+	$(NPM) ci --prefix ./web
+
+# 引数の WASM_DIR より、ここで渡す値が勝つ
+web-wasm:
+	$(IN_ROOT) && \
+	$(MAKE) wasm WASM_DIR=$(WASM_DIR_WEB)
+
+web-dev: web-wasm
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run dev --prefix ./web
+
+web-typecheck:
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run typecheck --prefix ./web
+
+web-test:
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run test --prefix ./web
+
+# 型検査は web-typecheck で別に流す
+build: web-wasm
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run build --prefix ./web
+
+web-preview: build
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	$(NPM) run preview --prefix ./web
+
+# 開発サーバーのローカルのデータ（web/.cloudflare/state）は作り直せないことがあるので残す
+web-clean:
+	$(IN_ROOT) && \
+	$(call no_link,$(WASM_DIR_WEB)) && \
+	$(call no_link,web/.cloudflare) && \
+	rm -f "$(WASM_DIR_WEB)/core.wasm" "$(WASM_DIR_WEB)/wasm_exec.js" "$(WASM_DIR_WEB)/wasm_exec.js.tmp" && \
+	rm -rf web/.cloudflare/output web/.cloudflare/types && \
+	for d in "$(WASM_DIR_WEB)" web/public web/.cloudflare; do \
 		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
 	done

@@ -13,6 +13,13 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
         - 'actions/setup-node@v7.2.0'
+    '.github/workflows/web-build.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
+        - 'actions/setup-node@v7.2.0'
+    '.github/workflows/web.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v7.2.0'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
