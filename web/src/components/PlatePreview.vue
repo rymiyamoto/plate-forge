@@ -47,7 +47,9 @@ function render() {
 
 function frame() {
   const box = new THREE.Box3().setFromObject(meshes);
-  if (box.isEmpty()) return;
+  if (box.isEmpty()) {
+    return;
+  }
   const sphere = box.getBoundingSphere(new THREE.Sphere());
   const dist = sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
   const dir = new THREE.Vector3(0, -1, 1).normalize();
@@ -75,7 +77,9 @@ function rebuild(next: PlatePart[]) {
     mesh.name = part.name;
     meshes.add(mesh);
   }
-  if (!framed) frame();
+  if (!framed) {
+    frame();
+  }
   render();
 }
 
@@ -95,7 +99,9 @@ function onContextRestored() {
 
 function resize() {
   const el = container.value;
-  if (!el || !renderer) return;
+  if (!el || !renderer) {
+    return;
+  }
   const { clientWidth: w, clientHeight: h } = el;
   renderer.setSize(w, h);
   camera.aspect = w / Math.max(h, 1);
@@ -104,15 +110,19 @@ function resize() {
 }
 
 onMounted(() => {
-  const el = container.value!;
+  const el = container.value;
+  // マウントの後なのでテンプレートの ref は入っている。型の上で undefined を外す
+  if (!el) {
+    return;
+  }
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true });
-  } catch (e) {
-    webglError.value = `3D の表示（WebGL）を使えません: ${e instanceof Error ? e.message : String(e)}`;
+  } catch (error) {
+    webglError.value = `3D の表示（WebGL）を使えません: ${error instanceof Error ? error.message : String(error)}`;
     return;
   }
   renderer.setPixelRatio(window.devicePixelRatio);
-  el.appendChild(renderer.domElement);
+  el.append(renderer.domElement);
   renderer.domElement.addEventListener("webglcontextlost", onContextLost);
   renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
   controls = new OrbitControls(camera, renderer.domElement);

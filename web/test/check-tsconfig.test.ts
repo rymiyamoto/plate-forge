@@ -1,8 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { afterEach, describe, expect, it } from "vitest";
+
 import { checkTsconfig } from "../scripts/check-tsconfig.ts";
 
 const tsc = fileURLToPath(new URL("../node_modules/.bin/tsc", import.meta.url));
@@ -14,15 +16,15 @@ afterEach(() => {
 
 // キーはルートからの相対パス、値は中身
 function arrange(files: Record<string, string>) {
-  root = mkdtempSync(join(tmpdir(), "check-tsconfig-"));
+  root = mkdtempSync(path.join(tmpdir(), "check-tsconfig-"));
   for (const [name, body] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, name)), { recursive: true });
-    writeFileSync(join(root, name), body);
+    mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    writeFileSync(path.join(root, name), body);
   }
 }
 
 const top = (...paths: unknown[]) =>
-  JSON.stringify({ files: [], references: paths.map((path) => ({ path })) });
+  JSON.stringify({ files: [], references: paths.map((p) => ({ path: p })) });
 const app = (cfg: object): Record<string, string> => ({
   "tsconfig.json": top("./tsconfig.app.json"),
   "tsconfig.app.json": JSON.stringify(cfg),
@@ -30,9 +32,9 @@ const app = (cfg: object): Record<string, string> => ({
   "src/b.vue": "",
 });
 // 入力が無ければ tsc が TS18003 で落ちる
-const noInputs = expect.stringMatching(/^\.\/tsconfig\.app\.json を読めない: .*TS18003/);
+const noInputs = expect.stringMatching(/^\.\/tsconfig\.app\.json を読めない: .*TS18003/u);
 
-describe("checkTsconfig", () => {
+describe(checkTsconfig, () => {
   it.each<{ name: string; files: Record<string, string>; want: unknown[] }>([
     {
       name: "参照先がそろっていれば通す",
@@ -72,7 +74,7 @@ describe("checkTsconfig", () => {
     {
       name: "tsconfig.json が配列なら止める",
       files: { "tsconfig.json": "[]" },
-      want: [expect.stringMatching(/^tsconfig\.json を読めない: .*TS5092/)],
+      want: [expect.stringMatching(/^tsconfig\.json を読めない: .*TS5092/u)],
     },
     {
       name: "references が無ければ止める",
@@ -82,7 +84,7 @@ describe("checkTsconfig", () => {
     {
       name: "references が空なら止める（files も空なので tsc が TS18002 で落ちる）",
       files: { "tsconfig.json": top() },
-      want: [expect.stringMatching(/^tsconfig\.json を読めない: .*TS18002/)],
+      want: [expect.stringMatching(/^tsconfig\.json を読めない: .*TS18002/u)],
     },
     {
       name: "参照の打ち間違いは止める",
@@ -100,7 +102,7 @@ describe("checkTsconfig", () => {
         ...app({}),
         "tsconfig.json": JSON.stringify({ include: ["src/**/*.ts"], references: [{}] }),
       },
-      want: [expect.stringMatching(/^tsconfig\.json を読めない: .*TS5024/)],
+      want: [expect.stringMatching(/^tsconfig\.json を読めない: .*TS5024/u)],
     },
     {
       name: "null だけの参照は tsc が読み飛ばすので references が無いとして止める",
@@ -190,7 +192,7 @@ describe("checkTsconfig", () => {
     {
       name: "include に文字列でないものがあれば止める",
       files: app({ include: ["src/**/*.ts", 1] }),
-      want: [expect.stringMatching(/^\.\/tsconfig\.app\.json を読めない: .*TS5024/)],
+      want: [expect.stringMatching(/^\.\/tsconfig\.app\.json を読めない: .*TS5024/u)],
     },
     {
       name: "問題はまとめて出す",
@@ -204,7 +206,7 @@ describe("checkTsconfig", () => {
     "$name",
     ({ files, want }) => {
       arrange(files);
-      expect(checkTsconfig(root, tsc)).toEqual(want);
+      expect(checkTsconfig(root, tsc)).toStrictEqual(want);
     },
     // 1 行で tsc を 3 回まで流すので、既定の 5 秒では足りないことがある
     30_000,
@@ -212,9 +214,9 @@ describe("checkTsconfig", () => {
 
   it("tsc が時間内に終わらなければ理由を出して止める", () => {
     arrange(app({ include: ["src/**/*.ts"] }));
-    const slow = join(root, "slow-tsc");
+    const slow = path.join(root, "slow-tsc");
     writeFileSync(slow, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
-    expect(checkTsconfig(root, slow, 100)).toEqual([
+    expect(checkTsconfig(root, slow, 100)).toStrictEqual([
       "tsconfig.json を読めない: tsc が全体の期限（0.1 秒）までに終わらなかった",
     ]);
   });
@@ -222,13 +224,13 @@ describe("checkTsconfig", () => {
   it("設定は読めてもファイルを集められなければ tsc の文で止める", () => {
     arrange(app({ include: ["src/**/*.ts"] }));
     // --showConfig は本物に任せ、--listFilesOnly だけ落とす
-    const flaky = join(root, "flaky-tsc");
+    const flaky = path.join(root, "flaky-tsc");
     writeFileSync(
       flaky,
       `#!/bin/sh\ncase " $* " in *" --listFilesOnly "*) echo "error TS9999: 集められない"; exit 1;; esac\nexec "${tsc}" "$@"\n`,
       { mode: 0o755 },
     );
-    expect(checkTsconfig(root, flaky)).toEqual([
+    expect(checkTsconfig(root, flaky)).toStrictEqual([
       "./tsconfig.app.json の検査する ts のファイルを集められない: error TS9999: 集められない",
     ]);
   });

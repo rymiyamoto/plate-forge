@@ -1,12 +1,137 @@
+// 新しい規則に気づけるよう、区分ごと広く有効にして、合わないものだけを理由つきで外す
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc"],
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "promise",
+    "node",
+    "vue",
+    "vitest"
+  ],
   "categories": {
-    "correctness": "error"
+    "correctness": "error",
+    "suspicious": "error",
+    "pedantic": "error",
+    "perf": "error",
+    "style": "error",
+    "restriction": "error"
   },
-  "rules": {},
-  "env": {
-    "builtin": true
+  "rules": {
+    // 古い ES を対象にするときの規則。ES2022 以降を対象にしている
+    "oxc/no-async-await": "off",
+    "oxc/no-optional-chaining": "off",
+    "oxc/no-rest-spread-properties": "off",
+
+    // 書き方の好みで、互いに相容れないか、読みやすさを損なう
+    "eslint/capitalized-comments": "off", // コメントは日本語で書く
+    "eslint/func-style": "off", // 名前で呼ぶものは function、渡すものはアロー関数と使い分ける
+    "eslint/id-length": "off", // 狭い範囲の e・i・w のような短い名前を使う
+    "eslint/init-declarations": "off", // 分岐で代入する let は宣言で初期化できない
+    "eslint/no-continue": "off", // 先に continue で抜けるほうが入れ子が浅い
+    "eslint/no-magic-numbers": "off", // 時間や大きさの数値は単位の名前を付けた定数か、表の値として書く
+    "eslint/no-plusplus": "off", // 数えるだけの ++ は読み違えない
+    "eslint/no-ternary": "off",
+    "eslint/no-undefined": "off", // 省略できる値は undefined で表す
+    "eslint/one-var": "off", // 1 行に 1 つ宣言するほうが差分が読みやすい
+    "eslint/sort-keys": "off", // キーは意味の順（kind を先頭に、など）に並べる
+    "eslint/sort-imports": ["error", { "ignoreDeclarationSort": true }], // 宣言の並びは oxfmt の sortImports に任せる
+    "eslint/no-duplicate-imports": ["error", { "allowSeparateTypeImports": true }], // 型だけの import は分ける（consistent-type-specifier-style）
+    "eslint/no-inline-comments": ["error", { "ignorePattern": "@vite-ignore" }], // Vite への指示は式の中に書くしかない
+    "eslint/no-use-before-define": ["error", { "functions": false }], // 関数は宣言の巻き上げに任せ、呼ぶ順に上から並べる
+    "typescript/explicit-function-return-type": "off", // 戻り値は推論に任せ、型の誤りは vize check が見る
+    "typescript/explicit-module-boundary-types": "off", // 同上
+    "typescript/explicit-member-accessibility": "off", // TypeScript の既定の public を書かない
+    "import/no-named-export": "off", // 名前つきの export を使う（no-default-export と相容れない）
+    "import/prefer-default-export": "off", // 同上
+    "import/group-exports": "off", // export は定義のところに書く
+    "import/exports-last": "off", // 同上
+    "import/no-relative-parent-imports": "off", // パスの別名を置かず、src の中は相対パスで読む
+    "import/no-namespace": "off", // three は THREE.Scene のように名前空間で使うのが慣例で、使わないものはバンドルで落ちる
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }], // CSS は読むだけで効く
+    "unicorn/number-literal-case": "off", // oxfmt が 16 進の桁を小文字にそろえるのと相容れない
+    "unicorn/numeric-separators-style": [
+      "error",
+      { "hexadecimal": { "onlyIfContainsSeparator": true } }
+    ], // 色の 0xRRGGBB は区切らない
+    "unicorn/filename-case": [
+      "error",
+      { "cases": { "camelCase": true, "pascalCase": true, "kebabCase": true } }
+    ], // Vue の部品は PascalCase、composable は camelCase
+
+    // 長さや数の上限。表で書くテストや、1 つの流れを追う関数を分けると読みにくくなる
+    "eslint/complexity": "off",
+    "eslint/max-classes-per-file": "off",
+    "eslint/max-lines": "off",
+    "eslint/max-lines-per-function": "off",
+    "eslint/max-statements": "off",
+    "unicorn/max-nested-calls": "off",
+    "vue/max-props": "off",
+
+    // 環境と合わない
+    "unicorn/no-null": "off", // DOM・Vue の ref・JSON は null を使う
+    "unicorn/prefer-add-event-listener": "off", // Worker を作り直すとき古いハンドラを残さないよう、1 つしか持てないプロパティに入れる
+    "unicorn/require-post-message-target-origin": "off" // Worker の postMessage は targetOrigin を取らない
   },
+  "overrides": [
+    {
+      // Node で動かす検査のスクリプトとそのテスト。CLI として同期で順に流す
+      "files": ["scripts/**", "test/check-tsconfig.test.ts"],
+      "rules": {
+        "import/no-nodejs-modules": "off",
+        "node/no-sync": "off",
+        "eslint/no-console": "off" // 見つけた問題を標準エラーに出すのが役目
+      }
+    },
+    {
+      // importScripts を使うクラシックな Worker（vite.config.ts）として、自分だけの大域スコープで動く。
+      // export を持たない入口と、大域の宣言（go.d.ts）はモジュールにできない
+      "files": ["src/worker/**"],
+      "rules": {
+        "eslint/no-implicit-globals": "off",
+        "import/unambiguous": "off",
+        "typescript/consistent-type-imports": "off", // 開発サーバーが import 文を残して構文エラーになるので、型は import() で読む
+        "unicorn/prefer-top-level-await": "off" // クラシックな Worker は top-level await を使えない
+      }
+    },
+    {
+      // Vite・Vitest・Cloudflare の設定は default export で渡す決まり
+      "files": ["*.config.ts"],
+      "rules": { "import/no-default-export": "off" }
+    },
+    {
+      // テストでないファイルの最上位の処理を、hook の外の準備と誤って咎める
+      "files": ["src/**"],
+      "rules": { "vitest/require-hook": "off" }
+    },
+    {
+      "files": ["test/**"],
+      "rules": {
+        "eslint/no-bitwise": "off", // バイト列を作るのに使う
+        "eslint/no-empty-function": "off", // 偽物は何もしない関数で足りる
+        "eslint/class-methods-use-this": "off", // 同上
+        "eslint/require-await": "off", // fetch などの偽物は Promise を返すために async にする
+        "vitest/no-importing-vitest-globals": "off",
+        "vitest/prefer-called-once": "off", // prefer-called-times と相容れない
+        "vitest/valid-title": ["error", { "allowArguments": true }], // describe に関数を渡す（prefer-describe-function-title） // globals を有効にせず、import して使う
+        "vitest/no-hooks": "off", // 一時ディレクトリや偽物の差し替えを beforeEach・afterEach で戻す
+        "vitest/require-top-level-describe": "off",
+        "vitest/prefer-lowercase-title": "off", // 名前は日本語や型の名前で始まる
+        "vitest/prefer-expect-assertions": "off", // 非同期の確かめは await で待つ
+        "vitest/require-test-timeout": "off", // 遅いものだけに個別に付ける
+        "vitest/prefer-to-be-falsy": "off", // toBe(false) は false だけを通すので、より厳しい
+        "vitest/prefer-to-be-truthy": "off", // 同上
+        "vitest/no-conditional-in-test": "off", // 判別共用体を kind で絞ってから中を確かめる
+        "vitest/max-expects": "off", // 1 つの流れで状態を順に確かめる
+        "vitest/padding-around-all": "off", // 空行の入れ方は oxfmt に任せる
+        "vitest/padding-around-expect-groups": "off", // 同上
+        "vitest/padding-around-test-blocks": "off" // 同上
+      }
+    }
+  ],
+  "env": { "builtin": true },
   "ignorePatterns": ["dist/**", ".cloudflare/**", "public/wasm/**"]
 }

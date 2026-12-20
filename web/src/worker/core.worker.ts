@@ -7,8 +7,8 @@ type WorkerRequest = import("../core/types").WorkerRequest;
 type WorkerResponse = import("../core/types").WorkerResponse;
 
 interface CoreApi {
-  generate(paramsJSON: string, svg?: Uint8Array): unknown;
-  version(): string;
+  generate: (paramsJSON: string, svg?: Uint8Array) => unknown;
+  version: () => string;
 }
 
 declare const self: DedicatedWorkerGlobalScope & { plateForge?: CoreApi };
@@ -28,8 +28,12 @@ function post(msg: WorkerResponse, transfer: Transferable[] = []) {
 }
 
 function describe(e: unknown): string {
-  if (!(e instanceof Error)) return String(e);
-  if (!e.message.trim()) return e.name === "Error" ? "" : e.name;
+  if (!(e instanceof Error)) {
+    return String(e);
+  }
+  if (!e.message.trim()) {
+    return e.name === "Error" ? "" : e.name;
+  }
   return e.name === "Error" ? e.message : `${e.name}: ${e.message}`;
 }
 
@@ -61,9 +65,13 @@ async function readWithProgress(res: Response): Promise<ArrayBuffer> {
       ? Math.min(length, maxWasmBytes)
       : maxWasmBytes;
   if (!res.body) {
-    if (length > limit) throw tooLarge(limit);
+    if (length > limit) {
+      throw tooLarge(limit);
+    }
     const buf = await res.arrayBuffer();
-    if (buf.byteLength > limit) throw tooLarge(limit);
+    if (buf.byteLength > limit) {
+      throw tooLarge(limit);
+    }
     return buf;
   }
   const reader = res.body.getReader();
@@ -72,19 +80,26 @@ async function readWithProgress(res: Response): Promise<ArrayBuffer> {
   // 最初のかたまりから送るため
   let lastPost = -Infinity;
   for (;;) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- ストリームは前のかたまりを受け取ってから次を読むしかない
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) {
+      break;
+    }
     chunks.push(value);
     loaded += value.byteLength;
     if (loaded > limit) {
-      void reader.cancel();
-      throw tooLarge(limit);
+      break;
     }
     const now = performance.now();
     if (now - lastPost >= progressIntervalMs) {
       lastPost = now;
       post({ kind: "progress", loaded });
     }
+  }
+  if (loaded > limit) {
+    // 残りを捨てる。取り消しに失敗しても、上限を超えたことを返す
+    await Promise.allSettled([reader.cancel()]);
+    throw tooLarge(limit);
   }
   const out = new Uint8Array(loaded);
   let offset = 0;
@@ -102,10 +117,14 @@ async function fetchWasm(): Promise<ArrayBuffer> {
   let buf: ArrayBuffer;
   try {
     res = await fetch(wasmUrl);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
     buf = await readWithProgress(res);
-  } catch (e) {
-    throw new Error(`${wasmUrl} を取得できませんでした（${describe(e)}）。${loadHint}`);
+  } catch (error) {
+    throw new Error(`${wasmUrl} を取得できませんでした（${describe(error)}）。${loadHint}`, {
+      cause: error,
+    });
   }
   const type = res.headers.get("Content-Type") ?? "なし";
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
@@ -124,42 +143,57 @@ async function fetchWasm(): Promise<ArrayBuffer> {
 async function load(): Promise<string> {
   try {
     self.importScripts(wasmExecUrl);
-  } catch (e) {
-    throw new Error(`${wasmExecUrl} を読み込めませんでした（${describe(e)}）。${loadHint}`);
+  } catch (error) {
+    throw new Error(`${wasmExecUrl} を読み込めませんでした（${describe(error)}）。${loadHint}`, {
+      cause: error,
+    });
   }
-  if (typeof Go !== "function") throw new Error(`${wasmExecUrl} が Go を定義しませんでした`);
+  if (typeof Go !== "function") {
+    throw new TypeError(`${wasmExecUrl} が Go を定義しませんでした`);
+  }
   const buf = await fetchWasm();
   go = new Go();
   const { instance } = await WebAssembly.instantiate(buf, go.importObject);
   const mem = instance.exports.memory ?? instance.exports.mem;
-  if (mem instanceof WebAssembly.Memory) memory = mem;
-  // Go の main が select {} で終わらないので run は待たない。_start は同期で走り、投げたら run が reject する
-  let runError: unknown;
-  go.run(instance).catch((e: unknown) => {
-    runError = e;
-  });
-  await Promise.resolve();
-  if (runError !== undefined) throw runError;
-  if (!self.plateForge) throw new Error("コアが plateForge を置きませんでした");
+  if (mem instanceof WebAssembly.Memory) {
+    memory = mem;
+  }
+  // Go の main が select {} で終わらないので run の終わりは待たない。_start は同期で走り、投げたら run は
+  // reject 済みで返る。決着済みの約束は並べた順に先に決まるので、そのときだけ reject を受け取る
+  await Promise.race([go.run(instance), Promise.resolve()]);
+  if (!self.plateForge) {
+    throw new Error("コアが plateForge を置きませんでした");
+  }
   core = self.plateForge;
   return core.version();
 }
 
-load().then(
-  (version) => post({ kind: "ready", version }),
-  (e: unknown) =>
-    post({ kind: "init-error", message: withDetail("コアの読み込みに失敗しました", describe(e)) }),
-);
+// クラシックな Worker は top-level await を使えない
+async function start() {
+  try {
+    post({ kind: "ready", version: await load() });
+  } catch (error) {
+    post({
+      kind: "init-error",
+      message: withDetail("コアの読み込みに失敗しました", describe(error)),
+    });
+  }
+}
+
+start();
 
 function toResult(raw: unknown): GenerateResult {
   const r = raw as { parts?: unknown; warnings?: unknown };
-  if (!Array.isArray(r.parts) || !Array.isArray(r.warnings))
-    throw new Error("コアの戻り値の形が想定と違います");
+  if (!Array.isArray(r.parts) || !Array.isArray(r.warnings)) {
+    throw new TypeError("コアの戻り値の形が想定と違います");
+  }
   const parts: PlatePart[] = r.parts.map((p: PlatePart) => {
-    if (!(p.positions instanceof Float32Array))
-      throw new Error("positions が Float32Array ではありません");
+    if (!(p.positions instanceof Float32Array)) {
+      throw new TypeError("positions が Float32Array ではありません");
+    }
     // WebAssembly.Memory の buffer は転送できない（DataCloneError）
-    const positions = p.positions.buffer === memory?.buffer ? p.positions.slice() : p.positions;
+    const positions =
+      p.positions.buffer === memory?.buffer ? new Float32Array(p.positions) : p.positions;
     return { name: String(p.name), filament: Number(p.filament), positions };
   });
   return { parts, warnings: r.warnings.map(String) };
@@ -168,17 +202,25 @@ function toResult(raw: unknown): GenerateResult {
 self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
   let id = -1;
   try {
-    const req = ev.data;
-    id = req.id;
-    if (req.kind !== "generate") throw new Error(`知らない要求: ${String(req.kind)}`);
-    if (!core || !go) throw new Error("コアの読み込みが終わる前に要求が来ました");
+    const { data: req } = ev;
+    ({ id } = req);
+    if (req.kind !== "generate") {
+      throw new Error(`知らない要求: ${String(req.kind)}`);
+    }
+    if (!core || !go) {
+      throw new Error("コアの読み込みが終わる前に要求が来ました");
+    }
     post({ kind: "started", id });
     const raw = core.generate(req.paramsJSON, req.svg);
     // 標準 Go では recover されなかった panic は投げずに戻り、go.exited が true になる
-    if (go.exited) throw new Error("Go のプログラムが終了しました（panic）");
+    if (go.exited) {
+      throw new Error("Go のプログラムが終了しました（panic）");
+    }
     if (raw !== null && typeof raw === "object" && "error" in raw) {
       const message = String((raw as { error: unknown }).error);
-      if (message.startsWith(internalErrorPrefix)) throw new Error(message);
+      if (message.startsWith(internalErrorPrefix)) {
+        throw new Error(message);
+      }
       post({ kind: "input-error", id, message });
       return;
     }
@@ -187,7 +229,7 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
       { kind: "result", id, result },
       result.parts.map((p) => p.positions.buffer),
     );
-  } catch (e) {
-    post({ kind: "panic", id, message: describe(e) });
+  } catch (error) {
+    post({ kind: "panic", id, message: describe(error) });
   }
 };
