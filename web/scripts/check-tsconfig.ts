@@ -2,26 +2,33 @@
 // 残りだけを検査して通るので、型検査の前にここで止める。
 // 設定の読み方（JSONC・extends・exclude・include の書き方）は tsc に任せ、その結果だけを見る
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, globSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, matchesGlob, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 type Run = { ok: true; out: string } | { ok: false; why: string };
 
-function runTsc(tsc: string, args: string[]): Run {
-  const r = spawnSync(tsc, args, { encoding: "utf8" });
+function runTsc(tsc: string, args: string[], timeoutMs: number): Run {
+  const r = spawnSync(tsc, args, { encoding: "utf8", timeout: timeoutMs });
+  if ((r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") {
+    return { ok: false, why: `tsc が ${timeoutMs / 1000} 秒で終わらなかった` };
+  }
   if (r.error) return { ok: false, why: r.error.message };
   if (r.status !== 0) return { ok: false, why: (r.stdout + r.stderr).trim().split("\n")[0] ?? "" };
   return { ok: true, out: r.stdout };
 }
 
-function showConfig(tsc: string, file: string): Record<string, unknown> | string {
-  const r = runTsc(tsc, ["-p", file, "--showConfig"]);
+// 形の崩れた設定（オブジェクトでない、path や include が文字列でない）は tsc が先に落とし、
+// null の参照は tsc が読み飛ばすので、通ったものはこの形で読む
+type Config = { references?: { path: string }[]; include?: string[] };
+
+function showConfig(tsc: string, file: string, timeoutMs: number): Config | string {
+  const r = runTsc(tsc, ["-p", file, "--showConfig"], timeoutMs);
   if (!r.ok) return r.why;
-  const v: unknown = JSON.parse(r.out);
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return "設定がオブジェクトでない";
-  return v as Record<string, unknown>;
+  return JSON.parse(r.out) as Config;
 }
+
+const inNodeModules = (f: string) => f.split(/[\\/]/).includes("node_modules");
 
 // tsc は拡張子もワイルドカードもない include をディレクトリとして中をすべて読む
 function asGlob(pattern: string): string {
@@ -31,54 +38,49 @@ function asGlob(pattern: string): string {
 }
 
 // 問題をすべて返す。空なら通す
-export function checkTsconfig(root: string, tsc = join(root, "node_modules/.bin/tsc")): string[] {
+export function checkTsconfig(
+  root: string,
+  tsc = join(root, "node_modules/.bin/tsc"),
+  timeoutMs = 60_000,
+): string[] {
   const errors: string[] = [];
-  const top = showConfig(tsc, join(root, "tsconfig.json"));
+  const top = showConfig(tsc, join(root, "tsconfig.json"), timeoutMs);
   if (typeof top === "string") return [`tsconfig.json を読めない: ${top}`];
-  const refs = top.references;
-  if (!Array.isArray(refs) || refs.length === 0) return ["tsconfig.json に references が無い"];
-  for (const ref of refs as unknown[]) {
-    const p = (ref as { path?: unknown } | null)?.path;
-    if (typeof p !== "string" || p === "") {
-      errors.push(`references の path が文字列でない: ${JSON.stringify(ref)}`);
-      continue;
-    }
+  const refs = top.references ?? [];
+  if (refs.length === 0) return ["tsconfig.json に references が無い"];
+  for (const { path: p } of refs) {
     let file = resolve(root, p);
     if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "tsconfig.json");
     if (!existsSync(file)) {
       errors.push(`references の先が無い: ${p}`);
       continue;
     }
-    const cfg = showConfig(tsc, file);
+    const cfg = showConfig(tsc, file, timeoutMs);
     if (typeof cfg === "string") {
       errors.push(`${p} を読めない: ${cfg}`);
       continue;
     }
     // 入力が無いと tsc は TS18003 で落ちる。exclude で全部外れたときや、{a,b} の書き方（tsc は展開しない）もここで止まる
-    const listed = runTsc(tsc, ["-p", file, "--listFilesOnly"]);
+    const listed = runTsc(tsc, ["-p", file, "--listFilesOnly"], timeoutMs);
     if (!listed.ok) {
       errors.push(`${p} の検査する ts のファイルを集められない: ${listed.why}`);
       continue;
     }
-    const files = listed.out
-      .split("\n")
-      .filter((f) => /\.[cm]?tsx?$/.test(f) && !f.split(/[\\/]/).includes("node_modules"));
+    const files = listed.out.split("\n").filter((f) => /\.[cm]?tsx?$/.test(f) && !inNodeModules(f));
     if (files.length === 0) {
       errors.push(`${p} に検査する ts のファイルが無い`);
       continue;
     }
     // ほかのパターンで 1 つでも当たれば tsc は落ちないので、パターンごとに確かめる。
-    // .vue は tsc が集めないので、ここでは見ない（vize に任せる）
-    const include = Array.isArray(cfg.include) ? (cfg.include as unknown[]) : [];
-    const rel = files.map((f) => relative(dirname(file), f));
-    for (const pat of include) {
-      if (typeof pat !== "string") {
-        errors.push(`${p} の include に文字列でないものがある: ${JSON.stringify(pat)}`);
-        continue;
-      }
-      if (pat.endsWith(".vue")) continue;
+    // .vue は tsc が集めない（型は vize が見る）ので、ディスク上のファイルに当てる
+    const dir = dirname(file);
+    const rel = files.map((f) => relative(dir, f));
+    for (const pat of cfg.include ?? []) {
       const g = asGlob(pat);
-      if (!rel.some((f) => matchesGlob(f, g))) {
+      const hit = pat.endsWith(".vue")
+        ? globSync(g, { cwd: dir }).some((f) => !inNodeModules(f))
+        : rel.some((f) => matchesGlob(f, g));
+      if (!hit) {
         errors.push(`${p} の include が何にも当たらない: ${JSON.stringify(pat)}`);
       }
     }

@@ -72,7 +72,7 @@ describe("checkTsconfig", () => {
     {
       name: "tsconfig.json が配列なら止める",
       files: { "tsconfig.json": "[]" },
-      want: [expect.stringMatching(/^tsconfig\.json (を読めない|に references が無い)/)],
+      want: [expect.stringMatching(/^tsconfig\.json を読めない: .*TS5092/)],
     },
     {
       name: "references が無ければ止める",
@@ -95,9 +95,20 @@ describe("checkTsconfig", () => {
       want: [expect.stringContaining("./sub")],
     },
     {
-      name: "参照が null なら止める",
-      files: { "tsconfig.json": JSON.stringify({ references: [null] }) },
-      want: [expect.any(String)],
+      name: "path が文字列でない参照は tsc の文で止める",
+      files: {
+        ...app({}),
+        "tsconfig.json": JSON.stringify({ include: ["src/**/*.ts"], references: [{}] }),
+      },
+      want: [expect.stringMatching(/^tsconfig\.json を読めない: .*TS5024/)],
+    },
+    {
+      name: "null だけの参照は tsc が読み飛ばすので references が無いとして止める",
+      files: {
+        ...app({}),
+        "tsconfig.json": JSON.stringify({ include: ["src/**/*.ts"], references: [null] }),
+      },
+      want: ["tsconfig.json に references が無い"],
     },
     {
       name: "参照先が壊れていれば止める",
@@ -135,6 +146,19 @@ describe("checkTsconfig", () => {
       want: [noInputs],
     },
     {
+      name: ".vue の include の打ち間違いはディスク上のファイルに当てて止める",
+      files: app({ include: ["src/**/*.ts", "scr/**/*.vue"] }),
+      want: ['./tsconfig.app.json の include が何にも当たらない: "scr/**/*.vue"'],
+    },
+    {
+      name: "node_modules の中だけに当たる .vue の include は止める",
+      files: {
+        ...app({ include: ["src/**/*.ts", "node_modules/x/*.vue"] }),
+        "node_modules/x/a.vue": "",
+      },
+      want: ['./tsconfig.app.json の include が何にも当たらない: "node_modules/x/*.vue"'],
+    },
+    {
       name: "allowJs で js だけに当たる include は止める",
       files: {
         ...app({ compilerOptions: { allowJs: true, noEmit: true }, include: ["src/**/*.js"] }),
@@ -153,7 +177,7 @@ describe("checkTsconfig", () => {
     {
       name: "include に文字列でないものがあれば止める",
       files: app({ include: ["src/**/*.ts", 1] }),
-      want: [expect.stringContaining("./tsconfig.app.json")],
+      want: [expect.stringMatching(/^\.\/tsconfig\.app\.json を読めない: .*TS5024/)],
     },
     {
       name: "問題はまとめて出す",
@@ -172,4 +196,13 @@ describe("checkTsconfig", () => {
     // 1 行で tsc を 3 回まで流すので、既定の 5 秒では足りないことがある
     30_000,
   );
+
+  it("tsc が時間内に終わらなければ理由を出して止める", () => {
+    arrange(app({ include: ["src/**/*.ts"] }));
+    const slow = join(root, "slow-tsc");
+    writeFileSync(slow, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
+    expect(checkTsconfig(root, slow, 100)).toEqual([
+      "tsconfig.json を読めない: tsc が 0.1 秒で終わらなかった",
+    ]);
+  });
 });
