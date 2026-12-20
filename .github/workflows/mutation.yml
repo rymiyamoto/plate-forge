@@ -2,6 +2,8 @@ name: Mutation
 
 on:
   pull_request:
+    # ラベルで .gomuignore の変更を認めるので、付け外しでも流し直す
+    types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
       - 'core/**'
       - 'Makefile'
@@ -50,7 +52,10 @@ jobs:
             echo "HEAD がマージコミットでない（checkout の ref を確かめる）" >&2
             exit 1
           }
+      # .gomuignore で門から外れるファイルが増える PR は、mutation-ignore-reviewed のラベルで認めたときだけ通す
       - run: make mutation-diff MUTATION_BASE=HEAD^1
+        env:
+          MUTATION_ALLOW_IGNORE: ${{ contains(github.event.pull_request.labels.*.name, 'mutation-ignore-reviewed') }}
 
   full:
     name: gomu (all files)

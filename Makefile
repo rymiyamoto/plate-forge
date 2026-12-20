@@ -19,23 +19,29 @@ else ifeq ($(value WASM_DIR),$(WASM_DIR_WEB))
 override WASM_OUT := $(WASM_DIR_WEB)
 endif
 # $ を含む値は展開すると別のコマンドが走りうるので、展開する前に止める
-ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)$(value NPM)$(value JQ)$(value MUTATION_BASE)),)
-$(error GO・GO_TEST_FLAGS・TINYGO・NODE・NPM・JQ・MUTATION_BASE に $$ は使えない)
+ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value TINYGO)$(value NODE)$(value NPM)$(value JQ)$(value MUTATION_BASE)$(value MUTATION_ALLOW_IGNORE)),)
+$(error GO・GO_TEST_FLAGS・TINYGO・NODE・NPM・JQ・MUTATION_BASE・MUTATION_ALLOW_IGNORE に $$ は使えない)
 endif
 
 override GOMU := github.com/sivchari/gomu/cmd/gomu@v0.3.0
 override MUTATION_THRESHOLD := 85
 # --ci-mode を付けないと --threshold を見ずに 0 で終わる。console の出力は数だけなので、
 # 生き残った変異の場所が載る text のレポート（mutation-report.txt）も書かせる。
-# 取ってくる gomu を sum.golang.org の記録と照らすよう、照合を外せる設定を環境変数でも
-# go env のファイル（GOENV）でも効かせない。gomu が中で流す go test にも同じ環境が渡る
-GOMU_RUN = GOENV=off GOSUMDB=sum.golang.org GONOSUMDB= GOPRIVATE= GOINSECURE= GOFLAGS= \
-	$(GO) run $(GOMU) run . --ci-mode --threshold $(MUTATION_THRESHOLD) --workers 4 --output text
+# gomu は一時ディレクトリに入れてから流す（gomu_get で $$tmp と $$gomu を決める）。
+# 取ってくる gomu を sum.golang.org の記録と照らすよう、入れるときだけ照合を外せる設定を
+# 環境変数でも go env のファイル（GOENV）でも効かせない。流すときは手元の環境のままにして、
+# gomu が中で流す go test を test_core と同じ環境にする
+override gomu_get = tmp="$$(mktemp -d)" && [ -d "$$tmp" ] && trap 'rm -rf "$$tmp"' EXIT && \
+	GOENV=off GOSUMDB=sum.golang.org GONOSUMDB= GOPRIVATE= GOINSECURE= GOFLAGS= GOBIN="$$tmp/bin" \
+	$(GO) install $(GOMU) && gomu="$$tmp/bin/gomu" && [ -x "$$gomu" ]
+GOMU_RUN = "$$gomu" run . --ci-mode --threshold $(MUTATION_THRESHOLD) --workers 4 --output text
 # gomu の門は 1 回に流したファイルの合計の点だけを見て、ファイルごとには見ないので、
 # --ci-mode で書く mutation-report.json からファイルごとの点も同じしきい値で確かめる。
-# 点は killed ÷ (全体 − not viable) で、not viable を除くと 0 になるファイルは見ない
-override gomu_low_files = $(JQ) -r --argjson t $(MUTATION_THRESHOLD) \
-	'if (.files | type) != "object" then error("files が無い") else .files[] | (.totalMutants - .notViable) as $$v | \
+# 点は killed ÷ (全体 − not viable) で、not viable を除くと 0 になるファイルは見ない。
+# レポートを書いたのに中身が空・files が 0 件なら、何も確かめていないので落とす
+override gomu_low_files = $(JQ) -n -r --argjson t $(MUTATION_THRESHOLD) \
+	'input | if (.files | type) != "object" or (.files | length) == 0 then error("files が無いか 0 件") else .files[] | \
+	(.totalMutants - .notViable) as $$v | \
 	select($$v > 0 and .killedMutants * 100 < $$t * $$v) | "  \(.filePath): \(.killedMutants)/\($$v)" end' mutation-report.json
 # 引数は (1) 流すディレクトリ、(2) gomu に足すフラグ。
 # 門で落ちても生き残った変異が見えるよう、レポートを出してから終了コードを返す。
@@ -52,6 +58,40 @@ override gomu_in = (cd "$(1)" && rm -f .gomu_history.json mutation-report.txt mu
 	exit $$r; })
 # テストが落ちたままだと、gomu はどの変異も killed と数えて門を通すので、先に流して止める
 override test_core = (cd ./core && $(GO) test ./...)
+# 外したファイルは門に掛からないので、core ごと流しても .gomuignore で外れたことは見えない。
+# そこで HEAD の木を、HEAD の .gomuignore と base の .gomuignore のそれぞれで gomu --dry-run にかけ、
+# HEAD 側でだけ外れるファイルがあれば落とす。比べるのは core（全体版を流す所）と、変えた
+# .gomuignore のある core の下のディレクトリ（gomu は近いほうの .gomuignore だけを読むため）。
+# 改行を含む名前の .gomuignore は ? に置き換わって base から取り出せず、そこで止まる。
+# レビューで認めたときは環境変数 MUTATION_ALLOW_IGNORE=true で通す（CI は PR のラベルから渡す）。
+# mutation-diff の中で、$$tmp・$$gomu・$$base・$$list が決まってから使う
+override ignore_check = ( \
+	echo ".gomuignore を変えたので、HEAD で外れるファイルが増えていないかを base の .gomuignore と比べる" && \
+	mkdir "$$tmp/h" "$$tmp/b" && git archive -o "$$tmp/h.tar" HEAD && \
+	tar -xf "$$tmp/h.tar" -C "$$tmp/h" && tar -xf "$$tmp/h.tar" -C "$$tmp/b" && \
+	[ -f "$$tmp/h/core/go.mod" ] && [ -f "$$tmp/b/core/go.mod" ] && \
+	find "$$tmp/b" -name .gomuignore -type f -exec rm -f {} + && \
+	git ls-tree -r -z --name-only "$$base" > "$$tmp/ls" && \
+	ign="$$(tr '\012\000' '?\012' < "$$tmp/ls" | awk '/(^|\/)\.gomuignore$$/')" && \
+	nl="$$(printf '\nx')" && nl="$${nl%x}" && IFS="$$nl" && set -f && \
+	for p in $$ign; do \
+		case "$$p" in */*) d="$${p%/*}" ;; *) d=. ;; esac; \
+		[ -d "$$tmp/b/$$d" ] || continue; \
+		git cat-file blob "$$base:$$p" > "$$tmp/b/$$p" || exit 1; \
+	done && \
+	bad= && \
+	for d in core $$(printf '%s\n' "$$list" | sed -n 's/^ignoredir //p'); do \
+		[ -d "$$tmp/h/$$d" ] || continue; \
+		for v in h b; do \
+			out="$$(cd "$$tmp/$$v/$$d" && "$$gomu" run . --dry-run --incremental=false)" || exit 1; \
+			printf '%s\n' "$$out" | sed -n 's/ ([0-9]* mutants)$$//p' | sort > "$$tmp/$$v.files" || exit 1; \
+		done; \
+		[ "$$d" != core ] || [ -s "$$tmp/b.files" ] || { echo "gomu --dry-run から core の対象を読めない" >&2; exit 1; }; \
+		gone="$$(comm -13 "$$tmp/h.files" "$$tmp/b.files")"; \
+		[ -z "$$gone" ] || { echo "HEAD の .gomuignore で、$$d で流すときに門から外れるファイルが増えた（外すならレビューで認めてから）:" >&2; \
+			printf '%s\n' "$$gone" >&2; bad=1; }; \
+	done && { [ -z "$$bad" ] || { [ "$${MUTATION_ALLOW_IGNORE:-}" = true ] && \
+		echo "MUTATION_ALLOW_IGNORE=true なので、レビューで認めたものとして続ける" >&2; }; } )
 # 差分版で比べるコミット。値をレシピに展開せず、環境変数としてシェルに渡す
 export MUTATION_BASE
 
@@ -124,15 +164,17 @@ mutation:
 	$(IN_ROOT)
 	$(call have,$(GO))
 	$(call have,$(JQ))
-	$(test_core)
+	$(gomu_get) && \
+	$(test_core) && \
 	$(call gomu_in,./core,--incremental=false)
 
 # MUTATION_BASE からの差分にある Go のファイル（_test.go を除く）を流す。
 # gomu は渡した場所の直下に .git が無いと黙ってすべてを流し、git diff のパスを
 # その場所からの相対で読むので、core でなくリポジトリの最上位で動かす。
 # gomu は _test.go と testdata の変更を見ず、テストを弱めただけの差分が通ってしまうので、
-# それらを変えたパッケージはディレクトリごと流す。.gomuignore を変えると外したファイルが
-# 門から消えうるので、そのときは core ごと流す。gomu はディレクトリを下の階層まで流すので、
+# それらを変えたパッケージはディレクトリごと流す。.gomuignore を変えたときは、ignore_check で
+# 外れるファイルが増えていないかを確かめ、外すのをやめたファイルも門に掛かるよう core ごと流す。
+# gomu はディレクトリを下の階層まで流すので、
 # 差分の Go ファイルがどれもディレクトリごと流す所にあるなら、差分だけを流す回は省く。
 # 差分の一覧は、どの文字を含むファイル名も落とさないよう NUL 区切りで読み、改行は ? に
 # 置き換える（Go のパッケージのディレクトリ名に改行や ? は使えないので、見分けには障らない）。
@@ -154,17 +196,21 @@ mutation-diff:
 		{ echo "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
 	{ list="$$( { git diff -z --no-renames --name-only "$$base" HEAD && printf '\000/'; } | tr '\012\000' '?\012' | \
 		awk '$$0 == "/" { ok = 1; next } \
-			/(^|\/)\.gomuignore$$/ { dir["core"] = 1; next } \
+			/(^|\/)\.gomuignore$$/ { dir["core"] = 1; ign = 1; \
+				if ($$0 ~ /^core\//) { d = $$0; sub(/\/[^\/]*$$/, "", d); idir[d] = 1 } next } \
 			/^core\// && (i = index($$0, "/testdata/")) { dir[substr($$0, 1, i - 1)] = 1; next } \
 			/\/testdata\// { next } \
 			/^core\/.*_test\.go$$/ { d = $$0; sub(/\/[^\/]*$$/, "", d); dir[d] = 1; next } \
 			/\.go$$/ && !/_test\.go$$/ { src[$$0] = 1; nsrc++ } \
 			END { if (!ok) exit 1; \
+				if (ign) print "ignore"; for (d in idir) print "ignoredir " d; \
 				for (d in dir) { top = 1; for (e in dir) if (e != d && index(d, e "/") == 1) top = 0; if (top) print "dir " d } \
 				for (s in src) { hit = 0; for (d in dir) if (index(s, d "/") == 1) hit = 1; if (!hit) { print "diff"; exit 0 } } \
 				if (nsrc) print "covered" }')" || \
 		{ echo "MUTATION_BASE からの差分のファイルを読めない" >&2; exit 1; }; } && \
+	$(gomu_get) && \
 	$(test_core) && \
+	{ ! printf '%s\n' "$$list" | grep -qx ignore || $(ignore_check); } && \
 	{ rc=0; ran=; \
 		dirs="$$(printf '%s\n' "$$list" | sed -n 's/^dir //p' | sort)"; \
 		if printf '%s\n' "$$list" | grep -qx diff; then \
