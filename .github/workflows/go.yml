@@ -58,6 +58,22 @@ jobs:
       - run: go version
       - run: make vet
 
+  go-build:
+    name: go build (native)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: core/go.mod
+          check-latest: true
+          cache: false
+      - run: go version
+      - run: make go-build
+
   golangci:
     name: golangci-lint (native and js/wasm)
     runs-on: ubuntu-latest
