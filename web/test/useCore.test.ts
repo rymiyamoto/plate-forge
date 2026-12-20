@@ -138,6 +138,28 @@ describe("要求の送り方", () => {
     expect(core.error.value).toContain("生成を始めなかった");
   });
 
+  // Worker は id を読めない要求の panic を id -1 で返すので、送る要求の id は -1 にならない
+  it.each(["started", "result", "input-error", "panic"] as const)(
+    "最初の要求の生成中に id -1 の %s が来ても受けない",
+    (kind) => {
+      const { core } = setup();
+      last().emit({ kind: "ready", version: "v" });
+      core.generate(params(1));
+      const id = -1;
+      const msgs: Record<typeof kind, WorkerResponse> = {
+        started: { kind: "started", id },
+        result: { kind: "result", id, result },
+        "input-error": { kind: "input-error", id, message: "入力エラー" },
+        panic: { kind: "panic", id, message: "要求を読めない" },
+      };
+      last().emit(msgs[kind]);
+      expect(workers()).toHaveLength(1);
+      expect(core.error.value).toBeUndefined();
+      expect(core.result.value).toBeUndefined();
+      expect(core.busy.value).toBe(true);
+    },
+  );
+
   it.each([
     { name: "onmessage", fire: (w: FakeWorker) => w.emit({ kind: "init-error", message: "x" }) },
     {
