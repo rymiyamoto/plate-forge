@@ -400,16 +400,15 @@ web-dev: web-wasm
 	$(need_installed) && \
 	$(NPM) run dev --prefix ./apps/web
 
-# npm ci は入れ終えたときに node_modules/.package-lock.json を書くので、それが無いか package-lock.json の方が
-# 新しければ、入れていないか入れた後に依存が変わった（ブランチの切り替えなど）とみなして入れ直す
+# 依存が無いか、入れた後に package-lock.json が変わっていれば、dev-install.ts が 3 で終わるので
+# make web-install で入れ直す。make はシェルから起こす（Node を挟むと jobserver が切れる）
 dev:
 	$(call require,NPM)
+	$(call require,NODE)
 	$(IN_ROOT) && \
-	$(call no_link,apps/web/node_modules) && \
-	if [ ! -f apps/web/node_modules/.package-lock.json ] || \
-		[ -n "$$(find apps/web/package-lock.json -newer apps/web/node_modules/.package-lock.json -print)" ]; then \
-		$(MAKE) web-install; \
-	fi && \
+	$(call have,$(NODE)) && \
+	{ rc=0; $(NODE) apps/web/scripts/dev-install.ts || rc=$$?; \
+		case "$$rc" in 0) ;; 3) $(MAKE) web-install ;; *) exit "$$rc" ;; esac; } && \
 	$(MAKE) web-dev
 
 # vize が結果を左右する環境変数として挙げるもの（node_modules/vize/dist/cli.mjs の TURBO_HASHED_ENV）は引き継がない。
@@ -457,11 +456,7 @@ web-test:
 	$(need_installed) && \
 	$(NPM) run test --prefix ./apps/web
 
-# 前のレポートが残っていると今回のものと取り違えるので、流す前に消す。
-# 引数は環境変数で、Stryker と、流した一覧を確かめるファイルごとの検査の両方に渡す
-override stryker_run = $(call no_link,apps/web/reports/mutation) && rm -rf apps/web/reports/mutation && \
-	$(1) $(NPM) run mutation --prefix ./apps/web && $(1) $(NODE) apps/web/scripts/mutation-per-file.ts
-
+# 流し方（前のレポートを消す・ファイルごとの点を確かめる）は apps/web/scripts/web-mutation.ts にある
 web-mutation:
 	$(call require,NPM)
 	$(call require,NODE)
@@ -469,13 +464,10 @@ web-mutation:
 	$(call have,$(NPM)) && \
 	$(call have,$(NODE)) && \
 	$(need_installed) && \
-	$(stryker_run)
+	$(NODE) apps/web/scripts/web-mutation.ts all $(NPM)
 
-# MUTATION_BASE からの差分にある apps/web/src の .ts・.vue を流す。
-# 差分は MUTATION_BASE と HEAD の分かれ目から HEAD までのコミット済みのもの（MUTATION_BASE が進んでもその変更は入らず、
-# コミットしていない変更は見ない）。
-# apps/web/test・Vitest と Stryker の設定・ファイルごとの検査・package の json・この Makefile・.node-version・
-# web-mutation.yml・actions.lock を変えた差分は、弱めたテストや流し方の変更が通ってしまわないよう web 全体を流す
+# MUTATION_BASE と HEAD の分かれ目からのコミット済みの差分にある apps/web/src の .ts・.vue を流す。
+# ファイルの選び方と、web 全体を流す条件は apps/web/scripts/web-mutation.ts にある
 web-mutation-diff:
 	$(call require,NPM)
 	$(call require,NODE)
@@ -483,29 +475,8 @@ web-mutation-diff:
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(call have,$(NODE)) && \
-	$(call have,git) && \
 	$(need_installed) && \
-	{ base="$$(git rev-parse --verify --quiet --end-of-options "$${MUTATION_BASE}^{commit}")" && [ -n "$$base" ] || \
-		{ echo "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
-	{ base="$$(git merge-base "$$base" HEAD)" && [ -n "$$base" ] || \
-		{ echo "MUTATION_BASE と HEAD の分かれ目が無い（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
-	changed="$$(git -c core.quotePath=false diff --no-renames --name-only "$$base" HEAD -- \
-		apps/web Makefile .node-version .github/workflows/web-mutation.yml .github/workflows/actions.lock)" && \
-	{ ! printf '%s\n' "$$changed" | grep -q '^"' || \
-		{ echo "改行や引用符を含むファイル名は扱えない" >&2; exit 1; }; } && \
-	if printf '%s\n' "$$changed" | grep -qE '^apps/web/(test/|vitest\.config\.ts$$|stryker\.config\.ts$$|scripts/mutation-per-file\.ts$$|package(-lock)?\.json$$)|^(Makefile|\.node-version|\.github/workflows/(web-mutation\.yml|actions\.lock))$$'; then \
-		echo "テスト・設定・流し方を変えたので web 全体を流す"; \
-		$(stryker_run); \
-	else \
-		files="$$(printf '%s\n' "$$changed" | grep -E '^apps/web/src/.*\.(ts|vue)$$' | grep -vE '\.d\.ts$$' | \
-			while IFS= read -r f; do [ ! -f "$$f" ] || printf '%s\n' "$${f#apps/web/}"; done)"; \
-		if [ -z "$$files" ]; then \
-			echo "差分に変異の対象の web のファイルがないので流さない"; \
-		else \
-			printf '%s\n' "$$files" | sed 's/^/流す: /'; \
-			$(call stryker_run,STRYKER_MUTATE="$$files"); \
-		fi; \
-	fi
+	$(NODE) apps/web/scripts/web-mutation.ts diff $(NPM)
 
 # 型検査は web-typecheck で別に流す
 build: web-wasm
@@ -548,19 +519,9 @@ web-e2e: build
 	$(need_installed) && \
 	E2E_NPM="$(NPM)" $(NPM) run e2e --prefix ./apps/web
 
-# 開発サーバーのローカルのデータ（apps/web/.cloudflare/state）は作り直せないことがあるので残す
+# 消すものとその守りは apps/web/scripts/web-clean.ts にある
 web-clean:
+	$(call require,NODE)
 	$(IN_ROOT) && \
-	$(call no_link,$(WASM_DIR_WEB)) && \
-	$(call no_link,apps/web/.cloudflare) && \
-	$(call no_link,apps/web/reports) && \
-	$(call no_link,apps/web/.stryker-tmp) && \
-	$(call no_link,apps/web/test-results) && \
-	$(call no_link,apps/web/playwright-report) && \
-	$(call no_link,apps/web/blob-report) && \
-	rm -f "$(WASM_DIR_WEB)/core.wasm" "$(WASM_DIR_WEB)/wasm_exec.js" "$(WASM_DIR_WEB)/wasm_exec.js.tmp" && \
-	rm -rf apps/web/.cloudflare/output apps/web/.cloudflare/types apps/web/reports apps/web/.stryker-tmp \
-		apps/web/test-results apps/web/playwright-report apps/web/blob-report && \
-	for d in "$(WASM_DIR_WEB)" apps/web/public apps/web/.cloudflare; do \
-		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
-	done
+	$(call have,$(NODE)) && \
+	$(NODE) apps/web/scripts/web-clean.ts
