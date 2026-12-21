@@ -27,7 +27,7 @@ var (
 	// このファイルも検査に掛かるので、[] で 1 文字を囲んで、式の行そのものには当てはまらないようにする
 	releaseURL   = regexp.MustCompile(`tinygo-org[/]tinygo|golangci[/]golangci-lint`)
 	otherInstall = regexp.MustCompile(`golangci-lint[@]|golangci-lint[-]action|gotoolchai[n]`)
-	// local は go.mod による toolchain の取得を止める側の値なので通す（tools/cmd/wasmtool が TinyGo に渡す）。
+	// local は go.mod による toolchain の取得を止める側の値なので通す（wasmtool が TinyGo に渡す）。
 	// local+auto のように後ろに続くものは取得しうるので、引用符・空白・行末で終わるものだけにする
 	toolchainLocal = regexp.MustCompile(`gotoolchai[n]=local(["'\s]|$)`)
 	goVersionKey   = regexp.MustCompile(`go-version["']?[ \t]*:`)
