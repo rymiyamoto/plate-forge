@@ -170,7 +170,7 @@ function runStryker(
     return 1;
   }
   const perFile = d.exec(
-    [process.execPath, ...d.execArgv, "apps/web/scripts/mutation-per-file.ts"],
+    [process.execPath, ...childExecArgv(d.execArgv), "apps/web/scripts/mutation-per-file.ts"],
     env,
   );
   if (!steps.report("ファイルごとの点を確かめる", perFile.ok ? [] : [perFile.why])) {
@@ -187,13 +187,33 @@ function runStryker(
 // Stryker を流す手順の数（前のレポートを消す・Stryker・ファイルごとの点）
 const stryker = 3;
 
-// 無いとき（ENOENT）も、途中が通常のファイルのとき（ENOTDIR）も、ファイルとしては無い
+// 無いとき（ENOENT）と途中が通常のファイルのとき（ENOTDIR）はファイルとしては無い。ほかの失敗
+// （EACCES・ELOOP など）を無いとみなすと差分のファイルが黙って抜けるので、投げて止める
 function isFileAt(p: string): boolean {
   try {
     return statSync(p).isFile();
-  } catch {
-    return false;
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return false;
+    }
+    throw error;
   }
+}
+
+// --inspect* は子がデバッガを待って止まり、--watch* は子が終わらないので渡さない。
+// 値を = でなく次の引数に書く形（--inspect-port 9230 など）は、その値も外す
+export function childExecArgv(execArgv: string[]): string[] {
+  const kept: string[] = [];
+  for (let i = 0; i < execArgv.length; i++) {
+    const a = execArgv[i] ?? "";
+    if (!/^--(?:inspect|watch)(?:-|=|$)/u.test(a)) {
+      kept.push(a);
+    } else if (/^--(?:inspect-port|watch-path)$/u.test(a)) {
+      i++;
+    }
+  }
+  return kept;
 }
 
 // flag と同じく、使い方の誤りは 2 で終わる
@@ -219,14 +239,23 @@ export function main(args: string[], d: Deps): number {
   if (changed === undefined) {
     return 1;
   }
-  const p = plan(changed, (rel) => isFileAt(path.join(d.root, rel)));
+  let p: Plan;
+  try {
+    p = plan(changed, (rel) => isFileAt(path.join(d.root, rel)));
+  } catch (error) {
+    d.printer.fail(`差分のファイルを調べられない: ${(error as Error).message}`);
+    return 1;
+  }
   switch (p.kind) {
     case "all": {
       d.printer.say("テスト・設定・流し方を変えたので web 全体を流す");
       return runStryker({ npm, steps }, d);
     }
     case "none": {
-      d.printer.succeed("差分に変異の対象の web のファイルがないので流さない");
+      // 途中で落ちたように見えないよう、省いた手順を言う
+      d.printer.succeed(
+        "差分に変異の対象の web のファイルがないので、残りの手順（4〜6: Stryker）は流さない",
+      );
       return 0;
     }
     default: {

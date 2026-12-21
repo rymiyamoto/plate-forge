@@ -15,7 +15,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Run } from "../scripts/sys.ts";
 import type { Env } from "../scripts/ui.ts";
 import { printer } from "../scripts/ui.ts";
-import { diffPaths, fullRun, main, plan, unsafeName } from "../scripts/web-mutation.ts";
+import {
+  childExecArgv,
+  diffPaths,
+  fullRun,
+  main,
+  plan,
+  unsafeName,
+} from "../scripts/web-mutation.ts";
 
 describe(unsafeName, () => {
   // git が引用する文字の境目（0x1f・0x20、0x7e・0x7f）と、" と \
@@ -318,12 +325,14 @@ describe(main, () => {
       },
       step: "[1/6] NG MUTATION_BASE をコミットに解決する\n",
       want: "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: origin/main\n",
+      notWant: "git が終了コード",
     },
     {
       name: "rev-parse が空を返す",
       fake: { revParse: { ok: true, out: "\n" } as Run },
       step: "[1/6] NG MUTATION_BASE をコミットに解決する\n",
       want: "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: origin/main\n",
+      notWant: "git が終了コード",
     },
     {
       name: "分かれ目が無い",
@@ -332,18 +341,21 @@ describe(main, () => {
       },
       step: "[2/6] NG HEAD との分かれ目を探す\n",
       want: "MUTATION_BASE と HEAD の分かれ目が無い（浅い clone で取れていないことも）: origin/main\n",
+      notWant: "git が終了コード",
     },
     {
       name: "分かれ目が空",
       fake: { mergeBase: { ok: true, out: "" } as Run },
       step: "[2/6] NG HEAD との分かれ目を探す\n",
       want: "MUTATION_BASE と HEAD の分かれ目が無い（浅い clone で取れていないことも）: origin/main\n",
+      notWant: "git が終了コード",
     },
     {
       name: "差分を読めない",
       fake: { diff: { ok: false, why: "git が終了コード 128 で終わった" } as Run },
       step: "[3/6] NG 差分のファイルを読む\n",
       want: "差分のファイルを読めない: git が終了コード 128",
+      notWant: "浅い clone",
     },
     ...[
       { name: "git が無い", why: "git が見つからない" },
@@ -372,12 +384,14 @@ describe(main, () => {
         fake: { revParse: { ok: false, ...r } as Run },
         step: "[1/6] NG MUTATION_BASE をコミットに解決する\n",
         want: `      ${r.why}\n`,
+        notWant: "浅い clone",
       },
       {
         name: `merge-base で${name}`,
         fake: { mergeBase: { ok: false, ...r } as Run },
         step: "[2/6] NG HEAD との分かれ目を探す\n",
         want: `      ${r.why}\n`,
+        notWant: "浅い clone",
       },
     ]),
     {
@@ -385,13 +399,14 @@ describe(main, () => {
       fake: { diff: { ok: true, out: "apps/web/src/a.ts\0apps/web/src/b\nc.ts\0" } as Run },
       step: "[3/6] NG 差分のファイルを読む\n",
       want: String.raw`改行や引用符を含むファイル名は扱えない: "apps/web/src/b\nc.ts"`,
+      notWant: "浅い clone",
     },
-  ])("$name なら Stryker を流さずに止める", ({ fake, step, want }) => {
+  ])("$name なら Stryker を流さずに止める", ({ fake, step, want, notWant }) => {
     const a = arrange(fake, ["apps/web/src/a.ts"]);
     expect(main(["diff", "npm"], a.deps)).toBe(1);
     expect(a.out.at(-1)).toBe(step);
     expect(a.err.join("")).toContain(want);
-    expect(a.err.join("")).not.toContain(want.includes("浅い clone") ? "git が" : "浅い clone");
+    expect(a.err.join("")).not.toContain(notWant);
     expect(a.execCalls).toStrictEqual([]);
   });
 
@@ -399,7 +414,9 @@ describe(main, () => {
     const a = arrange({ diff: { ok: true, out: "apps/web/index.html\0apps/web/src/gone.ts\0" } });
     expect(main(["diff", "npm"], a.deps)).toBe(0);
     expect(a.execCalls).toStrictEqual([]);
-    expect(a.out.at(-1)).toBe("OK 差分に変異の対象の web のファイルがないので流さない\n");
+    expect(a.out.at(-1)).toBe(
+      "OK 差分に変異の対象の web のファイルがないので、残りの手順（4〜6: Stryker）は流さない\n",
+    );
   });
 
   it("差分の在るファイルだけを STRYKER_MUTATE に 1 行ずつ渡す", () => {
@@ -452,6 +469,20 @@ describe(main, () => {
     expect(a.err[0]).toMatch(/^ {6}apps\/web\/reports\/mutation を調べられない: ENOTDIR/u);
   });
 
+  it("差分のファイルを調べられなければ、無いとみなさずに止める", () => {
+    const a = arrange({ diff: { ok: true, out: "apps/web/src/a.ts\0" } }, ["apps/web/src/a.ts"]);
+    chmodSync(path.join(root, "apps/web/src"), 0o000);
+    try {
+      expect(main(["diff", "npm"], a.deps)).toBe(1);
+    } finally {
+      chmodSync(path.join(root, "apps/web/src"), 0o755);
+    }
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.err).toStrictEqual([
+      expect.stringMatching(/^NG 差分のファイルを調べられない: EACCES/u),
+    ]);
+  });
+
   it("ディレクトリになった名前は流さない", () => {
     const a = arrange({ diff: { ok: true, out: "apps/web/src/d.ts\0" } }, [
       "apps/web/src/d.ts/inner",
@@ -470,6 +501,42 @@ describe(main, () => {
     expect(a.execCalls.map((c) => c.env)).toStrictEqual([
       { MUTATION_BASE: "main" },
       { MUTATION_BASE: "main" },
+    ]);
+  });
+});
+
+describe(childExecArgv, () => {
+  it.each([
+    { name: "空", argv: [], want: [] },
+    {
+      name: "ほかのフラグは残す",
+      argv: ["--no-warnings", "--max-old-space-size=4096"],
+      want: ["--no-warnings", "--max-old-space-size=4096"],
+    },
+    { name: "--inspect", argv: ["--inspect", "--no-warnings"], want: ["--no-warnings"] },
+    { name: "--inspect-brk=値", argv: ["--inspect-brk=9229", "-x"], want: ["-x"] },
+    { name: "--inspect-port の値を次に書く", argv: ["--inspect-port", "9230", "-x"], want: ["-x"] },
+    { name: "--inspect-port=値", argv: ["--inspect-port=9230", "-x"], want: ["-x"] },
+    { name: "--watch", argv: ["--watch", "-x"], want: ["-x"] },
+    { name: "--watch-path の値を次に書く", argv: ["--watch-path", "src", "-x"], want: ["-x"] },
+    { name: "--watch-preserve-output", argv: ["--watch-preserve-output", "-x"], want: ["-x"] },
+    {
+      name: "似た名前は残す",
+      argv: ["--inspector", "--watchful"],
+      want: ["--inspector", "--watchful"],
+    },
+  ])("$name", ({ argv, want }) => {
+    expect(childExecArgv(argv)).toStrictEqual(want);
+  });
+
+  it("ファイルごとの検査の子には外したフラグを渡す", () => {
+    const a = arrange({});
+    a.deps.execArgv = ["--inspect-brk", "--no-warnings"];
+    expect(main(["all", "npm"], a.deps)).toBe(0);
+    expect(a.execCalls[1]?.argv).toStrictEqual([
+      process.execPath,
+      "--no-warnings",
+      "apps/web/scripts/mutation-per-file.ts",
     ]);
   });
 });
