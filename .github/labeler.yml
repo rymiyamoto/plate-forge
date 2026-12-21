@@ -11,6 +11,7 @@
   - changed-files:
       - any-glob-to-any-file:
           - '.github/**'
+          - 'tools/**'
           - 'Makefile'
           - 'mise.toml'
           - 'mise.lock'
