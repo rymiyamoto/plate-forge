@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -30,6 +31,8 @@ func TestBaseIgnores(t *testing.T) {
 			name: "シンボリックリンク", out: "120000 blob aa\tx/.gomuignore\x00",
 			wantErr: "base の x/.gomuignore が通常のファイルでない（mode 120000）",
 		},
+		{name: "ディレクトリ", out: "040000 tree aa\t.gomuignore\x00", wantErr: "base の .gomuignore が通常のファイルでない（mode 040000）"},
+		{name: "ほかの権限", out: "100664 blob aa\t.gomuignore\x00", wantErr: "base の .gomuignore が通常のファイルでない（mode 100664）"},
 		{name: "サブモジュール", out: "160000 commit aa\t.gomuignore\x00", wantErr: "base の .gomuignore が通常のファイルでない（mode 160000）"},
 		{name: "形が違う", out: "100644 blob aa .gomuignore\x00", wantErr: "base の木を読めない: \"100644 blob aa .gomuignore\""},
 		{name: "名前にタブ", out: "100644 blob aa\tx\t/.gomuignore\x00", want: []string{"x\t/.gomuignore"}},
@@ -92,6 +95,8 @@ func TestIgnoreFilesOnDisk(t *testing.T) {
 	writeFile(t, filepath.Join(tree, ignoreFile), "", 0o600)
 	writeFile(t, filepath.Join(tree, "a", ignoreFile), "", 0o600)
 	writeFile(t, filepath.Join(tree, "a", "x"+ignoreFile), "", 0o600)
+	// 名前の順で .gomuignore より前のもの
+	writeFile(t, filepath.Join(tree, "a", ".a"), "", 0o600)
 	writeFile(t, filepath.Join(tree, "d", ignoreFile, "x"), "", 0o600)
 	symlink(t, "../.gomuignore", filepath.Join(tree, "b", ignoreFile))
 	symlink(t, "a", filepath.Join(tree, "link"))
@@ -108,11 +113,17 @@ func TestIgnoreFilesOnDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkList(t, "消したあと", left, []string{"b/.gomuignore", "d/.gomuignore"})
-	if _, err := os.Stat(filepath.Join(tree, "a", "x"+ignoreFile)); err != nil {
-		t.Errorf("名前の違うファイルまで消した: %v", err)
+	for _, name := range []string{"x" + ignoreFile, ".a"} {
+		if _, statErr := os.Stat(filepath.Join(tree, "a", name)); statErr != nil {
+			t.Errorf("名前の違うファイルまで消した: %v", statErr)
+		}
 	}
-	if _, err := walkIgnores(filepath.Join(tree, "missing"), func(os.DirEntry) bool { return true }); err == nil {
-		t.Error("無い木を探せた")
+	_, err = walkIgnores(filepath.Join(tree, "missing"), func(os.DirEntry) bool { return true })
+	if !strings.HasPrefix(errString(err), "木の .gomuignore を探せない: ") {
+		t.Errorf("無い木を探した = %v", err)
+	}
+	if err := removeIgnores(filepath.Join(tree, "missing")); !strings.HasPrefix(errString(err), "木の .gomuignore を探せない: ") {
+		t.Errorf("無い木の .gomuignore を消した = %v", err)
 	}
 }
 
@@ -170,6 +181,7 @@ func TestPathHelpers(t *testing.T) {
 			{db: "old/cmd/x", u: "cmd/x", want: "old", ok: true},
 			{db: "old/xcmd", u: "cmd"},
 			{db: "old", u: "cmd"},
+			{db: "a", u: "b"},
 		} {
 			if got, ok := baseModuleRoot(tt.db, tt.u); ok != tt.ok || ok && got != tt.want {
 				t.Errorf("baseModuleRoot(%q, %q) = %q, %v, want %q, %v", tt.db, tt.u, got, ok, tt.want, tt.ok)
@@ -251,6 +263,14 @@ func TestMovedRootDir(t *testing.T) {
 			name: "移った先の根の go.mod が HEAD でリンク", d: "packages/core", x: "b.go", o: "old/b.go",
 			mods: map[string]goMods{"g": {files: []string{"old"}}, "h": {links: []string{"packages/core"}}},
 		},
+		{
+			name: "移した先と相対パスが違うと、移る前の根があっても流さない", d: "packages/core", x: "b.go", o: "old",
+			mods: map[string]goMods{"g": {files: []string{"old"}}, "h": {files: []string{"packages/core"}}},
+		},
+		{
+			name: "門に掛けるモジュールの外は、最上位に go.mod があっても流さない", d: "apps", x: "b.go", o: "old/b.go",
+			mods: map[string]goMods{"g": {files: []string{"old"}}, "h": {files: []string{"packages/core", "."}}},
+		},
 		{name: "移る前の根が base に無い", d: "packages/core", x: "b.go", o: "old/b.go",
 			mods: map[string]goMods{"h": {files: []string{"packages/core"}}}},
 		{name: "移った先の根が HEAD に無い", d: "packages/core", x: "b.go", o: "old/b.go",
@@ -268,8 +288,7 @@ func TestMovedRootDir(t *testing.T) {
 	}
 }
 
-// tree の d で流す dry-run の呼び出しと、その答え
-// flag は gomu に足すフラグ（空か --include-generated）
+// tree の d で流す dry-run の呼び出しと、その答え。gomu に足すフラグは空か --include-generated
 func dry(tree, d, flag string, files ...string) (string, reply) {
 	dir := "tmp/" + tree
 	if d != "." {
@@ -587,7 +606,13 @@ func TestCheckoutTreesFail(t *testing.T) {
 func TestIgnoreCheck(t *testing.T) {
 	t.Parallel()
 	ok := func(d string) []func() (string, reply) { return lists(d, []string{"a.go"}, []string{"a.go"}, nil, nil) }
-	all := slices.Concat(ok("."), ok("packages/core"), ok("tools"))
+	gone := func(d string) []func() (string, reply) {
+		return lists(d, []string{"a.go"}, []string{"a.go", "b.go", "c.go"}, nil, nil)
+	}
+	const problem = "で流すときに門から外れるファイル（.gomuignore か生成コードの印）が増えた（外すならレビューで認めてから）:\n"
+	twoDirs := replies(slices.Concat(ok("."), gone("packages/core"), gone("tools"))...)
+	want := []string{"HEAD で、packages/core " + problem + "b.go\nc.go", "HEAD で、tools " + problem + "b.go\nc.go"}
+	none := replies(slices.Concat(ok("."), ok("packages/core"), ok("tools"))...)
 	tests := []struct {
 		name    string
 		replies map[string]reply
@@ -595,29 +620,16 @@ func TestIgnoreCheck(t *testing.T) {
 		want    []string
 		wantOut string
 	}{
-		{name: "増えていない", replies: replies(all...)},
+		{name: "増えていない", replies: none},
+		{name: "増えていなければ認めると言わない", allow: "true", replies: none},
+		{name: "2 か所で増えた", replies: twoDirs, want: want},
 		{
-			name:    "増えた",
-			replies: replies(slices.Concat(ok("."), lists("packages/core", nil, []string{"a.go"}, nil, nil), ok("tools"))...),
-			want: []string{"HEAD で、packages/core で流すときに門から外れるファイル（.gomuignore か生成コードの印）が増えた" +
-				"（外すならレビューで認めてから）:\na.go"},
+			name: "増えたがレビューで認めた", allow: "true", replies: twoDirs,
+			wantOut: want[0] + "\n" + want[1] + "\nMUTATION_ALLOW_IGNORE=true なので、レビューで認めたものとして続ける\n",
 		},
-		{
-			name: "増えたがレビューで認めた", allow: "true",
-			replies: replies(slices.Concat(ok("."), lists("packages/core", nil, []string{"a.go"}, nil, nil), ok("tools"))...),
-			wantOut: "HEAD で、packages/core で流すときに門から外れるファイル（.gomuignore か生成コードの印）が増えた" +
-				"（外すならレビューで認めてから）:\na.go\nMUTATION_ALLOW_IGNORE=true なので、レビューで認めたものとして続ける\n",
-		},
-		{
-			name: "true でなければ認めない", allow: "1",
-			replies: replies(slices.Concat(ok("."), lists("packages/core", nil, []string{"a.go"}, nil, nil), ok("tools"))...),
-			want: []string{"HEAD で、packages/core で流すときに門から外れるファイル（.gomuignore か生成コードの印）が増えた" +
-				"（外すならレビューで認めてから）:\na.go"},
-		},
-		{
-			name: "dry-run が落ちる", replies: replies(ok(".")...),
-			want: []string{"gomu --dry-run: "},
-		},
+		{name: "true の前の値は認めない", allow: "1", replies: twoDirs, want: want},
+		{name: "true の後の値は認めない", allow: "u", replies: twoDirs, want: want},
+		{name: "dry-run が落ちる", replies: replies(ok(".")...), want: []string{"gomu --dry-run: exit status 1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -633,10 +645,7 @@ func TestIgnoreCheck(t *testing.T) {
 			root := filepath.Dir(r.tmp)
 			base := commit(t, root, withMods(nil))
 			commit(t, root, map[string]string{"packages/core/a.go": "package x\n"})
-			got := r.ignoreCheck(t.Context(), base, nil)
-			if len(got) != len(tt.want) || len(got) == 1 && !strings.HasPrefix(got[0], tt.want[0]) {
-				t.Errorf("ignoreCheck() = %q, want %q", got, tt.want)
-			}
+			checkList(t, "ignoreCheck", r.ignoreCheck(t.Context(), base, nil), tt.want)
 			if out.String() != tt.wantOut {
 				t.Errorf("出力 %q, want %q", out.String(), tt.wantOut)
 			}
@@ -660,4 +669,139 @@ func TestIgnoreCheck(t *testing.T) {
 		got := r.ignoreCheck(t.Context(), base, nil)
 		checkList(t, "ignoreCheck", got, []string{"HEAD の木に tools/go.mod が無い"})
 	})
+}
+
+// 途中にリンクがあれば、dry-run を流さずに止める
+func TestGoneLink(t *testing.T) {
+	t.Parallel()
+	for _, tree := range []string{"h", "g"} {
+		t.Run(tree, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, nil, nil)
+			r, _ := f.runner()
+			c := treeChecker(t, r, nil)
+			for _, tr := range []string{"h", "g"} {
+				writeFile(t, filepath.Join(r.tmp, tr, "real", "x"), "", 0o600)
+			}
+			symlink(t, "real", filepath.Join(r.tmp, tree, "l"))
+			if tree == "g" {
+				writeFile(t, filepath.Join(r.tmp, "h", "l", "x"), "", 0o600)
+			}
+			_, err := c.gone(t.Context(), "l")
+			if !strings.HasSuffix(errString(err), "/"+tree+"/l がシンボリックリンクなので比べられない") || len(f.fake.Calls()) != 1 {
+				t.Errorf("gone() = %v, %q", err, f.fake.Calls())
+			}
+		})
+	}
+}
+
+// 最上位で流すときも、移したファイルは移す前を見る
+func TestGoneMovedAtTop(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, replies(append(lists(".", nil, []string{"b.go"}, nil, nil),
+		dr("g0", ".", includeGenerated, "old/b.go"), dr("g", ".", ""))...), nil)
+	r, out := f.runner()
+	for _, d := range []string{"h", "b", "g", "g0"} {
+		if err := os.MkdirAll(filepath.Join(r.tmp, d), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := treeChecker(t, r, nil)
+	c.moved = map[string]string{"b.go": "old/b.go"}
+	got, err := c.gone(t.Context(), ".")
+	if err != nil || len(got) != 0 || out.String() != "b.go は base の old/b.go から移ったもので、base でも外れていたので数えない\n" {
+		t.Errorf("gone() = %q, %v, 出力 %q", got, err, out.String())
+	}
+}
+
+// base の門に掛かるファイルの dry-run が落ちたら止める
+func TestBaseListFail(t *testing.T) {
+	t.Parallel()
+	k, _ := dry("g", "a", "")
+	f := newFixture(t, replies(dr("g0", "a", includeGenerated, "x.go")), nil)
+	f.fake.Replies[k] = reply{Err: commandtest.ErrExit}
+	r, _ := f.runner()
+	c := treeChecker(t, r, nil)
+	if _, err := c.baseList(t.Context(), "a"); errString(err) != "gomu --dry-run: exit status 1" {
+		t.Errorf("baseList() = %v", err)
+	}
+	if len(c.baseLists) != 0 {
+		t.Errorf("落ちたものを覚えた: %v", c.baseLists)
+	}
+}
+
+const (
+	lsTreeBase = ": git ls-tree -r -z abc"
+	catIgnore  = ": git cat-file blob abc:a/.gomuignore"
+)
+
+// base の .gomuignore を写すところの失敗は、偽物の git で作る
+func TestCopyBaseIgnores(t *testing.T) {
+	t.Parallel()
+	ls := reply{Out: "100644 blob aa\ta/.gomuignore\x00"}
+	tests := []struct {
+		name    string
+		replies map[string]reply
+		// 置き場所の a を作らないか、a/.gomuignore をディレクトリにする
+		noDir, dirInPlace bool
+		want              string
+		wantErr           string
+	}{
+		{name: "写す", replies: map[string]reply{lsTreeBase: ls, catIgnore: {Out: "x\n"}}, want: "x\n"},
+		{name: "HEAD に無い場所には写さない", replies: map[string]reply{lsTreeBase: ls}, noDir: true},
+		{name: "木を読めない", replies: map[string]reply{lsTreeBase: {Err: commandtest.ErrExit}},
+			wantErr: "base の木を読めない: exit status 1"},
+		{name: "木の形が違う", replies: map[string]reply{lsTreeBase: {Out: "x\x00"}}, wantErr: "base の木を読めない: \"x\""},
+		{
+			name: "中身を読めない", replies: map[string]reply{lsTreeBase: ls, catIgnore: {Err: commandtest.ErrExit}},
+			wantErr: "base の a/.gomuignore を読めない: exit status 1",
+		},
+		{
+			name: "置けない", replies: map[string]reply{lsTreeBase: ls, catIgnore: {Out: "x\n"}}, dirInPlace: true,
+			wantErr: "base の a/.gomuignore を置けない: ",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, tt.replies, nil)
+			r, _ := f.runner()
+			tree := filepath.Join(r.tmp, "b")
+			if !tt.noDir {
+				if err := os.MkdirAll(filepath.Join(tree, "a"), 0o750); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.dirInPlace {
+				writeFile(t, filepath.Join(tree, "a", ignoreFile, "x"), "", 0o600)
+			}
+			err := r.copyBaseIgnores(t.Context(), "abc", tree)
+			if (err == nil) != (tt.wantErr == "") || !strings.HasPrefix(errString(err), tt.wantErr) {
+				t.Errorf("copyBaseIgnores() = %v, want %q", err, tt.wantErr)
+			}
+			got, _ := fs.ReadFile(os.DirFS(tree), "a/"+ignoreFile)
+			if tt.wantErr == "" && string(got) != tt.want {
+				t.Errorf("a/.gomuignore = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// 木を取り出す場所がすでにあれば止める。手元の index は使わない
+func TestCheckoutKeepsIndex(t *testing.T) {
+	t.Parallel()
+	_, r := repoFixture(t, nil)
+	root := filepath.Dir(r.tmp)
+	base := commit(t, root, withMods(nil))
+	writeFile(t, filepath.Join(root, "staged.txt"), "x\n", 0o600)
+	git(t, root, "add", "staged.txt")
+	if _, err := r.checkoutTrees(t.Context(), base); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, root, "diff", "--cached", "--name-only"); got != "staged.txt" {
+		t.Errorf("手元の index が変わった: %q", got)
+	}
+	if _, err := r.checkoutTrees(t.Context(), base); !strings.HasPrefix(errString(err), "木を置く場所を作れない: ") {
+		t.Errorf("2 回目の checkoutTrees() = %v", err)
+	}
 }

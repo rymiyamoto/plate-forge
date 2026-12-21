@@ -227,9 +227,6 @@ func removeIgnores(tree string) error {
 // tree の下の rel までの途中にシンボリックリンクがあれば止める。リンクの先に書いたり読んだりすると、
 // 比べる 2 つの木が同じものを見てしまうため
 func noLinkUnder(tree, rel string) error {
-	if rel == "." {
-		return nil
-	}
 	p := tree
 	for part := range strings.SplitSeq(rel, "/") {
 		p = filepath.Join(p, part)
@@ -352,10 +349,8 @@ func (c *ignoreChecker) excludedBeforeMove(ctx context.Context, d, x string) (bo
 	if d != "." {
 		t = d + "/" + x
 	}
+	// 移していなければ o は空で、どちらの場所も空になって比べない
 	o := c.moved[t]
-	if o == "" {
-		return false, nil
-	}
 	for _, pr := range [][2]string{{c.movedRootDir(d, x, o), x}, {d, relTo(d, o)}} {
 		if pr[0] == "" || pr[1] == "" {
 			continue
