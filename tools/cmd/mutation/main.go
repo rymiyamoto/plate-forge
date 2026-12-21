@@ -1,0 +1,196 @@
+// make mutation・mutation-diff の中身。packages/core と tools/ の Go を gomu にかけ、
+// ファイルごとの点としきい値、門から外れるファイルが増えていないかを確かめる。
+// make でも手で流す go -C tools run でも tools/ で動くので、
+// tools/ の親をリポジトリの最上位として扱う
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+
+	"github.com/rymiyamoto/plate-forge/tools/internal/command"
+	"github.com/rymiyamoto/plate-forge/tools/internal/repo"
+	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
+)
+
+func main() {
+	// 止められても一時の場所を消してから終わるよう、シグナルで ctx を取り消して手順の外へ戻す
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	home, _ := os.UserHomeDir()
+	code := cli(ctx, os.Args, os.Stdout, os.Stderr, deps{
+		getwd:    os.Getwd,
+		getenv:   os.Getenv,
+		home:     home,
+		lookPath: exec.LookPath,
+		// gomu の中の git も含め、hook から渡る GIT_DIR などで別のリポジトリを読まないよう、子にはすべて渡さない
+		command:   command.New(command.WithoutGitEnv(os.Environ()), os.Stdout, os.Stderr),
+		mkdirTemp: os.MkdirTemp,
+	})
+	stop()
+	os.Exit(code)
+}
+
+// main から os のものを受け取るだけにして、端末の見分けや引数の扱いもテストで確かめられるようにする
+type deps struct {
+	getwd     func() (string, error)
+	getenv    func(string) string
+	home      string
+	lookPath  func(string) (string, error)
+	command   command.Func
+	mkdirTemp func(dir, pattern string) (string, error)
+}
+
+func cli(ctx context.Context, args []string, stdout, stderr *os.File, d deps) int {
+	decorated := ui.Decorated(ui.IsTerminal(stdout) && ui.IsTerminal(stderr), d.getenv)
+
+	return run(ctx, args[1:], d, ui.New(stdout, stderr, decorated), stdout, stderr)
+}
+
+const subDiff = "diff"
+
+// flag と同じく、使い方の誤りは 2 で終わる
+const exitUsage = 2
+
+const usageLine = "使い方: go -C tools run ./cmd/mutation <all|diff> [-go go]" +
+	"（ふだんは make mutation・make mutation-diff から呼ぶ。diff は環境変数 MUTATION_BASE で比べるコミットを渡す）\n"
+
+func parse(sub string, args []string, usage io.Writer) (string, int, bool) {
+	var goName string
+	fs := flag.NewFlagSet("mutation "+sub, flag.ContinueOnError)
+	fs.SetOutput(usage)
+	fs.Usage = func() {
+		_, _ = io.WriteString(usage, usageLine)
+		fs.PrintDefaults()
+	}
+	fs.StringVar(&goName, "go", "go", "go（Makefile の GO。絶対パスか PATH 上のコマンド名）")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return "", 0, false
+		}
+
+		return "", exitUsage, false
+	}
+	if fs.NArg() != 0 {
+		fs.Usage()
+
+		return "", exitUsage, false
+	}
+
+	return goName, 0, true
+}
+
+func run(ctx context.Context, args []string, d deps, p *ui.Printer, out, usage io.Writer) int {
+	if len(args) == 0 {
+		_, _ = io.WriteString(usage, usageLine)
+
+		return exitUsage
+	}
+	sub := args[0]
+	do, ok := map[string]func(*runner, context.Context) bool{
+		"all":   (*runner).all,
+		subDiff: (*runner).diff,
+	}[sub]
+	if !ok {
+		_, _ = fmt.Fprintf(usage, "知らない処理: %s\n%s", sub, usageLine)
+
+		return exitUsage
+	}
+	goName, code, ok := parse(sub, args[1:], usage)
+	if !ok {
+		return code
+	}
+	r, err := newRunner(ctx, d, p, out, goName)
+	if err != nil {
+		p.Fail(err.Error())
+
+		return 1
+	}
+	passed := r.withTemp(ctx, do)
+	// 手順の途中で止められると、どこで止まっても落ちたことにする
+	if ctx.Err() != nil {
+		p.Fail("止められた")
+
+		return 1
+	}
+	if !passed {
+		return 1
+	}
+
+	return 0
+}
+
+type runner struct {
+	root    string
+	goBin   string
+	getenv  func(string) string
+	command command.Func
+	mkdir   func(dir, pattern string) (string, error)
+	// テストで消せないときを作れるよう差し替える
+	removeAll func(string) error
+	p         *ui.Printer
+	// 手順の見出しでない説明（gomu のレポートや、数えなかったファイル）を書く先
+	out io.Writer
+	// withTemp で決める一時の場所と、そこに入れた gomu
+	tmp, gomu string
+}
+
+func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName string) (*runner, error) {
+	cwd, err := d.getwd()
+	if err != nil {
+		return nil, fmt.Errorf("今いるディレクトリを読めない: %w", err)
+	}
+	root, err := repo.Root(cwd)
+	if err != nil {
+		return nil, fmt.Errorf("最上位を決められない: %w", err)
+	}
+	goBin, err := command.Resolve(goName, d.home, d.lookPath)
+	if err != nil {
+		return nil, fmt.Errorf("GO: %w", err)
+	}
+	if err := command.CheckVersion(ctx, d.command, root, goBin, command.GoVersion()); err != nil {
+		return nil, fmt.Errorf("GO: %w", err)
+	}
+
+	return &runner{
+		root: root, goBin: goBin, getenv: d.getenv, command: d.command, mkdir: d.mkdirTemp, removeAll: os.RemoveAll,
+		p: p, out: out,
+	}, nil
+}
+
+// gomu（gomu_overlay_*）と go（go-build*）は TMPDIR に作業場所を作り、止められると残すので、
+// 一時の場所の下の t を TMPDIR にして、終わったら一時の場所ごと消す
+func (r *runner) withTemp(ctx context.Context, do func(*runner, context.Context) bool) bool {
+	tmp, err := r.mkdir("", "plate-forge-mutation-")
+	if err != nil {
+		r.p.Fail("一時の場所を作れない: " + err.Error())
+
+		return false
+	}
+	defer func() {
+		if err := r.removeAll(tmp); err != nil {
+			r.p.Fail("一時の場所を消せない: " + err.Error())
+		}
+	}()
+	if err := os.Mkdir(r.tmpDir(tmp), dirPerm); err != nil {
+		r.p.Fail("一時の場所を作れない: " + err.Error())
+
+		return false
+	}
+	r.tmp = tmp
+
+	return do(r, ctx)
+}
+
+func (*runner) tmpDir(tmp string) string { return filepath.Join(tmp, "t") }
+
+func (r *runner) tmpEnv() string { return "TMPDIR=" + r.tmpDir(r.tmp) }
+
+const dirPerm = 0o700

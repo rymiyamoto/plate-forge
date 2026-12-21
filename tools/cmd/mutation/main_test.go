@@ -1,0 +1,401 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/rymiyamoto/plate-forge/tools/internal/command"
+	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
+	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
+)
+
+func TestRunArgs(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		args     []string
+		getwdErr bool
+		notRoot  bool
+		wantCode int
+		// 使い方などの出力の始まり
+		wantOut string
+	}{
+		{name: "引数なし", wantCode: 2, wantOut: usageLine},
+		{name: "知らない処理", args: []string{"x"}, wantCode: 2, wantOut: "知らない処理: x\n" + usageLine},
+		{name: "フラグが先", args: []string{"-go", "go", "all"}, wantCode: 2, wantOut: "知らない処理: -go\n" + usageLine},
+		{name: "使い方", args: []string{"all", "-h"}, wantCode: 0, wantOut: usageLine + "  -go string\n"},
+		{
+			name: "知らないフラグ", args: []string{"diff", "-x"}, wantCode: 2,
+			wantOut: "flag provided but not defined: -x\n" + usageLine,
+		},
+		{name: "引数は取らない", args: []string{"all", "a"}, wantCode: 2, wantOut: usageLine},
+		{name: "空の引数も取らない", args: []string{"diff", ""}, wantCode: 2, wantOut: usageLine},
+		{name: "今いる場所を読めない", args: []string{"all"}, getwdErr: true, wantCode: 1,
+			wantOut: "NG 今いるディレクトリを読めない: not found\n"},
+		{name: "最上位でない", args: []string{"all"}, notRoot: true, wantCode: 1,
+			wantOut: "NG 最上位を決められない: リポジトリの最上位で実行する（make -C <repo>）: "},
+		{name: "空の go", args: []string{"all", "-go", ""}, wantCode: 1, wantOut: "NG GO: 空\n"},
+		{name: "相対パスの go", args: []string{"diff", "-go", "bin/go"}, wantCode: 1,
+			wantOut: "NG GO: 流す場所がリポジトリの最上位と違うので、絶対パスか PATH 上のコマンド名で渡す: bin/go\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, nil, nil)
+			d := f.deps()
+			if tt.getwdErr {
+				d.getwd = func() (string, error) { return "", commandtest.ErrNotFound }
+			}
+			if tt.notRoot {
+				d.getwd = func() (string, error) { return f.root, nil }
+			}
+			var out bytes.Buffer
+			code := run(t.Context(), tt.args, d, ui.New(&out, &out, false), &out, &out)
+			if code != tt.wantCode || !strings.HasPrefix(out.String(), tt.wantOut) || len(f.fake.Calls()) != 0 {
+				t.Errorf("run(%q) = %d, %q（%d 回呼んだ）, want %d で %q で始まる", tt.args, code, out.String(),
+					len(f.fake.Calls()), tt.wantCode, tt.wantOut)
+			}
+		})
+	}
+}
+
+func TestGoVersion(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		args    []string
+		replies map[string]reply
+		wantErr string
+	}{
+		{
+			name: "GO が go でない（GO=true）", args: []string{"all", "-go", "true"},
+			replies: map[string]reply{": /p/true version": {}},
+			wantErr: "NG GO: 版の出力の形が違う: /p/true version: \"\"\n",
+		},
+		{name: "GO が動かない", args: []string{"all"}, replies: map[string]reply{goVersion: {Err: commandtest.ErrExit}},
+			wantErr: "NG GO: 版を読めない: exit status 1\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := newFixture(t, tt.replies, nil).run(tt.args...)
+			if got.code != 1 || got.errOut != tt.wantErr || len(got.calls) != 1 {
+				t.Errorf("run(%q) = %d, %q, %q", tt.args, got.code, got.errOut, got.calls)
+			}
+		})
+	}
+}
+
+func TestAll(t *testing.T) {
+	t.Parallel()
+	core, tools := gomuKey("packages/core", " "+notIncremental), gomuKey("tools", " "+notIncremental)
+	effects := map[string]effect{
+		installKey: installEffect,
+		core:       reportEffect("packages/core", "core report\n"),
+		tools:      reportEffect("tools", "tools report\n"),
+	}
+	tests := []struct {
+		name      string
+		replies   map[string]reply
+		effects   map[string]effect
+		wantCalls []string
+		wantOut   string
+		wantErr   string
+		wantCode  int
+	}{
+		{
+			name: "通る", effects: effects,
+			wantCalls: []string{goVersion, installKey, testCoreKey, testToolsKey, core, tools},
+			wantOut: "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] OK gomu（packages/core）\n" +
+				"tools report\n[4/4] OK gomu（tools）\nOK ミューテーションテストの門を通った\n",
+		},
+		{
+			name: "gomu が落ちても残りを流す", effects: effects, replies: map[string]reply{core: {Err: commandtest.ErrExit}},
+			wantCalls: []string{goVersion, installKey, testCoreKey, testToolsKey, core, tools},
+			wantOut: "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] NG gomu（packages/core）\n" +
+				"tools report\n[4/4] OK gomu（tools）\n",
+			wantErr: "      exit status 1\nNG ミューテーションテストの門で落ちた\n", wantCode: 1,
+		},
+		{
+			name: "テストが落ちたら gomu は流さない", effects: effects, replies: map[string]reply{testToolsKey: {Err: commandtest.ErrExit}},
+			wantCalls: []string{goVersion, installKey, testCoreKey, testToolsKey},
+			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] NG " + testTitle + "\n",
+			wantErr:   "      tools: exit status 1\nNG テストが落ちたので gomu は流さない\n", wantCode: 1,
+		},
+		{
+			name: "gomu を入れられなければテストも流さない", replies: map[string]reply{installKey: {Err: commandtest.ErrExit}},
+			wantCalls: []string{goVersion, installKey},
+			wantOut:   "[1/4] NG " + installTitle + "\n",
+			wantErr:   "      exit status 1\nNG gomu を入れられないので止めた\n", wantCode: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, tt.replies, tt.effects)
+			got := f.run("all")
+			if got.code != tt.wantCode || got.out != tt.wantOut || got.errOut != tt.wantErr {
+				t.Errorf("run(all) = %d, 標準出力 %q, 標準エラー %q\nwant %d, %q, %q",
+					got.code, got.out, got.errOut, tt.wantCode, tt.wantOut, tt.wantErr)
+			}
+			checkList(t, "呼んだもの", got.calls, tt.wantCalls)
+			if _, err := os.Stat(filepath.Join(f.root, "tmp")); err == nil {
+				t.Error("一時の場所が残っている")
+			}
+		})
+	}
+}
+
+func TestDiff(t *testing.T) {
+	t.Parallel()
+	gitCalls := []string{revParse, lsBase, lsHead, diffKey}
+	ignoreFail := map[string]reply{renKey: {Err: commandtest.ErrExit}}
+	tests := []struct {
+		name string
+		// git diff の名前の一覧
+		names     string
+		replies   map[string]reply
+		effects   map[string]effect
+		wantCalls []string
+		wantOut   string
+		wantErr   string
+		wantCode  int
+	}{
+		{
+			name: "差分を読めない", replies: map[string]reply{revParse: {Err: commandtest.ErrExit}},
+			wantCalls: []string{goVersion, revParse},
+			wantErr:   "NG MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: main\n", wantCode: 1,
+		},
+		{
+			name: "外れるファイルを確かめられなければ gomu は流さない", names: "packages/core/x.go\x00", replies: ignoreFail,
+			effects:   map[string]effect{installKey: installEffect},
+			wantCalls: append(append([]string{goVersion}, gitCalls...), installKey, testCoreKey, testToolsKey, renKey),
+			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\n[3/4] NG " + ignoreTitle + "\n",
+			wantErr: "      MUTATION_BASE から HEAD への移動を読めない: exit status 1\n" +
+				"NG 門から外れるファイルが増えたので gomu は流さない\n",
+			wantCode: 1,
+		},
+		{
+			name: "テストが落ちたら外れるファイルも確かめない", names: "packages/core/x.go\x00",
+			replies:   map[string]reply{testCoreKey: {Err: commandtest.ErrExit}},
+			effects:   map[string]effect{installKey: installEffect},
+			wantCalls: append(append([]string{goVersion}, gitCalls...), installKey, testCoreKey, testToolsKey),
+			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] NG " + testTitle + "\n",
+			wantErr:   "      packages/core: exit status 1\nNG テストが落ちたので gomu は流さない\n", wantCode: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			all := map[string]reply{revParse: {Out: "abc\n"}, diffKey: {Out: tt.names}}
+			maps.Copy(all, tt.replies)
+			f := newFixture(t, all, tt.effects)
+			f.env["MUTATION_BASE"] = "main"
+			writeFile(t, filepath.Join(f.root, ".git"), "", 0o600)
+			got := f.run("diff")
+			if got.code != tt.wantCode || got.out != tt.wantOut || got.errOut != tt.wantErr {
+				t.Errorf("run(diff) = %d, 標準出力 %q, 標準エラー %q\nwant %d, %q, %q",
+					got.code, got.out, got.errOut, tt.wantCode, tt.wantOut, tt.wantErr)
+			}
+			checkList(t, "呼んだもの", got.calls, tt.wantCalls)
+		})
+	}
+}
+
+// gomu を流すところまでは、本物の git と偽物の gomu で確かめる
+func TestDiffRuns(t *testing.T) {
+	t.Parallel()
+	ok := func(d string) []func() (string, reply) { return lists(d, []string{"a.go"}, []string{"a.go"}, nil, nil) }
+	dryRuns := replies(append(append(ok("."), ok("packages/core")...), ok("tools")...)...)
+	tests := []struct {
+		name string
+		// HEAD で変えるファイル
+		head     map[string]string
+		replies  map[string]reply
+		effects  func(base string) map[string]effect
+		wantOut  []string
+		wantErr  string
+		wantCode int
+	}{
+		{
+			name: "差分のファイルとテストを変えたディレクトリを流す",
+			head: map[string]string{"packages/core/a.go": "package x // 1\n", "tools/b/b_test.go": "package b\n"},
+			effects: func(base string) map[string]effect {
+				return map[string]effect{
+					installKey:                             installEffect,
+					gomuKey(".", " --base-sha "+base):      reportEffect(".", "diff report\n"),
+					gomuKey("tools/b", " "+notIncremental): reportEffect("tools/b", "dir report\n"),
+				}
+			},
+			wantOut: []string{
+				"[3/5] OK " + ignoreTitle, "diff report", "[4/5] OK gomu（差分のファイル）", "dir report",
+				"[5/5] OK gomu（tools/b をディレクトリごと。テストか testdata か .gomuignore を変えた）",
+				"OK ミューテーションテストの門を通った",
+			},
+		},
+		{
+			name: "Go のファイルを変えていなければ流さない", head: map[string]string{"README.md": "x\n"},
+			effects: func(string) map[string]effect { return map[string]effect{installKey: installEffect} },
+			wantOut: []string{
+				"[3/3] OK " + ignoreTitle, "差分に変異の対象の Go ファイルがないので流さない", "OK ミューテーションテストの門を通った",
+			},
+		},
+		{
+			name: "対象が無くても落ちたら流さなかったとは言わない", head: map[string]string{"packages/core/a.go": "package x // 1\n"},
+			replies: map[string]reply{}, wantCode: 1,
+			effects: func(string) map[string]effect { return map[string]effect{installKey: installEffect} },
+			wantOut: []string{"[3/4] OK " + ignoreTitle, "[4/4] NG gomu（差分のファイル）"},
+			wantErr: "      exit status 1\nNG ミューテーションテストの門で落ちた\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, dryRuns, nil)
+			maps.Copy(f.fake.Replies, tt.replies)
+			git(t, f.root, "init", "-q")
+			base := commit(t, f.root, withMods(map[string]string{"packages/core/a.go": "package x\n"}))
+			commit(t, f.root, tt.head)
+			if tt.replies != nil {
+				f.fake.Replies[gomuKey(".", " --base-sha "+base)] = reply{Err: commandtest.ErrExit}
+			}
+			f.effects = tt.effects(base)
+			f.env["MUTATION_BASE"] = base
+			d := f.deps()
+			d.command = mixedCommand(command.New(gitEnv(), nil, nil), f)
+			var out, errOut bytes.Buffer
+			code := run(t.Context(), []string{"diff"}, d, ui.New(&out, &errOut, false), &out, &errOut)
+			lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+			if code != tt.wantCode || errOut.String() != tt.wantErr || len(lines) < len(tt.wantOut) ||
+				strings.Join(lines[len(lines)-len(tt.wantOut):], "\n") != strings.Join(tt.wantOut, "\n") {
+				t.Errorf("run(diff) = %d, 標準出力 %q, 標準エラー %q\nwant %d, %q で終わる, %q",
+					code, out.String(), errOut.String(), tt.wantCode, tt.wantOut, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestWithTemp(t *testing.T) {
+	t.Parallel()
+	t.Run("作れない", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t, nil, nil)
+		d := f.deps()
+		d.mkdirTemp = func(string, string) (string, error) { return "", commandtest.ErrNotFound }
+		var out bytes.Buffer
+		code := run(t.Context(), []string{"all"}, d, ui.New(&out, &out, false), &out, &out)
+		if code != 1 || out.String() != "NG 一時の場所を作れない: not found\n" {
+			t.Errorf("run() = %d, %q", code, out.String())
+		}
+	})
+	t.Run("下に作れない", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t, nil, nil)
+		d := f.deps()
+		d.mkdirTemp = func(string, string) (string, error) {
+			p := filepath.Join(f.root, "tmp")
+			writeFile(t, filepath.Join(p, "t"), "", 0o600)
+
+			return p, nil
+		}
+		var out bytes.Buffer
+		code := run(t.Context(), []string{"all"}, d, ui.New(&out, &out, false), &out, &out)
+		if code != 1 || !strings.HasPrefix(out.String(), "NG 一時の場所を作れない: ") {
+			t.Errorf("run() = %d, %q", code, out.String())
+		}
+		if _, err := os.Stat(filepath.Join(f.root, "tmp")); err == nil {
+			t.Error("一時の場所が残っている")
+		}
+	})
+	t.Run("消せない", func(t *testing.T) {
+		t.Parallel()
+		r, out := newFixture(t, nil, nil).runner()
+		tmp := filepath.Join(t.TempDir(), "tmp")
+		r.mkdir = func(string, string) (string, error) { return tmp, os.Mkdir(tmp, 0o700) }
+		var removed string
+		r.removeAll = func(p string) error {
+			removed = p
+
+			return commandtest.ErrNotFound
+		}
+		passed := r.withTemp(t.Context(), func(r *runner, _ context.Context) bool { return r.tmp == tmp })
+		if !passed || removed != tmp || out.String() != "NG 一時の場所を消せない: not found\n" {
+			t.Errorf("withTemp() = %v, %q を消した, %q", passed, removed, out.String())
+		}
+	})
+}
+
+// 止められたら、手順が通っても落ちたことにする
+func TestCanceled(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, nil, map[string]effect{installKey: installEffect})
+	ctx, cancel := context.WithCancel(t.Context())
+	d := f.deps()
+	d.command = func(c context.Context, call command.Call) (string, error) {
+		out, err := f.command(c, call)
+		if strings.HasSuffix(call.String(), "go test ./...") {
+			cancel()
+		}
+
+		return out, err
+	}
+	var out bytes.Buffer
+	code := run(ctx, []string{"all"}, d, ui.New(&out, &out, false), &out, &out)
+	if code != 1 || !strings.HasSuffix(out.String(), "NG 止められた\n") {
+		t.Errorf("run() = %d, %q", code, out.String())
+	}
+}
+
+// /dev/null は文字デバイスなので端末として扱われる。端末でないほうの一時ファイルに書かれたものを見る
+func TestCLI(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name           string
+		args           []string
+		terminalStdout bool
+		noColor        string
+		wantCode       int
+		want           string
+	}{
+		{name: "標準出力だけが端末なら飾らない", args: []string{"prog", "all", "-go", ""}, terminalStdout: true,
+			wantCode: 1, want: "NG GO: 空\n"},
+		{name: "最初の引数はプログラムの名前", args: []string{"prog", "-h"}, terminalStdout: true, wantCode: 2,
+			want: "知らない処理: -h\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			terminal, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = terminal.Close() })
+			plain, err := os.CreateTemp(t.TempDir(), "out")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = plain.Close() })
+			stdout, stderr := plain, terminal
+			if tt.terminalStdout {
+				stdout, stderr = terminal, plain
+			}
+			code := cli(t.Context(), tt.args, stdout, stderr, newFixture(t, nil, nil).deps())
+			if _, err = plain.Seek(0, io.SeekStart); err != nil {
+				t.Fatal(err)
+			}
+			got, err := io.ReadAll(plain)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if code != tt.wantCode || !strings.HasPrefix(string(got), tt.want) {
+				t.Errorf("cli(%q) = %d, %q, want %d で %q で始まる", tt.args, code, got, tt.wantCode, tt.want)
+			}
+		})
+	}
+}
