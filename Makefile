@@ -92,10 +92,13 @@ override no_link_under = r="$(2)" && q="$(1)" && \
 # 読み、パスも流した場所からの相対で比べるので、場所ごとに当たり方が変わる）。
 # 木は一時の index から checkout-index で取り出す。git archive は .gitattributes の export-ignore で
 # .gomuignore を落とせてしまい、比べる前に外れ方が変わるため。
-# 改行を含む名前の .gomuignore は ? に置き換わって base から取り出せず、そこで止まる。
 # .gomuignore がシンボリックリンクだと両側で同じものを読むので、通常のファイルでなければ止める。
+# 移したファイル（mutation_renames の対）は、base を流しても外れていたなら数えない。base は同じ場所で流すか、
+# モジュールの根を移したとき（移る前の根は HEAD に無く、移った先の根 packages/core は HEAD にあり base に無い）だけ、
+# 根からのパスが同じ移る前の場所で流す。
+# gomu は流した場所から上へたどって最初の .gomuignore だけを読むので、ほかの場所で流した結果では判断できない。
 # レビューで認めたときは環境変数 MUTATION_ALLOW_IGNORE=true で通す（CI は PR のラベルから渡す）。
-# mutation-diff の中で、$$tmp・$$gomu・$$base・$$list が決まってから使う
+# mutation-diff の中で、no_newline_names を通り、$$tmp・$$gomu・$$base・$$list と $$tmp/ren が決まってから使う
 override ignore_check = ( \
 	echo "HEAD で門から外れるファイル（.gomuignore・生成コード）が増えていないかを確かめる" && \
 	mkdir "$$tmp/h" "$$tmp/b" && GIT_INDEX_FILE="$$tmp/index" git read-tree HEAD && \
@@ -103,12 +106,14 @@ override ignore_check = ( \
 	GIT_INDEX_FILE="$$tmp/index" git checkout-index -a -f --prefix="$$tmp/b/" && \
 	mkdir "$$tmp/g" && GIT_INDEX_FILE="$$tmp/index.base" git read-tree "$$base" && \
 	GIT_INDEX_FILE="$$tmp/index.base" git checkout-index -a -f --prefix="$$tmp/g/" && \
+	mkdir "$$tmp/g0" && GIT_INDEX_FILE="$$tmp/index.base" git checkout-index -a -f --prefix="$$tmp/g0/" && \
+	find "$$tmp/g0" -name .gomuignore -type f -exec rm -f {} + && \
 	[ -f "$$tmp/h/packages/core/go.mod" ] && [ -f "$$tmp/b/packages/core/go.mod" ] && \
 	odd="$$(find "$$tmp/h" -name .gomuignore ! -type f)" && \
 	{ [ -z "$$odd" ] || { echo "HEAD の .gomuignore に通常のファイルでないものがある:" >&2; printf '%s\n' "$$odd" >&2; exit 1; }; } && \
 	find "$$tmp/b" -name .gomuignore -type f -exec rm -f {} + && \
 	git ls-tree -r -z "$$base" > "$$tmp/ls" && \
-	ign="$$(tr '\012\000' '?\012' < "$$tmp/ls" | \
+	ign="$$(tr '\000' '\012' < "$$tmp/ls" | \
 		awk '{ i = index($$0, "\t"); p = substr($$0, i + 1); if (p ~ /(^|\/)\.gomuignore$$/) print substr($$0, 1, 6) " " p }')" && \
 	nl="$$(printf '\nx')" && nl="$${nl%x}" && IFS="$$nl" && set -f && \
 	for e in $$ign; do \
@@ -119,6 +124,18 @@ override ignore_check = ( \
 		[ -d "$$tmp/b/$$d" ] || continue; \
 		git cat-file blob "$$base:$$p" > "$$tmp/b/$$p" || exit 1; \
 	done && \
+	mkdir "$$tmp/c" && : > "$$tmp/c/map" && \
+	base_lists() { \
+		k="$$(D="$$1" awk '{ i = index($$0, "\t"); if (substr($$0, i + 1) == ENVIRON["D"]) { print substr($$0, 1, i - 1); exit } }' "$$tmp/c/map")" || exit 1; \
+		[ -z "$$k" ] || return 0; \
+		k="$$(($$(wc -l < "$$tmp/c/map") + 1))"; \
+		$(call no_link_under,$$tmp/g,$$1); \
+		$(call no_link_under,$$tmp/g0,$$1); \
+		out="$$(cd "$$tmp/g0/$$1" && TMPDIR="$$tmp/t" "$$gomu" run . --dry-run --incremental=false --include-generated)" || exit 1; \
+		printf '%s\n' "$$out" | sed -n 's/ ([0-9]* mutants)$$//p' > "$$tmp/c/$$k.all" || exit 1; \
+		out="$$(cd "$$tmp/g/$$1" && TMPDIR="$$tmp/t" "$$gomu" run . --dry-run --incremental=false)" || exit 1; \
+		printf '%s\n' "$$out" | sed -n 's/ ([0-9]* mutants)$$//p' > "$$tmp/c/$$k.in" || exit 1; \
+		printf '%s\t%s\n' "$$k" "$$1" >> "$$tmp/c/map" || exit 1; } && \
 	bad= && \
 	for d in . packages/core $$(printf '%s\n' "$$list" | sed -n 's/^ignoredir //p'); do \
 		$(call no_link_under,$$tmp/h,$$d); \
@@ -135,10 +152,52 @@ override ignore_check = ( \
 		case "$$d" in .|packages/core) [ -s "$$tmp/b.files" ] || { echo "gomu --dry-run から $$d の対象を読めない" >&2; exit 1; } ;; esac; \
 		comm -23 "$$tmp/gi.files" "$$tmp/gn.files" > "$$tmp/gen.files" || exit 1; \
 		gone="$$(comm -13 "$$tmp/h.files" "$$tmp/b.files" | comm -23 - "$$tmp/gen.files")"; \
+		kept=; \
+		for x in $$gone; do \
+			case "$$d" in .) t="$$x" ;; *) t="$$d/$$x" ;; esac; \
+			o="$$(T="$$t" awk 'NR % 2 == 1 { o = $$0 } NR % 2 == 0 && $$0 == ENVIRON["T"] { print o; exit }' "$$tmp/ren")" || exit 1; \
+			db=; case "$$o" in "$$x") db=. ;; */"$$x") db="$${o%/"$$x"}" ;; esac; \
+			case "$$d" in .) mh=.; u= ;; packages/core) mh="$$d"; u= ;; packages/core/*) mh=packages/core; u="$${d\#packages/core/}" ;; *) db= ;; esac; \
+			mb="$$db"; \
+			[ -z "$$db" ] || [ -z "$$u" ] || case "$$db" in "$$u") mb=. ;; */"$$u") mb="$${db%/"$$u"}" ;; *) db= ;; esac; \
+			[ -z "$$db" ] || { [ -f "$$tmp/g/$$mb/go.mod" ] && [ ! -L "$$tmp/g/$$mb/go.mod" ] && \
+				[ ! -e "$$tmp/h/$$mb/go.mod" ] && [ ! -L "$$tmp/h/$$mb/go.mod" ] && \
+				[ -f "$$tmp/h/$$mh/go.mod" ] && [ ! -L "$$tmp/h/$$mh/go.mod" ] && \
+				[ ! -e "$$tmp/g/$$mh/go.mod" ] && [ ! -L "$$tmp/g/$$mh/go.mod" ]; } || db=; \
+			case "$$d" in .) rel="$$o" ;; *) case "$$o" in "$$d"/*) rel="$${o\#"$$d"/}" ;; *) rel= ;; esac ;; esac; \
+			ok=; \
+			for pr in "$$db$$nl$$x" "$$d$$nl$$rel"; do \
+				pd="$${pr%%"$$nl"*}"; pf="$${pr\#*"$$nl"}"; \
+				[ -n "$$o" ] && [ -n "$$pd" ] && [ -n "$$pf" ] || continue; \
+				base_lists "$$pd"; \
+				grep -Fxq -- "$$pf" "$$tmp/c/$$k.all" && ! grep -Fxq -- "$$pf" "$$tmp/c/$$k.in" && ok=1 && break; \
+			done; \
+			[ -z "$$ok" ] || { echo "$$t は base の $$o から移ったもので、base でも外れていたので数えない"; continue; }; \
+			kept="$$kept$$x$$nl"; \
+		done; \
+		gone="$${kept%"$$nl"}"; \
 		[ -z "$$gone" ] || { echo "HEAD で、$$d で流すときに門から外れるファイル（.gomuignore か生成コードの印）が増えた（外すならレビューで認めてから）:" >&2; \
 			printf '%s\n' "$$gone" >&2; bad=1; }; \
 	done && { [ -z "$$bad" ] || { [ "$${MUTATION_ALLOW_IGNORE:-}" = true ] && \
 		echo "MUTATION_ALLOW_IGNORE=true なので、レビューで認めたものとして続ける" >&2; }; } )
+
+# base から HEAD への移動（中身の 9 割以上が同じもの）を、$$tmp/ren に移動元・移動先の 2 行ずつで書く。
+# git の既定（5 割）より上げるのは、名前が同じだけの別のファイルを移したものと取り違えないため
+# （import の書き換えで 9 割を切ると対にならず、安全側に落ちる）。
+# 名前を 1 行に 1 つで書くので、no_newline_names の後で使う
+override mutation_renames = { { git diff -z --raw --no-abbrev -M90% --diff-filter=R "$$base" HEAD > "$$tmp/ren.z" && \
+	tr '\000' '\012' < "$$tmp/ren.z" | awk 'NR % 3 == 1 { if (NF != 5 || $$1 !~ /^:/ || $$5 !~ /^R[0-9]+$$/) exit 1; next } \
+		{ print } END { if (NR % 3) exit 1 }' > "$$tmp/ren"; } || \
+	{ echo "MUTATION_BASE から HEAD への移動を読めない" >&2; exit 1; }; }
+
+# 移動の対・base の .gomuignore の一覧・gomu --dry-run の出力は 1 行に 1 つの名前として読むので、
+# base か HEAD の木に改行を含む名前があると別のファイルと取り違える。そうなる前に止める。
+# BSD tr は UTF-8 のロケールで正しくないバイト列に当たると途中で止まるので、C ロケールで読む
+override no_newline_names = { for c in "$$base" HEAD; do \
+	git ls-tree -r -z --name-only "$$c" > "$$tmp/names" || { echo "$$c の木のファイル名を読めない" >&2; exit 1; }; \
+	LC_ALL=C tr -cd '\012' < "$$tmp/names" > "$$tmp/names.nl" || exit 1; \
+	[ ! -s "$$tmp/names.nl" ] || { echo "$$c の木に改行を含むファイル名があり、移動や門から外れたファイルを名前で突き合わせられない" >&2; exit 1; }; \
+	done; }
 
 # 守りの補助は引数や make -e で差し替えられないよう override にする
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
@@ -296,6 +355,8 @@ mutation-diff:
 		{ echo "MUTATION_BASE からの差分のファイルを読めない" >&2; exit 1; }; } && \
 	$(gomu_get) && \
 	$(test_core) && \
+	$(no_newline_names) && \
+	$(mutation_renames) && \
 	$(ignore_check) && \
 	{ rc=0; ran=; \
 		dirs="$$(printf '%s\n' "$$list" | sed -n 's/^dir //p' | sort)"; \
