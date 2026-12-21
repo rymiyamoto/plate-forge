@@ -38,8 +38,13 @@ func TestCheckLefthookKeys(t *testing.T) {
 		},
 		{
 			name:    "行で読むと違う値に見える",
-			content: "a: \"x\nmin_version: 2.3.3\n\"\n\"min_version\": 0.1.0\n",
-			want:    []string{"lefthook.yml の min_version を YAML として読むと \"0.1.0\" で、行で読んだ 2.3.3 と違う"},
+			content: "a: \"x\nmin_version: 2.3.3\n\"\n\"min_version\": 9.0.0\n",
+			want:    []string{"lefthook.yml の min_version を YAML として読むと \"9.0.0\" で、行で読んだ 2.3.3 と違う"},
+		},
+		{
+			name:    "YAML では min_version が 2 つ",
+			content: "min_version: 2.3.3\n\"min_version\": 2.3.3\n",
+			want:    []string{"YAML として読むと \"2.3.3 2.3.3\" で"},
 		},
 		{
 			name:    "YAML では min_version が無い",
@@ -86,11 +91,12 @@ func TestCheckLefthookFiles(t *testing.T) {
 			files: map[string]string{
 				"lefthook.yml": ok, ".lefthook.yml": ok, "lefthook.yaml": ok, ".config/lefthook.yml": ok,
 				"lefthook-local.yml": ok, ".lefthook-local.yaml": ok, ".config/lefthook-local.toml": ok,
-				"lefthook.json": "", "lefthook.jsonc": "", "Lefthook.yml": ok, "apps/web/lefthook.yml": ok,
+				"lefthook.json": "", "lefthook.jsonc": "", "Lefthook.yml": ok, "apps/web/lefthook.yml": ok, "x/lefthook.yml": ok,
 			},
 			want: []string{"lefthook.yml のほかに lefthook が読む設定ファイルがある:\n" + strings.Join([]string{
 				".config/lefthook-local.toml", ".config/lefthook.yml", ".lefthook-local.yaml", ".lefthook.yml",
 				"Lefthook.yml", "apps/web/lefthook.yml", "lefthook-local.yml", "lefthook.json", "lefthook.jsonc", "lefthook.yaml",
+				"x/lefthook.yml",
 			}, "\n")},
 		},
 		{

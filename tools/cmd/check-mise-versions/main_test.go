@@ -116,12 +116,16 @@ func TestRun(t *testing.T) {
 		{
 			name:     "tool-pin.sh が落とす mise.lock",
 			edit:     replaceIn("mise.lock", "sha256:6646f0fca41f", "sha256:6646f0fca41"),
-			wantCode: 1, wantOut: "[2/6] NG mise.lock の中身（tool-pin.sh）",
+			wantCode: 1,
+			wantOut: "[2/6] NG mise.lock の中身（tool-pin.sh）\n" +
+				"      mise.lock の go（linux-arm64）の checksum が sha256:<64 桁> でない",
 		},
 		{
 			name:     "lefthook-local.yml をコミットする",
 			edit:     addFile("lefthook-local.yml", "min_version: 0.1.0\n"),
-			wantCode: 1, wantOut: "[6/6] NG lefthook の設定ファイル",
+			wantCode: 1,
+			wantOut: "[6/6] NG lefthook の設定ファイル\n" +
+				"      lefthook.yml のほかに lefthook が読む設定ファイルがある:\n      lefthook-local.yml\nNG 1 個の検査で落ちた\n",
 		},
 		{
 			name: ".node-version が無い",
