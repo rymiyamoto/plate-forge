@@ -10,8 +10,6 @@ import (
 // tool-pin.sh で mise.toml の版を読むときの最初の引数
 const pinSeries = "series"
 
-const lefthookConfig = "lefthook.yml"
-
 var (
 	golangciMinorLine = regexp.MustCompile(`^override GOLANGCI_LINT_MINOR := ([0-9.]*)$`)
 	goLine            = regexp.MustCompile(`^go ([0-9][0-9.]*)$`)

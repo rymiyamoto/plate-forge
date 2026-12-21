@@ -1,7 +1,7 @@
 // CI は道具の版と sha256 を tool-pin.sh で mise.toml・mise.lock から読むので、
 // ここでは mise.toml の形、mise.lock の中身、mise が読むほかの設定ファイル、
-// workflow・Makefile での版の直書き、mise.toml の版を書き写したファイルとの整合を見る。
-// git の作業ツリーの中で動かし、最上位は git に聞く
+// workflow・Makefile での版の直書き、mise.toml の版を書き写したファイルとの整合、
+// lefthook の設定ファイルを見る。git の作業ツリーの中で動かし、最上位は git に聞く
 package main
 
 import (
@@ -32,6 +32,7 @@ func steps() []step {
 		{"mise が読むほかの設定ファイル", func(r *repo, _ string) []string { return checkOtherMiseFiles(r.files) }},
 		{"workflow・Makefile・go.mod での版の直書きと入れ方", func(r *repo, _ string) []string { return checkHardcoded(r) }},
 		{"mise.toml の版とほかのファイルの整合", func(r *repo, _ string) []string { return checkConsistency(r) }},
+		{"lefthook の設定ファイル", func(r *repo, _ string) []string { return checkLefthookFiles(r) }},
 	}
 }
 

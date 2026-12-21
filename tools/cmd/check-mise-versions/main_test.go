@@ -92,6 +92,13 @@ func replaceIn(name, old, replacement string) func(t *testing.T, dir *os.Root) {
 	}
 }
 
+func addFile(name, content string) func(t *testing.T, dir *os.Root) {
+	return func(t *testing.T, dir *os.Root) {
+		t.Helper()
+		writeFile(t, dir, name, content)
+	}
+}
+
 func TestRun(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -103,7 +110,7 @@ func TestRun(t *testing.T) {
 		wantOut  string
 	}{
 		{name: "今のリポジトリは通る", wantCode: 0, wantOut: "OK mise.toml・mise.lock と CI の道具の入れ方は揃っている"},
-		{name: "下の階層から流しても最上位を見る", sub: "tools", wantCode: 0, wantOut: "[5/5] OK mise.toml の版とほかのファイルの整合"},
+		{name: "下の階層から流しても最上位を見る", sub: "tools", wantCode: 0, wantOut: "[6/6] OK lefthook の設定ファイル"},
 		{
 			name:     "mise.lock の checksum を変える",
 			edit:     replaceIn("mise.lock", "sha256:6646f0fca41f", "sha256:6646f0fca41"),
@@ -118,6 +125,11 @@ func TestRun(t *testing.T) {
 			name:     "mise.toml の版と mise.lock が合わない",
 			edit:     replaceIn("mise.toml", "jq = \"1.8.2\"", "jq = \"1.8.3\""),
 			wantCode: 1, wantOut: "mise.lock の jq 1.8.2 が mise.toml の 1.8.3 と合わない",
+		},
+		{
+			name:     "lefthook-local.yml をコミットする",
+			edit:     addFile("lefthook-local.yml", "min_version: 0.1.0\n"),
+			wantCode: 1, wantOut: "[6/6] NG lefthook の設定ファイル",
 		},
 		{
 			name: ".node-version が無い",
