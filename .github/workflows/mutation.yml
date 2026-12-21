@@ -6,6 +6,8 @@ on:
     types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
       - 'packages/core/**'
+      # 門の道具（tools/cmd/mutation）も、tools/ の Go も門に掛けるので見る
+      - 'tools/**'
       - 'Makefile'
       # 外すファイルを変えると門に掛かるファイルが変わるので、packages/core の外の .gomuignore も見る
       - '.gomuignore'
