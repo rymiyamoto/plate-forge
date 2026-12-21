@@ -56,7 +56,10 @@ const waitDelay = 10 * time.Second
 // 子は道具と同じプロセスグループで起こし、端末の Ctrl-C などはこれまでどおり子にも届かせる。
 // 道具だけにシグナルが来て ctx が取り消されたときは、子に SIGINT を送る。go は SIGINT なら
 // 作業場所（$TMPDIR/go-build*）を消してから終わるが、SIGTERM では消さずに終わるため。
-// gomu はシグナルを扱わず自分の子へ伝えないので、gomu の中の go test は走り切るまで残る
+// ただし go は SIGINT を test バイナリや compile に伝えず終わるのを待つので、それらが waitDelay の
+// うちに終わらなければ go は SIGKILL され、作業場所（go-build*・test バイナリ）は残る。
+// gomu はシグナルを扱わず自分の子へ伝えないので、SIGINT で gomu が終わると、
+// gomu の中の go test は孤児になって走り切るまで残りうる
 func New(environ []string, stdout, stderr io.Writer) Func {
 	return newFunc(environ, stdout, stderr, waitDelay)
 }
