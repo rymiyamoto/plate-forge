@@ -174,76 +174,32 @@ override fresh = newer="$$(find packages/core \( -type d -o \( -name '*.go' ! -n
 
 lint: fmt vet golangci
 
-# go.mod による toolchain の切り替えに揃えるため、それぞれのモジュールの中で調べた GOROOT の gofmt を使う
+# Go の検査は tools/ の Go に書いている（tools/cmd/gocheck）。
+# 道具は PATH の go で動かし、GO はフラグで渡す（GO で動かすと、GO=true のようなものでは何も確かめずに通る）。
+# 値は単一引用符で囲んで 1 つの引数として渡す（中の ' は '\'' に置き換える）
+override sq = '$(subst ','\'',$(1))'
+override GOCHECK = go -C tools run ./cmd/gocheck
+
 fmt:
 	$(call require,GO)
-	$(IN_ROOT)
-	$(call have,$(GO))
-	for d in packages/core tools; do \
-		gofmt="$$(cd "./$$d" && $(GO) env GOROOT)/bin/gofmt" && \
-		out="$$(cd "./$$d" && "$$gofmt" -l .)" && \
-		{ [ -z "$$out" ] || { echo "gofmt にかけていないファイルがある（$$d）:" >&2; echo "$$out" >&2; exit 1; }; } || exit 1; \
-	done
+	$(GOCHECK) fmt -go $(call sq,$(GO))
 
-# 環境変数の GOOS・GOARCH を引き継ぐと最初の回も js/wasm 向けになるので、手元の OS・CPU を明示する
-override NATIVE_ENV = goos="$$(cd ./packages/core && $(GO) env GOHOSTOS)" && goarch="$$(cd ./packages/core && $(GO) env GOHOSTARCH)"
-
-# コアは WASM にもするので、js/wasm 向けでも vet する。tools/ は手元と CI で動かすだけなので手元の向けだけ
 vet:
 	$(call require,GO)
-	$(IN_ROOT)
-	$(call have,$(GO))
-	$(NATIVE_ENV) && cd ./packages/core && GOOS="$$goos" GOARCH="$$goarch" $(GO) vet ./...
-	cd ./packages/core && GOOS=js GOARCH=wasm $(GO) vet ./...
-	$(NATIVE_ENV) && cd ./tools && GOOS="$$goos" GOARCH="$$goarch" $(GO) vet ./...
+	$(GOCHECK) vet -go $(call sq,$(GO))
 
-# vet と同じく js/wasm 向けでも調べる。設定は上の階層から探させず、リポジトリのものに決める。
-# run は設定のキーの綴り違いを黙って読み飛ばすので、先に config verify で止める。
-# 版を確かめたものと同じものを流すよう、最初に絶対パスに決める（相対パスになったら止める）。
-# 空白を含むパスのため引用符で囲むので、シェルがしない先頭の ~/ の展開はここでする
-# 版は数字と . だけの 1 行で比べる（* は改行にも合うので、後ろに別の行が続く出力も通ってしまう）
-# golangci-lint は GO でなく PATH の go を呼ぶので、GO を変えたときは PATH の go と同じものか確かめる
 golangci:
 	$(call require,GO)
 	$(call require,GOLANGCI_LINT)
-	$(IN_ROOT)
-	$(call have,$(GO))
-	gl="$(GOLANGCI_LINT)"; case "$$gl" in "~/"*) gl="$$HOME/$${gl#"~/"}" ;; esac; \
-	gl="$$(command -v "$$gl")" || \
-		{ echo "golangci-lint が見つからない: $(GOLANGCI_LINT)" >&2; exit 1; }; \
-	case "$$gl" in /*) ;; *) \
-		echo "golangci-lint は packages/core に移ってから動かすので、絶対パスか PATH 上のコマンド名で渡す: $$gl" >&2; exit 1 ;; \
-	esac; \
-	if [ "$(GO)" != go ]; then \
-		a="$(GO)" && case "$$a" in "~/"*) a="$$HOME/$${a#"~/"}" ;; esac && \
-		a="$$(command -v "$$a")" && a="$$(realpath "$$a")" && \
-		b="$$(command -v go)" && b="$$(realpath "$$b")" && [ "$$a" = "$$b" ] || \
-		{ echo "golangci-lint は PATH の go を使うので、GO と PATH の go を揃える: $(GO)" >&2; exit 1; }; \
-	fi; \
-	v="$$(cd ./packages/core && "$$gl" version --short)" || \
-		{ echo "golangci-lint を動かせない: $$gl" >&2; exit 1; }; \
-	case "$$v" in *[!0-9.]*) v_ok= ;; $(GOLANGCI_LINT_MINOR).*) v_ok=1 ;; *) v_ok= ;; esac; \
-	[ -n "$$v_ok" ] || \
-		{ echo "golangci-lint は $(GOLANGCI_LINT_MINOR).x を使う（いまは $$v）: $$gl" >&2; exit 1; }; \
-	(cd ./packages/core && "$$gl" config verify --config ../../.golangci.yml) && \
-	$(NATIVE_ENV) && \
-	(cd ./packages/core && GOOS="$$goos" GOARCH="$$goarch" "$$gl" run --config ../../.golangci.yml ./...) && \
-	(cd ./packages/core && GOOS=js GOARCH=wasm "$$gl" run --config ../../.golangci.yml ./...) && \
-	(cd ./tools && GOOS="$$goos" GOARCH="$$goarch" "$$gl" run --config ../.golangci.yml ./...)
+	$(GOCHECK) golangci -go $(call sq,$(GO)) -golangci-lint $(call sq,$(GOLANGCI_LINT)) -golangci-minor $(GOLANGCI_LINT_MINOR)
 
-# タグの無いファイルが main パッケージに混ざると、vet は通ってもネイティブのビルドが壊れる
 go-build:
 	$(call require,GO)
-	$(IN_ROOT)
-	$(call have,$(GO))
-	$(NATIVE_ENV) && cd ./packages/core && GOOS="$$goos" GOARCH="$$goarch" $(GO) build ./...
+	$(GOCHECK) build -go $(call sq,$(GO))
 
 test:
 	$(call require,GO)
-	$(IN_ROOT)
-	$(call have,$(GO))
-	cd ./packages/core && $(GO) test $(GO_TEST_FLAGS) ./...
-	cd ./tools && $(GO) test $(GO_TEST_FLAGS) ./...
+	$(GOCHECK) test -go $(call sq,$(GO)) -test-flags $(call sq,$(GO_TEST_FLAGS))
 
 mutation:
 	$(call require,GO)
