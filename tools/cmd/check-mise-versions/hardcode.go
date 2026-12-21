@@ -33,7 +33,7 @@ var (
 	toolchainLocal = regexp.MustCompile(`gotoolchai[n]=local`)
 	// Go は []string{"…"} の要素 1 つだけ（wasmtool の Env）。} の後ろは、カンマと空白で次のフィールドに
 	// 続くか、カンマがあってもなくても空白だけで行末
-	goLocalBefore = regexp.MustCompile(`\{"$`)
+	goLocalBefore = regexp.MustCompile(`\[\]string\{"$`)
 	goLocalAfter  = regexp.MustCompile(`^"\}(,[ \t]|,?[ \t]*\r?$)`)
 	// シェルは引用符なしで、前は行頭か空白、後ろは空白と英字で始まるコマンドか、空白だけで行末
 	shellLocalBefore = regexp.MustCompile(`(^|[ \t])$`)
@@ -47,7 +47,6 @@ var (
 
 const sha256HexLen = 64
 
-// 前後の続きの両方が当てはまるときだけ通す
 type localForm struct{ before, after *regexp.Regexp }
 
 // GNU make が最上位で探す名前
@@ -75,9 +74,12 @@ func hardcodeReason(file, line string) string {
 	}
 	l := inline.ReplaceAllString(strings.ToLower(line), "")
 	reason := pinReason(l)
-	// Makefile には setup-go・setup-node が無いので、入れ方は CI のファイルと Go のコードだけ見る
+	if otherInstall.MatchString(withoutToolchainLocal(l, local)) {
+		reason = "tool-pin.sh を通さない入れ方"
+	}
+	// Makefile では setup-go・setup-node を使わないので、そのキーは CI のファイルと Go のコードだけ見る
 	if !slices.Contains(makefiles(), file) {
-		if r := installReason(l, local); r != "" {
+		if r := setupReason(l); r != "" {
 			reason = r
 		}
 	}
@@ -104,11 +106,8 @@ func pinReason(l string) string {
 	return reason
 }
 
-func installReason(l string, local localForm) string {
+func setupReason(l string) string {
 	reason := ""
-	if otherInstall.MatchString(withoutToolchainLocal(l, local)) {
-		reason = "tool-pin.sh を通さない入れ方"
-	}
 	if goVersionKey.MatchString(l) && !goVersionFromStep.MatchString(l) {
 		reason = "go-version は mise.toml から読んだ steps の出力か go-version-file で渡す"
 	}

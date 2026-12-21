@@ -42,9 +42,21 @@ func TestHardcodeReason(t *testing.T) {
 		{name: "go install", line: "go install github.com/x/golangci-lint@v2", want: reasonInstall},
 		{name: "action", line: "uses: golangci/golangci-lint-action@v9", want: reasonInstall},
 		{name: "GOTOOLCHAIN", line: "  GOTOOLCHAIN: go1.27.0", want: reasonInstall},
-		{name: "Makefile の GOTOOLCHAIN は通す", line: "\tGOTOOLCHAIN=auto $(TINYGO) build", file: "Makefile", want: ""},
-		{name: "makefile の GOTOOLCHAIN は通す", line: "\tGOTOOLCHAIN=auto x", file: "makefile", want: ""},
-		{name: "GNUmakefile の GOTOOLCHAIN は通す", line: "\tGOTOOLCHAIN=auto x", file: "GNUmakefile", want: ""},
+		{
+			name: "Makefile の GOTOOLCHAIN=auto は落とす", line: "\tGOTOOLCHAIN=auto $(TINYGO) build", file: "Makefile",
+			want: reasonInstall,
+		},
+		{name: "makefile の GOTOOLCHAIN は落とす", line: "\tGOTOOLCHAIN=auto x", file: "makefile", want: reasonInstall},
+		{name: "GNUmakefile の GOTOOLCHAIN は落とす", line: "\tGOTOOLCHAIN=auto x", file: "GNUmakefile", want: reasonInstall},
+		{
+			name: "Makefile の export GOTOOLCHAIN は落とす", line: "export GOTOOLCHAIN := auto", file: "Makefile",
+			want: reasonInstall,
+		},
+		{name: "Makefile の GOTOOLCHAIN=local は通す", line: "\tGOTOOLCHAIN=local go build", file: "Makefile", want: ""},
+		{
+			name: "Makefile の go install は落とす", line: "\tgo install github.com/x/golangci-lint@v2", file: "Makefile",
+			want: reasonInstall,
+		},
 		{
 			name: "下の階層の Makefile の GOTOOLCHAIN は落とす", line: "\tGOTOOLCHAIN=auto x", file: "apps/Makefile",
 			want: reasonInstall,
@@ -92,6 +104,11 @@ func TestHardcodeReason(t *testing.T) {
 		{
 			name: "Go の strings.Join でつなぐ", line: "\te := strings.Join([]string{\"GOTOOLCHAIN=local\", \"+auto\"}, \"\")",
 			file: "tools/a.go", want: reasonInstall,
+		},
+		{name: "Go の []string でない型は落とす", line: "\te := X{\"GOTOOLCHAIN=local\"}", file: "tools/a.go", want: reasonInstall},
+		{
+			name: "Go の map は落とす", line: "\te := map[string]bool{\"GOTOOLCHAIN=local\"}", file: "tools/a.go",
+			want: reasonInstall,
 		},
 		{name: "Go の文字列だけは落とす", line: "\te := \"GOTOOLCHAIN=local\"", file: "tools/a.go", want: reasonInstall},
 		{name: "Go の文字列の後ろがカンマ", line: "\tenv(\"GOTOOLCHAIN=local\", x)", file: "tools/a.go", want: reasonInstall},
