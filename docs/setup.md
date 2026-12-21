@@ -2,7 +2,7 @@
 
 ## 必要なもの
 
-[mise](https://mise.jdx.dev/) 2026.11.15 以上（mise.lock の lockfile_version 5 と `locked` のため。mise.toml の `min_version` で止まる）、GNU Make。Go 1.27 系（go.mod が 1.26、TinyGo 0.42 が 1.27 まで）、TinyGo 0.42.0、Node.js 26、golangci-lint 2.16.0、jq 1.8.2、lefthook 2.3.3 は mise で入れる。
+[mise](https://mise.jdx.dev/) 2026.11.15 以上（mise.lock の lockfile_version 5 と `locked` のため。mise.toml の `min_version` で止まる）、GNU Make。Go 1.27 系（go.mod が 1.26、TinyGo 0.42 が 1.27 まで）、TinyGo 0.42.0、Node.js 26、golangci-lint 2.16.0、lefthook 2.3.3 は mise で入れる。
 TinyGo は[技術選定](tech-selection.md)で挙動を確かめた 0.42.0 にそろえている（上げるときは確かめ直す）。
 
 ```sh
