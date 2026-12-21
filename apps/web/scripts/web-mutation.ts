@@ -188,6 +188,9 @@ function runStryker(
 // Stryker を流す手順の数（前のレポートを消す・Stryker・ファイルごとの点）
 const stryker = 3;
 
+// 差分を読む手順の数（MUTATION_BASE の解決・分かれ目・差分のファイル）
+const diffSteps = 3;
+
 // 無いとき（ENOENT）と途中が通常のファイルのとき（ENOTDIR）はファイルとしては無い。ほかの失敗
 // （EACCES・ELOOP など）を無いとみなすと差分のファイルが黙って抜けるので、投げて止める
 function isFileAt(p: string): boolean {
@@ -219,8 +222,7 @@ export function main(args: string[], d: Deps): number {
     d.printer.fail("MUTATION_BASE が空");
     return 1;
   }
-  // 差分を読む 3 つと Stryker を流す 3 つを通しで数える
-  const steps = d.printer.steps(3 + stryker);
+  const steps = d.printer.steps(diffSteps + stryker);
   const changed = changedFiles(base, d.git, steps);
   if (changed === undefined) {
     return 1;
@@ -240,7 +242,7 @@ export function main(args: string[], d: Deps): number {
     case "none": {
       // 途中で落ちたように見えないよう、省いた手順を言う
       d.printer.succeed(
-        "差分に変異の対象の web のファイルがないので、残りの手順（4〜6: Stryker）は流さない",
+        `差分に変異の対象の web のファイルがないので、残りの手順（${diffSteps + 1}〜${diffSteps + stryker}: Stryker）は流さない`,
       );
       return 0;
     }
