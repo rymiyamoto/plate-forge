@@ -6,7 +6,6 @@ on:
     types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
       - 'packages/core/**'
-      - 'tools/**'
       - 'Makefile'
       # 外すファイルを変えると門に掛かるファイルが変わるので、packages/core の外の .gomuignore も見る
       - '.gomuignore'
