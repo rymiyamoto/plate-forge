@@ -1,0 +1,103 @@
+package command
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+type Call struct {
+	Dir string
+	// 引き継いだ環境の後ろに足す。同じ名前があればこちらが勝つ（[exec.Cmd] の Env は後ろの値を使う）
+	Env  []string
+	Name string
+	Args []string
+	// true なら出力を受け取らず、その場で端末へ流す（go vet や TinyGo の長い出力を見せるため）
+	Stream bool
+}
+
+func (c Call) String() string {
+	return strings.Join(append([]string{c.Name}, c.Args...), " ")
+}
+
+// go・golangci-lint・tinygo・node を起こすところ。テストでは偽物に差し替えて、変異ごとに
+// 数十のプロセスを起こさないようにする。Stream でないときは標準出力を返す
+type Func func(ctx context.Context, c Call) (string, error)
+
+// 落ちた理由は標準エラーに出るので、受け取っていればそれを「exit status 1」より先に見せる
+type Error struct {
+	Stderr string
+	Err    error
+}
+
+func (e *Error) Error() string {
+	if e.Stderr != "" {
+		return e.Stderr
+	}
+
+	return e.Err.Error()
+}
+
+func (e *Error) Unwrap() error { return e.Err }
+
+// make から受け継いだ環境はそのまま渡す（GOFLAGS・GOPATH などは手元の go の設定として効かせる）
+func New(environ []string, stdout, stderr io.Writer) Func {
+	return func(ctx context.Context, c Call) (string, error) {
+		cmd := exec.CommandContext(ctx, c.Name, c.Args...)
+		cmd.Dir = c.Dir
+		// nil のままだと親の環境をそのまま使うので、空でも空のまま渡す
+		cmd.Env = append([]string{}, slices.Concat(environ, c.Env)...)
+		var out, errOut bytes.Buffer
+		if c.Stream {
+			cmd.Stdout, cmd.Stderr = stdout, stderr
+		} else {
+			cmd.Stdout, cmd.Stderr = &out, &errOut
+		}
+		if err := cmd.Run(); err != nil {
+			return "", &Error{Stderr: strings.TrimSpace(errOut.String()), Err: fmt.Errorf("%s: %w", c, err)}
+		}
+
+		return out.String(), nil
+	}
+}
+
+var (
+	errEmpty    = errors.New("空")
+	errRelative = errors.New("流す場所がリポジトリの最上位と違うので、絶対パスか PATH 上のコマンド名で渡す")
+	errNotFound = errors.New("見つからない")
+)
+
+// make の変数で渡した道具を絶対パスに決める。make のシェルは引用符なしの先頭の ~/ を展開していたので、
+// それだけはここで展開する。道具は packages/core などに移ってから流すので、相対パスは受けない
+func Resolve(name, home string, lookPath func(string) (string, error)) (string, error) {
+	if name == "" {
+		return "", errEmpty
+	}
+	if rest, ok := strings.CutPrefix(name, "~/"); ok {
+		name = filepath.Join(home, rest)
+	}
+	if strings.Contains(name, "/") && !filepath.IsAbs(name) {
+		return "", fmt.Errorf("%w: %s", errRelative, name)
+	}
+	p, err := lookPath(name)
+	if err != nil {
+		return "", fmt.Errorf("%w: %s: %w", errNotFound, name, err)
+	}
+	// PATH に相対の場所があると、そこから見つけたものは相対パスのまま返る
+	if !filepath.IsAbs(p) {
+		return "", fmt.Errorf("%w: %s", errRelative, p)
+	}
+
+	return p, nil
+}
+
+// 「a\nb\n」のような出力の末尾の改行だけを落とす（シェルの $(...) と同じ）
+func TrimOutput(s string) string {
+	return strings.TrimRight(s, "\n")
+}
