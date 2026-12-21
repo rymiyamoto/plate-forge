@@ -142,16 +142,18 @@ describe(main, () => {
     },
   );
 
-  // Makefile の dev のレシピから終了コードで分ける所を取り出し、dev-install.ts と make を偽物にして流す
+  // Makefile の dev のレシピから終了コードで分ける所を取り出し、dev-install.ts と make を偽物にして流す。
+  // 偽物の make は web-install のときだけ install で終わる
   it.each([
-    { code: 0, status: 0, out: "make web-dev\n" },
-    { code: 1, status: 1, out: "" },
-    { code: 2, status: 2, out: "" },
-    { code: exitStale, status: 0, out: "make web-install\nmake web-dev\n" },
-    { code: 4, status: 4, out: "" },
+    { code: 0, install: 0, status: 0, out: "make web-dev\n" },
+    { code: 1, install: 0, status: 1, out: "" },
+    { code: 2, install: 0, status: 2, out: "" },
+    { code: exitStale, install: 0, status: 0, out: "make web-install\nmake web-dev\n" },
+    { code: exitStale, install: 5, status: 5, out: "make web-install\n" },
+    { code: 4, install: 0, status: 4, out: "" },
   ])(
-    "Makefile の dev は、dev-install.ts が $code で終わると $status で終わり、$out を流す",
-    ({ code, status, out }) => {
+    "Makefile の dev は、dev-install.ts が $code で、web-install が $install で終わると $status で終わり、$out を流す",
+    ({ code, install, status, out }) => {
       const recipe =
         /^dev:\n(?<body>(?:\t.*\n)+)/mu.exec(readRepoFile("Makefile"))?.groups?.body ?? "";
       const joined = recipe.replaceAll("\\\n\t", " ");
@@ -159,11 +161,13 @@ describe(main, () => {
       expect(branch).toContain("$(NODE) apps/web/scripts/dev-install.ts");
       const sh = branch
         .replace("$(NODE) apps/web/scripts/dev-install.ts", "node_dev_install")
-        .replaceAll("$(MAKE)", "echo make")
+        .replaceAll("$(MAKE)", "fake_make")
         .replaceAll("$$", "$");
-      const r = spawnSync("/bin/sh", ["-c", `node_dev_install() { return ${code}; }; ${sh}`], {
-        encoding: "utf8",
-      });
+      const fakes = [
+        `node_dev_install() { return ${code}; }`,
+        `fake_make() { echo make "$1"; [ "$1" != web-install ] || return ${install}; }`,
+      ].join("; ");
+      const r = spawnSync("/bin/sh", ["-c", `${fakes}; ${sh}`], { encoding: "utf8" });
       expect({ status: r.status, out: r.stdout }).toStrictEqual({ status, out });
     },
   );
