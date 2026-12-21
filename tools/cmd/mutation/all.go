@@ -37,16 +37,23 @@ func (r *runner) all(ctx context.Context) bool {
 	}
 	failed := 0
 	for _, m := range modules() {
+		if ctx.Err() != nil {
+			break
+		}
 		_, problems := r.gomuIn(ctx, m, notIncremental)
 		if !progress.Report("gomu（"+m+"）", problems) {
 			failed++
 		}
 	}
 
-	return r.finish(failed)
+	return r.finish(ctx, failed)
 }
 
-func (r *runner) finish(failed int) bool {
+// 止められたら、落ちた数でなく止められたことを run が出すので、ここでは何も出さない
+func (r *runner) finish(ctx context.Context, failed int) bool {
+	if ctx.Err() != nil {
+		return false
+	}
 	if failed > 0 {
 		r.p.Fail("ミューテーションテストの門で落ちた")
 

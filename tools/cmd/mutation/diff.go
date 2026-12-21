@@ -39,17 +39,20 @@ func (r *runner) diff(ctx context.Context) bool {
 	}
 	failed, ran := 0, false
 	for _, g := range runs {
+		if ctx.Err() != nil {
+			break
+		}
 		wrote, problems := r.gomuIn(ctx, g.rel, g.flags...)
 		ran = ran || wrote
 		if !progress.Report(g.title, problems) {
 			failed++
 		}
 	}
-	if !ran && failed == 0 {
+	if !ran && failed == 0 && ctx.Err() == nil {
 		_, _ = fmt.Fprintln(r.out, "差分に変異の対象の Go ファイルがないので流さない")
 	}
 
-	return r.finish(failed)
+	return r.finish(ctx, failed)
 }
 
 var (

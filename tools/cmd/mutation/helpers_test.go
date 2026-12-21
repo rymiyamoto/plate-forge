@@ -78,6 +78,9 @@ type fixture struct {
 	fake    *commandtest.Fake
 	effects map[string]effect
 	env     map[string]string
+	// この呼び出しを答えたあとに cancel を呼ぶ（止められたことにする）
+	cancelAt string
+	cancel   context.CancelFunc
 }
 
 // 既定の go の版だけを答えに入れておく
@@ -99,6 +102,9 @@ func (f *fixture) command(ctx context.Context, c command.Call) (string, error) {
 	key := calls[len(calls)-1]
 	if e := f.effects[key]; e != nil {
 		e(f.t, f.root)
+	}
+	if key == f.cancelAt {
+		f.cancel()
 	}
 	r := f.fake.Replies[key]
 
@@ -129,9 +135,18 @@ type result struct {
 func (f *fixture) run(args ...string) result {
 	f.t.Helper()
 	var out, errOut bytes.Buffer
-	code := run(f.t.Context(), args, f.deps(), ui.New(&out, &errOut, false), &out, &errOut)
+	code := run(f.context(), args, f.deps(), ui.New(&out, &errOut, false), &out, &errOut)
 
 	return result{code: code, out: out.String(), errOut: errOut.String(), calls: f.fake.Calls()}
+}
+
+// cancelAt の呼び出しで取り消される ctx
+func (f *fixture) context() context.Context {
+	ctx, cancel := context.WithCancel(f.t.Context())
+	f.t.Cleanup(cancel)
+	f.cancel = cancel
+
+	return ctx
 }
 
 // 一時の場所を作ったあとの runner（withTemp を通さずに手順を 1 つずつ確かめる）

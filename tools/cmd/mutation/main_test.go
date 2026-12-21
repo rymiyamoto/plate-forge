@@ -101,9 +101,11 @@ func TestAll(t *testing.T) {
 		tools:      reportEffect("tools", "tools report\n"),
 	}
 	tests := []struct {
-		name      string
-		replies   map[string]reply
-		effects   map[string]effect
+		name    string
+		replies map[string]reply
+		effects map[string]effect
+		// この呼び出しの最中に止められたことにする（空なら止めない）
+		cancelAt  string
 		wantCalls []string
 		wantOut   string
 		wantErr   string
@@ -129,6 +131,26 @@ func TestAll(t *testing.T) {
 			wantErr:   "      tools: exit status 1\nNG テストが落ちたので gomu は流さない\n", wantCode: 1,
 		},
 		{
+			name: "1 つ目の gomu で止められたら残りを流さない", effects: effects, cancelAt: core,
+			wantCalls: []string{goVersion, installKey, testCoreKey, testToolsKey, core},
+			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] OK gomu（packages/core）\n",
+			wantErr:   "NG 止められた\n", wantCode: 1,
+		},
+		{
+			name: "最後の gomu で止められる", effects: effects, cancelAt: tools,
+			wantCalls: []string{goVersion, installKey, testCoreKey, testToolsKey, core, tools},
+			wantOut: "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] OK gomu（packages/core）\n" +
+				"tools report\n[4/4] OK gomu（tools）\n",
+			wantErr: "NG 止められた\n", wantCode: 1,
+		},
+		{
+			name: "止められた gomu が落ちても門で落ちたとは出さない", effects: effects, cancelAt: core,
+			replies:   map[string]reply{core: {Err: commandtest.ErrExit}},
+			wantCalls: []string{goVersion, installKey, testCoreKey, testToolsKey, core},
+			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] NG gomu（packages/core）\n",
+			wantErr:   "      exit status 1\nNG 止められた\n", wantCode: 1,
+		},
+		{
 			name: "gomu を入れられなければテストも流さない", replies: map[string]reply{installKey: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goVersion, installKey},
 			wantOut:   "[1/4] NG " + installTitle + "\n",
@@ -139,6 +161,7 @@ func TestAll(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, tt.replies, tt.effects)
+			f.cancelAt = tt.cancelAt
 			got := f.run("all")
 			if got.code != tt.wantCode || got.out != tt.wantOut || got.errOut != tt.wantErr {
 				t.Errorf("run(all) = %d, 標準出力 %q, 標準エラー %q\nwant %d, %q, %q",
@@ -216,9 +239,11 @@ func TestDiffRuns(t *testing.T) {
 	tests := []struct {
 		name string
 		// HEAD で変えるファイル
-		head     map[string]string
-		replies  map[string]reply
-		effects  func(base string) map[string]effect
+		head    map[string]string
+		replies map[string]reply
+		effects func(base string) map[string]effect
+		// この呼び出しの最中に止められたことにする（空なら止めない）
+		cancelAt func(base string) string
 		wantOut  []string
 		wantErr  string
 		wantCode int
@@ -238,6 +263,26 @@ func TestDiffRuns(t *testing.T) {
 				"[5/5] OK gomu（tools/b をディレクトリごと。テストか testdata か .gomuignore を変えた）",
 				"OK ミューテーションテストの門を通った",
 			},
+		},
+		{
+			name: "差分のファイルで止められたらディレクトリごとは流さない",
+			head: map[string]string{"packages/core/a.go": "package x // 1\n", "tools/b/b_test.go": "package b\n"},
+			effects: func(base string) map[string]effect {
+				return map[string]effect{
+					installKey:                        installEffect,
+					gomuKey(".", " --base-sha "+base): reportEffect(".", "diff report\n"),
+				}
+			},
+			cancelAt: func(base string) string { return gomuKey(".", " --base-sha "+base) },
+			wantOut:  []string{"[3/5] OK " + ignoreTitle, "diff report", "[4/5] OK gomu（差分のファイル）"},
+			wantErr:  "NG 止められた\n", wantCode: 1,
+		},
+		{
+			name: "止められた gomu が対象なしでも流さなかったとは言わない", head: map[string]string{"packages/core/a.go": "package x // 1\n"},
+			effects:  func(string) map[string]effect { return map[string]effect{installKey: installEffect} },
+			cancelAt: func(base string) string { return gomuKey(".", " --base-sha "+base) },
+			wantOut:  []string{"[3/4] OK " + ignoreTitle, "[4/4] OK gomu（差分のファイル）"},
+			wantErr:  "NG 止められた\n", wantCode: 1,
 		},
 		{
 			name: "Go のファイルを変えていなければ流さない", head: map[string]string{"README.md": "x\n"},
@@ -266,11 +311,14 @@ func TestDiffRuns(t *testing.T) {
 				f.fake.Replies[gomuKey(".", " --base-sha "+base)] = reply{Err: commandtest.ErrExit}
 			}
 			f.effects = tt.effects(base)
+			if tt.cancelAt != nil {
+				f.cancelAt = tt.cancelAt(base)
+			}
 			f.env["MUTATION_BASE"] = base
 			d := f.deps()
 			d.command = mixedCommand(command.New(gitEnv(), nil, nil), f)
 			var out, errOut bytes.Buffer
-			code := run(t.Context(), []string{"diff"}, d, ui.New(&out, &errOut, false), &out, &errOut)
+			code := run(f.context(), []string{"diff"}, d, ui.New(&out, &errOut, false), &out, &errOut)
 			lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
 			if code != tt.wantCode || errOut.String() != tt.wantErr || len(lines) < len(tt.wantOut) ||
 				strings.Join(lines[len(lines)-len(tt.wantOut):], "\n") != strings.Join(tt.wantOut, "\n") {
