@@ -244,3 +244,21 @@ func TestCheckVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestProbeArgs(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		probe command.Probe
+		want  string
+	}{
+		{name: "go", probe: command.GoVersion(), want: "version"},
+		{name: "tinygo", probe: command.TinyGoVersion(), want: "version"},
+		{name: "node", probe: command.NodeVersion(), want: "--version"},
+	}
+	for _, tt := range tests {
+		if got := strings.Join(tt.probe.Args, " "); got != tt.want {
+			t.Errorf("%s の引数 = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}

@@ -98,6 +98,7 @@ func TestLookPath(t *testing.T) {
 		{name: "絶対パスはそのまま", arg: "/opt/go", want: "/opt/go"},
 		{name: "名前は /p/ の下", arg: "go", want: "/p/go"},
 		{name: "missing は見つからない", arg: "missing", wantErr: commandtest.ErrNotFound},
+		{name: "missing より後ろの名前", arg: "node", want: "/p/node"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -107,5 +108,16 @@ func TestLookPath(t *testing.T) {
 				t.Errorf("LookPath(%q) = %q, %v, want %q, %v", tt.arg, got, err, tt.want, tt.wantErr)
 			}
 		})
+	}
+}
+
+// 道具のテストは、落ちた理由をこの文言で比べる
+func TestErrors(t *testing.T) {
+	t.Parallel()
+	if got := commandtest.ErrNotFound.Error(); got != "not found" {
+		t.Errorf("ErrNotFound = %q", got)
+	}
+	if got := commandtest.ErrExit.Error(); got != "exit status 1" {
+		t.Errorf("ErrExit = %q", got)
 	}
 }
