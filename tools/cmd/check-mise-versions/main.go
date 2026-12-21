@@ -16,8 +16,17 @@ import (
 )
 
 func main() {
-	decorated := ui.Decorated(ui.IsTerminal(os.Stdout) && ui.IsTerminal(os.Stderr), os.Getenv)
-	os.Exit(run(context.Background(), os.Args[1:], ".", ui.New(os.Stdout, os.Stderr, decorated), os.Stderr))
+	os.Exit(cli(context.Background(), os.Args, os.Stdout, os.Stderr, os.Getenv, newCommander(os.Environ())))
+}
+
+// main から os のものを受け取るだけにして、端末の見分けや引数の扱いもテストで確かめられるようにする。
+// git は今いるディレクトリ（exec.Cmd の Dir が空）で流す
+func cli(
+	ctx context.Context, args []string, stdout, stderr *os.File, getenv func(string) string, command commander,
+) int {
+	decorated := ui.Decorated(ui.IsTerminal(stdout) && ui.IsTerminal(stderr), getenv)
+
+	return run(ctx, args[1:], "", ui.New(stdout, stderr, decorated), stderr, command)
 }
 
 type step struct {
@@ -30,7 +39,7 @@ func steps() []step {
 		{"mise.toml の形", func(_ *repo, miseTOML string) []string { return checkMiseTOML(miseTOML) }},
 		{"mise.lock の中身（tool-pin.sh）", checkPins},
 		{"mise が読むほかの設定ファイル", func(r *repo, _ string) []string { return checkOtherMiseFiles(r.files) }},
-		{"workflow・Makefile・go.mod での版の直書きと入れ方", func(r *repo, _ string) []string { return checkHardcoded(r) }},
+		{"workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方", func(r *repo, _ string) []string { return checkHardcoded(r) }},
 		{"mise.toml の版とほかのファイルの整合", func(r *repo, _ string) []string { return checkConsistency(r) }},
 		{"lefthook の設定ファイル", func(r *repo, _ string) []string { return checkLefthookFiles(r) }},
 	}
@@ -44,11 +53,11 @@ const (
 	nodeVersionFile = ".node-version"
 )
 
-func run(ctx context.Context, args []string, dir string, p *ui.Printer, usage io.Writer) int {
+func run(ctx context.Context, args []string, dir string, p *ui.Printer, usage io.Writer, command commander) int {
 	fs := flag.NewFlagSet("check-mise-versions", flag.ContinueOnError)
 	fs.SetOutput(usage)
 	fs.Usage = func() {
-		_, _ = fmt.Fprintln(usage, "使い方: go -C tools run ./cmd/check-mise-versions（引数なし。リポジトリの中のどこからでも流せる）")
+		_, _ = fmt.Fprintf(usage, "使い方: go -C tools run ./cmd/%s（引数なし。リポジトリの中のどこからでも流せる）\n", fs.Name())
 	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -63,7 +72,7 @@ func run(ctx context.Context, args []string, dir string, p *ui.Printer, usage io
 		return exitUsage
 	}
 
-	r, err := openRepo(ctx, dir)
+	r, err := openRepo(ctx, dir, command)
 	if err != nil {
 		p.Fail(err.Error())
 

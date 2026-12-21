@@ -11,10 +11,10 @@ import (
 	"strings"
 )
 
-// 検査が読むリポジトリ。git と tool-pin.sh を呼ぶところをテストで差し替えられるよう関数で持つ
+// 検査が読むリポジトリ。tool-pin.sh を呼ぶところをテストで差し替えられるよう関数で持つ
 type repo struct {
 	root string
-	// git ls-files の一覧。作業ツリーにだけあるファイルは数えない（シェルの版と同じ）
+	// git ls-files の一覧。コミットされないファイルで結果が変わらないよう、作業ツリーにだけあるものは数えない
 	files []string
 	pin   func(args ...string) (string, error)
 }
@@ -37,7 +37,7 @@ func (r *repo) exists(name string) bool {
 var errNotWorkTree = errors.New("git の作業ツリーの中で動かす")
 
 // go -C tools run で呼ぶと tools/ で動くので、最上位は git に聞く
-func openRepo(ctx context.Context, dir string) (*repo, error) {
+func openRepo(ctx context.Context, dir string, command commander) (*repo, error) {
 	top, err := command(ctx, dir, "git", "rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errNotWorkTree, err)
@@ -82,18 +82,41 @@ func (e *commandError) Error() string {
 
 func (e *commandError) Unwrap() error { return e.err }
 
-func command(ctx context.Context, dir, name string, args ...string) (string, error) {
-	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = dir
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return "", &commandError{
-			stderr: strings.TrimSpace(stderr.String()),
-			err:    fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err),
+// git と tool-pin.sh を起こすところ。テストでは偽物に差し替えて、変異ごとに数百のプロセスを起こさないようにする
+type commander func(ctx context.Context, dir, name string, args ...string) (string, error)
+
+// git は hook に GIT_DIR・GIT_INDEX_FILE などを渡す。引き継ぐと dir でなくそのリポジトリを読み書きし、
+// GIT_DIR だけがあると今いるディレクトリを最上位と取り違えるので外す。どれが効くかは git の版で増えるので
+// GIT_ で始まるものはすべて外す
+func newCommander(environ []string) commander {
+	env := withoutGitEnv(environ)
+
+	return func(ctx context.Context, dir, name string, args ...string) (string, error) {
+		var stdout, stderr bytes.Buffer
+		cmd := exec.CommandContext(ctx, name, args...)
+		cmd.Dir = dir
+		cmd.Env = env
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			return "", &commandError{
+				stderr: strings.TrimSpace(stderr.String()),
+				err:    fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err),
+			}
+		}
+
+		return stdout.String(), nil
+	}
+}
+
+// [exec.Cmd] は Env が nil だと親の環境をそのまま渡すので、空でも nil にしない
+func withoutGitEnv(environ []string) []string {
+	env := []string{}
+	for _, kv := range environ {
+		if !strings.HasPrefix(kv, "GIT_") {
+			env = append(env, kv)
 		}
 	}
 
-	return stdout.String(), nil
+	return env
 }
