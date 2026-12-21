@@ -1,0 +1,106 @@
+// CI は道具の版と sha256 を tool-pin.sh で mise.toml・mise.lock から読むので、
+// ここでは mise.toml の形、mise.lock の中身、mise が読むほかの設定ファイル、
+// workflow・Makefile での版の直書き、mise.toml の版を書き写したファイルとの整合を見る。
+// git の作業ツリーの中で動かし、最上位は git に聞く
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
+)
+
+func main() {
+	decorated := ui.Decorated(ui.IsTerminal(os.Stdout) && ui.IsTerminal(os.Stderr), os.Getenv)
+	os.Exit(run(context.Background(), os.Args[1:], ".", ui.New(os.Stdout, os.Stderr, decorated), os.Stderr))
+}
+
+type step struct {
+	title string
+	check func(r *repo, miseTOML string) []string
+}
+
+func steps() []step {
+	return []step{
+		{"mise.toml の形", func(_ *repo, miseTOML string) []string { return checkMiseTOML(miseTOML) }},
+		{"mise.lock の中身（tool-pin.sh）", checkPins},
+		{"mise が読むほかの設定ファイル", func(r *repo, _ string) []string { return checkOtherMiseFiles(r.files) }},
+		{"workflow・Makefile・go.mod での版の直書きと入れ方", func(r *repo, _ string) []string { return checkHardcoded(r) }},
+		{"mise.toml の版とほかのファイルの整合", func(r *repo, _ string) []string { return checkConsistency(r) }},
+	}
+}
+
+// flag と同じく、使い方の誤りは 2 で終わる
+const exitUsage = 2
+
+const (
+	miseTOMLFile    = "mise.toml"
+	nodeVersionFile = ".node-version"
+)
+
+func run(ctx context.Context, args []string, dir string, p *ui.Printer, usage io.Writer) int {
+	fs := flag.NewFlagSet("check-mise-versions", flag.ContinueOnError)
+	fs.SetOutput(usage)
+	fs.Usage = func() {
+		_, _ = fmt.Fprintln(usage, "使い方: go -C tools run ./cmd/check-mise-versions（引数なし。リポジトリの中のどこからでも流せる）")
+	}
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+
+		return exitUsage
+	}
+	if fs.NArg() != 0 {
+		fs.Usage()
+
+		return exitUsage
+	}
+
+	r, err := openRepo(ctx, dir)
+	if err != nil {
+		p.Fail(err.Error())
+
+		return 1
+	}
+
+	return check(r, p)
+}
+
+func check(r *repo, p *ui.Printer) int {
+	for _, f := range []string{miseTOMLFile, "mise.lock", nodeVersionFile} {
+		if !r.exists(f) {
+			p.Fail("mise.toml・mise.lock・.node-version が無い: " + r.root)
+
+			return 1
+		}
+	}
+	miseTOML, err := r.read(miseTOMLFile)
+	if err != nil {
+		p.Fail(err.Error())
+
+		return 1
+	}
+
+	all := steps()
+	progress := p.Steps(len(all))
+	failed := 0
+	for _, s := range all {
+		if !progress.Report(s.title, s.check(r, miseTOML)) {
+			failed++
+		}
+	}
+	if failed > 0 {
+		p.Fail(fmt.Sprintf("%d 個の検査で落ちた", failed))
+
+		return 1
+	}
+	p.Succeed("mise.toml・mise.lock と CI の道具の入れ方は揃っている")
+
+	return 0
+}

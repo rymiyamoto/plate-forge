@@ -1,0 +1,149 @@
+package main
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// CI の TinyGo・golangci-lint・Go・Node は mise の版から読むので、CI のファイルと
+// Makefile に版・sha256・URL を直書きしたものや、別の入れ方（go install・action・
+// GOTOOLCHAIN）、setup-go・setup-node に版を直に渡すものを落とす。変数に分けて
+// 書いたものや apt で入れるものまでは追えない（docs/tool-versions.md）。
+// tool-pin.sh は版と URL の形を持つので見ない
+var (
+	ciFile = regexp.MustCompile(`(?s)^(\.github/((workflows|actions)/.*\.ya?ml|scripts/.*)|Makefile)$`)
+
+	commentLine   = regexp.MustCompile(`^[ \t]*#`)
+	inlineComment = regexp.MustCompile(`[ \t]#.*$`)
+	pinVariable   = regexp.MustCompile(`(tinygo|golangci_lint)_(version|sha256)`)
+	pinnedTool    = regexp.MustCompile(`(tinygo|golangci)`)
+	semver        = regexp.MustCompile(`[0-9]+\.[0-9]+\.[0-9]+`)
+	notHex        = regexp.MustCompile(`[^0-9a-f]+`)
+	releaseURL    = regexp.MustCompile(`tinygo-org/tinygo|golangci/golangci-lint`)
+	otherInstall  = regexp.MustCompile(`golangci-lint@|golangci-lint-action|gotoolchain`)
+	goVersionKey  = regexp.MustCompile(`go-version["']?[ \t]*:`)
+	// setup-go は mise.toml から読んだ steps の出力か go-version-file だけを通す
+	goVersionFromStep = regexp.MustCompile(
+		`^[ \t]+go-version:[ \t]*\$\{\{[ \t]*steps\.[a-z0-9_-]+\.outputs\.[a-z0-9_]+[ \t]*\}\}[ \t]*$`)
+	nodeVersionKey = regexp.MustCompile(`node-version["']?[ \t]*:`)
+)
+
+const sha256HexLen = 64
+
+func ciFiles(files []string) []string {
+	var out []string
+	for _, f := range files {
+		if ciFile.MatchString(f) && f != ".github/scripts/tool-pin.sh" {
+			out = append(out, f)
+		}
+	}
+
+	return out
+}
+
+// 1 行に当てはまる理由が複数あれば、シェルの版と同じく最後のものを返す
+func hardcodeReason(file, line string) string {
+	if commentLine.MatchString(line) {
+		return ""
+	}
+	l := inlineComment.ReplaceAllString(strings.ToLower(line), "")
+	reason := pinReason(l)
+	// Makefile は TinyGo に GOTOOLCHAIN=local を渡し、setup-go・setup-node も無いので、入れ方は CI のファイルだけ見る
+	if file != "Makefile" {
+		if r := installReason(l); r != "" {
+			reason = r
+		}
+	}
+
+	return reason
+}
+
+func pinReason(l string) string {
+	reason := ""
+	if pinVariable.MatchString(l) {
+		reason = "版を変数に直書きしている"
+	}
+	near := pinnedTool.MatchString(l)
+	if near && semver.MatchString(l) {
+		reason = "TinyGo・golangci-lint の近くに版がある"
+	}
+	if near && hasSHA256(l) {
+		reason = "TinyGo・golangci-lint の近くに sha256 がある"
+	}
+	if releaseURL.MatchString(l) {
+		reason = "URL を直書きしている"
+	}
+
+	return reason
+}
+
+func installReason(l string) string {
+	reason := ""
+	if otherInstall.MatchString(l) {
+		reason = "tool-pin.sh を通さない入れ方"
+	}
+	if goVersionKey.MatchString(l) && !goVersionFromStep.MatchString(l) {
+		reason = "go-version は mise.toml から読んだ steps の出力か go-version-file で渡す"
+	}
+	if nodeVersionKey.MatchString(l) {
+		reason = "node-version でなく node-version-file: .node-version で渡す"
+	}
+
+	return reason
+}
+
+func hasSHA256(l string) bool {
+	for _, h := range notHex.Split(l, -1) {
+		if len(h) >= sha256HexLen {
+			return true
+		}
+	}
+
+	return false
+}
+
+func checkHardcoded(r *repo) []string {
+	files := ciFiles(r.files)
+	var problems []string
+	if len(files) == 0 {
+		problems = append(problems, ".github/workflows に workflow が無い")
+	}
+	for _, f := range files {
+		content, err := r.read(f)
+		if err != nil {
+			problems = append(problems, err.Error())
+
+			continue
+		}
+		for i, line := range strings.Split(content, "\n") {
+			if reason := hardcodeReason(f, line); reason != "" {
+				problems = append(problems, fmt.Sprintf("%s:%d: %s", f, i+1, reason))
+			}
+		}
+	}
+
+	return append(problems, checkToolchain(r)...)
+}
+
+// Go の版は mise.toml と go 行で決める。toolchain 行があると go コマンドが別の版を取ってきて使う
+func checkToolchain(r *repo) []string {
+	var problems []string
+	for _, mod := range goModules() {
+		content, err := r.read(mod)
+		if err != nil {
+			problems = append(problems, err.Error())
+
+			continue
+		}
+		for i, line := range strings.Split(content, "\n") {
+			if strings.HasPrefix(line, "toolchain") {
+				problems = append(problems, fmt.Sprintf("%s:%d: toolchain を書かない（Go の版は mise.toml と go 行で決める）", mod, i+1))
+			}
+		}
+	}
+
+	return problems
+}
+
+func goModules() []string { return []string{"packages/core/go.mod", "tools/go.mod"} }

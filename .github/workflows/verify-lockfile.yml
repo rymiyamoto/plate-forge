@@ -35,4 +35,18 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - run: sh .github/scripts/check-mise-versions.sh
+      # 検査は tools/ の Go で書いているので、Go の系列も手元と同じく mise.toml から読む
+      - name: Read Go version from mise.toml
+        id: go
+        shell: bash
+        run: |
+          v="$(sh .github/scripts/tool-pin.sh series go)"
+          echo "version=$v.x" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          check-latest: true
+          # 依存は tools/go.sum で決まり、取ってくるのも数個なのでキャッシュしない
+          cache: false
+      - run: go version
+      - run: go -C tools run ./cmd/check-mise-versions

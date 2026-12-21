@@ -85,6 +85,12 @@ linters:
       - path: ^tools/
         linters:
           - gosmopolitan
+      # tools/ は git と tool-pin.sh を、シェルを通さずに引数を分けて呼ぶ。道具の名前のように mise.toml から読んだ値を
+      # 引数に渡すと G204 になるが、引数の中身で別のコマンドが動くことはない
+      - path: ^tools/
+        linters:
+          - gosec
+        text: G204
 
 formatters:
   enable:
