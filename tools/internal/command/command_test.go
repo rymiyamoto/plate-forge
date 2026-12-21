@@ -217,7 +217,16 @@ func TestCheckVersion(t *testing.T) {
 		{name: "node の v が無い", probe: command.NodeVersion(), out: "26.15.1", wantErr: "版の出力の形が違う"},
 		{name: "node の数が 2 つ", probe: command.NodeVersion(), out: "v26.15", wantErr: "版の出力の形が違う"},
 		{name: "node の前に何かある", probe: command.NodeVersion(), out: "xv26.15.1", wantErr: "版の出力の形が違う"},
-		{name: "node の後ろに何かある", probe: command.NodeVersion(), out: "v26.15.1-pre", wantErr: "版の出力の形が違う"},
+		{name: "node の rc", probe: command.NodeVersion(), out: "v26.0.0-rc.1\n"},
+		{name: "node の pre", probe: command.NodeVersion(), out: "v26.0.0-pre"},
+		{name: "node の nightly", probe: command.NodeVersion(), out: "v26.0.0-nightly20260101a1b2c3d4e5"},
+		{name: "node の後ろの印が 1 文字", probe: command.NodeVersion(), out: "v26.0.0-a"},
+		{name: "node の - の後ろが空", probe: command.NodeVersion(), out: "v26.15.1-", wantErr: "版の出力の形が違う"},
+		{name: "node の - が無く後ろに何かある", probe: command.NodeVersion(), out: "v26.15.1pre", wantErr: "版の出力の形が違う"},
+		{name: "node の後ろの印に使えない文字", probe: command.NodeVersion(), out: "v26.0.0-a_b", wantErr: "版の出力の形が違う"},
+		{name: "node の後ろの印の後ろに空白", probe: command.NodeVersion(), out: "v26.0.0-pre x", wantErr: "版の出力の形が違う"},
+		{name: "node の後ろの印の後ろに別の行", probe: command.NodeVersion(), out: "v26.0.0-pre\nx", wantErr: "版の出力の形が違う"},
+		{name: "node の後ろの印が 2 つ", probe: command.NodeVersion(), out: "v26.0.0-rc.1-x", wantErr: "版の出力の形が違う"},
 		{name: "node の数が空", probe: command.NodeVersion(), out: "v26..1", wantErr: "版の出力の形が違う"},
 	}
 	for _, tt := range tests {
