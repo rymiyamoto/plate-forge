@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
+	"github.com/rymiyamoto/plate-forge/tools/internal/repo/repotest"
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
@@ -74,20 +76,20 @@ func TestRunArgs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			root := newRoot(t)
-			f := &fakeCommand{root: root}
+			root := repotest.NewRoot(t)
+			f := newFake(root, nil)
 			d := testDeps(root, f)
 			if tt.getwdErr {
-				d.getwd = func() (string, error) { return "", errNotFound }
+				d.getwd = func() (string, error) { return "", commandtest.ErrNotFound }
 			}
 			if tt.notRoot {
 				d.getwd = func() (string, error) { return root, nil }
 			}
 			var out bytes.Buffer
 			code := run(t.Context(), tt.args, d, ui.New(&out, &out, false), &out)
-			if code != tt.wantCode || !strings.HasPrefix(out.String(), tt.wantOut) || len(f.calls) != 0 {
+			if code != tt.wantCode || !strings.HasPrefix(out.String(), tt.wantOut) || len(f.Calls()) != 0 {
 				t.Errorf("run(%q) = %d, %q（%d 回呼んだ）, want %d で %q で始まる", tt.args, code, out.String(),
-					len(f.calls), tt.wantCode, tt.wantOut)
+					len(f.Calls()), tt.wantCode, tt.wantOut)
 			}
 		})
 	}
@@ -112,7 +114,7 @@ func TestCLI(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			root := newRoot(t)
+			root := repotest.NewRoot(t)
 			terminal, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 			if err != nil {
 				t.Fatal(err)
@@ -128,7 +130,7 @@ func TestCLI(t *testing.T) {
 				stdout, stderr = terminal, plain
 			}
 			code := cli(t.Context(), tt.args, stdout, stderr, func(string) string { return "" },
-				testDeps(root, &fakeCommand{root: root}))
+				testDeps(root, newFake(root, nil)))
 			if _, err = plain.Seek(0, io.SeekStart); err != nil {
 				t.Fatal(err)
 			}

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
+	"github.com/rymiyamoto/plate-forge/tools/internal/repo/repotest"
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
@@ -68,7 +70,7 @@ func TestBuild(t *testing.T) {
 				"tg/targets/wasm_exec.js": "tinygo-js", "bin/wasm/wasm_exec.js": "old",
 				"bin/wasm/wasm_exec.js.tmp": "half",
 			},
-			replies:   map[string]reply{tinygoEnv: {out: "{root}/tg\n"}},
+			replies:   map[string]reply{tinygoEnv: {Out: "{root}/tg\n"}},
 			wantCalls: []string{tinygoEnv, tinygoBuild},
 			wantOut: ok(1, stageLinkBin) + ok(2, stageFindTG) + ok(3, stageBuildTG) + ok(4, stageCopyTG) +
 				"OK bin/wasm に core.wasm と wasm_exec.js を作った\n",
@@ -77,7 +79,7 @@ func TestBuild(t *testing.T) {
 		{
 			name: "web の置き場所に作る", args: []string{"build", "-dir", "apps/web/public/wasm"},
 			tree:    map[string]string{"tg/targets/wasm_exec.js": "link:real.js", "tg/targets/real.js": "tinygo-js"},
-			replies: map[string]reply{tinygoEnv: {out: "{root}/tg\n"}},
+			replies: map[string]reply{tinygoEnv: {Out: "{root}/tg\n"}},
 			wantCalls: []string{
 				tinygoEnv,
 				"> packages/core: GOTOOLCHAIN=local /p/tinygo build -target wasm -opt=2 -no-debug " +
@@ -113,29 +115,29 @@ func TestBuild(t *testing.T) {
 			wantFiles: []string{"bin=x"},
 		},
 		{
-			name: "TINYGOROOT を読めない", args: binWasm, replies: map[string]reply{tinygoEnv: {err: errExit}},
+			name: "TINYGOROOT を読めない", args: binWasm, replies: map[string]reply{tinygoEnv: {Err: commandtest.ErrExit}},
 			wantCalls: []string{tinygoEnv}, wantOut: ok(1, stageLinkBin) + ng(2, stageFindTG), wantErr: "exit status 1",
 			wantCode: 1,
 		},
 		{
-			name: "TINYGOROOT が空", args: binWasm, replies: map[string]reply{tinygoEnv: {out: "\n"}},
+			name: "TINYGOROOT が空", args: binWasm, replies: map[string]reply{tinygoEnv: {Out: "\n"}},
 			wantCalls: []string{tinygoEnv}, wantOut: ok(1, stageLinkBin) + ng(2, stageFindTG),
 			wantErr: "tinygo env TINYGOROOT が空", wantCode: 1,
 		},
 		{
-			name: "TinyGo の wasm_exec.js が無い", args: binWasm, replies: map[string]reply{tinygoEnv: {out: "{root}/tg\n"}},
+			name: "TinyGo の wasm_exec.js が無い", args: binWasm, replies: map[string]reply{tinygoEnv: {Out: "{root}/tg\n"}},
 			wantCalls: []string{tinygoEnv}, wantOut: ok(1, stageLinkBin) + ng(2, stageFindTG),
 			wantErr: "TinyGo の wasm_exec.js が見つからない: {root}/tg/targets/wasm_exec.js", wantCode: 1,
 		},
 		{
 			name: "TinyGo の wasm_exec.js がディレクトリ", args: binWasm, tree: map[string]string{"tg/targets/wasm_exec.js": "dir"},
-			replies:   map[string]reply{tinygoEnv: {out: "{root}/tg\n"}},
+			replies:   map[string]reply{tinygoEnv: {Out: "{root}/tg\n"}},
 			wantCalls: []string{tinygoEnv}, wantOut: ok(1, stageLinkBin) + ng(2, stageFindTG),
 			wantErr: "TinyGo の wasm_exec.js が見つからない", wantCode: 1,
 		},
 		{
 			name: "TinyGo のビルドが落ちたら写さない", args: binWasm, tree: map[string]string{"tg/targets/wasm_exec.js": "tinygo-js"},
-			replies:   map[string]reply{tinygoEnv: {out: "{root}/tg\n"}, tinygoBuild: {err: errExit}},
+			replies:   map[string]reply{tinygoEnv: {Out: "{root}/tg\n"}, tinygoBuild: {Err: commandtest.ErrExit}},
 			wantCalls: []string{tinygoEnv, tinygoBuild},
 			wantOut:   ok(1, stageLinkBin) + ok(2, stageFindTG) + ng(3, stageBuildTG), wantErr: "exit status 1", wantCode: 1,
 			wantFiles: []string{"bin/", "bin/wasm/"},
@@ -143,7 +145,7 @@ func TestBuild(t *testing.T) {
 		{
 			name: "写す先がディレクトリ", args: binWasm,
 			tree:      map[string]string{"tg/targets/wasm_exec.js": "tinygo-js", "bin/wasm/wasm_exec.js": "dir"},
-			replies:   map[string]reply{tinygoEnv: {out: "{root}/tg\n"}},
+			replies:   map[string]reply{tinygoEnv: {Out: "{root}/tg\n"}},
 			wantCalls: []string{tinygoEnv, tinygoBuild},
 			wantOut:   ok(1, stageLinkBin) + ok(2, stageFindTG) + ok(3, stageBuildTG) + ng(4, stageCopyTG),
 			wantErr:   "{root}/bin/wasm/wasm_exec.js はファイルでなくディレクトリなので消さない", wantCode: 1,
@@ -152,7 +154,7 @@ func TestBuild(t *testing.T) {
 		{
 			name: "Go で作る", args: []string{"build-std"},
 			tree:      map[string]string{"goroot/lib/wasm/wasm_exec.js": "go-js", "bin/wasm_exec-std.js": "old"},
-			replies:   map[string]reply{goEnv: {out: "{root}/goroot\n"}},
+			replies:   map[string]reply{goEnv: {Out: "{root}/goroot\n"}},
 			wantCalls: []string{goEnv, goBuild},
 			wantOut: ok(1, stageLinkStd) + ok(2, stageFindGo) + ok(3, stageBuildStd) + ok(4, stageCopyStd) +
 				"OK bin に core-std.wasm と wasm_exec-std.js を作った\n",
@@ -164,24 +166,24 @@ func TestBuild(t *testing.T) {
 			wantOut: ng(1, stageLinkStd), wantErr: "bin がシンボリックリンク", wantCode: 1, wantFiles: []string{"bin@"},
 		},
 		{
-			name: "GOROOT を読めない", args: []string{"build-std"}, replies: map[string]reply{goEnv: {err: errExit}},
+			name: "GOROOT を読めない", args: []string{"build-std"}, replies: map[string]reply{goEnv: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goEnv}, wantOut: ok(1, stageLinkStd) + ng(2, stageFindGo), wantErr: "exit status 1", wantCode: 1,
 		},
 		{
-			name: "GOROOT が空", args: []string{"build-std"}, replies: map[string]reply{goEnv: {out: "\n"}},
+			name: "GOROOT が空", args: []string{"build-std"}, replies: map[string]reply{goEnv: {Out: "\n"}},
 			wantCalls: []string{goEnv}, wantOut: ok(1, stageLinkStd) + ng(2, stageFindGo), wantErr: "go env GOROOT が空",
 			wantCode: 1,
 		},
 		{
 			name: "Go の wasm_exec.js が無い", args: []string{"build-std"},
-			replies:   map[string]reply{goEnv: {out: "{root}/goroot\n"}},
+			replies:   map[string]reply{goEnv: {Out: "{root}/goroot\n"}},
 			wantCalls: []string{goEnv}, wantOut: ok(1, stageLinkStd) + ng(2, stageFindGo),
 			wantErr: "Go の wasm_exec.js が見つからない: {root}/goroot/lib/wasm/wasm_exec.js", wantCode: 1,
 		},
 		{
 			name: "go build が落ちたら写さない", args: []string{"build-std"},
 			tree:      map[string]string{"goroot/lib/wasm/wasm_exec.js": "go-js"},
-			replies:   map[string]reply{goEnv: {out: "{root}/goroot\n"}, goBuild: {err: errExit}},
+			replies:   map[string]reply{goEnv: {Out: "{root}/goroot\n"}, goBuild: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goEnv, goBuild},
 			wantOut:   ok(1, stageLinkStd) + ok(2, stageFindGo) + ng(3, stageBuildStd), wantErr: "exit status 1", wantCode: 1,
 			wantFiles: []string{"bin/"},
@@ -190,11 +192,11 @@ func TestBuild(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			root := newRoot(t)
+			root := repotest.NewRoot(t)
 			writeTree(t, root, tt.tree)
 			replies := map[string]reply{}
 			for k, r := range tt.replies {
-				replies[k] = reply{out: strings.ReplaceAll(r.out, "{root}", root), err: r.err}
+				replies[k] = reply{Out: strings.ReplaceAll(r.Out, "{root}", root), Err: r.Err}
 			}
 			got := runIn(t, root, tt.args, replies)
 			checkStages(t, got, tt.wantCode, tt.wantOut, strings.ReplaceAll(tt.wantErr, "{root}", root))
@@ -268,13 +270,13 @@ func TestPutJSFailure(t *testing.T) {
 // 置き場所の名前のファイルがあると作れない
 func TestMkdirFailure(t *testing.T) {
 	t.Parallel()
-	root := newRoot(t)
+	root := repotest.NewRoot(t)
 	writeTree(t, root, map[string]string{"tg/targets/wasm_exec.js": "js", "bin/wasm": "x"})
-	f := &fakeCommand{root: root, replies: map[string]reply{tinygoEnv: {out: root + "/tg\n"}}}
+	f := newFake(root, map[string]reply{tinygoEnv: {Out: root + "/tg\n"}})
 	var out, errOut bytes.Buffer
 	args := []string{"build", "-dir", "bin/wasm"}
 	code := run(t.Context(), args, testDeps(root, f), ui.New(&out, &errOut, false), &errOut)
-	if code != 1 || !strings.HasPrefix(errOut.String(), "      置き場所を作れない: ") || slices.Contains(f.calls, tinygoBuild) {
-		t.Errorf("run() = %d, %q, %q, want 1 で置き場所を作れない", code, errOut.String(), f.calls)
+	if code != 1 || !strings.HasPrefix(errOut.String(), "      置き場所を作れない: ") || slices.Contains(f.Calls(), tinygoBuild) {
+		t.Errorf("run() = %d, %q, %q, want 1 で置き場所を作れない", code, errOut.String(), f.Calls())
 	}
 }

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
+	"github.com/rymiyamoto/plate-forge/tools/internal/repo/repotest"
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
@@ -158,7 +160,7 @@ func TestSmoke(t *testing.T) {
 		},
 		{
 			name: "Node が落ちる", args: []string{"smoke", "-dir", "bin/wasm"}, tree: built, artifact: "bin/wasm/core.wasm",
-			replies:   map[string]reply{nodeSmoke: {err: errExit}},
+			replies:   map[string]reply{nodeSmoke: {Err: commandtest.ErrExit}},
 			wantCalls: []string{nodeSmoke},
 			wantOut:   ok3(1, stageBuilt) + ok3(2, stageFresh) + ng3(3, stageNode), wantErr: "exit status 1", wantCode: 1,
 		},
@@ -195,13 +197,13 @@ func TestSmoke(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			root := newRoot(t)
+			root := repotest.NewRoot(t)
 			writeTree(t, root, src)
 			writeTree(t, root, tt.tree)
 			if tt.artifact != "" {
 				setTimes(t, root, tt.artifact, tt.newer)
 			}
-			f := &fakeCommand{root: root, replies: tt.replies}
+			f := newFake(root, tt.replies)
 			var out, errOut bytes.Buffer
 			code := run(t.Context(), tt.args, testDeps(root, f), ui.New(&out, &errOut, false), &errOut)
 			wantErr := ""
@@ -212,8 +214,8 @@ func TestSmoke(t *testing.T) {
 				t.Errorf("run(%q) = %d, 標準出力 %q, 標準エラー %q\nwant %d, %q, %q",
 					tt.args, code, out.String(), errOut.String(), tt.wantCode, tt.wantOut, wantErr)
 			}
-			if !slices.Equal(f.calls, tt.wantCalls) {
-				t.Errorf("呼んだもの:\n%s\nwant:\n%s", strings.Join(f.calls, "\n"), strings.Join(tt.wantCalls, "\n"))
+			if !slices.Equal(f.Calls(), tt.wantCalls) {
+				t.Errorf("呼んだもの:\n%s\nwant:\n%s", strings.Join(f.Calls(), "\n"), strings.Join(tt.wantCalls, "\n"))
 			}
 		})
 	}
@@ -222,7 +224,7 @@ func TestSmoke(t *testing.T) {
 // 成果物がリンクなら、リンクの先でなくリンクそのものの時刻を比べる（find -newer と同じ）
 func TestNewerSourcesLink(t *testing.T) {
 	t.Parallel()
-	root := newRoot(t)
+	root := repotest.NewRoot(t)
 	writeTree(t, root, map[string]string{"real.wasm": "w", "bin/wasm/core.wasm": "link:../../real.wasm"})
 	setTimes(t, root, "packages/core/go.mod", nil)
 	old := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -242,7 +244,7 @@ func TestNewerSourcesLink(t *testing.T) {
 
 func TestNewerSourcesUnreadable(t *testing.T) {
 	t.Parallel()
-	root := newRoot(t)
+	root := repotest.NewRoot(t)
 	// 空のディレクトリにして、権限を戻さなくても後で消せるようにする
 	writeTree(t, root, map[string]string{"bin/core-std.wasm": "w", "packages/core/x": "dir"})
 	if err := os.Chmod(filepath.Join(root, "packages/core/x"), 0); err != nil {

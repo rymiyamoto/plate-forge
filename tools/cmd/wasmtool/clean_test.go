@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rymiyamoto/plate-forge/tools/internal/repo/repotest"
 )
 
 func TestClean(t *testing.T) {
@@ -95,7 +97,7 @@ func TestClean(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			root := newRoot(t)
+			root := repotest.NewRoot(t)
 			writeTree(t, root, tt.tree)
 			got := runIn(t, root, []string{"clean", "-dir", tt.dir}, nil)
 			wantCode := 0
@@ -152,7 +154,7 @@ func TestRemoveEmptyDir(t *testing.T) {
 
 func TestRemoveEmptyDirUnreadable(t *testing.T) {
 	t.Parallel()
-	root := newRoot(t)
+	root := repotest.NewRoot(t)
 	writeTree(t, root, map[string]string{"bin": "dir"})
 	if err := os.Chmod(filepath.Join(root, "bin"), 0); err != nil {
 		t.Fatal(err)
