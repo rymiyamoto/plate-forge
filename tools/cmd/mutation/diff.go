@@ -9,6 +9,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
 // 差分版で gomu の前に流す手順（gomu を入れる・テスト・外れるファイルの確かめ）の数
@@ -37,6 +39,16 @@ func (r *runner) diff(ctx context.Context) bool {
 
 		return false
 	}
+	failed, ran := r.gomuEach(ctx, progress, runs)
+	if !ran && failed == 0 && ctx.Err() == nil {
+		_, _ = fmt.Fprintln(r.out, "差分に変異の対象の Go ファイルがないので流さない")
+	}
+
+	return r.finish(ctx, failed)
+}
+
+// 落ちた回の数と、どれかの回がレポートを書いたかを返す。止められたら残りは流さない
+func (r *runner) gomuEach(ctx context.Context, progress *ui.Steps, runs []gomuRun) (int, bool) {
 	failed, ran := 0, false
 	for _, g := range runs {
 		if ctx.Err() != nil {
@@ -48,11 +60,8 @@ func (r *runner) diff(ctx context.Context) bool {
 			failed++
 		}
 	}
-	if !ran && failed == 0 && ctx.Err() == nil {
-		_, _ = fmt.Fprintln(r.out, "差分に変異の対象の Go ファイルがないので流さない")
-	}
 
-	return r.finish(ctx, failed)
+	return failed, ran
 }
 
 var (
