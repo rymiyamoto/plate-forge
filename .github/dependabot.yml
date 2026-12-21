@@ -24,3 +24,11 @@ updates:
         dependency-type: development
       prod:
         dependency-type: production
+  - package-ecosystem: gomod
+    directory: /tools
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore

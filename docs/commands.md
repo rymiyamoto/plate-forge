@@ -17,7 +17,7 @@ make web-e2e-install  # e2e 用のブラウザ（Playwright の Chromium）を�
 make web-e2e        # WASM と配信用のビルドを作り直し、本物のコアで画面を試す（Playwright）
 make web-mutation   # web のミューテーションテスト（Stryker。全体で数分）
 make web-mutation-diff MUTATION_BASE=main  # main との分かれ目からのコミット済みの差分の src だけを流す（テスト・設定・Makefile・CI を変えたら全体。コミットしていない変更は見ない）
-make lint go-build test  # Go の検査とテスト
+make lint go-build test  # Go の検査とテスト（lint・test は packages/core と tools/）
 make wasm smoke     # TinyGo の WASM を作り、入口を Node で確かめる
 make web-clean      # web の成果物と Stryker・Playwright の結果を消す
 ```

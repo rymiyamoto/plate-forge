@@ -18,6 +18,8 @@ pre-commit:
       glob:
         - "packages/core/*.go"
         - "packages/core/**/*.go"
+        - "tools/*.go"
+        - "tools/**/*.go"
       run: make -s -f Makefile fmt
     - name: 🎨 web の整形
       glob: "apps/web/**"
