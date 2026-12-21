@@ -39,8 +39,8 @@ jobs:
       ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
       github.event.label.name == 'mutation-ignore-reviewed')
     runs-on: ubuntu-latest
-    # packages/core 直下のテストを変えると packages/core 全体を流すので、full と同じだけ取る
-    timeout-minutes: 30
+    # .gomuignore を変えると packages/core と tools/ の全体を流すので、full と同じだけ取る
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -73,7 +73,8 @@ jobs:
     name: gomu (all files)
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # tools/ の全体だけで手元（4 並列）でも 20 分を超えるので、packages/core と合わせて余裕を取る
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
         with:
