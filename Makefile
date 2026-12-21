@@ -174,25 +174,28 @@ override fresh = newer="$$(find packages/core \( -type d -o \( -name '*.go' ! -n
 
 lint: fmt vet golangci
 
-# go.mod による toolchain の切り替えに揃えるため、packages/core の中で調べた GOROOT の gofmt を使う
+# go.mod による toolchain の切り替えに揃えるため、それぞれのモジュールの中で調べた GOROOT の gofmt を使う
 fmt:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
-	gofmt="$$(cd ./packages/core && $(GO) env GOROOT)/bin/gofmt" && \
-	out="$$(cd ./packages/core && "$$gofmt" -l .)" && \
-	{ [ -z "$$out" ] || { echo "gofmt にかけていないファイルがある:" >&2; echo "$$out" >&2; exit 1; }; }
+	for d in packages/core tools; do \
+		gofmt="$$(cd "./$$d" && $(GO) env GOROOT)/bin/gofmt" && \
+		out="$$(cd "./$$d" && "$$gofmt" -l .)" && \
+		{ [ -z "$$out" ] || { echo "gofmt にかけていないファイルがある（$$d）:" >&2; echo "$$out" >&2; exit 1; }; } || exit 1; \
+	done
 
 # 環境変数の GOOS・GOARCH を引き継ぐと最初の回も js/wasm 向けになるので、手元の OS・CPU を明示する
 override NATIVE_ENV = goos="$$(cd ./packages/core && $(GO) env GOHOSTOS)" && goarch="$$(cd ./packages/core && $(GO) env GOHOSTARCH)"
 
-# コアは WASM にもするので、js/wasm 向けでも vet する
+# コアは WASM にもするので、js/wasm 向けでも vet する。tools/ は手元と CI で動かすだけなので手元の向けだけ
 vet:
 	$(call require,GO)
 	$(IN_ROOT)
 	$(call have,$(GO))
 	$(NATIVE_ENV) && cd ./packages/core && GOOS="$$goos" GOARCH="$$goarch" $(GO) vet ./...
 	cd ./packages/core && GOOS=js GOARCH=wasm $(GO) vet ./...
+	$(NATIVE_ENV) && cd ./tools && GOOS="$$goos" GOARCH="$$goarch" $(GO) vet ./...
 
 # vet と同じく js/wasm 向けでも調べる。設定は上の階層から探させず、リポジトリのものに決める。
 # run は設定のキーの綴り違いを黙って読み飛ばすので、先に config verify で止める。
@@ -225,7 +228,8 @@ golangci:
 	(cd ./packages/core && "$$gl" config verify --config ../../.golangci.yml) && \
 	$(NATIVE_ENV) && \
 	(cd ./packages/core && GOOS="$$goos" GOARCH="$$goarch" "$$gl" run --config ../../.golangci.yml ./...) && \
-	(cd ./packages/core && GOOS=js GOARCH=wasm "$$gl" run --config ../../.golangci.yml ./...)
+	(cd ./packages/core && GOOS=js GOARCH=wasm "$$gl" run --config ../../.golangci.yml ./...) && \
+	(cd ./tools && GOOS="$$goos" GOARCH="$$goarch" "$$gl" run --config ../.golangci.yml ./...)
 
 # タグの無いファイルが main パッケージに混ざると、vet は通ってもネイティブのビルドが壊れる
 go-build:
@@ -239,6 +243,7 @@ test:
 	$(IN_ROOT)
 	$(call have,$(GO))
 	cd ./packages/core && $(GO) test $(GO_TEST_FLAGS) ./...
+	cd ./tools && $(GO) test $(GO_TEST_FLAGS) ./...
 
 mutation:
 	$(call require,GO)
