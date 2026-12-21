@@ -35,7 +35,7 @@ function failure(cmd: string, r: ReturnType<typeof spawnSync>): string | undefin
 // ASCII 以外の名前を読み違えないよう、UTF-8 として読めない出力は止める
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
-// git は差し替えられるようにする（テストで、見つからないときや読めない出力を作る）
+// テストで見つからないときや読めない出力を作れるよう、起こす git を差し替えられるようにする
 export function gitIn(root: string, env: Env, git = "git"): Git {
   const clean = withoutGitEnv(env);
   return (args) => {

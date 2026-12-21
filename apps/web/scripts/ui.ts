@@ -8,7 +8,7 @@ const red = "\u001B[31m";
 const green = "\u001B[32m";
 const dim = "\u001B[2m";
 
-// NO_COLOR は https://no-color.org/ に合わせ、空でない値のときだけ効かせる
+// https://no-color.org/ に合わせ、空の NO_COLOR は無いものとみなす
 export function decorated(isTerminal: boolean, env: Env): boolean {
   return isTerminal && (env.NO_COLOR ?? "") === "";
 }

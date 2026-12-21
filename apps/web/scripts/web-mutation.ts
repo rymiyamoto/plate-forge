@@ -1,6 +1,6 @@
 // make web-mutation・web-mutation-diff の中身。Stryker を流し、mutation-per-file.ts でファイルごとの点を確かめる。
 // 使い方: node apps/web/scripts/web-mutation.ts <all|diff> <npm のコマンド...>（リポジトリの最上位で流す）。
-// diff は環境変数 MUTATION_BASE と HEAD の分かれ目から HEAD までのコミット済みの差分にある apps/web/src の
+// diff を渡すと、環境変数 MUTATION_BASE と HEAD の分かれ目から HEAD までのコミット済みの差分にある apps/web/src の
 // .ts・.vue だけを流す（MUTATION_BASE が進んでもその変更は入らず、コミットしていない変更は見ない）
 import { realpathSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
@@ -26,8 +26,8 @@ export const fullRun =
   /^apps\/web\/(?:test\/|scripts\/|vitest\.config\.ts$|stryker\.config\.ts$|package(?:-lock)?\.json$)|^(?:Makefile|\.node-version|\.github\/workflows\/(?:web-mutation\.yml|actions\.lock))$/u;
 const target = /^apps\/web\/src\/.*\.(?:ts|vue)$/u;
 
-// Stryker には 1 行 1 ファイルで渡すので改行を含む名前は渡せない。前に make で git の引用符付きの名前を
-// 止めていたのに合わせ、git が引用する文字（制御文字・DEL・" と \）を含む名前はすべて止める
+// Stryker には 1 行 1 ファイルで渡すので改行を含む名前は渡せない。git が引用するほかの文字（制御文字・DEL・
+// " と \）も、\ は Stryker が / に変え、残りはログで見分けにくいので、含む名前はすべて止める
 export function unsafeName(name: string): boolean {
   return [...name].some((c) => {
     const code = c.codePointAt(0) ?? 0;
@@ -37,7 +37,7 @@ export function unsafeName(name: string): boolean {
 
 export type Plan = { kind: "all" } | { kind: "none" } | { kind: "files"; files: string[] };
 
-// changed は最上位からの相対パス。消えたファイルは流せないので、通常のファイルとして在るものだけを残す
+// 差分の名前は最上位からの相対パスで受け取る。消えたファイルは流せないので、通常のファイルとして在るものだけを残す
 export function plan(changed: string[], isFile: (rel: string) => boolean): Plan {
   if (changed.some((f) => fullRun.test(f))) {
     return { kind: "all" };
