@@ -29,7 +29,8 @@ var (
 	otherInstall = regexp.MustCompile(`golangci-lint[@]|golangci-lint[-]action|gotoolchai[n]`)
 	// local は go.mod による toolchain の取得を止める側の値なので通す（wasmtool が TinyGo に渡す）。
 	// local+auto のように後ろに続くものは取得しうるので、引用符・空白・行末で終わるものだけにする。
-	// "GOTOOLCHAIN=local" + "+auto" のように + で文字列をつなぐものも通さない（Go に先読みが無いので、続く 1 文字まで含めて置き換える）
+	// "GOTOOLCHAIN=local" + "+auto" のように + で文字列をつなぐものも通さない
+	// （Go の正規表現に先読みが無いので、続く 1 文字まで含めて置き換える）
 	toolchainLocal = regexp.MustCompile(`gotoolchai[n]=local(["'\s][ \t]*([^+ \t]|$)|$)`)
 	goVersionKey   = regexp.MustCompile(`go-version["']?[ \t]*:`)
 	// setup-go は mise.toml から読んだ steps の出力か go-version-file だけを通す
