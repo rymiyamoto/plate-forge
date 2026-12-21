@@ -240,7 +240,7 @@ lint: fmt vet golangci
 # -buildvcs=false は、git が落ちる環境（所有者の違うリポジトリなど）でもビルドできるようにするため。
 # go env は値ごとに 1 行出す（空の値も空行）。$(...) が末尾の空行を落とさないよう最後に . の行を足し、
 # go env の出力が 3 行でないもの（値に改行がある・出力が足りない）と、GOHOSTOS・GOHOSTARCH が空のものは止める。
-# 道具を置く場所は、noexec の /tmp を GOTMPDIR で避けている環境でも動かせるよう、GOTMPDIR があればその下に作る。
+# 道具を置く場所は、noexec の /tmp を GOTMPDIR で避けている環境でも動かせるよう、GOTMPDIR があればその下に作る（絶対パスに限る）。
 # 道具そのものは元の環境のまま動かすので、道具が起こす go などには手元の設定が元どおり効く。
 # 値は単一引用符で囲んで 1 つの引数として渡す（中の ' は '\'' に置き換える）
 override sq = '$(subst ','\'',$(1))'
@@ -252,6 +252,7 @@ override run_tool = $(IN_ROOT) && \
 	gotmp="$$(printf '%s\n' "$$goenv" | sed -n 3p)" && \
 	{ [ -n "$$hostos" ] || { echo "go env GOHOSTOS が空" >&2; exit 1; }; } && \
 	{ [ -n "$$hostarch" ] || { echo "go env GOHOSTARCH が空" >&2; exit 1; }; } && \
+	{ case "$$gotmp" in ""|/*) ;; *) echo "GOTMPDIR は絶対パスで渡す（相対だと mktemp は最上位から、go は tools/ から読んで食い違う）: $$gotmp" >&2; exit 1;; esac; } && \
 	if [ -n "$$gotmp" ]; then tmp="$$(mktemp -d "$$gotmp/plate-forge-tool.XXXXXX")"; else tmp="$$(mktemp -d)"; fi && \
 	[ -d "$$tmp" ] && trap 'rm -rf "$$tmp"' EXIT && trap 'exit 1' HUP INT TERM && \
 	GOFLAGS=-buildvcs=false GOOS="$$hostos" GOARCH="$$hostarch" go -C tools build -o "$$tmp/$(1)" ./cmd/$(1) && \
