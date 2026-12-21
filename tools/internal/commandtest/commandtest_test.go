@@ -73,7 +73,9 @@ func TestFakeDefault(t *testing.T) {
 // Replies に無いものは空の出力で成功にする（版を尋ねたものなら、版の確かめで落ちる）
 func TestFakeUnknown(t *testing.T) {
 	t.Parallel()
-	f := &commandtest.Fake{Root: "/r", Replies: map[string]commandtest.Reply{": a": {Out: "reply", Err: commandtest.ErrExit}}}
+	f := &commandtest.Fake{
+		Root: "/r", Replies: map[string]commandtest.Reply{": a": {Out: "reply", Err: commandtest.ErrExit}},
+	}
 	tests := []struct {
 		name, wantOut string
 		wantErr       error

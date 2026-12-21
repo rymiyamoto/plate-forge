@@ -14,19 +14,19 @@ import (
 
 type reply = commandtest.Reply
 
-var (
-	goVersionReply     = reply{Out: "go version go1.26.0 linux/amd64\n"}
-	tinygoVersionReply = reply{Out: "tinygo version 0.42.0 linux/amd64 (using go version go1.26.0 and LLVM version 22.1.4)\n"}
-	nodeVersionReply   = reply{Out: "v26.0.0\n"}
+const (
+	goVersionOut     = "go version go1.26.0 linux/amd64\n"
+	tinygoVersionOut = "tinygo version 0.42.0 linux/amd64 (using go version go1.26.0 and LLVM version 22.1.4)\n"
+	nodeVersionOut   = "v26.0.0\n"
 )
 
 // 既定の道具（PATH の go・tinygo・node）の版だけを答えに入れておく。フラグで渡した道具の版はテストごとに
 // 答えを書き、書き忘れたら空の出力になって版の確かめで落ちるようにする
 func newFake(root string, replies map[string]reply) *commandtest.Fake {
 	all := map[string]reply{
-		": /p/go version":     goVersionReply,
-		": /p/tinygo version": tinygoVersionReply,
-		": /p/node --version": nodeVersionReply,
+		": /p/go version":     {Out: goVersionOut},
+		": /p/tinygo version": {Out: tinygoVersionOut},
+		": /p/node --version": {Out: nodeVersionOut},
 	}
 	maps.Copy(all, replies)
 

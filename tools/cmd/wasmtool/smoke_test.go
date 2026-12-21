@@ -165,7 +165,7 @@ func TestSmoke(t *testing.T) {
 		},
 		{
 			name: "web の置き場所", args: []string{"smoke", "-dir", "apps/web/public/wasm", "-node", "/n"},
-			replies:  map[string]reply{": /n --version": nodeVersionReply},
+			replies:  map[string]reply{": /n --version": {Out: nodeVersionOut}},
 			tree:     map[string]string{"apps/web/public/wasm/core.wasm": "w", "apps/web/public/wasm/wasm_exec.js": "js"},
 			artifact: "apps/web/public/wasm/core.wasm",
 			wantCalls: []string{

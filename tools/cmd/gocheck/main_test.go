@@ -122,7 +122,7 @@ func TestVetBuildTest(t *testing.T) {
 		{
 			name: "vet は手元向けと js/wasm 向け", args: []string{"vet", "-go", "/opt/go"},
 			replies: map[string]reply{
-				": /opt/go version": goVersionReply, "packages/core: /opt/go env GOHOSTOS GOHOSTARCH": {Out: "linux\namd64\n"},
+				": /opt/go version": {Out: goVersionOut}, "packages/core: /opt/go env GOHOSTOS GOHOSTARCH": {Out: "linux\namd64\n"},
 			},
 			wantCalls: []string{
 				": /opt/go version",
@@ -443,7 +443,7 @@ func TestGolangciSameGo(t *testing.T) {
 			lookPath := lookPathWithGo(tt.pathGo)
 			goBin, _ := lookPath(tt.goName)
 			f := newFake(root, map[string]reply{
-				": " + goBin + " version":                         goVersionReply,
+				": " + goBin + " version":                         {Out: goVersionOut},
 				"packages/core: /p/golangci-lint version --short": {Out: "2.16.0\n"},
 			})
 			d := testDeps(root, f)
