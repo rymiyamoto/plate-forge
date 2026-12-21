@@ -73,7 +73,7 @@ jobs:
     name: gomu (all files)
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # tools/ の全体だけで手元（4 並列）でも 20 分を超えるので、packages/core と合わせて余裕を取る
+    # packages/core と tools/ の 2 つのモジュールの全体を流すので余裕を取る（diff も .gomuignore を変えると同じだけ流す）
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
