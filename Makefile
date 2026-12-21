@@ -149,7 +149,6 @@ override IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f packages/core/
 # 空のままだと "cd packages/core && test ./..." がシェル組み込みの test になり、黙って成功する
 override require = $(if $(strip $($(1))),,$(error $(1) が空))
 override have = command -v $(1) >/dev/null || { echo "$(1) が見つからない" >&2; exit 1; }
-override need_out = [ -n "$(WASM_OUT)" ] || { echo "WASM_OUT が空" >&2; exit 1; }
 override require_wasm_dir = \
 	$(if $(filter environment%,$(origin WASM_DIR)),$(error WASM_DIR は make の引数で渡す（make wasm WASM_DIR=...）)) \
 	$(if $(WASM_OUT),,$(error WASM_DIR は $(WASM_DIR_BIN) か $(WASM_DIR_WEB)))
@@ -163,22 +162,18 @@ unexport CDPATH
 # smoke は成果物を読むので、-j でも書いた順に動かす
 .NOTPARALLEL:
 
-# mtime だけを見るので、packages/core の下でファイルを足したり消したりしても古いとみなす
-override fresh = newer="$$(find packages/core \( -type d -o \( -name '*.go' ! -name '*_test.go' \) -o -name go.mod -o -name go.sum \) \
-	-newer "$(1)" -print)" && \
-	{ [ -z "$$newer" ] || { echo "$(1) が packages/core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
-
 .PHONY: lint fmt vet golangci go-build test wasm wasm-std smoke smoke-std clean \
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
 	web-e2e-install web-e2e web-clean mutation mutation-diff
 
 lint: fmt vet golangci
 
-# Go の検査は tools/ の Go に書いている（tools/cmd/gocheck）。
+# Go の検査と WASM のビルド・確かめは tools/ の Go に書いている（tools/cmd/gocheck・tools/cmd/wasm）。
 # 道具は PATH の go で動かし、GO はフラグで渡す（GO で動かすと、GO=true のようなものでは何も確かめずに通る）。
 # 値は単一引用符で囲んで 1 つの引数として渡す（中の ' は '\'' に置き換える）
 override sq = '$(subst ','\'',$(1))'
 override GOCHECK = go -C tools run ./cmd/gocheck
+override WASM_TOOL = go -C tools run ./cmd/wasm
 
 fmt:
 	$(call require,GO)
@@ -272,66 +267,28 @@ mutation-diff:
 		[ -n "$$ran" ] || [ "$$rc" -ne 0 ] || echo "差分に変異の対象の Go ファイルがないので流さない"; \
 		exit $$rc; }
 
-# 元が読み取り専用でも上書きできるようモードを写さず、失敗しても半端なものを $(2) に残さない
-override put_js = rm -f -- "$(2)" "$(2).tmp" && cat "$(1)" > "$(2).tmp" && mv -f -- "$(2).tmp" "$(2)"
-
-# TinyGo には GO でなく PATH の go が使われる。GOTOOLCHAIN=local で go.mod による toolchain の取得をさせない
 wasm:
 	$(call require,TINYGO)
 	$(require_wasm_dir)
-	$(need_out) && \
-	$(IN_ROOT) && \
-	$(call have,$(TINYGO)) && \
-	$(call no_link,$(WASM_OUT)) && \
-	root="$$($(TINYGO) env TINYGOROOT)" && \
-	{ [ -f "$$root/targets/wasm_exec.js" ] || { echo "TinyGo の wasm_exec.js が見つからない: $$root" >&2; exit 1; }; } && \
-	mkdir -p "$(WASM_OUT)" && \
-	out="$$(cd "./$(WASM_OUT)" && pwd)" && \
-	(cd ./packages/core && GOTOOLCHAIN=local $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
-	$(call put_js,$$root/targets/wasm_exec.js,$$out/wasm_exec.js)
+	$(WASM_TOOL) build -dir $(call sq,$(WASM_OUT)) -tinygo $(call sq,$(TINYGO))
 
 wasm-std:
 	$(call require,GO)
-	$(IN_ROOT) && \
-	$(call have,$(GO)) && \
-	$(call no_link,bin) && \
-	goroot="$$(cd ./packages/core && $(GO) env GOROOT)" && \
-	{ [ -n "$$goroot" ] && [ -f "$$goroot/lib/wasm/wasm_exec.js" ] || { echo "Go の wasm_exec.js が見つからない: $$goroot" >&2; exit 1; }; } && \
-	mkdir -p bin && \
-	(cd ./packages/core && GOOS=js GOARCH=wasm $(GO) build -o ../../bin/core-std.wasm ./cmd/wasm) && \
-	$(call put_js,$$goroot/lib/wasm/wasm_exec.js,bin/wasm_exec-std.js)
+	$(WASM_TOOL) build-std -go $(call sq,$(GO))
 
 # smoke・smoke-std はビルドしない（make wasm smoke のように並べる）
 smoke:
 	$(call require,NODE)
 	$(require_wasm_dir)
-	$(need_out) && \
-	$(IN_ROOT) && \
-	$(call have,$(NODE)) && \
-	{ [ -f "$(WASM_OUT)/core.wasm" ] && [ -f "$(WASM_OUT)/wasm_exec.js" ] || { echo "先に make wasm を流す: $(WASM_OUT)" >&2; exit 1; }; } && \
-	$(call fresh,$(WASM_OUT)/core.wasm,wasm) && \
-	$(NODE) packages/core/cmd/wasm/smoke.mjs "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/core.wasm"
+	$(WASM_TOOL) smoke -dir $(call sq,$(WASM_OUT)) -node $(call sq,$(NODE))
 
 smoke-std:
 	$(call require,NODE)
-	$(IN_ROOT) && \
-	$(call have,$(NODE)) && \
-	{ [ -f bin/core-std.wasm ] && [ -f bin/wasm_exec-std.js ] || { echo "先に make wasm-std を流す" >&2; exit 1; }; } && \
-	$(call fresh,bin/core-std.wasm,wasm-std) && \
-	$(NODE) packages/core/cmd/wasm/smoke.mjs bin/wasm_exec-std.js bin/core-std.wasm
+	$(WASM_TOOL) smoke-std -node $(call sq,$(NODE))
 
-# mkdir -p で作った途中のディレクトリは、前からあったものと区別できないので残す
 clean:
 	$(require_wasm_dir)
-	$(need_out) && \
-	$(IN_ROOT) && \
-	$(call no_link,$(WASM_OUT)) && \
-	$(call no_link,bin) && \
-	rm -f bin/core-std.wasm bin/wasm_exec-std.js bin/wasm_exec-std.js.tmp \
-		"$(WASM_OUT)/core.wasm" "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/wasm_exec.js.tmp" && \
-	for d in "$(WASM_OUT)" bin; do \
-		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
-	done
+	$(WASM_TOOL) clean -dir $(call sq,$(WASM_OUT))
 
 # npm ci はリンク先を消し、Vite は中にキャッシュを書くので、リンクなら止める
 override need_installed = $(call no_link,apps/web/node_modules) && \
