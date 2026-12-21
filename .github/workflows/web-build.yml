@@ -5,6 +5,8 @@ on:
     paths:
       - 'apps/web/**'
       - 'packages/core/**'
+      # make build は web-wasm から tools/cmd/wasmtool を通る
+      - 'tools/**'
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'
@@ -17,6 +19,8 @@ on:
     paths:
       - 'apps/web/**'
       - 'packages/core/**'
+      # make build は web-wasm から tools/cmd/wasmtool を通る
+      - 'tools/**'
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'
