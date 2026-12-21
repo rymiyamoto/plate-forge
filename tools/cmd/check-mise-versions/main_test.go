@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
@@ -81,7 +82,7 @@ func git(t *testing.T, env []string, dir string, args ...string) {
 	cmd := exec.CommandContext(t.Context(), "git", args...)
 	cmd.Dir = dir
 	// 手元の除外の設定（core.excludesFile など）で写したファイルが載らないことの無いようにする
-	cmd.Env = append(withoutGitEnv(env), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+	cmd.Env = append(command.WithoutGitEnv(env), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}

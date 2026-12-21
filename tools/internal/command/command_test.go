@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -277,5 +278,31 @@ func TestProbeArgs(t *testing.T) {
 		if got := strings.Join(tt.probe.Args, " "); got != tt.want {
 			t.Errorf("%s の引数 = %q, want %q", tt.name, got, tt.want)
 		}
+	}
+}
+
+func TestWithoutGitEnv(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		environ []string
+		want    []string
+	}{
+		{name: "nil", environ: nil, want: []string{}},
+		{name: "GIT_ だけ", environ: []string{"GIT_DIR=/x", "GIT_=y"}, want: []string{}},
+		{
+			name:    "GIT_ で始まらないものは残す",
+			environ: []string{"PATH=/bin", "GIT_INDEX_FILE=/i", "GIT=1", "XGIT_DIR=1", "git_dir=1", "GIT_PREFIX=a/"},
+			want:    []string{"PATH=/bin", "GIT=1", "XGIT_DIR=1", "git_dir=1"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := command.WithoutGitEnv(tt.environ)
+			if got == nil || !slices.Equal(got, tt.want) {
+				t.Errorf("WithoutGitEnv(%q) = %#v, want %q", tt.environ, got, tt.want)
+			}
+		})
 	}
 }

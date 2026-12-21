@@ -140,3 +140,18 @@ func CheckVersion(ctx context.Context, run Func, dir, bin string, p Probe) error
 func TrimOutput(s string) string {
 	return strings.TrimRight(s, "\n")
 }
+
+// git は hook に GIT_DIR・GIT_INDEX_FILE などを渡す。引き継ぐと流す場所でなくそのリポジトリを読み書きし、
+// GIT_DIR だけがあると今いるディレクトリを最上位と取り違えるので外す。どれが効くかは git の版で増えるので
+// GIT_ で始まるものはすべて外す。親の環境をそのまま渡さないよう、空でも nil にしない
+// （[exec.Cmd] の Env は nil なら親の環境を使う）
+func WithoutGitEnv(environ []string) []string {
+	env := []string{}
+	for _, kv := range environ {
+		if !strings.HasPrefix(kv, "GIT_") {
+			env = append(env, kv)
+		}
+	}
+
+	return env
+}
