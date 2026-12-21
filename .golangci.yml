@@ -81,6 +81,16 @@ linters:
         linters:
           - funlen
           - goconst
+      # tools/ は手元と CI で人が読む検査の道具で、出力もテストの名前も日本語で書く（packages/core には効かせたまま）
+      - path: ^tools/
+        linters:
+          - gosmopolitan
+      # tools/ は git と tool-pin.sh をシェルを通さずに引数で呼ぶ。mise.toml から読んで引数に渡すのは、
+      # 行の形の検査（英小文字・数字・- で、- で始まらない）を通った道具の名前だけなので、別のコマンドもオプションにもならない
+      - path: ^tools/
+        linters:
+          - gosec
+        text: G204
 
 formatters:
   enable:

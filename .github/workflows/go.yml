@@ -4,23 +4,31 @@ on:
   pull_request:
     paths:
       - 'packages/core/**'
+      - 'tools/**'
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'
       - '.github/scripts/tool-pin.sh'
       - '.golangci.yml'
-      - '.github/workflows/go.yml'
+      # tools/ のテストはリポジトリの本物のファイルを写して検査を流すので、それらが変わっても流す
+      - '.node-version'
+      - 'lefthook.yml'
+      - '.github/workflows/*.yml'
       - '.github/workflows/actions.lock'
   push:
     branches: [main]
     paths:
       - 'packages/core/**'
+      - 'tools/**'
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'
       - '.github/scripts/tool-pin.sh'
       - '.golangci.yml'
-      - '.github/workflows/go.yml'
+      # tools/ のテストはリポジトリの本物のファイルを写して検査を流すので、それらが変わっても流す
+      - '.node-version'
+      - 'lefthook.yml'
+      - '.github/workflows/*.yml'
       - '.github/workflows/actions.lock'
 
 permissions:
@@ -43,7 +51,7 @@ jobs:
         with:
           go-version-file: packages/core/go.mod
           check-latest: true
-          # go.mod が packages/core/ の下にあり、依存も無いのでキャッシュしない
+          # go.mod が packages/core/・tools/ の下にあり、依存も tools/ の 1 つだけなのでキャッシュしない
           cache: false
       - run: go version
       - run: make fmt
