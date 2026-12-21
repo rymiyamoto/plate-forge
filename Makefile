@@ -95,7 +95,8 @@ override no_link_under = r="$(2)" && q="$(1)" && \
 # 改行を含む名前の .gomuignore は ? に置き換わって base から取り出せず、そこで止まる。
 # .gomuignore がシンボリックリンクだと両側で同じものを読むので、通常のファイルでなければ止める。
 # 移したファイル（mutation_renames の対）は、base を流しても外れていたなら数えない。base は同じ場所で流すか、
-# モジュールの根を移したとき（移る前の根は HEAD に無く、移った先の根は base に無い）だけ、根からのパスが同じ移る前の場所で流す。
+# モジュールの根を移したとき（移る前の根は HEAD に無く、移った先の根 packages/core は HEAD にあり base に無い）だけ、
+# 根からのパスが同じ移る前の場所で流す。
 # gomu は流した場所から上へたどって最初の .gomuignore だけを読むので、ほかの場所で流した結果では判断できない。
 # レビューで認めたときは環境変数 MUTATION_ALLOW_IGNORE=true で通す（CI は PR のラベルから渡す）。
 # mutation-diff の中で、$$tmp・$$gomu・$$base・$$list と $$tmp/ren が決まってから使う
@@ -162,6 +163,7 @@ override ignore_check = ( \
 			[ -z "$$db" ] || [ -z "$$u" ] || case "$$db" in "$$u") mb=. ;; */"$$u") mb="$${db%/"$$u"}" ;; *) db= ;; esac; \
 			[ -z "$$db" ] || { [ -f "$$tmp/g/$$mb/go.mod" ] && [ ! -L "$$tmp/g/$$mb/go.mod" ] && \
 				[ ! -e "$$tmp/h/$$mb/go.mod" ] && [ ! -L "$$tmp/h/$$mb/go.mod" ] && \
+				[ -f "$$tmp/h/$$mh/go.mod" ] && [ ! -L "$$tmp/h/$$mh/go.mod" ] && \
 				[ ! -e "$$tmp/g/$$mh/go.mod" ] && [ ! -L "$$tmp/g/$$mh/go.mod" ]; } || db=; \
 			case "$$d" in .) rel="$$o" ;; *) case "$$o" in "$$d"/*) rel="$${o\#"$$d"/}" ;; *) rel= ;; esac ;; esac; \
 			ok=; \
