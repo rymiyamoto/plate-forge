@@ -1,0 +1,46 @@
+# commit・push の前の検査。中身は Makefile のターゲットだけにして、CI と同じものを流す。make は GNUmakefile・makefile を先に読むので -f Makefile で渡す
+# 入れるのは clone のあとに 1 回 `lefthook install`（docs/setup.md）。ミューテーション・e2e・WASM は重いので CI に任せる
+# PATH の古い lefthook が先に当たったときに止める。mise.toml の lefthook と揃える
+min_version: 2.3.3
+
+# 成功したものの出力は出さず、落ちたものの出力と、何が通って何が落ちたかの一覧だけを出す
+output:
+  - execution_info
+  - failure
+  - skips
+  - summary
+
+# 数秒で終わる整形と lint だけ
+pre-commit:
+  parallel: true
+  jobs:
+    - name: 🎨 Go の整形
+      glob:
+        - "packages/core/*.go"
+        - "packages/core/**/*.go"
+      run: make -s -f Makefile fmt
+    - name: 🎨 web の整形
+      glob: "apps/web/**"
+      run: make -s -f Makefile web-fmt-check
+    - name: 🔍 web の lint
+      glob: "apps/web/**"
+      run: make -s -f Makefile web-lint
+
+# 絞らずに毎回すべて流す。lefthook の絞りは HEAD と @{push} の差で決まり、消したファイルも数えないので、
+# 消すだけの push や別のブランチを名前で push したときに検査が飛ぶ。
+# lefthook 2.3.3 は glob が無くても push するファイルが無いジョブを飛ばし、run が {files} を含むときだけ飛ばさない。
+# そのため必ずある lefthook.yml を files で返し、run の `: {files}` はジョブを飛ばさせないための印として置く
+pre-push:
+  parallel: true
+  files: echo lefthook.yml
+  jobs:
+    - name: 🔬 Go の vet
+      run: ": {files} && make -s -f Makefile vet"
+    - name: 🔍 Go の lint
+      run: ": {files} && make -s -f Makefile golangci"
+    - name: 🧪 Go のテスト
+      run: ": {files} && make -s -f Makefile test"
+    - name: 🔤 web の型検査
+      run: ": {files} && make -s -f Makefile web-typecheck"
+    - name: 🧪 web のテスト
+      run: ": {files} && make -s -f Makefile web-test"

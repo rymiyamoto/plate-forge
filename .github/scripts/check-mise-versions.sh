@@ -2,7 +2,8 @@
 # shellcheck disable=SC2016 # awk のプログラムの $ は awk のもの
 # CI は道具の版と sha256 を tool-pin.sh で mise.toml・mise.lock から読むので、ここでは
 # (1) mise.toml の形、(2) mise.lock の中身（tool-pin.sh で確かめる）、(3) mise が読むほかの設定ファイル、
-# (4) workflow での版の直書き、を見る。リポジトリの最上位で、git の作業ツリーの中で動かす
+# (4) workflow・Makefile での版の直書き、(5) mise.toml の版と Makefile の GOLANGCI_LINT_MINOR・packages/core/go.mod の go・
+# lefthook.yml の min_version の整合、を見る。リポジトリの最上位で、git の作業ツリーの中で動かす
 set -eu
 
 fail=0
@@ -94,6 +95,7 @@ set +f
 [ -z "$hits" ] || err "$hits"
 ! grep -n '^toolchain' packages/core/go.mod >&2 || err "packages/core/go.mod に toolchain を書かない（Go の版は mise.toml と go 行で決める）"
 
+# (5) mise.toml の版を書き写したほかのファイルとの整合
 gl=$(sh .github/scripts/tool-pin.sh series golangci-lint)
 minor=$(sed -n 's/^override GOLANGCI_LINT_MINOR := \([0-9.]*\)$/\1/p' Makefile)
 case "$gl" in
@@ -106,6 +108,23 @@ go=$(sh .github/scripts/tool-pin.sh series go)
 mod=$(sed -n 's/^go \([0-9][0-9.]*\)$/\1/p' packages/core/go.mod | cut -d. -f1-2)
 lower=$(printf '%s\n%s\n' "$mod" "$go" | sort -t. -k1,1n -k2,2n | head -n 1)
 [ -n "$mod" ] && [ "$lower" = "$mod" ] || err "mise.toml の go $go が packages/core/go.mod の go（$mod）より古いか、go 行が読めない"
+
+# lefthook.yml の min_version は PATH の古い lefthook を止めるためのもので、版の出どころを mise.toml に揃える。
+# min_version の行は 1 つだけで、値は引用符なしの数字の版にする（ほかの書き方を読み違えて通さない）
+lh=$(sh .github/scripts/tool-pin.sh series lefthook)
+if [ -f lefthook.yml ]; then
+	min=$(awk '
+		{ sub(/\r$/, "") }
+		/^min_version[ \t]*:/ { v = $0; sub(/^min_version[ \t]*:[ \t]*/, "", v); sub(/[ \t]+#.*$/, "", v); sub(/[ \t]+$/, "", v); print v }
+	' lefthook.yml)
+	if [ "$(printf '%s\n' "$min" | grep -c '')" -ne 1 ] || ! printf '%s\n' "$min" | grep -Eqx '[0-9]+(\.[0-9]+)*'; then
+		err "lefthook.yml の min_version を 1 つの数字の版として読めない（最上位に引用符なしの min_version: <版> を 1 行で書く）: $min"
+	elif [ "$min" != "$lh" ]; then
+		err "lefthook.yml の min_version $min が mise.toml の lefthook $lh と違う"
+	fi
+else
+	err "lefthook.yml が無い"
+fi
 
 [ "$fail" -eq 0 ] || exit 1
 echo "mise.toml・mise.lock と CI の道具の入れ方は揃っている"
