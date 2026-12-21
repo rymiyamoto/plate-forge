@@ -179,12 +179,14 @@ lint: fmt vet golangci
 # （GOTOOLCHAIN=local や GOPROXY・GOPRIVATE などの go env -w の設定まで消えるため）。
 # GOHOSTOS・GOHOSTARCH は go 自身の OS・CPU で、GOOS・GOARCH や go env -w の値に左右されない。
 # -buildvcs=false は、git が落ちる環境（所有者の違うリポジトリなど）でもビルドできるようにするため。
+# 道具を置く場所は、noexec の /tmp を GOTMPDIR で避けている環境でも動かせるよう、GOTMPDIR があればその下に作る。
 # 道具そのものは元の環境のまま動かすので、道具が起こす go などには手元の設定が元どおり効く。
 # 値は単一引用符で囲んで 1 つの引数として渡す（中の ' は '\'' に置き換える）
 override sq = '$(subst ','\'',$(1))'
-override run_tool = hostos="$$(go env GOHOSTOS)" && hostarch="$$(go env GOHOSTARCH)" && \
+override run_tool = hostos="$$(go env GOHOSTOS)" && hostarch="$$(go env GOHOSTARCH)" && gotmp="$$(go env GOTMPDIR)" && \
 	[ -n "$$hostos" ] && [ -n "$$hostarch" ] && \
-	tmp="$$(mktemp -d)" && [ -d "$$tmp" ] && trap 'rm -rf "$$tmp"' EXIT && trap 'exit 1' HUP INT TERM && \
+	if [ -n "$$gotmp" ]; then tmp="$$(mktemp -d "$$gotmp/plate-forge-tool.XXXXXX")"; else tmp="$$(mktemp -d)"; fi && \
+	[ -d "$$tmp" ] && trap 'rm -rf "$$tmp"' EXIT && trap 'exit 1' HUP INT TERM && \
 	GOFLAGS=-buildvcs=false GOOS="$$hostos" GOARCH="$$hostarch" go -C tools build -o "$$tmp/$(1)" ./cmd/$(1) && \
 	cd tools && "$$tmp/$(1)"
 override GOCHECK = $(call run_tool,gocheck)
