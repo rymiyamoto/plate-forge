@@ -28,11 +28,13 @@ var (
 	releaseURL   = regexp.MustCompile(`tinygo-org[/]tinygo|golangci[/]golangci-lint`)
 	otherInstall = regexp.MustCompile(`golangci-lint[@]|golangci-lint[-]action|gotoolchai[n]`)
 	// local は go.mod による toolchain の取得を止める側の値なので通す（wasmtool が TinyGo に渡す）。
-	// local+auto のように後ろに続くものは取得しうるので、引用符・空白・行末で終わるものだけにする。
-	// "GOTOOLCHAIN=local" + "+auto" のように + で文字列をつなぐものも通さない
-	// （Go の正規表現に先読みが無いので、続く 1 文字まで含めて置き換える）
-	toolchainLocal = regexp.MustCompile(`gotoolchai[n]=local(["'\s][ \t]*([^+ \t]|$)|$)`)
-	goVersionKey   = regexp.MustCompile(`go-version["']?[ \t]*:`)
+	// local+auto や、文字列・引用符をつないで後ろに足したものは取得しうるので、続きを網羅して
+	// 弾くのでなく、値がそこで終わると分かる続きだけを localEnd に並べて許す。
+	// 行末の # や // のコメントは先に取り除いてある
+	toolchainLocal = regexp.MustCompile(`gotoolchai[n]=local`)
+	// 閉じ引用符の後に区切りか行末、または引用符なしで空白の後にコマンドか行末
+	localEnd     = regexp.MustCompile(`^(["'][ \t]*([,)}]|\r?$)|[ \t]+([a-z]|\r?$)|\r?$)`)
+	goVersionKey = regexp.MustCompile(`go-version["']?[ \t]*:`)
 	// setup-go は mise.toml から読んだ steps の出力か go-version-file だけを通す
 	goVersionFromStep = regexp.MustCompile(
 		`^[ \t]+go-version[:][ \t]*\$\{\{[ \t]*steps\.[a-z0-9_-]+\.outputs\.[a-z0-9_]+[ \t]*\}\}[ \t]*$`)
@@ -97,7 +99,7 @@ func pinReason(l string) string {
 
 func installReason(l string) string {
 	reason := ""
-	if otherInstall.MatchString(toolchainLocal.ReplaceAllString(l, "$1")) {
+	if otherInstall.MatchString(withoutToolchainLocal(l)) {
 		reason = "tool-pin.sh を通さない入れ方"
 	}
 	if goVersionKey.MatchString(l) && !goVersionFromStep.MatchString(l) {
@@ -108,6 +110,19 @@ func installReason(l string) string {
 	}
 
 	return reason
+}
+
+func withoutToolchainLocal(l string) string {
+	var parts []string
+	last := 0
+	for _, m := range toolchainLocal.FindAllStringIndex(l, -1) {
+		if localEnd.MatchString(l[m[1]:]) {
+			parts = append(parts, l[last:m[0]])
+			last = m[1]
+		}
+	}
+
+	return strings.Join(append(parts, l[last:]), "")
 }
 
 func hasSHA256(l string) bool {
