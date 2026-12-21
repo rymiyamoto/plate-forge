@@ -27,7 +27,7 @@ func IsTerminal(f *os.File) bool {
 	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
-// 結果の行は out に、落ちた理由は errOut に書く（シェルの版と同じく、理由は標準エラーに出す）
+// 結果の行は out に、落ちた理由は errOut に書く（標準出力を捨てても理由が見えるようにする）
 type Printer struct {
 	out, errOut io.Writer
 	decorated   bool
