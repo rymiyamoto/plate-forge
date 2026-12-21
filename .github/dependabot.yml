@@ -1,4 +1,5 @@
 # actions を上げる PR では actions.lock も再生成される
+# PR のタイトルに type のラベルが付くよう、コミットの接頭辞を「type: 要約」の形にする（英字で終わる prefix には「: 」が足される）
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -7,12 +8,17 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    commit-message:
+      prefix: ci
   - package-ecosystem: npm
     directory: /apps/web
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
+    # prefix-development を置かないので、開発用の依存も chore になる
+    commit-message:
+      prefix: chore
     groups:
       dev:
         dependency-type: development

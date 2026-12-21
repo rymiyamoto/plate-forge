@@ -1,0 +1,82 @@
+name: Label pull request
+
+# pull_request_target はフォークの PR に書き込みの権限を渡すので使わない（公開リポジトリでは既定で止められる）。
+# フォークの PR はトークンが読み取りだけになるので、ラベルの job はこのリポジトリのブランチの PR だけで回す。
+# Dependabot の PR もこのリポジトリのブランチなので回り、job の permissions で pull-requests: write に上がる
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+# 同じ PR の run が並ぶと、labeler のラベルの置き換えと type のラベルの付け外しが入れ違うので、PR ごとに 1 つずつ流す。
+# 待ちの run は後から来た run に置き換えられて消えるので、どの job もイベントで飛ばさず、その時点の PR から計算し直す
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  area:
+    name: Label areas
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    # 設定が手元に無ければ labeler が API で github.sha の版を読むので checkout しない（contents: read はそのために要る）
+    steps:
+      - uses: actions/labeler@v7.0.0
+        with:
+          sync-labels: true
+
+  type:
+    name: Label type from title
+    # v7.0.0 の labeler はラベルを丸ごと置き換えるので、同じ run では labeler のあとに付ける。labeler が落ちても type は付ける
+    needs: area
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Set type label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          # payload のタイトルは古いことがある（待ちの run が置き換えられた、Re-run した）ので取り直す
+          title=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .title)
+          code=0
+          want=$(sh .github/scripts/pr-type-label.sh "$title") || code=$?
+          case "$code" in
+          0) ;;
+          1)
+            echo "::warning title=type label::PR のタイトルが「type: 要約」の形でないので type のラベルを付けない"
+            want=
+            ;;
+          *) exit "$code" ;;
+          esac
+          enc() { printf '%s' "$1" | sed 's/:/%3A/g; s/ /%20/g'; }
+          # 無いラベルは付けるときに作ろうとして権限で落ちるので、先に有るかを確かめて理由の分かる形で落とす
+          if [ -n "$want" ] && ! gh api "repos/$REPO/labels/$(enc "$want")" --silent; then
+            echo "::error title=type label::ラベル「${want}」がリポジトリに無い"
+            exit 1
+          fi
+          have=$(gh api "repos/$REPO/issues/$PR_NUMBER/labels" --paginate --jq '.[].name')
+          while IFS= read -r l; do
+            case "$l" in
+            "type: "*) [ "$l" = "$want" ] || gh api -X DELETE "repos/$REPO/issues/$PR_NUMBER/labels/$(enc "$l")" --silent ;;
+            esac
+          done <<EOF
+          $have
+          EOF
+          if [ -n "$want" ]; then
+            gh api -X POST "repos/$REPO/issues/$PR_NUMBER/labels" -f "labels[]=$want" --silent
+          fi

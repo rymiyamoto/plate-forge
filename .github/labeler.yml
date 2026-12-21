@@ -1,0 +1,22 @@
+# 変わったパスで領域のラベルを付ける（actions/labeler v7 の形）。workflow は sync-labels で、当てはまらなくなったものを外す
+'area: web':
+  - changed-files:
+      - any-glob-to-any-file: 'apps/web/**'
+
+'area: core':
+  - changed-files:
+      - any-glob-to-any-file: 'packages/core/**'
+
+'area: ci':
+  - changed-files:
+      - any-glob-to-any-file:
+          - '.github/**'
+          - 'Makefile'
+          - 'mise.toml'
+          - 'mise.lock'
+
+'area: docs':
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'docs/**'
+          - '**/*.md'
