@@ -9,9 +9,9 @@ import (
 
 // CI の TinyGo・golangci-lint・Go・Node は mise の版から読むので、CI のファイル・
 // Makefile・tools/ の Go のコードに版・sha256・URL を直書きしたものや、別の入れ方（go install・action・
-// GOTOOLCHAIN）、setup-go・setup-node に版を直に渡すものを落とす。変数に分けて
-// 書いたものや apt で入れるものまでは追えない（docs/tool-versions.md）。
-// tool-pin.sh は版と URL の形を持つので見ない
+// GOTOOLCHAIN）、setup-go・setup-node に版を直に渡すものを落とす。行ごとに見る網なので、変数に分けて
+// 書いたものや apt で入れるものまでは追えない（docs/tool-versions.md）。Go のコードの GOTOOLCHAIN だけは
+// 構文木で見る（gotoolchain.go）。tool-pin.sh は版と URL の形を持つので見ない
 var (
 	ciFile = regexp.MustCompile(
 		`(?s)^(\.github/((workflows|actions)/.*\.ya?ml|scripts/.*)|(GNUm|m|M)akefile|tools/.*\.go)$`)
@@ -26,16 +26,13 @@ var (
 	notHex          = regexp.MustCompile(`[^0-9a-f]+`)
 	// このファイルも検査に掛かるので、[] で 1 文字を囲んで、式の行そのものには当てはまらないようにする
 	releaseURL   = regexp.MustCompile(`tinygo-org[/]tinygo|golangci[/]golangci-lint`)
-	otherInstall = regexp.MustCompile(`golangci-lint[@]|golangci-lint[-]action|gotoolchai[n]`)
+	otherInstall = regexp.MustCompile(`golangci-lint[@]|golangci-lint[-]action`)
+	toolchainEnv = regexp.MustCompile(`gotoolchai[n]`)
 	// local は go.mod による toolchain の取得を止める側の値なので、今使っている書き方に限って通す。
-	// この検査はうっかり書いた直書きを止める網で、関数・変数・括弧を通して組み立てたものは
-	// 追えない（意図して抜けるのは防げない）。行末の # や // のコメントは先に取り除いてある
+	// 行で見る網なので、変数・$( ) を通して組み立てたものは追えない（意図して抜けるのは防げない）。
+	// 行末の # のコメントは先に取り除いてある
 	toolchainLocal = regexp.MustCompile(`gotoolchai[n]=local`)
-	// Go は []string{"…"} の要素 1 つだけ（wasmtool の Env）。} の後ろは、カンマと空白で次のフィールドに
-	// 続くか、カンマがあってもなくても空白だけで行末
-	goLocalBefore = regexp.MustCompile(`\[\]string\{"$`)
-	goLocalAfter  = regexp.MustCompile(`^"\}(,[ \t]|,?[ \t]*\r?$)`)
-	// シェルは引用符なしで、前は行頭か空白、後ろは空白と英字で始まるコマンドか、空白だけで行末
+	// 引用符なしで、前は行頭か空白、後ろは空白と英字で始まるコマンドか、空白だけで行末
 	shellLocalBefore = regexp.MustCompile(`(^|[ \t])$`)
 	shellLocalAfter  = regexp.MustCompile(`^([ \t]+[a-z]|[ \t]*\r?$)`)
 	goVersionKey     = regexp.MustCompile(`go-version["']?[ \t]*:`)
@@ -45,9 +42,10 @@ var (
 	nodeVersionKey = regexp.MustCompile(`node-version["']?[ \t]*:`)
 )
 
-const sha256HexLen = 64
-
-type localForm struct{ before, after *regexp.Regexp }
+const (
+	sha256HexLen       = 64
+	reasonOtherInstall = "tool-pin.sh を通さない入れ方"
+)
 
 // GNU make が最上位で探す名前
 func makefiles() []string { return []string{"GNUmakefile", "makefile", "Makefile"} }
@@ -65,17 +63,18 @@ func ciFiles(files []string) []string {
 
 // 1 行で 1 つだけ出すよう、当てはまる理由が複数あれば後ろで調べたものを返す
 func hardcodeReason(file, line string) string {
-	comment, inline, local := commentLine, inlineComment, localForm{shellLocalBefore, shellLocalAfter}
-	if strings.HasSuffix(file, ".go") {
-		comment, inline, local = goCommentLine, goInlineComment, localForm{goLocalBefore, goLocalAfter}
+	isGo := strings.HasSuffix(file, ".go")
+	comment, inline := commentLine, inlineComment
+	if isGo {
+		comment, inline = goCommentLine, goInlineComment
 	}
 	if comment.MatchString(line) {
 		return ""
 	}
 	l := inline.ReplaceAllString(strings.ToLower(line), "")
 	reason := pinReason(l)
-	if otherInstall.MatchString(withoutToolchainLocal(l, local)) {
-		reason = "tool-pin.sh を通さない入れ方"
+	if otherInstall.MatchString(l) || !isGo && toolchainEnv.MatchString(withoutToolchainLocal(l)) {
+		reason = reasonOtherInstall
 	}
 	// Makefile では setup-go・setup-node を使わないので、そのキーは CI のファイルと Go のコードだけ見る
 	if !slices.Contains(makefiles(), file) {
@@ -118,11 +117,11 @@ func setupReason(l string) string {
 	return reason
 }
 
-func withoutToolchainLocal(l string, local localForm) string {
+func withoutToolchainLocal(l string) string {
 	var parts []string
 	last := 0
 	for _, m := range toolchainLocal.FindAllStringIndex(l, -1) {
-		if local.before.MatchString(l[:m[0]]) && local.after.MatchString(l[m[1]:]) {
+		if shellLocalBefore.MatchString(l[:m[0]]) && shellLocalAfter.MatchString(l[m[1]:]) {
 			parts = append(parts, l[last:m[0]])
 			last = m[1]
 		}
@@ -158,6 +157,9 @@ func checkHardcoded(r *repo) []string {
 			if reason := hardcodeReason(f, line); reason != "" {
 				problems = append(problems, fmt.Sprintf("%s:%d: %s", f, i+1, reason))
 			}
+		}
+		if strings.HasSuffix(f, ".go") {
+			problems = append(problems, goToolchainProblems(f, content)...)
 		}
 	}
 
