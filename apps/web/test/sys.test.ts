@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -15,7 +15,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { execIn, gitIn, removeEmptyDirs, symlinkOn, withoutGitEnv } from "../scripts/sys.ts";
+import { execIn, gitIn, linkProblem, removeEmptyDirs, withoutGitEnv } from "../scripts/sys.ts";
 
 let root: string;
 
@@ -79,6 +79,37 @@ describe(gitIn, () => {
     expect(!r.ok && r.why).toMatch(/^git が終了コード 128 で終わった: fatal: \S[^\n]*\S$/u);
   });
 
+  it("落ちたら終了コードと、git が書いた理由を分けても返す", () => {
+    gitRepo();
+    const r = gitIn(root, isolated())(["rev-parse", "--verify", "--quiet", "no-such-ref"]);
+    expect(r).toStrictEqual({
+      ok: false,
+      why: "git が終了コード 1 で終わった",
+      status: 1,
+      said: "",
+    });
+  });
+
+  it("signal で止まったら、終了コードを付けずに返す", () => {
+    const fake = path.join(root, "killed-git");
+    writeFileSync(fake, "#!/bin/sh\nkill -TERM $$\n");
+    chmodSync(fake, 0o755);
+    expect(gitIn(root, isolated(), fake)([])).toStrictEqual({
+      ok: false,
+      why: `${fake} が SIGTERM で止まった`,
+      said: "",
+    });
+  });
+
+  it("既定の 1 MiB を超える出力も読む", () => {
+    const fake = path.join(root, "big-git");
+    // 2 MiB
+    writeFileSync(fake, "#!/bin/sh\nhead -c 2097152 /dev/zero | tr '\\000' a\n");
+    chmodSync(fake, 0o755);
+    const r = gitIn(root, isolated(), fake)([]);
+    expect(r).toStrictEqual({ ok: true, out: "a".repeat(2_097_152) });
+  });
+
   it("見つかっても起こせなければ、そのときの理由を返す", () => {
     const r = gitIn(root, isolated(), root)(["status"]);
     expect(r.ok).toBe(false);
@@ -87,7 +118,11 @@ describe(gitIn, () => {
 
   it("git が見つからなければそう返す", () => {
     const r = gitIn(root, isolated(), path.join(root, "no-git"))(["status"]);
-    expect(r).toStrictEqual({ ok: false, why: `${path.join(root, "no-git")} が見つからない` });
+    expect(r).toStrictEqual({
+      ok: false,
+      why: `${path.join(root, "no-git")} が見つからない`,
+      said: "",
+    });
   });
 
   it.each([
@@ -134,6 +169,14 @@ describe(execIn, () => {
     ]);
   });
 
+  it("子の出力は取り込まずに、そのまま自分の標準出力・標準エラーに流す", () => {
+    const sys = new URL("../scripts/sys.ts", import.meta.url).href;
+    const child = `process.stdout.write("out"); process.stderr.write("err")`;
+    const code = `import(${JSON.stringify(sys)}).then((m) => m.execIn(".")([process.execPath, "-e", ${JSON.stringify(child)}], {}))`;
+    const r = spawnSync(process.execPath, ["-e", code], { cwd: root, encoding: "utf8" });
+    expect({ out: r.stdout, err: r.stderr }).toStrictEqual({ out: "out", err: "err" });
+  });
+
   it("見つからないコマンドはそう返す", () => {
     expect(execIn(root)(["./no-such-command"], {})).toStrictEqual({
       ok: false,
@@ -142,26 +185,31 @@ describe(execIn, () => {
   });
 });
 
-describe(symlinkOn, () => {
+describe(linkProblem, () => {
   // 先頭・途中・最後がリンク、リンクなし、途中から無い
   it.each([
     { name: "リンクが無い", rel: "a/b/c", link: undefined, want: undefined },
     { name: "まだ無いパス", rel: "x/y/z", link: undefined, want: undefined },
-    { name: "先頭がリンク", rel: "l/b/c", link: "l", want: "l" },
-    { name: "途中がリンク", rel: "a/l/c", link: "a/l", want: "a/l" },
-    { name: "最後がリンク", rel: "a/b/l", link: "a/b/l", want: "a/b/l" },
-    { name: "1 段でリンク", rel: "l", link: "l", want: "l" },
+    { name: "先頭がリンク", rel: "l/b/c", link: "l", want: "l がシンボリックリンク" },
+    { name: "途中がリンク", rel: "a/l/c", link: "a/l", want: "a/l がシンボリックリンク" },
+    { name: "最後がリンク", rel: "a/b/l", link: "a/b/l", want: "a/b/l がシンボリックリンク" },
+    { name: "1 段でリンク", rel: "l", link: "l", want: "l がシンボリックリンク" },
   ])("$name", ({ rel, link, want }) => {
     mkdirSync(path.join(root, "a/b/c"), { recursive: true });
     if (link !== undefined) {
       symlinkSync(path.join(root, "a/b/c"), path.join(root, link));
     }
-    expect(symlinkOn(root, rel)).toBe(want);
+    expect(linkProblem(root, rel)).toBe(want);
   });
 
   it("リンク切れもリンクとして見つける", () => {
     symlinkSync(path.join(root, "gone"), path.join(root, "l"));
-    expect(symlinkOn(root, "l/x")).toBe("l");
+    expect(linkProblem(root, "l/x")).toBe("l がシンボリックリンク");
+  });
+
+  it("途中が通常のファイルなら、調べられないとして返す", () => {
+    writeFileSync(path.join(root, "f"), "");
+    expect(linkProblem(root, "f/x/y")).toMatch(/^f\/x を調べられない: ENOTDIR/u);
   });
 });
 

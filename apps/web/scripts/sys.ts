@@ -5,7 +5,10 @@ import path from "node:path";
 
 import type { Env } from "./ui.ts";
 
-export type Run = { ok: true; out: string } | { ok: false; why: string };
+// 落ちたときの said は git が標準エラーに書いた理由（無ければ空）、status は終了コード（起こせなかったときは無い）
+export type Run =
+  | { ok: true; out: string }
+  | { ok: false; why: string; status?: number; said?: string };
 // 引数の先頭がコマンド。結果は Run で返し、中身の出力はそのまま端末に流す
 export type Exec = (argv: string[], env: Env) => Run;
 export type Git = (args: string[]) => Run;
@@ -34,16 +37,23 @@ function failure(cmd: string, r: ReturnType<typeof spawnSync>): string | undefin
 
 // ASCII 以外の名前を読み違えないよう、UTF-8 として読めない出力は止める
 const utf8 = new TextDecoder("utf-8", { fatal: true });
+// 既定の 1 MiB では、差分のファイルが多いと git の出力が収まらずに落ちる。単位はバイト
+const gitMaxBuffer = 1024 ** 3;
 
 // テストで見つからないときや読めない出力を作れるよう、起こす git を差し替えられるようにする
 export function gitIn(root: string, env: Env, git = "git"): Git {
   const clean = withoutGitEnv(env);
   return (args) => {
-    const r = spawnSync(git, args, { cwd: root, env: clean });
+    const r = spawnSync(git, args, { cwd: root, env: clean, maxBuffer: gitMaxBuffer });
     const why = failure(git, r);
     if (why !== undefined) {
       const said = r.stderr?.toString().trim() ?? "";
-      return { ok: false, why: said === "" ? why : `${why}: ${said}` };
+      return {
+        ok: false,
+        why: said === "" ? why : `${why}: ${said}`,
+        ...(r.status === null ? {} : { status: r.status }),
+        said,
+      };
     }
     try {
       return { ok: true, out: utf8.decode(r.stdout) };
@@ -61,14 +71,19 @@ export function execIn(root: string): Exec {
   };
 }
 
-// root から rel までの途中（rel 自身も）にシンボリックリンクがあれば、その相対パスを返す。
-// 消したり書いたりする先がリンクだと、リンクの先（リポジトリの外のこともある）に手が届くため
-export function symlinkOn(root: string, rel: string): string | undefined {
+// root から rel までの途中（rel 自身も）にシンボリックリンクがあれば、その問題を返す。
+// 消したり書いたりする先がリンクだと、リンクの先（リポジトリの外のこともある）に手が届くため。
+// 途中が通常のファイルなどで調べられないときも、その先を消せないので問題として返す
+export function linkProblem(root: string, rel: string): string | undefined {
   let p = "";
   for (const c of rel.split("/")) {
     p = p === "" ? c : `${p}/${c}`;
-    if (lstatSync(path.join(root, p), { throwIfNoEntry: false })?.isSymbolicLink()) {
-      return p;
+    try {
+      if (lstatSync(path.join(root, p), { throwIfNoEntry: false })?.isSymbolicLink()) {
+        return `${p} がシンボリックリンク`;
+      }
+    } catch (error) {
+      return `${p} を調べられない: ${(error as Error).message}`;
     }
   }
   return undefined;

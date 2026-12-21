@@ -3,7 +3,7 @@
 import { realpathSync, statSync } from "node:fs";
 import path from "node:path";
 
-import { execIn, symlinkOn } from "./sys.ts";
+import { execIn, linkProblem } from "./sys.ts";
 import type { Exec } from "./sys.ts";
 import { stdPrinter } from "./ui.ts";
 import type { Env, Printer } from "./ui.ts";
@@ -46,13 +46,8 @@ export function main(install: string[], d: Deps): number {
   }
   const steps = d.printer.steps(2);
   // npm ci はリンク先を消し、Vite は中にキャッシュを書くので、リンクなら止める
-  const link = symlinkOn(d.root, modules);
-  if (
-    !steps.report(
-      `${modules} がシンボリックリンクでない`,
-      link === undefined ? [] : [`${link} がシンボリックリンク`],
-    )
-  ) {
+  const link = linkProblem(d.root, modules);
+  if (!steps.report(`${modules} がシンボリックリンクでない`, link === undefined ? [] : [link])) {
     return 1;
   }
   let why: string | undefined;

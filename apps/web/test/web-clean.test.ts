@@ -86,6 +86,17 @@ describe(main, () => {
     ).toStrictEqual([true, true, true, true]);
   });
 
+  it("途中が通常のファイルなら、何も消さずに止める", () => {
+    put("apps/web/public/wasm/core.wasm", "apps/web/.cloudflare");
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(exists("apps/web/public/wasm/core.wasm")).toBe(true);
+    expect(r.err).toStrictEqual([
+      expect.stringMatching(/^ {6}apps\/web\/\.cloudflare\/output を調べられない: ENOTDIR/u),
+      expect.stringMatching(/^ {6}apps\/web\/\.cloudflare\/types を調べられない: ENOTDIR/u),
+    ]);
+  });
+
   it("何も無くても通す", () => {
     expect(run().code).toBe(0);
   });

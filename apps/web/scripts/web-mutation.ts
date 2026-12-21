@@ -5,10 +5,10 @@
 import { realpathSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 
-import { execIn, gitIn, symlinkOn } from "./sys.ts";
-import type { Exec, Git } from "./sys.ts";
+import { execIn, gitIn, linkProblem } from "./sys.ts";
+import type { Exec, Git, Run } from "./sys.ts";
 import { stdPrinter } from "./ui.ts";
-import type { Env, Printer } from "./ui.ts";
+import type { Env, Printer, Steps } from "./ui.ts";
 
 // 差分を見る範囲。web の下と、web の流し方を決めるファイル
 export const diffPaths = [
@@ -54,31 +54,54 @@ export interface Deps {
   git: Git;
   exec: Exec;
   printer: Printer;
+  // ファイルごとの検査を起こす node に付けるフラグ（make の NODE に付けたものを引き継ぐ）
+  execArgv: string[];
 }
 
 const shallow = "（浅い clone で取れていないことも）";
 
-// 差分の一覧を返す。止めるときは undefined
-function changedFiles(base: string, { git, printer }: Deps): string[] | undefined {
-  const steps = printer.steps(3);
-  const commit = git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${base}^{commit}`]);
-  const sha = commit.ok ? commit.out.trim() : "";
-  if (
-    !steps.report(
-      "MUTATION_BASE をコミットに解決する",
-      sha === "" ? [`MUTATION_BASE がコミットを指していない${shallow}: ${base}`] : [],
-    )
-  ) {
+// 指す先が無いだけなら、rev-parse --quiet と merge-base は理由を書かずに 1 で終わる。そのときと空を返した
+// ときだけ notFound の案内を出し、ほかの失敗（git が無い・リポジトリでないなど）は git の理由を見せる
+function resolve(r: Run, notFound: string): { sha: string } | { problem: string } {
+  if (r.ok) {
+    const sha = r.out.trim();
+    return sha === "" ? { problem: notFound } : { sha };
+  }
+  return r.status === 1 && r.said === "" ? { problem: notFound } : { problem: r.why };
+}
+
+// 手順の結果を出し、解決したコミットを返す。止めるときは undefined
+function reportSha(steps: Steps, title: string, r: ReturnType<typeof resolve>): string | undefined {
+  if ("problem" in r) {
+    steps.report(title, [r.problem]);
     return undefined;
   }
-  const fork = git(["merge-base", sha, "HEAD"]);
-  const forkSha = fork.ok ? fork.out.trim() : "";
-  if (
-    !steps.report(
-      "HEAD との分かれ目を探す",
-      forkSha === "" ? [`MUTATION_BASE と HEAD の分かれ目が無い${shallow}: ${base}`] : [],
-    )
-  ) {
+  steps.report(title, []);
+  return r.sha;
+}
+
+// 差分の一覧を返す。止めるときは undefined
+function changedFiles(base: string, git: Git, steps: Steps): string[] | undefined {
+  const commit = reportSha(
+    steps,
+    "MUTATION_BASE をコミットに解決する",
+    resolve(
+      git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${base}^{commit}`]),
+      `MUTATION_BASE がコミットを指していない${shallow}: ${base}`,
+    ),
+  );
+  if (commit === undefined) {
+    return undefined;
+  }
+  const forkSha = reportSha(
+    steps,
+    "HEAD との分かれ目を探す",
+    resolve(
+      git(["merge-base", commit, "HEAD"]),
+      `MUTATION_BASE と HEAD の分かれ目が無い${shallow}: ${base}`,
+    ),
+  );
+  if (forkSha === undefined) {
     return undefined;
   }
   // どの文字を含む名前も落とさないよう NUL 区切りで読む
@@ -114,9 +137,9 @@ function changedFiles(base: string, { git, printer }: Deps): string[] | undefine
 const reportDir = "apps/web/reports/mutation";
 
 function removeReport(root: string): string[] {
-  const link = symlinkOn(root, reportDir);
+  const link = linkProblem(root, reportDir);
   if (link !== undefined) {
-    return [`${link} がシンボリックリンク`];
+    return [link];
   }
   try {
     rmSync(path.join(root, reportDir), { recursive: true, force: true });
@@ -127,8 +150,10 @@ function removeReport(root: string): string[] {
 }
 
 // files を渡したときはその一覧だけを、渡さなければ web 全体を流す
-function runStryker(npm: string[], files: string[] | undefined, d: Deps): number {
-  const steps = d.printer.steps(3);
+function runStryker(
+  { npm, files, steps }: { npm: string[]; files?: string[]; steps: Steps },
+  d: Deps,
+): number {
   // 前のレポートが残っていると今回のものと取り違えるので、流す前に消す
   if (!steps.report("前のレポートを消す", removeReport(d.root))) {
     return 1;
@@ -144,7 +169,10 @@ function runStryker(npm: string[], files: string[] | undefined, d: Deps): number
   if (!steps.report("Stryker を流す", stryker.ok ? [] : [stryker.why])) {
     return 1;
   }
-  const perFile = d.exec([process.execPath, "apps/web/scripts/mutation-per-file.ts"], env);
+  const perFile = d.exec(
+    [process.execPath, ...d.execArgv, "apps/web/scripts/mutation-per-file.ts"],
+    env,
+  );
   if (!steps.report("ファイルごとの点を確かめる", perFile.ok ? [] : [perFile.why])) {
     return 1;
   }
@@ -154,6 +182,18 @@ function runStryker(npm: string[], files: string[] | undefined, d: Deps): number
       : "差分のミューテーションテストが通った",
   );
   return 0;
+}
+
+// Stryker を流す手順の数（前のレポートを消す・Stryker・ファイルごとの点）
+const stryker = 3;
+
+// 無いとき（ENOENT）も、途中が通常のファイルのとき（ENOTDIR）も、ファイルとしては無い
+function isFileAt(p: string): boolean {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
 }
 
 // flag と同じく、使い方の誤りは 2 で終わる
@@ -166,25 +206,24 @@ export function main(args: string[], d: Deps): number {
     return exitUsage;
   }
   if (mode === "all") {
-    return runStryker(npm, undefined, d);
+    return runStryker({ npm, steps: d.printer.steps(stryker) }, d);
   }
   const base = d.env.MUTATION_BASE ?? "";
   if (base === "") {
     d.printer.fail("MUTATION_BASE が空");
     return 1;
   }
-  const changed = changedFiles(base, d);
+  // 差分を読む 3 つと Stryker を流す 3 つを通しで数える
+  const steps = d.printer.steps(3 + stryker);
+  const changed = changedFiles(base, d.git, steps);
   if (changed === undefined) {
     return 1;
   }
-  const p = plan(
-    changed,
-    (rel) => statSync(path.join(d.root, rel), { throwIfNoEntry: false })?.isFile() === true,
-  );
+  const p = plan(changed, (rel) => isFileAt(path.join(d.root, rel)));
   switch (p.kind) {
     case "all": {
       d.printer.say("テスト・設定・流し方を変えたので web 全体を流す");
-      return runStryker(npm, undefined, d);
+      return runStryker({ npm, steps }, d);
     }
     case "none": {
       d.printer.succeed("差分に変異の対象の web のファイルがないので流さない");
@@ -194,7 +233,7 @@ export function main(args: string[], d: Deps): number {
       for (const f of p.files) {
         d.printer.say(`流す: ${f}`);
       }
-      return runStryker(npm, p.files, d);
+      return runStryker({ npm, files: p.files, steps }, d);
     }
   }
 }
@@ -211,5 +250,6 @@ if (entry && realpathSync(entry) === realpathSync(import.meta.filename)) {
     git: gitIn(root, env),
     exec: execIn(root),
     printer: stdPrinter(env),
+    execArgv: process.execArgv,
   });
 }

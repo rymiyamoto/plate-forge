@@ -198,12 +198,13 @@ function arrange(fake: Fake, files: string[] = []) {
       (s) => err.push(s),
       false,
     ),
+    execArgv: ["--flag"],
   };
   return { deps, gitCalls, execCalls, out, err };
 }
 
 const strykerArgv = ["npm", "run", "mutation", "--prefix", "./apps/web"];
-const perFileArgv = [process.execPath, "apps/web/scripts/mutation-per-file.ts"];
+const perFileArgv = [process.execPath, "--flag", "apps/web/scripts/mutation-per-file.ts"];
 
 describe(main, () => {
   it.each([
@@ -312,38 +313,77 @@ describe(main, () => {
   it.each([
     {
       name: "コミットを指さない",
-      fake: { revParse: { ok: false, why: "x" } as Run },
-      step: "[1/3] NG MUTATION_BASE をコミットに解決する\n",
+      fake: {
+        revParse: { ok: false, why: "git が終了コード 1 で終わった", status: 1, said: "" } as Run,
+      },
+      step: "[1/6] NG MUTATION_BASE をコミットに解決する\n",
       want: "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: origin/main\n",
     },
     {
       name: "rev-parse が空を返す",
       fake: { revParse: { ok: true, out: "\n" } as Run },
-      step: "[1/3] NG MUTATION_BASE をコミットに解決する\n",
+      step: "[1/6] NG MUTATION_BASE をコミットに解決する\n",
       want: "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: origin/main\n",
     },
     {
       name: "分かれ目が無い",
-      fake: { mergeBase: { ok: false, why: "x" } as Run },
-      step: "[2/3] NG HEAD との分かれ目を探す\n",
+      fake: {
+        mergeBase: { ok: false, why: "git が終了コード 1 で終わった", status: 1, said: "" } as Run,
+      },
+      step: "[2/6] NG HEAD との分かれ目を探す\n",
       want: "MUTATION_BASE と HEAD の分かれ目が無い（浅い clone で取れていないことも）: origin/main\n",
     },
     {
       name: "分かれ目が空",
       fake: { mergeBase: { ok: true, out: "" } as Run },
-      step: "[2/3] NG HEAD との分かれ目を探す\n",
+      step: "[2/6] NG HEAD との分かれ目を探す\n",
       want: "MUTATION_BASE と HEAD の分かれ目が無い（浅い clone で取れていないことも）: origin/main\n",
     },
     {
       name: "差分を読めない",
       fake: { diff: { ok: false, why: "git が終了コード 128 で終わった" } as Run },
-      step: "[3/3] NG 差分のファイルを読む\n",
+      step: "[3/6] NG 差分のファイルを読む\n",
       want: "差分のファイルを読めない: git が終了コード 128",
     },
+    ...[
+      { name: "git が無い", why: "git が見つからない" },
+      {
+        name: "リポジトリでない",
+        why: "git が終了コード 128 で終わった: fatal: not a git repository",
+        status: 128,
+        said: "fatal: not a git repository",
+      },
+      {
+        name: "128 で理由を書かずに終わった",
+        why: "git が終了コード 128 で終わった",
+        status: 128,
+        said: "",
+      },
+      { name: "signal で止まった", why: "git が SIGTERM で止まった", said: "" },
+      {
+        name: "1 で終わったが理由を書いた",
+        why: "git が終了コード 1 で終わった: fatal: x",
+        status: 1,
+        said: "fatal: x",
+      },
+    ].flatMap(({ name, ...r }) => [
+      {
+        name: `rev-parse で${name}`,
+        fake: { revParse: { ok: false, ...r } as Run },
+        step: "[1/6] NG MUTATION_BASE をコミットに解決する\n",
+        want: `      ${r.why}\n`,
+      },
+      {
+        name: `merge-base で${name}`,
+        fake: { mergeBase: { ok: false, ...r } as Run },
+        step: "[2/6] NG HEAD との分かれ目を探す\n",
+        want: `      ${r.why}\n`,
+      },
+    ]),
     {
       name: "改行を含む名前がある",
       fake: { diff: { ok: true, out: "apps/web/src/a.ts\0apps/web/src/b\nc.ts\0" } as Run },
-      step: "[3/3] NG 差分のファイルを読む\n",
+      step: "[3/6] NG 差分のファイルを読む\n",
       want: String.raw`改行や引用符を含むファイル名は扱えない: "apps/web/src/b\nc.ts"`,
     },
   ])("$name なら Stryker を流さずに止める", ({ fake, step, want }) => {
@@ -351,6 +391,7 @@ describe(main, () => {
     expect(main(["diff", "npm"], a.deps)).toBe(1);
     expect(a.out.at(-1)).toBe(step);
     expect(a.err.join("")).toContain(want);
+    expect(a.err.join("")).not.toContain(want.includes("浅い clone") ? "git が" : "浅い clone");
     expect(a.execCalls).toStrictEqual([]);
   });
 
@@ -383,6 +424,32 @@ describe(main, () => {
     ]);
     expect(a.out).toContain("流す: src/x y/B.vue\n");
     expect(a.out.at(-1)).toBe("OK 差分のミューテーションテストが通った\n");
+  });
+
+  it("差分の手順と Stryker の手順を通しで数える", () => {
+    const a = arrange({ diff: { ok: true, out: "apps/web/src/a.ts\0" } }, ["apps/web/src/a.ts"]);
+    expect(main(["diff", "npm"], a.deps)).toBe(0);
+    expect(a.out.filter((l) => l.startsWith("["))).toStrictEqual([
+      "[1/6] OK MUTATION_BASE をコミットに解決する\n",
+      "[2/6] OK HEAD との分かれ目を探す\n",
+      "[3/6] OK 差分のファイルを読む\n",
+      "[4/6] OK 前のレポートを消す\n",
+      "[5/6] OK Stryker を流す\n",
+      "[6/6] OK ファイルごとの点を確かめる\n",
+    ]);
+  });
+
+  it("途中が通常のファイルになった名前は流さない", () => {
+    const a = arrange({ diff: { ok: true, out: "apps/web/src/f/x.ts\0" } }, ["apps/web/src/f"]);
+    expect(main(["diff", "npm"], a.deps)).toBe(0);
+    expect(a.execCalls).toStrictEqual([]);
+  });
+
+  it("レポートの置き場所の途中が通常のファイルなら、流さずに止める", () => {
+    const a = arrange({}, ["apps/web/reports"]);
+    expect(main(["all", "npm"], a.deps)).toBe(1);
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.err[0]).toMatch(/^ {6}apps\/web\/reports\/mutation を調べられない: ENOTDIR/u);
   });
 
   it("ディレクトリになった名前は流さない", () => {
