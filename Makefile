@@ -96,8 +96,10 @@ override no_link_under = r="$(2)" && q="$(1)" && \
 # .gomuignore がシンボリックリンクだと両側で同じものを読むので、通常のファイルでなければ止める。
 # 移したファイルは、base の同じ場所の .gomuignore では外れないので増えたように見える。そこで HEAD 側でだけ
 # 外れるファイルのうち、base のファイルから移ったもの（mutation_renames の対）は、base を流したときにも
-# 外れていたなら（.gomuignore か生成コード）数えない。base を流す場所は、流した場所から下のパスが移る前と
-# 同じならその前の場所（モジュールの根を移したとき）、移動元が流した場所の下にあれば同じ場所とする。
+# 外れていたなら（.gomuignore か生成コード）数えない。base を流す場所は、移動元が流した場所の下にあれば同じ場所、
+# モジュールの根を移したとき（base の移る前の場所に go.mod があり、流した場所が . か packages/core で、そこから
+# 下のパスが移る前と同じ）はその前の場所とする。gomu は流した場所から上へたどって最初の .gomuignore だけを
+# 読むので、それ以外の移る前の場所で流した結果では、同じ場所で流したときに門に掛かっていたかが分からない。
 # 移った先で外れるようになったものは、移る前に外れていないので今までどおり落とす。
 # base の dry-run は場所ごとに 1 回だけ流し、$$tmp/c に置いて使い回す。
 # レビューで認めたときは環境変数 MUTATION_ALLOW_IGNORE=true で通す（CI は PR のラベルから渡す）。
@@ -159,7 +161,9 @@ override ignore_check = ( \
 		for x in $$gone; do \
 			case "$$d" in .) t="$$x" ;; *) t="$$d/$$x" ;; esac; \
 			o="$$(T="$$t" awk 'NR % 2 == 1 { o = $$0 } NR % 2 == 0 && $$0 == ENVIRON["T"] { print o; exit }' "$$tmp/ren")" || exit 1; \
-			case "$$o" in "") db= ;; "$$x") db=. ;; */"$$x") db="$${o%/"$$x"}" ;; *) db= ;; esac; \
+			db=; \
+			case "$$d" in .|packages/core) case "$$o" in "$$x") db=. ;; */"$$x") db="$${o%/"$$x"}" ;; esac ;; esac; \
+			[ -z "$$db" ] || { [ -f "$$tmp/g/$$db/go.mod" ] && [ ! -L "$$tmp/g/$$db/go.mod" ]; } || db=; \
 			case "$$d" in .) rel="$$o" ;; *) case "$$o" in "$$d"/*) rel="$${o\#"$$d"/}" ;; *) rel= ;; esac ;; esac; \
 			ok=; \
 			for pr in "$$db$$nl$$x" "$$d$$nl$$rel"; do \
