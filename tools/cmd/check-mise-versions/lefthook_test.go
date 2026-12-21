@@ -86,6 +86,7 @@ func TestCheckLefthookFiles(t *testing.T) {
 	}{
 		{name: "lefthook.yml だけ", files: map[string]string{"lefthook.yml": ok, "docs/lefthook.md": "", "lefthook/a.sh": ""}},
 		{name: "lefthook.yml が無いときはここでは見ない", files: map[string]string{}},
+		{name: "lefthook.yml がディレクトリ", files: map[string]string{"lefthook.yml/x": ""}, want: []string{"lefthook.yml を読めない"}},
 		{
 			name: "別名と -local",
 			files: map[string]string{

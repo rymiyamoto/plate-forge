@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"path"
 	"regexp"
 	"slices"
@@ -31,13 +32,14 @@ func checkLefthookFiles(r *repo) []string {
 			others = append(others, f)
 		}
 	}
-	if len(others) > 0 {
+	if others != nil {
 		problems = append(problems, "lefthook.yml のほかに lefthook が読む設定ファイルがある:\n"+strings.Join(others, "\n"))
 	}
-	if !r.exists(lefthookConfig) {
+	content, err := r.read(lefthookConfig)
+	// lefthook.yml が無いことは整合の検査で落とす
+	if errors.Is(err, fs.ErrNotExist) {
 		return problems
 	}
-	content, err := r.read(lefthookConfig)
 	if err != nil {
 		return append(problems, err.Error())
 	}
@@ -54,11 +56,11 @@ func checkLefthookKeys(content string) []string {
 	}
 	var problems []string
 	var minVersions []string
-	for i := 0; i+1 < len(top.Content); i += 2 {
-		key, value := top.Content[i], top.Content[i+1]
+	for pair := range slices.Chunk(top.Content, keyValue) {
+		key, value := pair[0], pair[1]
 		name := key.Value
 		// キーを別名（*a）で書くと Value は別名のほうになるので、指す先の値で比べる
-		if key.Kind == yaml.AliasNode && key.Alias != nil {
+		if key.Alias != nil {
 			name = key.Alias.Value
 		}
 		if slices.Contains(forbiddenLefthookKeys(), name) {
@@ -78,6 +80,9 @@ func checkLefthookKeys(content string) []string {
 	return problems
 }
 
+// 写像の Content はキーと値を交互に並べる
+const keyValue = 2
+
 var errNotMapping = errors.New("最上位が写像（キー: 値）でない")
 
 // 2 つ目の文書は lefthook が読まないかもしれないが、読む版があると検査をすり抜けるので、文書は 1 つだけにする
@@ -91,7 +96,8 @@ func lefthookTopLevel(content string) (*yaml.Node, error) {
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return nil, errors.New("文書（---）が 2 つ以上ある")
 	}
-	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+	// Decode が成功すれば doc は文書で、中身は 1 つある
+	if doc.Content[0].Kind != yaml.MappingNode {
 		return nil, errNotMapping
 	}
 
