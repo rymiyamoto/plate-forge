@@ -400,16 +400,13 @@ web-dev: web-wasm
 	$(need_installed) && \
 	$(NPM) run dev --prefix ./apps/web
 
-# npm ci は入れ終えたときに node_modules/.package-lock.json を書くので、それが無いか package-lock.json の方が
-# 新しければ、入れていないか入れた後に依存が変わった（ブランチの切り替えなど）とみなして入れ直す
+# 依存が無いか、入れた後に package-lock.json が変わっていれば make web-install で入れ直す（apps/web/scripts/dev-install.ts）
 dev:
 	$(call require,NPM)
+	$(call require,NODE)
 	$(IN_ROOT) && \
-	$(call no_link,apps/web/node_modules) && \
-	if [ ! -f apps/web/node_modules/.package-lock.json ] || \
-		[ -n "$$(find apps/web/package-lock.json -newer apps/web/node_modules/.package-lock.json -print)" ]; then \
-		$(MAKE) web-install; \
-	fi && \
+	$(call have,$(NODE)) && \
+	$(NODE) apps/web/scripts/dev-install.ts $(MAKE) web-install && \
 	$(MAKE) web-dev
 
 # vize が結果を左右する環境変数として挙げるもの（node_modules/vize/dist/cli.mjs の TURBO_HASHED_ENV）は引き継がない。
