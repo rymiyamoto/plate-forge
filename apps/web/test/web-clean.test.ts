@@ -1,0 +1,116 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { printer } from "../scripts/ui.ts";
+import { dirs, files, guarded, main } from "../scripts/web-clean.ts";
+
+let root: string;
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), "web-clean-"));
+});
+
+afterEach(() => {
+  chmodSync(root, 0o755);
+  rmSync(root, { recursive: true, force: true });
+});
+
+function put(...rels: string[]) {
+  for (const rel of rels) {
+    mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    writeFileSync(path.join(root, rel), "");
+  }
+}
+
+const exists = (rel: string) => existsSync(path.join(root, rel));
+
+function run() {
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = main(
+    root,
+    printer(
+      (s) => out.push(s),
+      (s) => err.push(s),
+      false,
+    ),
+  );
+  return { code, out, err };
+}
+
+describe(main, () => {
+  it("成果物と結果を消し、空になったディレクトリも消す", () => {
+    put(...files, ...dirs.map((d) => `${d}/x`));
+    const r = run();
+    expect(r.code).toBe(0);
+    expect([...files, ...dirs].filter((p) => exists(p))).toStrictEqual([]);
+    expect(["apps/web/public", "apps/web/.cloudflare"].map((p) => exists(p))).toStrictEqual([
+      false,
+      false,
+    ]);
+    expect(r.out).toStrictEqual([
+      "[1/3] OK 消す場所にシンボリックリンクが無い\n",
+      "[2/3] OK 成果物と結果を消す\n",
+      "[3/3] OK 空になったディレクトリを消す\n",
+      "OK web の成果物と Stryker・Playwright の結果を消した\n",
+    ]);
+  });
+
+  it("消すもの以外と、開発サーバーのデータは残す", () => {
+    put(
+      ...files,
+      "apps/web/public/wasm/other.bin",
+      "apps/web/public/favicon.svg",
+      "apps/web/.cloudflare/state/db",
+      "apps/web/src/a.ts",
+    );
+    expect(run().code).toBe(0);
+    expect(
+      [
+        "apps/web/public/wasm/other.bin",
+        "apps/web/public/favicon.svg",
+        "apps/web/.cloudflare/state/db",
+        "apps/web/src/a.ts",
+      ].map((p) => exists(p)),
+    ).toStrictEqual([true, true, true, true]);
+  });
+
+  it("何も無くても通す", () => {
+    expect(run().code).toBe(0);
+  });
+
+  it.each([...guarded, "apps/web", "apps/web/public", "apps/web/.cloudflare/output"])(
+    "%s がシンボリックリンクなら、何も消さずに止める",
+    (link) => {
+      put("elsewhere/keep", "apps/web/reports/r");
+      mkdirSync(path.dirname(path.join(root, link)), { recursive: true });
+      rmSync(path.join(root, link), { recursive: true, force: true });
+      symlinkSync(path.join(root, "elsewhere"), path.join(root, link));
+      const r = run();
+      expect(r.code).toBe(1);
+      expect(exists("elsewhere/keep")).toBe(true);
+      expect(r.out).toStrictEqual(["[1/3] NG 消す場所にシンボリックリンクが無い\n"]);
+      expect(r.err).toContain(`      ${link} がシンボリックリンク\n`);
+    },
+  );
+
+  it("消せなければ 1 で終わる", () => {
+    put("apps/web/reports/r");
+    chmodSync(path.join(root, "apps/web"), 0o555);
+    const r = run();
+    chmodSync(path.join(root, "apps/web"), 0o755);
+    expect(r.code).toBe(1);
+    expect(r.out.at(-1)).toBe("[2/3] NG 成果物と結果を消す\n");
+  });
+});

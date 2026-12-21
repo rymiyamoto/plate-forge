@@ -517,19 +517,9 @@ web-e2e: build
 	$(need_installed) && \
 	E2E_NPM="$(NPM)" $(NPM) run e2e --prefix ./apps/web
 
-# 開発サーバーのローカルのデータ（apps/web/.cloudflare/state）は作り直せないことがあるので残す
+# 消すものとその守りは apps/web/scripts/web-clean.ts にある
 web-clean:
+	$(call require,NODE)
 	$(IN_ROOT) && \
-	$(call no_link,$(WASM_DIR_WEB)) && \
-	$(call no_link,apps/web/.cloudflare) && \
-	$(call no_link,apps/web/reports) && \
-	$(call no_link,apps/web/.stryker-tmp) && \
-	$(call no_link,apps/web/test-results) && \
-	$(call no_link,apps/web/playwright-report) && \
-	$(call no_link,apps/web/blob-report) && \
-	rm -f "$(WASM_DIR_WEB)/core.wasm" "$(WASM_DIR_WEB)/wasm_exec.js" "$(WASM_DIR_WEB)/wasm_exec.js.tmp" && \
-	rm -rf apps/web/.cloudflare/output apps/web/.cloudflare/types apps/web/reports apps/web/.stryker-tmp \
-		apps/web/test-results apps/web/playwright-report apps/web/blob-report && \
-	for d in "$(WASM_DIR_WEB)" apps/web/public apps/web/.cloudflare; do \
-		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
-	done
+	$(call have,$(NODE)) && \
+	$(NODE) apps/web/scripts/web-clean.ts

@@ -84,6 +84,7 @@
         "test/dev-install.test.ts",
         "test/mutation-per-file.test.ts",
         "test/sys.test.ts",
+        "test/web-clean.test.ts",
         "test/web-mutation.test.ts"
       ],
       "rules": {
