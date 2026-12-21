@@ -109,7 +109,7 @@ func newCommander(environ []string) commander {
 	}
 }
 
-// [exec.Cmd] は Env が nil だと親の環境をそのまま渡すので、空でも nil にしない
+// 親の環境をそのまま渡さないよう、空でも nil にしない（[exec.Cmd] の Env は nil なら親の環境を使う）
 func withoutGitEnv(environ []string) []string {
 	env := []string{}
 	for _, kv := range environ {

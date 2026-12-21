@@ -80,7 +80,7 @@ func checkLefthookKeys(content string) []string {
 	return problems
 }
 
-// 写像の Content はキーと値を交互に並べる
+// 写像はキーと値を交互に並べて持つので、2 つずつ読む
 const keyValue = 2
 
 var errNotMapping = errors.New("最上位が写像（キー: 値）でない")
@@ -96,7 +96,7 @@ func lefthookTopLevel(content string) (*yaml.Node, error) {
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return nil, errors.New("文書（---）が 2 つ以上ある")
 	}
-	// Decode が成功すれば doc は文書で、中身は 1 つある
+	// 成功した Decode の結果は必ず中身を 1 つ持つ文書なので、中身の種類だけを見る
 	if doc.Content[0].Kind != yaml.MappingNode {
 		return nil, errNotMapping
 	}

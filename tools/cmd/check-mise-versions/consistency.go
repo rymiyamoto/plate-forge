@@ -84,7 +84,7 @@ func checkGoLines(r *repo) []string {
 	return problems
 }
 
-// a の上 2 つの数が b のもの以下か。読めない数があれば false にして落とす
+// 上 2 つの数で比べて、a が b より新しくなければ true。読めない数があれば false にして落とす
 func notNewer(a, b string) bool {
 	x, okA := majorMinor(a)
 	y, okB := majorMinor(b)
