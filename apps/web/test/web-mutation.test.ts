@@ -15,14 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Run } from "../scripts/sys.ts";
 import type { Env } from "../scripts/ui.ts";
 import { printer } from "../scripts/ui.ts";
-import {
-  childExecArgv,
-  diffPaths,
-  fullRun,
-  main,
-  plan,
-  unsafeName,
-} from "../scripts/web-mutation.ts";
+import { diffPaths, fullRun, main, plan, unsafeName } from "../scripts/web-mutation.ts";
 
 describe(unsafeName, () => {
   // git が引用する文字の境目（0x1f・0x20、0x7e・0x7f）と、" と \
@@ -505,36 +498,17 @@ describe(main, () => {
   });
 });
 
-describe(childExecArgv, () => {
-  it.each([
-    { name: "空", argv: [], want: [] },
-    {
-      name: "ほかのフラグは残す",
-      argv: ["--no-warnings", "--max-old-space-size=4096"],
-      want: ["--no-warnings", "--max-old-space-size=4096"],
-    },
-    { name: "--inspect", argv: ["--inspect", "--no-warnings"], want: ["--no-warnings"] },
-    { name: "--inspect-brk=値", argv: ["--inspect-brk=9229", "-x"], want: ["-x"] },
-    { name: "--inspect-port の値を次に書く", argv: ["--inspect-port", "9230", "-x"], want: ["-x"] },
-    { name: "--inspect-port=値", argv: ["--inspect-port=9230", "-x"], want: ["-x"] },
-    { name: "--watch", argv: ["--watch", "-x"], want: ["-x"] },
-    { name: "--watch-path の値を次に書く", argv: ["--watch-path", "src", "-x"], want: ["-x"] },
-    { name: "--watch-preserve-output", argv: ["--watch-preserve-output", "-x"], want: ["-x"] },
-    {
-      name: "似た名前は残す",
-      argv: ["--inspector", "--watchful"],
-      want: ["--inspector", "--watchful"],
-    },
-  ])("$name", ({ argv, want }) => {
-    expect(childExecArgv(argv)).toStrictEqual(want);
-  });
-
-  it("ファイルごとの検査の子には外したフラグを渡す", () => {
+describe("ファイルごとの検査の子", () => {
+  // 止まるフラグや値を次の引数に取るフラグも、選ばずにそのまま渡す
+  it("親の execArgv をそのまま付ける", () => {
     const a = arrange({});
-    a.deps.execArgv = ["--inspect-brk", "--no-warnings"];
+    a.deps.execArgv = ["--inspect-brk", "--watch-kill-signal", "SIGINT", "--no-warnings"];
     expect(main(["all", "npm"], a.deps)).toBe(0);
     expect(a.execCalls[1]?.argv).toStrictEqual([
       process.execPath,
+      "--inspect-brk",
+      "--watch-kill-signal",
+      "SIGINT",
       "--no-warnings",
       "apps/web/scripts/mutation-per-file.ts",
     ]);

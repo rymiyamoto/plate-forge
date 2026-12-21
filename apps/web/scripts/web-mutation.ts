@@ -169,8 +169,9 @@ function runStryker(
   if (!steps.report("Stryker を流す", stryker.ok ? [] : [stryker.why])) {
     return 1;
   }
+  // 前の Makefile の $(NODE) と同じく、親に付けたフラグは選ばずに子にも付ける（デバッグのフラグなら子も止めたいとみなす）
   const perFile = d.exec(
-    [process.execPath, ...childExecArgv(d.execArgv), "apps/web/scripts/mutation-per-file.ts"],
+    [process.execPath, ...d.execArgv, "apps/web/scripts/mutation-per-file.ts"],
     env,
   );
   if (!steps.report("ファイルごとの点を確かめる", perFile.ok ? [] : [perFile.why])) {
@@ -199,21 +200,6 @@ function isFileAt(p: string): boolean {
     }
     throw error;
   }
-}
-
-// --inspect* は子がデバッガを待って止まり、--watch* は子が終わらないので渡さない。
-// 値を = でなく次の引数に書く形（--inspect-port 9230 など）は、その値も外す
-export function childExecArgv(execArgv: string[]): string[] {
-  const kept: string[] = [];
-  for (let i = 0; i < execArgv.length; i++) {
-    const a = execArgv[i] ?? "";
-    if (!/^--(?:inspect|watch)(?:-|=|$)/u.test(a)) {
-      kept.push(a);
-    } else if (/^--(?:inspect-port|watch-path)$/u.test(a)) {
-      i++;
-    }
-  }
-  return kept;
 }
 
 // flag と同じく、使い方の誤りは 2 で終わる
