@@ -2,32 +2,35 @@ package main
 
 import (
 	"bytes"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
 type reply = commandtest.Reply
 
-// 版を尋ねられたら、道具の名前に合わせた形で答える
+var (
+	goVersionReply     = reply{Out: "go version go1.26.0 linux/amd64\n"}
+	tinygoVersionReply = reply{Out: "tinygo version 0.42.0 linux/amd64 (using go version go1.26.0 and LLVM version 22.1.4)\n"}
+	nodeVersionReply   = reply{Out: "v26.0.0\n"}
+)
+
+// 既定の道具（PATH の go・tinygo・node）の版だけを答えに入れておく。フラグで渡した道具の版はテストごとに
+// 答えを書き、書き忘れたら空の出力になって版の確かめで落ちるようにする
 func newFake(root string, replies map[string]reply) *commandtest.Fake {
-	return &commandtest.Fake{Root: root, Replies: replies, Fallback: func(c command.Call) reply {
-		switch {
-		case c.String() == c.Name+" --version":
-			return reply{Out: "v26.0.0\n"}
-		case c.String() != c.Name+" version":
-			return reply{}
-		case filepath.Base(c.Name) == "tinygo":
-			return reply{Out: "tinygo version 0.42.0 linux/amd64 (using go version go1.26.0 and LLVM version 22.1.4)\n"}
-		default:
-			return reply{Out: "go version go1.26.0 linux/amd64\n"}
-		}
-	}}
+	all := map[string]reply{
+		": /p/go version":     goVersionReply,
+		": /p/tinygo version": tinygoVersionReply,
+		": /p/node --version": nodeVersionReply,
+	}
+	maps.Copy(all, replies)
+
+	return &commandtest.Fake{Root: root, Replies: all}
 }
 
 // 道具を決めたら手順の前に版を確かめるので、呼ぶものの先頭にそれを足す。道具はフラグで渡したものか既定のもの

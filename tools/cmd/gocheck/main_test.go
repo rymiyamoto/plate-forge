@@ -121,7 +121,9 @@ func TestVetBuildTest(t *testing.T) {
 	runCases(t, []runCase{
 		{
 			name: "vet は手元向けと js/wasm 向け", args: []string{"vet", "-go", "/opt/go"},
-			replies: map[string]reply{"packages/core: /opt/go env GOHOSTOS GOHOSTARCH": {Out: "linux\namd64\n"}},
+			replies: map[string]reply{
+				": /opt/go version": goVersionReply, "packages/core: /opt/go env GOHOSTOS GOHOSTARCH": {Out: "linux\namd64\n"},
+			},
 			wantCalls: []string{
 				": /opt/go version",
 				"packages/core: /opt/go env GOHOSTOS GOHOSTARCH",
@@ -438,11 +440,14 @@ func TestGolangciSameGo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			root := repotest.NewRoot(t)
+			lookPath := lookPathWithGo(tt.pathGo)
+			goBin, _ := lookPath(tt.goName)
 			f := newFake(root, map[string]reply{
+				": " + goBin + " version":                         goVersionReply,
 				"packages/core: /p/golangci-lint version --short": {Out: "2.16.0\n"},
 			})
 			d := testDeps(root, f)
-			d.lookPath = lookPathWithGo(tt.pathGo)
+			d.lookPath = lookPath
 			c, err := newChecker(t.Context(), d, ui.New(io.Discard, io.Discard, false), tt.goName)
 			if err != nil {
 				t.Fatal(err)
