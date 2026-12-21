@@ -51,11 +51,18 @@ describe("スクリプトの入口", () => {
       err: "NG MUTATION_BASE が空\n",
     },
     {
-      name: "dev-install.ts に引数なし",
-      args: ["dev-install.ts"],
+      name: "dev-install.ts に引数",
+      args: ["dev-install.ts", "make"],
       status: 2,
       out: "",
-      err: "NG 使い方: node apps/web/scripts/dev-install.ts <入れるコマンド...>\n",
+      err: "NG 使い方: node apps/web/scripts/dev-install.ts（引数なし）\n",
+    },
+    {
+      name: "dev-install.ts でまだ入れていない",
+      args: ["dev-install.ts"],
+      status: 3,
+      out: "[1/2] OK apps/web/node_modules がシンボリックリンクでない\n[2/2] OK 依存が package-lock.json のとおりか確かめる\n入れ直す: apps/web/node_modules/.package-lock.json が無い（まだ入れていない）\n",
+      err: "",
     },
   ])("$name なら $status で終わる", ({ args, status, out, err }) => {
     const [name = "", ...rest] = args;

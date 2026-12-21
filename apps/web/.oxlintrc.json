@@ -83,6 +83,7 @@
         "test/check-tsconfig.test.ts",
         "test/dev-install.test.ts",
         "test/mutation-per-file.test.ts",
+        "test/repo-root.ts",
         "test/script-entry.test.ts",
         "test/sys.test.ts",
         "test/web-clean.test.ts",

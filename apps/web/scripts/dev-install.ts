@@ -1,12 +1,13 @@
-// make dev の前半。web の依存が入っていないか古ければ、渡したコマンド（make web-install）で入れ直す。
-// 使い方: node apps/web/scripts/dev-install.ts <入れるコマンド...>（リポジトリの最上位で流す）
+// make dev の前半。web の依存が入っていないか古いかを決め、入れ直すべきなら終了コード 3 で知らせる。
+// 入れ直しは make が make web-install で流す。Node から make を起こすと、Node が 0〜2 番より後ろの
+// ファイル記述子を子に渡さないので jobserver が切れ、子の make が -j1 に落ちるため。
+// 使い方: node apps/web/scripts/dev-install.ts（引数なし。リポジトリの最上位で流す）
 import { realpathSync, statSync } from "node:fs";
 import path from "node:path";
 
-import { execIn, linkProblem } from "./sys.ts";
-import type { Exec } from "./sys.ts";
+import { linkProblem } from "./sys.ts";
 import { stdPrinter } from "./ui.ts";
-import type { Env, Printer } from "./ui.ts";
+import type { Printer } from "./ui.ts";
 
 const modules = "apps/web/node_modules";
 const lock = "apps/web/package-lock.json";
@@ -30,29 +31,24 @@ export function staleReason(root: string): string | undefined {
   return undefined;
 }
 
-export interface Deps {
-  root: string;
-  env: Env;
-  exec: Exec;
-  printer: Printer;
-}
-
 const exitUsage = 2;
+// Makefile の dev がこの値を見て make web-install を流す
+export const exitStale = 3;
 
-export function main(install: string[], d: Deps): number {
-  if (install.length === 0) {
-    d.printer.fail("使い方: node apps/web/scripts/dev-install.ts <入れるコマンド...>");
+export function main(args: string[], root: string, printer: Printer): number {
+  if (args.length > 0) {
+    printer.fail("使い方: node apps/web/scripts/dev-install.ts（引数なし）");
     return exitUsage;
   }
-  const steps = d.printer.steps(2);
+  const steps = printer.steps(2);
   // npm ci はリンク先を消し、Vite は中にキャッシュを書くので、リンクなら止める
-  const link = linkProblem(d.root, modules);
+  const link = linkProblem(root, modules);
   if (!steps.report(`${modules} がシンボリックリンクでない`, link === undefined ? [] : [link])) {
     return 1;
   }
   let why: string | undefined;
   try {
-    why = staleReason(d.root);
+    why = staleReason(root);
   } catch (error) {
     steps.report("依存が package-lock.json のとおりか確かめる", [(error as Error).message]);
     return 1;
@@ -61,16 +57,14 @@ export function main(install: string[], d: Deps): number {
     steps.report("依存は package-lock.json のとおり入っている", []);
     return 0;
   }
-  d.printer.say(`入れ直す: ${why}`);
-  const r = d.exec(install, d.env);
-  return steps.report("依存を入れ直す", r.ok ? [] : [r.why]) ? 0 : 1;
+  steps.report("依存が package-lock.json のとおりか確かめる", []);
+  printer.say(`入れ直す: ${why}`);
+  return exitStale;
 }
 
 // シンボリックリンク越しに呼ばれても入口と分かるよう、実体のパスで比べる
 const [, entry, ...args] = process.argv;
 if (entry && realpathSync(entry) === realpathSync(import.meta.filename)) {
-  // oxlint-disable-next-line node/no-process-env -- 入れるコマンド（make）に make の環境をそのまま引き継ぐ
-  const { env } = process;
-  const root = process.cwd();
-  process.exitCode = main(args, { root, env, exec: execIn(root), printer: stdPrinter(env) });
+  // oxlint-disable-next-line node/no-process-env -- NO_COLOR で飾りを外す
+  process.exitCode = main(args, process.cwd(), stdPrinter(process.env));
 }

@@ -12,10 +12,9 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { main, staleReason } from "../scripts/dev-install.ts";
-import type { Run } from "../scripts/sys.ts";
-import type { Env } from "../scripts/ui.ts";
+import { exitStale, main, staleReason } from "../scripts/dev-install.ts";
 import { printer } from "../scripts/ui.ts";
+import { readRepoFile } from "./repo-root.ts";
 
 let root: string;
 
@@ -85,100 +84,96 @@ describe(staleReason, () => {
   });
 });
 
-const passed: Run = { ok: true, out: "" };
-
-function deps(result = passed) {
-  const calls: { argv: string[]; env: Env }[] = [];
+function run(args: string[] = []) {
   const out: string[] = [];
   const err: string[] = [];
-  return {
-    calls,
-    out,
-    err,
-    d: {
-      root,
-      env: { PATH: "/bin" },
-      exec: (argv: string[], env: Env) => {
-        calls.push({ argv, env });
-        return result;
-      },
-      printer: printer(
-        (s) => out.push(s),
-        (s) => err.push(s),
-        false,
-      ),
-    },
-  };
+  const code = main(
+    args,
+    root,
+    printer(
+      (s) => out.push(s),
+      (s) => err.push(s),
+      false,
+    ),
+  );
+  return { code, out, err };
 }
 
-const install = ["make", "web-install"];
-
 describe(main, () => {
-  it("コマンドが無ければ使い方を出して 2 で終わる", () => {
-    const t = deps();
-    expect(main([], t.d)).toBe(2);
-    expect(t.calls).toStrictEqual([]);
-    expect(t.err).toStrictEqual([
-      "NG 使い方: node apps/web/scripts/dev-install.ts <入れるコマンド...>\n",
-    ]);
+  it("引数があれば使い方を出して 2 で終わる", () => {
+    arrange(1000, 2000);
+    const r = run(["make"]);
+    expect(r.code).toBe(2);
+    expect(r.err).toStrictEqual(["NG 使い方: node apps/web/scripts/dev-install.ts（引数なし）\n"]);
+    expect(r.out).toStrictEqual([]);
   });
 
-  it("新しければ入れ直さない", () => {
+  it("新しければ 0 で終わる", () => {
     arrange(1000, 2000);
-    const t = deps();
-    expect(main(install, t.d)).toBe(0);
-    expect(t.calls).toStrictEqual([]);
-    expect(t.out).toStrictEqual([
-      "[1/2] OK apps/web/node_modules がシンボリックリンクでない\n",
-      "[2/2] OK 依存は package-lock.json のとおり入っている\n",
-    ]);
+    expect(run()).toStrictEqual({
+      code: 0,
+      out: [
+        "[1/2] OK apps/web/node_modules がシンボリックリンクでない\n",
+        "[2/2] OK 依存は package-lock.json のとおり入っている\n",
+      ],
+      err: [],
+    });
   });
 
   it.each([
-    { name: "古い", lockAt: 3000, installedAt: 2000 },
-    { name: "入れていない", lockAt: 1000, installedAt: undefined },
-  ])("$name なら渡したコマンドを環境ごと流す", ({ lockAt, installedAt }) => {
-    arrange(lockAt, installedAt);
-    const t = deps();
-    expect(main(install, t.d)).toBe(0);
-    expect(t.calls).toStrictEqual([{ argv: install, env: { PATH: "/bin" } }]);
-    expect(t.out.slice(1)).toStrictEqual([
-      `入れ直す: ${staleReason(root)}\n`,
-      "[2/2] OK 依存を入れ直す\n",
-    ]);
+    { name: "古い", lockAt: 3000, installedAt: 2000, why: `${lock} が入れた後に変わった` },
+    {
+      name: "入れていない",
+      lockAt: 1000,
+      installedAt: undefined,
+      why: `${installed} が無い（まだ入れていない）`,
+    },
+  ])(
+    "$name なら理由を出し、make に入れ直させる終了コードで終わる",
+    ({ lockAt, installedAt, why }) => {
+      arrange(lockAt, installedAt);
+      const r = run();
+      expect(r.code).toBe(exitStale);
+      expect(r.out.slice(1)).toStrictEqual([
+        "[2/2] OK 依存が package-lock.json のとおりか確かめる\n",
+        `入れ直す: ${why}\n`,
+      ]);
+    },
+  );
+
+  it("Makefile の dev は、入れ直す終了コードのときに make web-install を流す", () => {
+    const mk = readRepoFile("Makefile");
+    expect(mk).toContain(`${exitStale}) $(MAKE) web-install ;;`);
   });
 
-  it("入れ直しが落ちたら 1 で終わる", () => {
-    arrange(3000, 2000);
-    const t = deps({ ok: false, why: "make が終了コード 2 で終わった" });
-    expect(main(install, t.d)).toBe(1);
-    expect(t.out.at(-1)).toBe("[2/2] NG 依存を入れ直す\n");
-    expect(t.err).toStrictEqual(["      make が終了コード 2 で終わった\n"]);
-  });
-
-  it("package-lock.json が無ければ入れずに 1 で終わる", () => {
+  it("package-lock.json が無ければ 1 で終わる", () => {
     arrange(undefined, 1000);
-    const t = deps();
-    expect(main(install, t.d)).toBe(1);
-    expect(t.calls).toStrictEqual([]);
-    expect(t.out.at(-1)).toBe("[2/2] NG 依存が package-lock.json のとおりか確かめる\n");
-    expect(t.err).toStrictEqual([`      ${lock} が無い\n`]);
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.out.at(-1)).toBe("[2/2] NG 依存が package-lock.json のとおりか確かめる\n");
+    expect(r.err).toStrictEqual([`      ${lock} が無い\n`]);
   });
 
   it.each([
     { name: "node_modules", link: "apps/web/node_modules" },
     { name: "apps/web", link: "apps/web" },
-  ])("$name がシンボリックリンクなら、入れずに止める", ({ link }) => {
+  ])("$name がシンボリックリンクなら止める", ({ link }) => {
     mkdirSync(path.join(root, "elsewhere/node_modules"), { recursive: true });
     mkdirSync(path.dirname(path.join(root, link)), { recursive: true });
     symlinkSync(
       path.join(root, link === "apps/web" ? "elsewhere" : "elsewhere/node_modules"),
       path.join(root, link),
     );
-    const t = deps();
-    expect(main(install, t.d)).toBe(1);
-    expect(t.calls).toStrictEqual([]);
-    expect(t.err).toStrictEqual([`      ${link} がシンボリックリンク\n`]);
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.err).toStrictEqual([`      ${link} がシンボリックリンク\n`]);
     expect(existsSync(path.join(root, "elsewhere/node_modules"))).toBe(true);
+  });
+
+  it("途中が通常のファイルなら、調べられないとして止める", () => {
+    writeFileSync(path.join(root, "apps"), "");
+    const r = run();
+    expect(r.code).toBe(1);
+    expect(r.err[0]).toMatch(/^ {6}apps\/web を調べられない: ENOTDIR/u);
   });
 });

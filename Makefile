@@ -400,13 +400,15 @@ web-dev: web-wasm
 	$(need_installed) && \
 	$(NPM) run dev --prefix ./apps/web
 
-# 依存が無いか、入れた後に package-lock.json が変わっていれば make web-install で入れ直す（apps/web/scripts/dev-install.ts）
+# 依存が無いか、入れた後に package-lock.json が変わっていれば、dev-install.ts が 3 で終わるので
+# make web-install で入れ直す。make はシェルから起こす（Node を挟むと jobserver が切れる）
 dev:
 	$(call require,NPM)
 	$(call require,NODE)
 	$(IN_ROOT) && \
 	$(call have,$(NODE)) && \
-	$(NODE) apps/web/scripts/dev-install.ts $(MAKE) web-install && \
+	{ rc=0; $(NODE) apps/web/scripts/dev-install.ts || rc=$$?; \
+		case "$$rc" in 0) ;; 3) $(MAKE) web-install ;; *) exit "$$rc" ;; esac; } && \
 	$(MAKE) web-dev
 
 # vize が結果を左右する環境変数として挙げるもの（node_modules/vize/dist/cli.mjs の TURBO_HASHED_ENV）は引き継がない。
