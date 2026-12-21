@@ -457,11 +457,7 @@ web-test:
 	$(need_installed) && \
 	$(NPM) run test --prefix ./apps/web
 
-# 前のレポートが残っていると今回のものと取り違えるので、流す前に消す。
-# 引数は環境変数で、Stryker と、流した一覧を確かめるファイルごとの検査の両方に渡す
-override stryker_run = $(call no_link,apps/web/reports/mutation) && rm -rf apps/web/reports/mutation && \
-	$(1) $(NPM) run mutation --prefix ./apps/web && $(1) $(NODE) apps/web/scripts/mutation-per-file.ts
-
+# 流し方（前のレポートを消す・ファイルごとの点を確かめる）は apps/web/scripts/web-mutation.ts にある
 web-mutation:
 	$(call require,NPM)
 	$(call require,NODE)
@@ -469,13 +465,10 @@ web-mutation:
 	$(call have,$(NPM)) && \
 	$(call have,$(NODE)) && \
 	$(need_installed) && \
-	$(stryker_run)
+	$(NODE) apps/web/scripts/web-mutation.ts all $(NPM)
 
-# MUTATION_BASE からの差分にある apps/web/src の .ts・.vue を流す。
-# 差分は MUTATION_BASE と HEAD の分かれ目から HEAD までのコミット済みのもの（MUTATION_BASE が進んでもその変更は入らず、
-# コミットしていない変更は見ない）。
-# apps/web/test・Vitest と Stryker の設定・ファイルごとの検査・package の json・この Makefile・.node-version・
-# web-mutation.yml・actions.lock を変えた差分は、弱めたテストや流し方の変更が通ってしまわないよう web 全体を流す
+# MUTATION_BASE と HEAD の分かれ目からのコミット済みの差分にある apps/web/src の .ts・.vue を流す。
+# ファイルの選び方と、web 全体を流す条件は apps/web/scripts/web-mutation.ts にある
 web-mutation-diff:
 	$(call require,NPM)
 	$(call require,NODE)
@@ -483,29 +476,8 @@ web-mutation-diff:
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(call have,$(NODE)) && \
-	$(call have,git) && \
 	$(need_installed) && \
-	{ base="$$(git rev-parse --verify --quiet --end-of-options "$${MUTATION_BASE}^{commit}")" && [ -n "$$base" ] || \
-		{ echo "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
-	{ base="$$(git merge-base "$$base" HEAD)" && [ -n "$$base" ] || \
-		{ echo "MUTATION_BASE と HEAD の分かれ目が無い（浅い clone で取れていないことも）: $${MUTATION_BASE}" >&2; exit 1; }; } && \
-	changed="$$(git -c core.quotePath=false diff --no-renames --name-only "$$base" HEAD -- \
-		apps/web Makefile .node-version .github/workflows/web-mutation.yml .github/workflows/actions.lock)" && \
-	{ ! printf '%s\n' "$$changed" | grep -q '^"' || \
-		{ echo "改行や引用符を含むファイル名は扱えない" >&2; exit 1; }; } && \
-	if printf '%s\n' "$$changed" | grep -qE '^apps/web/(test/|vitest\.config\.ts$$|stryker\.config\.ts$$|scripts/mutation-per-file\.ts$$|package(-lock)?\.json$$)|^(Makefile|\.node-version|\.github/workflows/(web-mutation\.yml|actions\.lock))$$'; then \
-		echo "テスト・設定・流し方を変えたので web 全体を流す"; \
-		$(stryker_run); \
-	else \
-		files="$$(printf '%s\n' "$$changed" | grep -E '^apps/web/src/.*\.(ts|vue)$$' | grep -vE '\.d\.ts$$' | \
-			while IFS= read -r f; do [ ! -f "$$f" ] || printf '%s\n' "$${f#apps/web/}"; done)"; \
-		if [ -z "$$files" ]; then \
-			echo "差分に変異の対象の web のファイルがないので流さない"; \
-		else \
-			printf '%s\n' "$$files" | sed 's/^/流す: /'; \
-			$(call stryker_run,STRYKER_MUTATE="$$files"); \
-		fi; \
-	fi
+	$(NODE) apps/web/scripts/web-mutation.ts diff $(NPM)
 
 # 型検査は web-typecheck で別に流す
 build: web-wasm
