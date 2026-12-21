@@ -179,12 +179,15 @@ lint: fmt vet golangci
 # （GOTOOLCHAIN=local や GOPROXY・GOPRIVATE などの go env -w の設定まで消えるため）。
 # GOHOSTOS・GOHOSTARCH は go 自身の OS・CPU で、GOOS・GOARCH や go env -w の値に左右されない。
 # -buildvcs=false は、git が落ちる環境（所有者の違うリポジトリなど）でもビルドできるようにするため。
-# go env は名前ごとに 1 行ずつ出す（GOTMPDIR が空なら 3 行目は無い）。
+# go env は値ごとに 1 行出す（空の値も空行）。$(...) が末尾の空行を落とさないよう最後に . の行を足し、
+# 値に改行が入って行がずれたもの（4 行でないもの）は止める。
 # 道具を置く場所は、noexec の /tmp を GOTMPDIR で避けている環境でも動かせるよう、GOTMPDIR があればその下に作る。
 # 道具そのものは元の環境のまま動かすので、道具が起こす go などには手元の設定が元どおり効く。
 # 値は単一引用符で囲んで 1 つの引数として渡す（中の ' は '\'' に置き換える）
 override sq = '$(subst ','\'',$(1))'
-override run_tool = goenv="$$(go env GOHOSTOS GOHOSTARCH GOTMPDIR)" && \
+override run_tool = goenv="$$(go env GOHOSTOS GOHOSTARCH GOTMPDIR && echo .)" && \
+	lines="$$(printf '%s\n' "$$goenv" | sed -n '$$=')" && \
+	{ [ "$$lines" = 4 ] || { echo "go env GOHOSTOS GOHOSTARCH GOTMPDIR の値に改行が入っている" >&2; exit 1; }; } && \
 	hostos="$$(printf '%s\n' "$$goenv" | sed -n 1p)" && hostarch="$$(printf '%s\n' "$$goenv" | sed -n 2p)" && \
 	gotmp="$$(printf '%s\n' "$$goenv" | sed -n 3p)" && \
 	[ -n "$$hostos" ] && [ -n "$$hostarch" ] && \
