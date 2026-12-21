@@ -9,8 +9,8 @@ import (
 // TOML のライブラリで読むと、照合を緩める書き方（backend 付き・表の形・版の範囲など）も同じ値として読めてしまうので、
 // 行の形で縛る。値は数字の版だけなので、# から後ろをコメントとして落としても値は削らない
 var (
-	toolLine     = regexp.MustCompile(`^([a-z0-9-]+)[ \t]*=[ \t]*"[0-9.]+"$`)
-	toolName     = regexp.MustCompile(`^([a-z0-9-]+)[ \t]*=`)
+	toolLine     = regexp.MustCompile(`^([a-z0-9][a-z0-9-]*)[ \t]*=[ \t]*"[0-9.]+"$`)
+	toolName     = regexp.MustCompile(`^([a-z0-9][a-z0-9-]*)[ \t]*=`)
 	trailComment = regexp.MustCompile(`[ \t]*#.*$`)
 )
 

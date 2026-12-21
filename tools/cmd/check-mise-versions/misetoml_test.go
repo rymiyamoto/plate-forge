@@ -63,6 +63,9 @@ func TestCheckMiseTOML(t *testing.T) {
 			content: "[tools]\n\"aqua:foo/bar\" = \"1.0.0\"\n" + validSettings,
 			want:    []string{`名前 = "数字の版"`},
 		},
+		{name: "- で始まる名前", content: "[tools]\n-x = \"1.0.0\"\n" + validSettings, want: []string{`名前 = "数字の版"`}},
+		{name: "1 文字の名前", content: "[tools]\nx = \"1.0.0\"\n" + validSettings},
+		{name: "- を含む名前", content: "[tools]\ngolangci-lint = \"2.16.0\"\n" + validSettings},
 		{name: "版の範囲", content: "[tools]\ngo = \"^1.27\"\n" + validSettings, want: []string{`名前 = "数字の版"`}},
 		{name: "latest", content: "[tools]\ngo = \"latest\"\n" + validSettings, want: []string{`名前 = "数字の版"`}},
 		{name: "空の版", content: "[tools]\ngo = \"\"\n" + validSettings, want: []string{`名前 = "数字の版"`}},
@@ -139,6 +142,7 @@ func TestMiseTools(t *testing.T) {
 		},
 		{name: "形が崩れた行も拾う", content: "[tools]\ngo = latest\nnode = \"24\"\n", want: []string{"go", "node"}},
 		{name: "名前に使えない文字の行は拾わない", content: "[tools]\n\"aqua:x\" = \"1\"\n", want: nil},
+		{name: "- で始まる名前は拾わない", content: "[tools]\n-x = \"1\"\n--help=\"1\"\nx-=\"1\"\n", want: []string{"x-"}},
 		{name: "節の後ろのコメント", content: "[tools] # c\ngo = \"1.27\"\n", want: []string{"go"}},
 	}
 	for _, tt := range tests {
