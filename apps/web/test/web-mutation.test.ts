@@ -1,0 +1,516 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import type { Run } from "../scripts/sys.ts";
+import type { Env } from "../scripts/ui.ts";
+import { printer } from "../scripts/ui.ts";
+import { diffPaths, fullRun, main, plan, unsafeName } from "../scripts/web-mutation.ts";
+
+describe(unsafeName, () => {
+  // git が引用する文字の境目（0x1f・0x20、0x7e・0x7f）と、" と \
+  it.each([
+    { name: "ふつう", f: "apps/web/src/a.ts", want: false },
+    { name: "空白（0x20）", f: "apps/web/src/a b.ts", want: false },
+    { name: "日本語", f: "apps/web/src/あ.ts", want: false },
+    { name: "~（0x7e）", f: "apps/web/src/a~.ts", want: false },
+    { name: "' は通す", f: "apps/web/src/a'b.ts", want: false },
+    { name: "改行", f: "apps/web/src/a\nb.ts", want: true },
+    { name: "タブ", f: "apps/web/src/a\tb.ts", want: true },
+    { name: "NUL の次の 0x01", f: "apps/web/src/a\u0001.ts", want: true },
+    { name: "0x1f", f: "apps/web/src/a\u001F.ts", want: true },
+    { name: "DEL（0x7f）", f: "apps/web/src/a\u007F.ts", want: true },
+    { name: '"', f: 'apps/web/src/a"b.ts', want: true },
+    { name: "\\", f: String.raw`apps/web/src/a\b.ts`, want: true },
+  ])("$name なら $want", ({ f, want }) => {
+    expect(unsafeName(f)).toBe(want);
+  });
+});
+
+describe("web 全体を流す差分", () => {
+  it.each([
+    ["apps/web/test/a.test.ts", true],
+    ["apps/web/test/sub/x.ts", true],
+    ["apps/web/scripts/web-mutation.ts", true],
+    ["apps/web/scripts/mutation-per-file.ts", true],
+    ["apps/web/vitest.config.ts", true],
+    ["apps/web/stryker.config.ts", true],
+    ["apps/web/package.json", true],
+    ["apps/web/package-lock.json", true],
+    ["Makefile", true],
+    [".node-version", true],
+    [".github/workflows/web-mutation.yml", true],
+    [".github/workflows/actions.lock", true],
+    ["apps/web/src/a.ts", false],
+    ["apps/web/vitest.config.ts.bak", false],
+    ["apps/web/package.jsonx", false],
+    ["apps/web/testx/a.ts", false],
+    ["apps/web/src/test/a.ts", false],
+    ["sub/Makefile", false],
+    ["sub/apps/web/test/a.test.ts", false],
+    ["apps/web/stryker.config.ts.bak", false],
+    ["Makefile.local", false],
+    [".github/workflows/web.yml", false],
+    ["apps/web/vite.config.ts", false],
+  ])("%s なら %s", (f, want) => {
+    expect(fullRun.test(f)).toBe(want);
+  });
+
+  it("全体を流す条件のファイルは、差分を見る範囲に入っている", () => {
+    const outside = [
+      "Makefile",
+      ".node-version",
+      ".github/workflows/web-mutation.yml",
+      ".github/workflows/actions.lock",
+    ];
+    expect(outside.every((f) => diffPaths.includes(f))).toBe(true);
+    expect(diffPaths).toContain("apps/web");
+  });
+});
+
+const all = () => true;
+
+describe(plan, () => {
+  it.each([
+    { name: "差分なし", changed: [], isFile: all, want: { kind: "none" } },
+    {
+      name: "src 以外だけ",
+      changed: ["apps/web/index.html", "apps/web/e2e/a.spec.ts"],
+      isFile: all,
+      want: { kind: "none" },
+    },
+    {
+      name: "src の .ts と .vue",
+      changed: ["apps/web/src/a.ts", "apps/web/src/c/B.vue"],
+      isFile: all,
+      want: { kind: "files", files: ["src/a.ts", "src/c/B.vue"] },
+    },
+    {
+      name: ".d.ts と別の拡張子は除く",
+      changed: [
+        "apps/web/src/a.d.ts",
+        "apps/web/src/a.css",
+        "apps/web/src/a.tsx",
+        "apps/web/src/b.ts",
+      ],
+      isFile: all,
+      want: { kind: "files", files: ["src/b.ts"] },
+    },
+    {
+      name: "消えたファイルは除く",
+      changed: ["apps/web/src/gone.ts", "apps/web/src/b.ts"],
+      isFile: (f: string) => f !== "apps/web/src/gone.ts",
+      want: { kind: "files", files: ["src/b.ts"] },
+    },
+    {
+      name: "消えたファイルだけ",
+      changed: ["apps/web/src/gone.ts"],
+      isFile: () => false,
+      want: { kind: "none" },
+    },
+    {
+      name: "src の外の .ts",
+      changed: ["apps/web/srcx/a.ts", "apps/web/a.ts", "src/a.ts", "x/apps/web/src/a.ts"],
+      isFile: all,
+      want: { kind: "none" },
+    },
+    {
+      name: "src と一緒にテストを変えたら全体",
+      changed: ["apps/web/src/a.ts", "apps/web/test/a.test.ts"],
+      isFile: all,
+      want: { kind: "all" },
+    },
+    {
+      name: "消えたテストでも全体",
+      changed: ["apps/web/test/gone.test.ts"],
+      isFile: () => false,
+      want: { kind: "all" },
+    },
+  ])("$name", ({ changed, isFile, want }) => {
+    expect(plan(changed, isFile)).toStrictEqual(want);
+  });
+});
+
+let root: string;
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), "web-mutation-"));
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+const sha = (c: string) => c.repeat(40);
+const ok = (o: string): Run => ({ ok: true, out: o });
+
+interface Fake {
+  revParse?: Run;
+  mergeBase?: Run;
+  diff?: Run;
+  // 引数の先頭（npm か node）ごとの結果
+  exec?: Partial<Record<string, Run>>;
+  env?: Env;
+}
+
+function arrange(fake: Fake, files: string[] = []) {
+  for (const f of files) {
+    mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+    writeFileSync(path.join(root, f), "");
+  }
+  const gitCalls: string[][] = [];
+  const execCalls: { argv: string[]; env: Env }[] = [];
+  const out: string[] = [];
+  const err: string[] = [];
+  const deps = {
+    root,
+    env: fake.env ?? { MUTATION_BASE: "origin/main", PATH: "/bin" },
+    git: (args: string[]): Run => {
+      gitCalls.push(args);
+      switch (args[0]) {
+        case "rev-parse": {
+          return fake.revParse ?? ok(`${sha("b")}\n`);
+        }
+        case "merge-base": {
+          return fake.mergeBase ?? ok(`${sha("m")}\n`);
+        }
+        default: {
+          return fake.diff ?? ok("");
+        }
+      }
+    },
+    exec: (argv: string[], env: Env): Run => {
+      execCalls.push({ argv, env });
+      return fake.exec?.[argv[0] === process.execPath ? "node" : (argv[0] ?? "")] ?? ok("");
+    },
+    printer: printer(
+      (s) => out.push(s),
+      (s) => err.push(s),
+      false,
+    ),
+    execArgv: ["--flag"],
+  };
+  return { deps, gitCalls, execCalls, out, err };
+}
+
+const strykerArgv = ["npm", "run", "mutation", "--prefix", "./apps/web"];
+const perFileArgv = [process.execPath, "--flag", "apps/web/scripts/mutation-per-file.ts"];
+
+describe(main, () => {
+  it.each([
+    { name: "引数なし", args: [] },
+    { name: "npm が無い", args: ["diff"] },
+    { name: "知らない流し方", args: ["some", "npm"] },
+  ])("$name なら使い方を出して 2 で終わる", ({ args }) => {
+    const a = arrange({});
+    expect(main(args, a.deps)).toBe(2);
+    expect(a.err[0]).toMatch(/^NG 使い方: /u);
+    expect(a.gitCalls).toStrictEqual([]);
+    expect(a.execCalls).toStrictEqual([]);
+  });
+
+  it("全体は前のレポートを消し、STRYKER_MUTATE を外して流す", () => {
+    const a = arrange({ env: { STRYKER_MUTATE: "src/x.ts", PATH: "/bin" } }, [
+      "apps/web/reports/mutation/mutation.json",
+    ]);
+    expect(main(["all", "npm"], a.deps)).toBe(0);
+    expect(existsSync(path.join(root, "apps/web/reports/mutation"))).toBe(false);
+    expect(a.execCalls).toStrictEqual([
+      { argv: strykerArgv, env: { PATH: "/bin" } },
+      { argv: perFileArgv, env: { PATH: "/bin" } },
+    ]);
+    expect(a.gitCalls).toStrictEqual([]);
+    expect(a.out).toStrictEqual([
+      "[1/3] OK 前のレポートを消す\n",
+      "[2/3] OK Stryker を流す\n",
+      "[3/3] OK ファイルごとの点を確かめる\n",
+      "OK web 全体のミューテーションテストが通った\n",
+    ]);
+  });
+
+  it("npm のコマンドは分けて渡したまま前に付ける", () => {
+    const a = arrange({});
+    expect(main(["all", "mise", "exec", "--", "npm"], a.deps)).toBe(0);
+    expect(a.execCalls[0]?.argv).toStrictEqual(["mise", "exec", "--", ...strykerArgv]);
+  });
+
+  it("前のレポートを消せなければ、流さずに止める", () => {
+    const a = arrange({}, ["apps/web/reports/mutation/mutation.json"]);
+    chmodSync(path.join(root, "apps/web/reports/mutation"), 0o555);
+    try {
+      expect(main(["all", "npm"], a.deps)).toBe(1);
+    } finally {
+      chmodSync(path.join(root, "apps/web/reports/mutation"), 0o755);
+    }
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.out).toStrictEqual(["[1/3] NG 前のレポートを消す\n"]);
+    expect(a.err[0]).toMatch(/^ {6}apps\/web\/reports\/mutation を消せない: \S/u);
+  });
+
+  it.each([
+    { name: "途中", link: "apps/web/reports" },
+    { name: "最後", link: "apps/web/reports/mutation" },
+  ])("レポートの置き場所の $name がシンボリックリンクなら、消さずに止める", ({ link }) => {
+    const a = arrange({}, ["elsewhere/keep"]);
+    mkdirSync(path.dirname(path.join(root, link)), { recursive: true });
+    symlinkSync(path.join(root, "elsewhere"), path.join(root, link));
+    expect(main(["all", "npm"], a.deps)).toBe(1);
+    expect(existsSync(path.join(root, "elsewhere/keep"))).toBe(true);
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.err).toStrictEqual([`      ${link} がシンボリックリンク\n`]);
+  });
+
+  it.each([
+    {
+      name: "Stryker",
+      exec: { npm: { ok: false, why: "npm が終了コード 1 で終わった" } as Run },
+      calls: 1,
+      step: "[2/3] NG Stryker を流す\n",
+    },
+    {
+      name: "ファイルごとの検査",
+      exec: { node: { ok: false, why: "node が終了コード 1 で終わった" } as Run },
+      calls: 2,
+      step: "[3/3] NG ファイルごとの点を確かめる\n",
+    },
+  ])("$name が落ちたら 1 で止める", ({ exec, calls, step }) => {
+    const a = arrange({ exec });
+    expect(main(["all", "npm"], a.deps)).toBe(1);
+    expect(a.execCalls).toHaveLength(calls);
+    expect(a.out.at(-1)).toBe(step);
+  });
+
+  it.each([
+    { name: "無い", env: { PATH: "/bin" } },
+    { name: "空", env: { MUTATION_BASE: "" } },
+  ])("差分で MUTATION_BASE が $name なら git を呼ばずに止める", ({ env }) => {
+    const a = arrange({ env });
+    expect(main(["diff", "npm"], a.deps)).toBe(1);
+    expect(a.err).toStrictEqual(["NG MUTATION_BASE が空\n"]);
+    expect(a.gitCalls).toStrictEqual([]);
+  });
+
+  it("差分は MUTATION_BASE をコミットにし、分かれ目から HEAD までの範囲を NUL 区切りで読む", () => {
+    const a = arrange({});
+    expect(main(["diff", "npm"], a.deps)).toBe(0);
+    expect(a.gitCalls).toStrictEqual([
+      ["rev-parse", "--verify", "--quiet", "--end-of-options", "origin/main^{commit}"],
+      ["merge-base", sha("b"), "HEAD"],
+      ["diff", "-z", "--no-renames", "--name-only", sha("m"), "HEAD", "--", ...diffPaths],
+    ]);
+  });
+
+  it.each([
+    {
+      name: "コミットを指さない",
+      fake: {
+        revParse: { ok: false, why: "git が終了コード 1 で終わった", status: 1, said: "" } as Run,
+      },
+      step: "[1/6] NG MUTATION_BASE をコミットに解決する\n",
+      want: "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: origin/main\n",
+      notWant: "git が終了コード",
+    },
+    {
+      name: "rev-parse が空を返す",
+      fake: { revParse: { ok: true, out: "\n" } as Run },
+      step: "[1/6] NG MUTATION_BASE をコミットに解決する\n",
+      want: "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: origin/main\n",
+      notWant: "git が終了コード",
+    },
+    {
+      name: "分かれ目が無い",
+      fake: {
+        mergeBase: { ok: false, why: "git が終了コード 1 で終わった", status: 1, said: "" } as Run,
+      },
+      step: "[2/6] NG HEAD との分かれ目を探す\n",
+      want: "MUTATION_BASE と HEAD の分かれ目が無い（浅い clone で取れていないことも）: origin/main\n",
+      notWant: "git が終了コード",
+    },
+    {
+      name: "分かれ目が空",
+      fake: { mergeBase: { ok: true, out: "" } as Run },
+      step: "[2/6] NG HEAD との分かれ目を探す\n",
+      want: "MUTATION_BASE と HEAD の分かれ目が無い（浅い clone で取れていないことも）: origin/main\n",
+      notWant: "git が終了コード",
+    },
+    {
+      name: "差分を読めない",
+      fake: { diff: { ok: false, why: "git が終了コード 128 で終わった" } as Run },
+      step: "[3/6] NG 差分のファイルを読む\n",
+      want: "差分のファイルを読めない: git が終了コード 128",
+      notWant: "浅い clone",
+    },
+    ...[
+      { name: "git が無い", why: "git が見つからない" },
+      {
+        name: "リポジトリでない",
+        why: "git が終了コード 128 で終わった: fatal: not a git repository",
+        status: 128,
+        said: "fatal: not a git repository",
+      },
+      {
+        name: "128 で理由を書かずに終わった",
+        why: "git が終了コード 128 で終わった",
+        status: 128,
+        said: "",
+      },
+      { name: "signal で止まった", why: "git が SIGTERM で止まった", said: "" },
+      {
+        name: "1 で終わったが理由を書いた",
+        why: "git が終了コード 1 で終わった: fatal: x",
+        status: 1,
+        said: "fatal: x",
+      },
+    ].flatMap(({ name, ...r }) => [
+      {
+        name: `rev-parse で${name}`,
+        fake: { revParse: { ok: false, ...r } as Run },
+        step: "[1/6] NG MUTATION_BASE をコミットに解決する\n",
+        want: `      ${r.why}\n`,
+        notWant: "浅い clone",
+      },
+      {
+        name: `merge-base で${name}`,
+        fake: { mergeBase: { ok: false, ...r } as Run },
+        step: "[2/6] NG HEAD との分かれ目を探す\n",
+        want: `      ${r.why}\n`,
+        notWant: "浅い clone",
+      },
+    ]),
+    {
+      name: "改行を含む名前がある",
+      fake: { diff: { ok: true, out: "apps/web/src/a.ts\0apps/web/src/b\nc.ts\0" } as Run },
+      step: "[3/6] NG 差分のファイルを読む\n",
+      want: String.raw`改行や引用符を含むファイル名は扱えない: "apps/web/src/b\nc.ts"`,
+      notWant: "浅い clone",
+    },
+  ])("$name なら Stryker を流さずに止める", ({ fake, step, want, notWant }) => {
+    const a = arrange(fake, ["apps/web/src/a.ts"]);
+    expect(main(["diff", "npm"], a.deps)).toBe(1);
+    expect(a.out.at(-1)).toBe(step);
+    expect(a.err.join("")).toContain(want);
+    expect(a.err.join("")).not.toContain(notWant);
+    expect(a.execCalls).toStrictEqual([]);
+  });
+
+  it("差分に対象が無ければ流さずに 0 で終わる", () => {
+    const a = arrange({ diff: { ok: true, out: "apps/web/index.html\0apps/web/src/gone.ts\0" } });
+    expect(main(["diff", "npm"], a.deps)).toBe(0);
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.out.at(-1)).toBe(
+      "OK 差分に変異の対象の web のファイルがないので、残りの手順（4〜6: Stryker）は流さない\n",
+    );
+  });
+
+  it("差分の在るファイルだけを STRYKER_MUTATE に 1 行ずつ渡す", () => {
+    const a = arrange(
+      {
+        diff: {
+          ok: true,
+          out: "apps/web/src/a.ts\0apps/web/src/gone.ts\0apps/web/src/x y/B.vue\0",
+        },
+      },
+      ["apps/web/src/a.ts", "apps/web/src/x y/B.vue"],
+    );
+    expect(main(["diff", "npm"], a.deps)).toBe(0);
+    const env = {
+      MUTATION_BASE: "origin/main",
+      PATH: "/bin",
+      STRYKER_MUTATE: "src/a.ts\nsrc/x y/B.vue",
+    };
+    expect(a.execCalls).toStrictEqual([
+      { argv: strykerArgv, env },
+      { argv: perFileArgv, env },
+    ]);
+    expect(a.out).toContain("流す: src/x y/B.vue\n");
+    expect(a.out.at(-1)).toBe("OK 差分のミューテーションテストが通った\n");
+  });
+
+  it("差分の手順と Stryker の手順を通しで数える", () => {
+    const a = arrange({ diff: { ok: true, out: "apps/web/src/a.ts\0" } }, ["apps/web/src/a.ts"]);
+    expect(main(["diff", "npm"], a.deps)).toBe(0);
+    expect(a.out.filter((l) => l.startsWith("["))).toStrictEqual([
+      "[1/6] OK MUTATION_BASE をコミットに解決する\n",
+      "[2/6] OK HEAD との分かれ目を探す\n",
+      "[3/6] OK 差分のファイルを読む\n",
+      "[4/6] OK 前のレポートを消す\n",
+      "[5/6] OK Stryker を流す\n",
+      "[6/6] OK ファイルごとの点を確かめる\n",
+    ]);
+  });
+
+  it("途中が通常のファイルになった名前は流さない", () => {
+    const a = arrange({ diff: { ok: true, out: "apps/web/src/f/x.ts\0" } }, ["apps/web/src/f"]);
+    expect(main(["diff", "npm"], a.deps)).toBe(0);
+    expect(a.execCalls).toStrictEqual([]);
+  });
+
+  it("レポートの置き場所の途中が通常のファイルなら、流さずに止める", () => {
+    const a = arrange({}, ["apps/web/reports"]);
+    expect(main(["all", "npm"], a.deps)).toBe(1);
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.err[0]).toMatch(/^ {6}apps\/web\/reports\/mutation を調べられない: ENOTDIR/u);
+  });
+
+  it("差分のファイルを調べられなければ、無いとみなさずに止める", () => {
+    const a = arrange({ diff: { ok: true, out: "apps/web/src/a.ts\0" } }, ["apps/web/src/a.ts"]);
+    chmodSync(path.join(root, "apps/web/src"), 0o000);
+    try {
+      expect(main(["diff", "npm"], a.deps)).toBe(1);
+    } finally {
+      chmodSync(path.join(root, "apps/web/src"), 0o755);
+    }
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.err).toStrictEqual([
+      expect.stringMatching(/^NG 差分のファイルを調べられない: EACCES/u),
+    ]);
+  });
+
+  it("ディレクトリになった名前は流さない", () => {
+    const a = arrange({ diff: { ok: true, out: "apps/web/src/d.ts\0" } }, [
+      "apps/web/src/d.ts/inner",
+    ]);
+    expect(main(["diff", "npm"], a.deps)).toBe(0);
+    expect(a.execCalls).toStrictEqual([]);
+  });
+
+  it("テストを変えた差分は STRYKER_MUTATE を外して全体を流す", () => {
+    const a = arrange({
+      diff: { ok: true, out: "apps/web/src/a.ts\0apps/web/test/a.test.ts\0" },
+      env: { MUTATION_BASE: "main", STRYKER_MUTATE: "src/a.ts" },
+    });
+    expect(main(["diff", "npm"], a.deps)).toBe(0);
+    expect(a.out).toContain("テスト・設定・流し方を変えたので web 全体を流す\n");
+    expect(a.execCalls.map((c) => c.env)).toStrictEqual([
+      { MUTATION_BASE: "main" },
+      { MUTATION_BASE: "main" },
+    ]);
+  });
+});
+
+describe("ファイルごとの検査の子", () => {
+  // 止まるフラグや値を次の引数に取るフラグも、選ばずにそのまま渡す
+  it("親の execArgv をそのまま付ける", () => {
+    const a = arrange({});
+    a.deps.execArgv = ["--inspect-brk", "--watch-kill-signal", "SIGINT", "--no-warnings"];
+    expect(main(["all", "npm"], a.deps)).toBe(0);
+    expect(a.execCalls[1]?.argv).toStrictEqual([
+      process.execPath,
+      "--inspect-brk",
+      "--watch-kill-signal",
+      "SIGINT",
+      "--no-warnings",
+      "apps/web/scripts/mutation-per-file.ts",
+    ]);
+  });
+});
