@@ -622,6 +622,11 @@ func TestIgnoreCheck(t *testing.T) {
 	}{
 		{name: "増えていない", replies: none},
 		{name: "増えていなければ認めると言わない", allow: "true", replies: none},
+		{
+			name:    "1 か所で 1 つ増えた",
+			replies: replies(slices.Concat(ok("."), lists("packages/core", nil, []string{"a.go"}, nil, nil), ok("tools"))...),
+			want:    []string{"HEAD で、packages/core " + problem + "a.go"},
+		},
 		{name: "2 か所で増えた", replies: twoDirs, want: want},
 		{
 			name: "増えたがレビューで認めた", allow: "true", replies: twoDirs,
