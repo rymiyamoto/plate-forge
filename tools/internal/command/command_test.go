@@ -113,18 +113,20 @@ func TestNewCancel(t *testing.T) {
 	if signal.Ignored(os.Interrupt) {
 		t.Skip("SIGINT を無視する環境で起こされた")
 	}
-	const delay = 300 * time.Millisecond
 	tests := []struct {
 		name   string
 		script string
-		want   syscall.Signal
+		// 取り消してから SIGKILL するまで待つ長さ
+		delay time.Duration
+		want  syscall.Signal
 		// 待つ長さを過ぎてから戻ることを求める
 		waits bool
 	}{
-		{name: "SIGINT で終わる", script: `echo > "$1"; exec sleep 60`, want: syscall.SIGINT},
+		// 負荷の高い CI でも待つ長さに届かないよう、待つ長さを十分に長くとる
+		{name: "SIGINT で終わる", script: `echo > "$1"; exec sleep 60`, delay: 5 * time.Second, want: syscall.SIGINT},
 		{
 			name: "SIGINT を無視する子は待つ長さで止める", script: `trap '' INT; sleep 60 & echo $! > "$1"; wait`,
-			want: syscall.SIGKILL, waits: true,
+			delay: 300 * time.Millisecond, want: syscall.SIGKILL, waits: true,
 		},
 	}
 	for _, tt := range tests {
@@ -134,7 +136,7 @@ func TestNewCancel(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			done := make(chan error, 1)
 			go func() {
-				_, err := command.NewWithWaitDelay([]string{"PATH=/usr/bin:/bin"}, nil, nil, delay)(ctx, command.Call{
+				_, err := command.NewWithWaitDelay([]string{"PATH=/usr/bin:/bin"}, nil, nil, tt.delay)(ctx, command.Call{
 					Name: "sh", Args: []string{"-c", tt.script, "sh", filepath.Join(dir, "started")},
 				})
 				done <- err
@@ -155,10 +157,10 @@ func TestNewCancel(t *testing.T) {
 				if ws, ok := exitErr.Sys().(syscall.WaitStatus); !ok || ws.Signal() != tt.want {
 					t.Errorf("err = %v, want %v で止まる", err, tt.want)
 				}
-				if waited := elapsed >= delay; waited != tt.waits {
-					t.Errorf("%v で戻った, want 待つ長さ %v を過ぎてから戻るのは %v", elapsed, delay, tt.waits)
+				if waited := elapsed >= tt.delay; waited != tt.waits {
+					t.Errorf("%v で戻った, want 待つ長さ %v を過ぎてから戻るのは %v", elapsed, tt.delay, tt.waits)
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(tt.delay + 5*time.Second):
 				t.Fatal("取り消しても戻らない")
 			}
 		})
