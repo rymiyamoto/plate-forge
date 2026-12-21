@@ -105,6 +105,16 @@ describe(main, () => {
     },
   );
 
+  it("空になったディレクトリを消せなければ 1 で終わる", () => {
+    mkdirSync(path.join(root, "apps/web/public/wasm"), { recursive: true });
+    chmodSync(path.join(root, "apps/web/public"), 0o555);
+    const r = run();
+    chmodSync(path.join(root, "apps/web/public"), 0o755);
+    expect(r.code).toBe(1);
+    expect(r.out.at(-1)).toBe("[3/3] NG 空になったディレクトリを消す\n");
+    expect(r.err[0]).toMatch(/^ {6}EACCES/u);
+  });
+
   it("消せなければ 1 で終わる", () => {
     put("apps/web/reports/r");
     chmodSync(path.join(root, "apps/web"), 0o555);

@@ -118,6 +118,9 @@ describe(main, () => {
     const t = deps();
     expect(main([], t.d)).toBe(2);
     expect(t.calls).toStrictEqual([]);
+    expect(t.err).toStrictEqual([
+      "NG 使い方: node apps/web/scripts/dev-install.ts <入れるコマンド...>\n",
+    ]);
   });
 
   it("新しければ入れ直さない", () => {
@@ -139,7 +142,10 @@ describe(main, () => {
     const t = deps();
     expect(main(install, t.d)).toBe(0);
     expect(t.calls).toStrictEqual([{ argv: install, env: { PATH: "/bin" } }]);
-    expect(t.out.at(-1)).toBe("[2/2] OK 依存を入れ直す\n");
+    expect(t.out.slice(1)).toStrictEqual([
+      `入れ直す: ${staleReason(root)}\n`,
+      "[2/2] OK 依存を入れ直す\n",
+    ]);
   });
 
   it("入れ直しが落ちたら 1 で終わる", () => {
@@ -155,6 +161,8 @@ describe(main, () => {
     const t = deps();
     expect(main(install, t.d)).toBe(1);
     expect(t.calls).toStrictEqual([]);
+    expect(t.out.at(-1)).toBe("[2/2] NG 依存が package-lock.json のとおりか確かめる\n");
+    expect(t.err).toStrictEqual([`      ${lock} が無い\n`]);
   });
 
   it.each([

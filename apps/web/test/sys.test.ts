@@ -76,7 +76,13 @@ describe(gitIn, () => {
     gitRepo();
     const r = gitIn(root, isolated())(["rev-parse", "--verify", "no-such-ref"]);
     expect(r.ok).toBe(false);
-    expect(!r.ok && r.why).toMatch(/^git が終了コード 128 で終わった: fatal: /u);
+    expect(!r.ok && r.why).toMatch(/^git が終了コード 128 で終わった: fatal: \S[^\n]*\S$/u);
+  });
+
+  it("見つかっても起こせなければ、そのときの理由を返す", () => {
+    const r = gitIn(root, isolated(), root)(["status"]);
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.why).toMatch(/EACCES/u);
   });
 
   it("git が見つからなければそう返す", () => {

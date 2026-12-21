@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -49,6 +57,8 @@ describe("web 全体を流す差分", () => {
     ["apps/web/testx/a.ts", false],
     ["apps/web/src/test/a.ts", false],
     ["sub/Makefile", false],
+    ["sub/apps/web/test/a.test.ts", false],
+    ["apps/web/stryker.config.ts.bak", false],
     ["Makefile.local", false],
     [".github/workflows/web.yml", false],
     ["apps/web/vite.config.ts", false],
@@ -110,7 +120,7 @@ describe(plan, () => {
     },
     {
       name: "src の外の .ts",
-      changed: ["apps/web/srcx/a.ts", "apps/web/a.ts", "src/a.ts"],
+      changed: ["apps/web/srcx/a.ts", "apps/web/a.ts", "src/a.ts", "x/apps/web/src/a.ts"],
       isFile: all,
       want: { kind: "none" },
     },
@@ -233,6 +243,19 @@ describe(main, () => {
     expect(a.execCalls[0]?.argv).toStrictEqual(["mise", "exec", "--", ...strykerArgv]);
   });
 
+  it("前のレポートを消せなければ、流さずに止める", () => {
+    const a = arrange({}, ["apps/web/reports/mutation/mutation.json"]);
+    chmodSync(path.join(root, "apps/web/reports/mutation"), 0o555);
+    try {
+      expect(main(["all", "npm"], a.deps)).toBe(1);
+    } finally {
+      chmodSync(path.join(root, "apps/web/reports/mutation"), 0o755);
+    }
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.out).toStrictEqual(["[1/3] NG 前のレポートを消す\n"]);
+    expect(a.err[0]).toMatch(/^ {6}apps\/web\/reports\/mutation を消せない: \S/u);
+  });
+
   it.each([
     { name: "途中", link: "apps/web/reports" },
     { name: "最後", link: "apps/web/reports/mutation" },
@@ -291,25 +314,25 @@ describe(main, () => {
       name: "コミットを指さない",
       fake: { revParse: { ok: false, why: "x" } as Run },
       step: "[1/3] NG MUTATION_BASE をコミットに解決する\n",
-      want: "コミットを指していない",
+      want: "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: origin/main\n",
     },
     {
       name: "rev-parse が空を返す",
       fake: { revParse: { ok: true, out: "\n" } as Run },
       step: "[1/3] NG MUTATION_BASE をコミットに解決する\n",
-      want: "コミットを指していない",
+      want: "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: origin/main\n",
     },
     {
       name: "分かれ目が無い",
       fake: { mergeBase: { ok: false, why: "x" } as Run },
       step: "[2/3] NG HEAD との分かれ目を探す\n",
-      want: "分かれ目が無い",
+      want: "MUTATION_BASE と HEAD の分かれ目が無い（浅い clone で取れていないことも）: origin/main\n",
     },
     {
       name: "分かれ目が空",
       fake: { mergeBase: { ok: true, out: "" } as Run },
       step: "[2/3] NG HEAD との分かれ目を探す\n",
-      want: "分かれ目が無い",
+      want: "MUTATION_BASE と HEAD の分かれ目が無い（浅い clone で取れていないことも）: origin/main\n",
     },
     {
       name: "差分を読めない",
