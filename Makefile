@@ -144,7 +144,7 @@ override ignore_check = ( \
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
 $(error リポジトリの最上位で make か make -C <repo> として実行する（別の Makefile を先に読ませない）)
 endif
-override IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f packages/core/go.mod ]; } || \
+override IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f packages/core/go.mod ] && [ -f tools/go.mod ]; } || \
 	{ echo "リポジトリの最上位で実行する（make -C <repo>）: $$(pwd)" >&2; exit 1; }
 # 空のままだと "cd packages/core && test ./..." がシェル組み込みの test になり、黙って成功する
 override require = $(if $(strip $($(1))),,$(error $(1) が空))
