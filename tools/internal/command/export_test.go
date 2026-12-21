@@ -1,3 +1,10 @@
 package command
 
-func StopGroup(pid int) error { return killGroup(pid) }
+import (
+	"io"
+	"time"
+)
+
+func NewWithWaitDelay(environ []string, stdout, stderr io.Writer, delay time.Duration) Func {
+	return newFunc(environ, stdout, stderr, delay)
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -105,65 +106,67 @@ func TestErrorUnwrap(t *testing.T) {
 	}
 }
 
-// 取り消したら、子だけでなく子が起こした孫も止める（gomu の中の go test・x.test が残らないように）
-func TestNewCancelStopsGroup(t *testing.T) {
+// 取り消したら子に SIGINT を送り、子が終わらなくても待つ長さを過ぎたら SIGKILL で止めて戻る
+func TestNewCancel(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() {
-		_, err := command.New([]string{"PATH=/usr/bin:/bin"}, nil, nil)(ctx, command.Call{
-			Name: "sh", Args: []string{"-c", `sleep 60 & echo $! > "$1"; wait`, "sh", filepath.Join(dir, "pid")},
-		})
-		done <- err
-	}()
-	pid := waitPID(t, dir)
-	cancel()
-	select {
-	case err := <-done:
-		var exitErr *exec.ExitError
-		if !errors.As(err, &exitErr) {
-			t.Fatalf("err = %v, want exec.ExitError", err)
-		}
-		if ws, ok := exitErr.Sys().(syscall.WaitStatus); !ok || ws.Signal() != syscall.SIGTERM {
-			t.Errorf("err = %v, want SIGTERM で止まる", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("取り消しても戻らない")
+	// 親が SIGINT を無視したまま起こされると、子も無視を引き継ぐので確かめられない
+	if signal.Ignored(os.Interrupt) {
+		t.Skip("SIGINT を無視する環境で起こされた")
 	}
-	if !gone(pid) {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
-		t.Errorf("孫 %d が残っている", pid)
+	const delay = 300 * time.Millisecond
+	tests := []struct {
+		name   string
+		script string
+		want   syscall.Signal
+		// 待つ長さを過ぎてから戻ることを求める
+		waits bool
+	}{
+		{name: "SIGINT で終わる", script: `echo > "$1"; exec sleep 60`, want: syscall.SIGINT},
+		{
+			name: "SIGINT を無視する子は待つ長さで止める", script: `trap '' INT; sleep 60 & echo $! > "$1"; wait`,
+			want: syscall.SIGKILL, waits: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan error, 1)
+			go func() {
+				_, err := command.NewWithWaitDelay([]string{"PATH=/usr/bin:/bin"}, nil, nil, delay)(ctx, command.Call{
+					Name: "sh", Args: []string{"-c", tt.script, "sh", filepath.Join(dir, "started")},
+				})
+				done <- err
+			}()
+			// 無視したままの sleep は sh を止めても残るので片付ける
+			if pid := waitStarted(t, dir); pid > 0 {
+				t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+			}
+			start := time.Now()
+			cancel()
+			select {
+			case err := <-done:
+				elapsed := time.Since(start)
+				var exitErr *exec.ExitError
+				if !errors.As(err, &exitErr) {
+					t.Fatalf("err = %v, want exec.ExitError", err)
+				}
+				if ws, ok := exitErr.Sys().(syscall.WaitStatus); !ok || ws.Signal() != tt.want {
+					t.Errorf("err = %v, want %v で止まる", err, tt.want)
+				}
+				if waited := elapsed >= delay; waited != tt.waits {
+					t.Errorf("%v で戻った, want 待つ長さ %v を過ぎてから戻るのは %v", elapsed, delay, tt.waits)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("取り消しても戻らない")
+			}
+		})
 	}
 }
 
-// SIGTERM を無視する子でも、待つ長さ（10 秒）を過ぎたら止めて戻る
-func TestNewCancelGivesUpWaiting(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() {
-		_, err := command.New([]string{"PATH=/usr/bin:/bin"}, nil, nil)(ctx, command.Call{
-			Name: "sh", Args: []string{"-c", `trap '' TERM; echo $$ > "$1"; sleep 60`, "sh", filepath.Join(dir, "pid")},
-		})
-		done <- err
-	}()
-	pid := waitPID(t, dir)
-	// 無視したままの sleep が残るので、グループごと片付ける
-	t.Cleanup(func() { _ = syscall.Kill(-pid, syscall.SIGKILL) })
-	cancel()
-	select {
-	case err := <-done:
-		if err == nil {
-			t.Error("err = nil, want 止めた理由")
-		}
-	case <-time.After(20 * time.Second):
-		t.Fatal("待つ長さを過ぎても戻らない")
-	}
-}
-
-func waitPID(t *testing.T, dir string) int {
+// 子が書いたファイルを待つ。中身が PID なら返し、空なら 0 を返す
+func waitStarted(t *testing.T, dir string) int {
 	t.Helper()
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -171,39 +174,17 @@ func waitPID(t *testing.T, dir string) int {
 	}
 	defer func() { _ = root.Close() }()
 	for range 500 {
-		b, err := root.ReadFile("pid")
-		if pid, convErr := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && convErr == nil {
+		b, err := root.ReadFile("started")
+		if s := strings.TrimSpace(string(b)); err == nil && (len(b) > 0 && b[len(b)-1] == '\n') {
+			pid, _ := strconv.Atoi(s)
+
 			return pid
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("孫の PID を読めない")
+	t.Fatal("子が動き出さない")
 
 	return 0
-}
-
-// 親が先に終わった孫は init が引き取って刈るまで少し残るので、しばらく待つ
-func gone(pid int) bool {
-	for range 300 {
-		if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
-			return true
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-
-	return false
-}
-
-func TestKillGroup(t *testing.T) {
-	t.Parallel()
-	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", "exit 0")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Run(); err != nil {
-		t.Fatal(err)
-	}
-	if err := command.StopGroup(cmd.Process.Pid); !errors.Is(err, os.ErrProcessDone) {
-		t.Errorf("終わったグループ = %v, want os.ErrProcessDone", err)
-	}
 }
 
 var errLook = errors.New("not found")

@@ -22,7 +22,7 @@ import (
 )
 
 func main() {
-	// 子は別のプロセスグループで動き端末の Ctrl-C が届かないので、シグナルで ctx を取り消して子を止める
+	// 道具だけにシグナルが来たときも子を止めるよう、ctx を取り消す（子へは command.New が SIGINT を送る）
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	home, _ := os.UserHomeDir()
 	code := cli(ctx, os.Args, os.Stdout, os.Stderr, os.Getenv, deps{

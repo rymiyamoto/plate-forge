@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -50,19 +49,23 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
-// 取り消してから、子が後片付けを終えるのを待つ長さ。過ぎたら子だけを SIGKILL で止めて戻る
+// 取り消してから、子が後片付けを終えるのを待つ長さ。過ぎたら子を SIGKILL で止めて戻る
 const waitDelay = 10 * time.Second
 
 // make から受け継いだ環境はそのまま渡す（GOFLAGS・GOPATH などは手元の go の設定として効かせる）。
-// 子を別のプロセスグループにして、ctx が取り消されたらグループごと SIGTERM で止める。
-// gomu はシグナルを扱わないので、gomu の PID だけを止めると中の go test・x.test が残るため。
-// 端末の Ctrl-C は子のグループに届かないので、呼ぶ側はシグナルで ctx を取り消す
+// 子は道具と同じプロセスグループで起こし、端末の Ctrl-C などはこれまでどおり子にも届かせる。
+// 道具だけにシグナルが来て ctx が取り消されたときは、子に SIGINT を送る。go は SIGINT なら
+// 作業場所（$TMPDIR/go-build*）を消してから終わるが、SIGTERM では消さずに終わるため。
+// gomu はシグナルを扱わず自分の子へ伝えないので、gomu の中の go test は走り切るまで残る
 func New(environ []string, stdout, stderr io.Writer) Func {
+	return newFunc(environ, stdout, stderr, waitDelay)
+}
+
+func newFunc(environ []string, stdout, stderr io.Writer, delay time.Duration) Func {
 	return func(ctx context.Context, c Call) (string, error) {
 		cmd := exec.CommandContext(ctx, c.Name, c.Args...)
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-		cmd.Cancel = func() error { return killGroup(cmd.Process.Pid) }
-		cmd.WaitDelay = waitDelay
+		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+		cmd.WaitDelay = delay
 		cmd.Dir = c.Dir
 		// nil のままだと親の環境をそのまま使うので、空でも空のまま渡す
 		cmd.Env = append([]string{}, slices.Concat(environ, c.Env)...)
@@ -78,19 +81,6 @@ func New(environ []string, stdout, stderr io.Writer) Func {
 
 		return out.String(), nil
 	}
-}
-
-// Setpgid でグループの番号は子の PID と同じになる。グループが既に無ければ終わったものとして扱う
-func killGroup(pid int) error {
-	if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {
-		if errors.Is(err, syscall.ESRCH) {
-			return os.ErrProcessDone
-		}
-
-		return fmt.Errorf("プロセスグループ %d を止められない: %w", pid, err)
-	}
-
-	return nil
 }
 
 var (
