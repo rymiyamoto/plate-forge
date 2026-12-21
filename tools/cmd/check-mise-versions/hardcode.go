@@ -3,38 +3,46 @@ package main
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
-// CI の TinyGo・golangci-lint・Go・Node は mise の版から読むので、CI のファイルと
-// Makefile に版・sha256・URL を直書きしたものや、別の入れ方（go install・action・
+// CI の TinyGo・golangci-lint・Go・Node は mise の版から読むので、CI のファイル・
+// Makefile・tools/ の Go のコードに版・sha256・URL を直書きしたものや、別の入れ方（go install・action・
 // GOTOOLCHAIN）、setup-go・setup-node に版を直に渡すものを落とす。変数に分けて
 // 書いたものや apt で入れるものまでは追えない（docs/tool-versions.md）。
 // tool-pin.sh は版と URL の形を持つので見ない
 var (
-	ciFile = regexp.MustCompile(`(?s)^(\.github/((workflows|actions)/.*\.ya?ml|scripts/.*)|Makefile)$`)
+	ciFile = regexp.MustCompile(
+		`(?s)^(\.github/((workflows|actions)/.*\.ya?ml|scripts/.*)|(GNUm|m|M)akefile|tools/.*\.go)$`)
 
-	commentLine   = regexp.MustCompile(`^[ \t]*#`)
-	inlineComment = regexp.MustCompile(`[ \t]#.*$`)
-	pinVariable   = regexp.MustCompile(`(tinygo|golangci_lint)_(version|sha256)`)
-	pinnedTool    = regexp.MustCompile(`(tinygo|golangci)`)
-	semver        = regexp.MustCompile(`[0-9]+\.[0-9]+\.[0-9]+`)
-	notHex        = regexp.MustCompile(`[^0-9a-f]+`)
-	releaseURL    = regexp.MustCompile(`tinygo-org/tinygo|golangci/golangci-lint`)
-	otherInstall  = regexp.MustCompile(`golangci-lint@|golangci-lint-action|gotoolchain`)
-	goVersionKey  = regexp.MustCompile(`go-version["']?[ \t]*:`)
+	commentLine     = regexp.MustCompile(`^[ \t]*#`)
+	inlineComment   = regexp.MustCompile(`[ \t]#.*$`)
+	goCommentLine   = regexp.MustCompile(`^[ \t]*//`)
+	goInlineComment = regexp.MustCompile(`[ \t]//.*$`)
+	pinVariable     = regexp.MustCompile(`(tinygo|golangci_lint)_(version|sha256)`)
+	pinnedTool      = regexp.MustCompile(`(tinygo|golangci)`)
+	semver          = regexp.MustCompile(`[0-9]+\.[0-9]+\.[0-9]+`)
+	notHex          = regexp.MustCompile(`[^0-9a-f]+`)
+	// このファイルも検査に掛かるので、[] で 1 文字を囲んで、式の行そのものには当てはまらないようにする
+	releaseURL   = regexp.MustCompile(`tinygo-org[/]tinygo|golangci[/]golangci-lint`)
+	otherInstall = regexp.MustCompile(`golangci-lint[@]|golangci-lint[-]action|gotoolchai[n]`)
+	goVersionKey = regexp.MustCompile(`go-version["']?[ \t]*:`)
 	// setup-go は mise.toml から読んだ steps の出力か go-version-file だけを通す
 	goVersionFromStep = regexp.MustCompile(
-		`^[ \t]+go-version:[ \t]*\$\{\{[ \t]*steps\.[a-z0-9_-]+\.outputs\.[a-z0-9_]+[ \t]*\}\}[ \t]*$`)
+		`^[ \t]+go-version[:][ \t]*\$\{\{[ \t]*steps\.[a-z0-9_-]+\.outputs\.[a-z0-9_]+[ \t]*\}\}[ \t]*$`)
 	nodeVersionKey = regexp.MustCompile(`node-version["']?[ \t]*:`)
 )
 
 const sha256HexLen = 64
 
+// GNU make が最上位で探す名前
+func makefiles() []string { return []string{"GNUmakefile", "makefile", "Makefile"} }
+
 func ciFiles(files []string) []string {
 	var out []string
 	for _, f := range files {
-		if ciFile.MatchString(f) && f != ".github/scripts/tool-pin.sh" {
+		if ciFile.MatchString(f) && f != ".github/scripts/tool-pin.sh" && !strings.HasSuffix(f, "_test.go") {
 			out = append(out, f)
 		}
 	}
@@ -42,15 +50,19 @@ func ciFiles(files []string) []string {
 	return out
 }
 
-// 1 行に当てはまる理由が複数あれば、シェルの版と同じく最後のものを返す
+// 1 行で 1 つだけ出すよう、当てはまる理由が複数あれば後ろで調べたものを返す
 func hardcodeReason(file, line string) string {
-	if commentLine.MatchString(line) {
+	comment, inline := commentLine, inlineComment
+	if strings.HasSuffix(file, ".go") {
+		comment, inline = goCommentLine, goInlineComment
+	}
+	if comment.MatchString(line) {
 		return ""
 	}
-	l := inlineComment.ReplaceAllString(strings.ToLower(line), "")
+	l := inline.ReplaceAllString(strings.ToLower(line), "")
 	reason := pinReason(l)
-	// Makefile は TinyGo に GOTOOLCHAIN=local を渡し、setup-go・setup-node も無いので、入れ方は CI のファイルだけ見る
-	if file != "Makefile" {
+	// Makefile は TinyGo に GOTOOLCHAIN=local を渡し、setup-go・setup-node も無いので、入れ方は CI のファイルと Go のコードだけ見る
+	if !slices.Contains(makefiles(), file) {
 		if r := installReason(l); r != "" {
 			reason = r
 		}

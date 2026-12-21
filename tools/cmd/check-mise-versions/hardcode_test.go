@@ -43,6 +43,20 @@ func TestHardcodeReason(t *testing.T) {
 		{name: "action", line: "uses: golangci/golangci-lint-action@v9", want: reasonInstall},
 		{name: "GOTOOLCHAIN", line: "  GOTOOLCHAIN: go1.27.0", want: reasonInstall},
 		{name: "Makefile の GOTOOLCHAIN は通す", line: "\tGOTOOLCHAIN=local $(TINYGO) build", file: "Makefile", want: ""},
+		{name: "makefile の GOTOOLCHAIN は通す", line: "\tGOTOOLCHAIN=local x", file: "makefile", want: ""},
+		{name: "GNUmakefile の GOTOOLCHAIN は通す", line: "\tGOTOOLCHAIN=local x", file: "GNUmakefile", want: ""},
+		{
+			name: "下の階層の Makefile の GOTOOLCHAIN は落とす", line: "\tGOTOOLCHAIN=local x", file: "apps/Makefile",
+			want: reasonInstall,
+		},
+		{
+			name: "Go の GOTOOLCHAIN", line: "\tenv = append(env, \"GOTOOLCHAIN=go1.27.0\")", file: "tools/a.go",
+			want: reasonInstall,
+		},
+		{name: "Go の行の先頭のコメント", line: "\t// GOTOOLCHAIN を渡す", file: "tools/a.go", want: ""},
+		{name: "Go の行末のコメント", line: "\tx := 1 // tinygo 0.42.0", file: "tools/a.go", want: ""},
+		{name: "Go では # をコメントにしない", line: "\tx := \"# tinygo 0.42.0\"", file: "tools/a.go", want: reasonVersion},
+		{name: "Go でない行の // はコメントにしない", line: "run: x // tinygo 0.42.0", want: reasonVersion},
 		{name: "go-version を直に渡す", line: "          go-version: '1.27'", want: reasonGo},
 		{name: "go-version を steps から渡す", line: "          go-version: ${{ steps.go.outputs.version }}", want: ""},
 		{name: "go-version を steps から渡す（空白なし）", line: "\tgo-version:${{steps.go-1.outputs.v_2}}", want: ""},
@@ -75,11 +89,12 @@ func TestCIFiles(t *testing.T) {
 	files := []string{
 		".github/workflows/go.yml", ".github/workflows/a.yaml", ".github/workflows/actions.lock",
 		".github/actions/x/action.yml", ".github/scripts/tool-pin.sh", ".github/scripts/pr-type-label.sh",
-		".github/dependabot.yml", "Makefile", "apps/Makefile", "makefile", "docs/a.yml",
+		".github/dependabot.yml", "Makefile", "apps/Makefile", "makefile", "GNUmakefile", "Makefile.bak", "docs/a.yml",
+		"tools/cmd/x/main.go", "tools/cmd/x/main_test.go", "tools/go.mod", "packages/core/a.go", "tools/a.go.txt",
 	}
 	want := []string{
 		".github/workflows/go.yml", ".github/workflows/a.yaml", ".github/actions/x/action.yml",
-		".github/scripts/pr-type-label.sh", "Makefile",
+		".github/scripts/pr-type-label.sh", "Makefile", "makefile", "GNUmakefile", "tools/cmd/x/main.go",
 	}
 	if got := ciFiles(files); !slices.Equal(got, want) {
 		t.Errorf("ciFiles() = %q, want %q", got, want)
