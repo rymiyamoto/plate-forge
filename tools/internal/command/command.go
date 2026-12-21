@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 )
 
 type Call struct {
@@ -47,10 +50,19 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
-// make から受け継いだ環境はそのまま渡す（GOFLAGS・GOPATH などは手元の go の設定として効かせる）
+// 取り消してから、子が後片付けを終えるのを待つ長さ。過ぎたら子だけを SIGKILL で止めて戻る
+const waitDelay = 10 * time.Second
+
+// make から受け継いだ環境はそのまま渡す（GOFLAGS・GOPATH などは手元の go の設定として効かせる）。
+// 子を別のプロセスグループにして、ctx が取り消されたらグループごと SIGTERM で止める。
+// gomu はシグナルを扱わないので、gomu の PID だけを止めると中の go test・x.test が残るため。
+// 端末の Ctrl-C は子のグループに届かないので、呼ぶ側はシグナルで ctx を取り消す
 func New(environ []string, stdout, stderr io.Writer) Func {
 	return func(ctx context.Context, c Call) (string, error) {
 		cmd := exec.CommandContext(ctx, c.Name, c.Args...)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return killGroup(cmd.Process.Pid) }
+		cmd.WaitDelay = waitDelay
 		cmd.Dir = c.Dir
 		// nil のままだと親の環境をそのまま使うので、空でも空のまま渡す
 		cmd.Env = append([]string{}, slices.Concat(environ, c.Env)...)
@@ -66,6 +78,19 @@ func New(environ []string, stdout, stderr io.Writer) Func {
 
 		return out.String(), nil
 	}
+}
+
+// Setpgid でグループの番号は子の PID と同じになる。グループが既に無ければ終わったものとして扱う
+func killGroup(pid int) error {
+	if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {
+		if errors.Is(err, syscall.ESRCH) {
+			return os.ErrProcessDone
+		}
+
+		return fmt.Errorf("プロセスグループ %d を止められない: %w", pid, err)
+	}
+
+	return nil
 }
 
 var (

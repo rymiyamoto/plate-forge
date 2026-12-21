@@ -12,7 +12,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"slices"
+	"syscall"
 
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 	"github.com/rymiyamoto/plate-forge/tools/internal/repo"
@@ -20,13 +22,17 @@ import (
 )
 
 func main() {
+	// 子は別のプロセスグループで動き端末の Ctrl-C が届かないので、シグナルで ctx を取り消して子を止める
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	home, _ := os.UserHomeDir()
-	os.Exit(cli(context.Background(), os.Args, os.Stdout, os.Stderr, os.Getenv, deps{
+	code := cli(ctx, os.Args, os.Stdout, os.Stderr, os.Getenv, deps{
 		getwd:    os.Getwd,
 		home:     home,
 		lookPath: exec.LookPath,
 		command:  command.New(os.Environ(), os.Stdout, os.Stderr),
-	}))
+	})
+	stop()
+	os.Exit(code)
 }
 
 // main から os のものを受け取るだけにして、端末の見分けや引数の扱いもテストで確かめられるようにする
