@@ -100,7 +100,7 @@ func (b *builder) newerSources(ref string) ([]string, error) {
 	return newer, nil
 }
 
-// p は WalkDir が root の下で見つけたものなので、前を落とすだけでよい
+// WalkDir が root の下で見つけたものだけを渡すので、前を落とすだけでよい
 func (b *builder) rel(p string) string {
 	return filepath.ToSlash(strings.TrimPrefix(p, b.root+string(filepath.Separator)))
 }

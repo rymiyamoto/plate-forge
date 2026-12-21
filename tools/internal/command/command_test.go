@@ -106,7 +106,7 @@ func TestResolve(t *testing.T) {
 	tests := []struct {
 		name string
 		in   string
-		// lookPath が受け取る名前と返す場所。空なら呼ばれないことを求める
+		// 探すはずの名前と、見つかったことにする場所。空なら探さないことを求める
 		lookIn, lookOut string
 		lookErr         error
 		want            string

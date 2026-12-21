@@ -20,7 +20,7 @@ const (
 	// wasm-std の成果物は WASM_DIR でなく bin の下に決まった名前で置く
 	stdWasm = binDir + "/core-std.wasm"
 	stdJS   = binDir + "/wasm_exec-std.js"
-	// put_js の一時ファイルの後ろに付ける
+	// wasm_exec.js を置き換える間の一時ファイルの後ろに付ける
 	tmpSuffix = ".tmp"
 	// mkdir -p やシェルのリダイレクトと同じく umask に任せる（ふつうは 0755・0644）。core.wasm は TinyGo が
 	// 0644 で書き、vite build で dist にも写るので、wasm_exec.js と置き場所もほかの利用者が読めるようにそろえる
@@ -140,7 +140,8 @@ func findJS(p, toolchain string) (string, error) {
 	return p, nil
 }
 
-// rel の途中（rel そのものを含む）にシンボリックリンクがあれば止める。まだ無いところは見ない
+// 書き込みや削除がリンクの先に及ばないよう、途中（rel そのものを含む）にシンボリックリンクがあれば止める。
+// まだ無いところは見ない
 func (b *builder) noLink(rel string) error {
 	p := ""
 	for c := range strings.SplitSeq(rel, "/") {
@@ -202,7 +203,7 @@ func putJS(src, dst string) error {
 	return nil
 }
 
-// dst は消した後なので、O_EXCL で新しく作れなければ止める（その間に置かれたリンクの先に書かない）
+// 消した後に置かれたリンクの先に書かないよう、O_EXCL で新しく作れなければ止める
 func copyNew(src, dst string) error {
 	in, err := os.Open(filepath.Clean(src))
 	if err != nil {

@@ -12,7 +12,7 @@ const (
 	filePerm = 0o600
 )
 
-// repo.Root が最上位とみなす、Makefile と 2 つの go.mod だけを置いた場所を作る
+// Makefile と 2 つの go.mod だけを置き、repo.Root が最上位とみなす場所を作る
 func NewRoot(tb testing.TB) string {
 	tb.Helper()
 	root := tb.TempDir()

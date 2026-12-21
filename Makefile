@@ -1,4 +1,5 @@
-# PATH 上のコマンド名か絶対パスで渡す（レシピは packages/core で動くので相対パスは不可）
+# PATH 上のコマンド名か絶対パスで渡す（道具は packages/core などに移ってから流すので相対パスは不可）。
+# Go の検査と WASM のターゲット（clean も）は、道具を動かすのに PATH の go と tools/ の依存の取得（初回）も要る
 GO ?= go
 GO_TEST_FLAGS ?=
 GOLANGCI_LINT ?= golangci-lint
@@ -169,7 +170,8 @@ unexport CDPATH
 lint: fmt vet golangci
 
 # Go の検査と WASM のビルド・確かめは tools/ の Go に書いている（tools/cmd/gocheck・tools/cmd/wasmtool）。
-# 道具は PATH の go で一時の場所にビルドし、tools/ に移ってから動かす（道具は tools/ の親を最上位とみなす）。
+# 道具は PATH の go で一時の場所にビルドし（初回は tools/ の依存を取ってくる）、tools/ に移ってから動かす
+# （道具は tools/ の親を最上位とみなす）。
 # GO はフラグで渡す（GO で道具を作ると、GO=true のようなものでは何も確かめずに通る）。
 # ビルドには手元の GOFLAGS・go env -w の設定（GOENV）・GOOS・GOARCH を効かせない。GOFLAGS=-n や -exec=true では
 # 道具が動かずに 0 で終わり、GOOS=js GOARCH=wasm では道具が js/wasm 向けになって動かないため。
