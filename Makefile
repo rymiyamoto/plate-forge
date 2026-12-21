@@ -173,14 +173,19 @@ lint: fmt vet golangci
 # 道具は PATH の go で一時の場所にビルドし（初回は tools/ の依存を取ってくる）、tools/ に移ってから動かす
 # （道具は tools/ の親を最上位とみなす）。
 # GO はフラグで渡す（GO で道具を作ると、GO=true のようなものでは何も確かめずに通る）。
-# ビルドには手元の GOFLAGS・go env -w の設定（GOENV）・GOOS・GOARCH を効かせない。GOFLAGS=-n や -exec=true では
+# ビルドには手元の GOFLAGS・GOOS・GOARCH（環境変数でも go env -w でも）を効かせない。GOFLAGS=-n や -exec=true では
 # 道具が動かずに 0 で終わり、GOOS=js GOARCH=wasm では道具が js/wasm 向けになって動かないため。
+# go は環境変数が空だと go env -w の値に戻るので、空でない値で上書きする。GOENV=off にはしない
+# （GOTOOLCHAIN=local や GOPROXY・GOPRIVATE などの go env -w の設定まで消えるため）。
+# GOHOSTOS・GOHOSTARCH は go 自身の OS・CPU で、GOOS・GOARCH や go env -w の値に左右されない。
 # -buildvcs=false は、git が落ちる環境（所有者の違うリポジトリなど）でもビルドできるようにするため。
 # 道具そのものは元の環境のまま動かすので、道具が起こす go などには手元の設定が元どおり効く。
 # 値は単一引用符で囲んで 1 つの引数として渡す（中の ' は '\'' に置き換える）
 override sq = '$(subst ','\'',$(1))'
-override run_tool = tmp="$$(mktemp -d)" && [ -d "$$tmp" ] && trap 'rm -rf "$$tmp"' EXIT && trap 'exit 1' HUP INT TERM && \
-	GOFLAGS= GOENV=off GOOS= GOARCH= go -C tools build -buildvcs=false -o "$$tmp/$(1)" ./cmd/$(1) && \
+override run_tool = hostos="$$(go env GOHOSTOS)" && hostarch="$$(go env GOHOSTARCH)" && \
+	[ -n "$$hostos" ] && [ -n "$$hostarch" ] && \
+	tmp="$$(mktemp -d)" && [ -d "$$tmp" ] && trap 'rm -rf "$$tmp"' EXIT && trap 'exit 1' HUP INT TERM && \
+	GOFLAGS=-buildvcs=false GOOS="$$hostos" GOARCH="$$hostarch" go -C tools build -o "$$tmp/$(1)" ./cmd/$(1) && \
 	cd tools && "$$tmp/$(1)"
 override GOCHECK = $(call run_tool,gocheck)
 override WASM_TOOL = $(call run_tool,wasmtool)
