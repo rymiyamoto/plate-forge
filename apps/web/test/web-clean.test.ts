@@ -13,7 +13,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { printer } from "../scripts/ui.ts";
-import { dirs, files, guarded, main } from "../scripts/web-clean.ts";
+import { dirs, files, guarded, main, wasmDir } from "../scripts/web-clean.ts";
+import { readRepoFile } from "./repo-root.ts";
 
 let root: string;
 
@@ -84,6 +85,14 @@ describe(main, () => {
         "apps/web/src/a.ts",
       ].map((p) => exists(p)),
     ).toStrictEqual([true, true, true, true]);
+  });
+
+  it("消す WASM の置き場所は Makefile の WASM_DIR_WEB と同じ", () => {
+    const mk = readRepoFile("Makefile");
+    const defined = [...mk.matchAll(/^override WASM_DIR_WEB := (?<dir>.*)$/gmu)].map(
+      (m) => m.groups?.dir,
+    );
+    expect(defined).toStrictEqual([wasmDir]);
   });
 
   it("途中が通常のファイルなら、何も消さずに止める", () => {
