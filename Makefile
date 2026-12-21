@@ -92,14 +92,13 @@ override no_link_under = r="$(2)" && q="$(1)" && \
 # 読み、パスも流した場所からの相対で比べるので、場所ごとに当たり方が変わる）。
 # 木は一時の index から checkout-index で取り出す。git archive は .gitattributes の export-ignore で
 # .gomuignore を落とせてしまい、比べる前に外れ方が変わるため。
-# 改行を含む名前の .gomuignore は ? に置き換わって base から取り出せず、そこで止まる。
 # .gomuignore がシンボリックリンクだと両側で同じものを読むので、通常のファイルでなければ止める。
 # 移したファイル（mutation_renames の対）は、base を流しても外れていたなら数えない。base は同じ場所で流すか、
 # モジュールの根を移したとき（移る前の根は HEAD に無く、移った先の根 packages/core は HEAD にあり base に無い）だけ、
 # 根からのパスが同じ移る前の場所で流す。
 # gomu は流した場所から上へたどって最初の .gomuignore だけを読むので、ほかの場所で流した結果では判断できない。
 # レビューで認めたときは環境変数 MUTATION_ALLOW_IGNORE=true で通す（CI は PR のラベルから渡す）。
-# mutation-diff の中で、$$tmp・$$gomu・$$base・$$list と $$tmp/ren が決まってから使う
+# mutation-diff の中で、no_newline_names を通り、$$tmp・$$gomu・$$base・$$list と $$tmp/ren が決まってから使う
 override ignore_check = ( \
 	echo "HEAD で門から外れるファイル（.gomuignore・生成コード）が増えていないかを確かめる" && \
 	mkdir "$$tmp/h" "$$tmp/b" && GIT_INDEX_FILE="$$tmp/index" git read-tree HEAD && \
@@ -114,7 +113,7 @@ override ignore_check = ( \
 	{ [ -z "$$odd" ] || { echo "HEAD の .gomuignore に通常のファイルでないものがある:" >&2; printf '%s\n' "$$odd" >&2; exit 1; }; } && \
 	find "$$tmp/b" -name .gomuignore -type f -exec rm -f {} + && \
 	git ls-tree -r -z "$$base" > "$$tmp/ls" && \
-	ign="$$(tr '\012\000' '?\012' < "$$tmp/ls" | \
+	ign="$$(tr '\000' '\012' < "$$tmp/ls" | \
 		awk '{ i = index($$0, "\t"); p = substr($$0, i + 1); if (p ~ /(^|\/)\.gomuignore$$/) print substr($$0, 1, 6) " " p }')" && \
 	nl="$$(printf '\nx')" && nl="$${nl%x}" && IFS="$$nl" && set -f && \
 	for e in $$ign; do \
@@ -185,11 +184,19 @@ override ignore_check = ( \
 # base から HEAD への移動（中身の 9 割以上が同じもの）を、$$tmp/ren に移動元・移動先の 2 行ずつで書く。
 # git の既定（5 割）より上げるのは、名前が同じだけの別のファイルを移したものと取り違えないため
 # （import の書き換えで 9 割を切ると対にならず、安全側に落ちる）。
-# 改行を含む名前は ? に置き換わって一致しないので、移したものと見なさない
+# 名前を 1 行に 1 つで書くので、no_newline_names の後で使う
 override mutation_renames = { { git diff -z --raw --no-abbrev -M90% --diff-filter=R "$$base" HEAD > "$$tmp/ren.z" && \
-	tr '\012\000' '?\012' < "$$tmp/ren.z" | awk 'NR % 3 == 1 { if (NF != 5 || $$1 !~ /^:/ || $$5 !~ /^R[0-9]+$$/) exit 1; next } \
+	tr '\000' '\012' < "$$tmp/ren.z" | awk 'NR % 3 == 1 { if (NF != 5 || $$1 !~ /^:/ || $$5 !~ /^R[0-9]+$$/) exit 1; next } \
 		{ print } END { if (NR % 3) exit 1 }' > "$$tmp/ren"; } || \
 	{ echo "MUTATION_BASE から HEAD への移動を読めない" >&2; exit 1; }; }
+
+# 移動の対・base の .gomuignore の一覧・gomu --dry-run の出力は 1 行に 1 つの名前として読むので、
+# base か HEAD の木に改行を含む名前があると別のファイルと取り違える。そうなる前に止める
+override no_newline_names = { for c in "$$base" HEAD; do \
+	git ls-tree -r -z --name-only "$$c" > "$$tmp/names" || { echo "$$c の木のファイル名を読めない" >&2; exit 1; }; \
+	n="$$(tr -cd '\012' < "$$tmp/names" | wc -c)" || exit 1; \
+	[ $$n = 0 ] || { echo "$$c の木に改行を含むファイル名があり、移動や門から外れたファイルを名前で突き合わせられない" >&2; exit 1; }; \
+	done; }
 
 # 守りの補助は引数や make -e で差し替えられないよう override にする
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
@@ -342,6 +349,7 @@ mutation-diff:
 		{ echo "MUTATION_BASE からの差分のファイルを読めない" >&2; exit 1; }; } && \
 	$(gomu_get) && \
 	$(test_core) && \
+	$(no_newline_names) && \
 	$(mutation_renames) && \
 	$(ignore_check) && \
 	{ rc=0; ran=; \
