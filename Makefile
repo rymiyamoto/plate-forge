@@ -192,9 +192,10 @@ go-build:
 	$(call require,GO)
 	$(GOCHECK) build -go $(call sq,$(GO))
 
+# GO_TEST_FLAGS は引用符で囲まずにシェルに分けさせ（中の引用符も解く）、-- の後ろに引数として渡す
 test:
 	$(call require,GO)
-	$(GOCHECK) test -go $(call sq,$(GO)) -test-flags $(call sq,$(GO_TEST_FLAGS))
+	$(GOCHECK) test -go $(call sq,$(GO)) -- $(GO_TEST_FLAGS)
 
 mutation:
 	$(call require,GO)

@@ -45,7 +45,7 @@ func cli(ctx context.Context, args []string, stdout, stderr *os.File, getenv fun
 // flag と同じく、使い方の誤りは 2 で終わる
 const exitUsage = 2
 
-const usageLine = "使い方: go -C tools run ./cmd/gocheck <fmt|vet|golangci|build|test> [フラグ]" +
+const usageLine = "使い方: go -C tools run ./cmd/gocheck <fmt|vet|golangci|build|test> [フラグ] [-- go test に足すフラグ]" +
 	"（ふだんは make fmt などから呼ぶ）\n"
 
 const (
@@ -54,7 +54,9 @@ const (
 )
 
 type options struct {
-	goName, testFlags, golangciLint, golangciMinor string
+	goName, golangciLint, golangciMinor string
+	// Makefile の GO_TEST_FLAGS を、make のシェルが空白で分けて引用符を解いたもの
+	testFlags []string
 }
 
 func parse(sub string, args []string, usage io.Writer) (options, int, bool) {
@@ -66,14 +68,10 @@ func parse(sub string, args []string, usage io.Writer) (options, int, bool) {
 		fs.PrintDefaults()
 	}
 	fs.StringVar(&o.goName, "go", "go", "go（Makefile の GO。絶対パスか PATH 上のコマンド名）")
-	switch sub {
-	case subTest:
-		fs.StringVar(&o.testFlags, "test-flags", "", "go test に足すフラグ（Makefile の GO_TEST_FLAGS。空白で区切る）")
-	case subGolangci:
+	if sub == subGolangci {
 		fs.StringVar(&o.golangciLint, "golangci-lint", "golangci-lint",
 			"golangci-lint（Makefile の GOLANGCI_LINT。絶対パスか PATH 上のコマンド名）")
 		fs.StringVar(&o.golangciMinor, "golangci-minor", "", "使う golangci-lint の系列（Makefile の GOLANGCI_LINT_MINOR）")
-	default:
 	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -82,7 +80,10 @@ func parse(sub string, args []string, usage io.Writer) (options, int, bool) {
 
 		return o, exitUsage, false
 	}
-	if fs.NArg() != 0 || sub == subGolangci && o.golangciMinor == "" {
+	if sub == subTest {
+		o.testFlags = fs.Args()
+	}
+	if sub != subTest && fs.NArg() != 0 || sub == subGolangci && o.golangciMinor == "" {
 		fs.Usage()
 
 		return o, exitUsage, false

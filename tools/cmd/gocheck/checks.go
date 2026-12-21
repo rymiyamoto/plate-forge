@@ -78,8 +78,7 @@ func (c *checker) build(ctx context.Context, _ options) int {
 }
 
 func (c *checker) test(ctx context.Context, o options) int {
-	// make のシェルが引用符なしの $(GO_TEST_FLAGS) を空白で分けていたのに合わせる
-	args := append(append([]string{subTest}, strings.Fields(o.testFlags)...), allPackages)
+	args := append(append([]string{subTest}, o.testFlags...), allPackages)
 
 	return c.jobs(ctx, []job{
 		{title: "go test（packages/core）", dir: coreDir, name: c.goBin, args: args},
