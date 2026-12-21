@@ -18,8 +18,8 @@ import (
 const repoRoot = "../../.."
 
 // 検査が読むファイルを、本物のリポジトリから一時ディレクトリへ写して git に載せる。
-// tool-pin.sh も本物を使うので、1 回ごとに数百のプロセスを起こす。壊し方ごとの確かめは各検査のテストに任せ、
-// ここでは git・tool-pin.sh とつないだときだけ見えるものに絞る
+// tool-pin.sh も本物を使うので、1 回ごとに数百のプロセスを起こす（ミューテーションテストでは変異ごとに流す）。
+// 壊し方ごとの確かめは各検査のテストに任せ、ここでは git・tool-pin.sh とつないだときだけ見えるものに絞る
 func copyRepo(t *testing.T, edit func(t *testing.T, dir *os.Root)) string {
 	t.Helper()
 	src, err := os.OpenRoot(repoRoot)
@@ -109,22 +109,14 @@ func TestRun(t *testing.T) {
 		wantCode int
 		wantOut  string
 	}{
-		{name: "今のリポジトリは通る", wantCode: 0, wantOut: "OK mise.toml・mise.lock と CI の道具の入れ方は揃っている"},
-		{name: "下の階層から流しても最上位を見る", sub: "tools", wantCode: 0, wantOut: "[6/6] OK lefthook の設定ファイル"},
 		{
-			name:     "mise.lock の checksum を変える",
+			name: "今のリポジトリは下の階層から流しても通る", sub: "tools",
+			wantCode: 0, wantOut: "[6/6] OK lefthook の設定ファイル\nOK mise.toml・mise.lock と CI の道具の入れ方は揃っている",
+		},
+		{
+			name:     "tool-pin.sh が落とす mise.lock",
 			edit:     replaceIn("mise.lock", "sha256:6646f0fca41f", "sha256:6646f0fca41"),
-			wantCode: 1, wantOut: "の checksum が sha256:<64 桁> でない",
-		},
-		{
-			name:     "mise.lock の URL のホストを変える",
-			edit:     replaceIn("mise.lock", "https://dl.google.com/go/", "https://example.com/go/"),
-			wantCode: 1, wantOut: "の URL が決まった形でない",
-		},
-		{
-			name:     "mise.toml の版と mise.lock が合わない",
-			edit:     replaceIn("mise.toml", "jq = \"1.8.2\"", "jq = \"1.8.3\""),
-			wantCode: 1, wantOut: "mise.lock の jq 1.8.2 が mise.toml の 1.8.3 と合わない",
+			wantCode: 1, wantOut: "[2/6] NG mise.lock の中身（tool-pin.sh）",
 		},
 		{
 			name:     "lefthook-local.yml をコミットする",
