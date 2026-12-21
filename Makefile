@@ -188,10 +188,10 @@ override ignore_check = ( \
 # git の既定（5 割）より上げるのは、名前が同じだけの別のファイルを移したものと取り違えないため
 # （import の書き換えで 9 割を切ると対にならず、安全側に落ちる）。
 # 改行を含む名前は ? に置き換わって一致しないので、移したものと見なさない
-override mutation_renames = { git diff -z --raw --no-abbrev -M90% --diff-filter=R "$$base" HEAD > "$$tmp/ren.z" && \
+override mutation_renames = { { git diff -z --raw --no-abbrev -M90% --diff-filter=R "$$base" HEAD > "$$tmp/ren.z" && \
 	tr '\012\000' '?\012' < "$$tmp/ren.z" | awk 'NR % 3 == 1 { if (NF != 5 || $$1 !~ /^:/ || $$5 !~ /^R[0-9]+$$/) exit 1; next } \
 		{ print } END { if (NR % 3) exit 1 }' > "$$tmp/ren"; } || \
-	{ echo "MUTATION_BASE から HEAD への移動を読めない" >&2; exit 1; }
+	{ echo "MUTATION_BASE から HEAD への移動を読めない" >&2; exit 1; }; }
 
 # 守りの補助は引数や make -e で差し替えられないよう override にする
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
