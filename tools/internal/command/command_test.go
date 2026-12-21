@@ -230,6 +230,10 @@ func TestCheckVersion(t *testing.T) {
 		{name: "node の v8-canary", probe: command.NodeVersion(), out: "v24.0.0-v8-canary20250101abcdef"},
 		{name: "node の後ろの印が - で終わる", probe: command.NodeVersion(), out: "v26.0.0-rc-", wantErr: "版の出力の形が違う"},
 		{name: "node の後ろの印が - だけ", probe: command.NodeVersion(), out: "v26.0.0--", wantErr: "版の出力の形が違う"},
+		{name: "node の後ろの印が - で始まる", probe: command.NodeVersion(), out: "v26.0.0--x", wantErr: "版の出力の形が違う"},
+		{name: "node の後ろの印が . だけ", probe: command.NodeVersion(), out: "v26.0.0-.", wantErr: "版の出力の形が違う"},
+		{name: "node の後ろの印が . で終わる", probe: command.NodeVersion(), out: "v26.0.0-rc.", wantErr: "版の出力の形が違う"},
+		{name: "node の後ろの印の後ろに改行だけ", probe: command.NodeVersion(), out: "v26.0.0-pre\n"},
 		{name: "node の後ろの印の中に空白", probe: command.NodeVersion(), out: "v26.0.0-rc x-y", wantErr: "版の出力の形が違う"},
 		{name: "node の数が空", probe: command.NodeVersion(), out: "v26..1", wantErr: "版の出力の形が違う"},
 	}

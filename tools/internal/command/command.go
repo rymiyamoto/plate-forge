@@ -113,8 +113,8 @@ var (
 	// (using go version go1.27.5 and LLVM version 22.1.4)」
 	tinygoVersionOut = regexp.MustCompile(`^tinygo version [0-9][^\n]* [^\s/]+/[^\s/]+ \(using go version [^\n]*\)$`)
 	// 「v26.15.1」か、リリース前の「v26.0.0-rc.1」「v26.0.0-nightly2026…」
-	// 「v24.0.0-v8-canary2025…」（印の中の - は許し、- で終わるものは通さない）
-	nodeVersionOut = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]*[0-9A-Za-z.])?$`)
+	// 「v24.0.0-v8-canary2025…」（印の中の -・. は許し、印の先頭と末尾は英数字に限る）
+	nodeVersionOut = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]([0-9A-Za-z.-]*[0-9A-Za-z])?)?$`)
 
 	errVersion = errors.New("版の出力の形が違う")
 )
