@@ -78,7 +78,12 @@
   "overrides": [
     {
       // Node で動かす検査のスクリプトとそのテスト。CLI として同期で順に流す
-      "files": ["scripts/**", "test/check-tsconfig.test.ts", "test/mutation-per-file.test.ts"],
+      "files": [
+        "scripts/**",
+        "test/check-tsconfig.test.ts",
+        "test/mutation-per-file.test.ts",
+        "test/sys.test.ts"
+      ],
       "rules": {
         "import/no-nodejs-modules": "off",
         "node/no-sync": "off",
