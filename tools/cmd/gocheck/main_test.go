@@ -669,5 +669,38 @@ func TestCanceled(t *testing.T) {
 			wantOut: "[1/4] OK golangci-lint の設定（config verify）\n[2/4] OK golangci-lint（packages/core、darwin/arm64）\n",
 			wantErr: "NG 止められた\n", wantCode: 1,
 		},
+		{
+			name: "go の版の確かめで止められたら落ちた理由は出さない", args: []string{"test"}, cancelAt: goVersion,
+			replies:   map[string]reply{goVersion: {Err: commandtest.ErrExit}},
+			wantCalls: []string{goVersion},
+			wantErr:   "NG 止められた\n", wantCode: 1,
+		},
+		{
+			name: "手元の向けを調べるところで止められる", args: []string{"vet"}, cancelAt: hostEnv,
+			replies:   map[string]reply{hostEnv: {Err: commandtest.ErrExit}},
+			wantCalls: []string{goVersion, hostEnv},
+			wantErr:   "NG 止められた\n", wantCode: 1,
+		},
+		{
+			name: "golangci-lint の版の確かめで止められる", args: []string{"golangci", "-golangci-minor", "2"},
+			cancelAt:  "packages/core: /p/golangci-lint version --short",
+			replies:   map[string]reply{"packages/core: /p/golangci-lint version --short": {Err: commandtest.ErrExit}},
+			wantCalls: []string{goVersion, "packages/core: /p/golangci-lint version --short"},
+			wantErr:   "NG 止められた\n", wantCode: 1,
+		},
+		{
+			name: "config verify で止められる", args: []string{"golangci", "-golangci-minor", "2"},
+			cancelAt: "> packages/core: /p/golangci-lint config verify --config ../../.golangci.yml",
+			replies: map[string]reply{
+				hostEnv: {Out: darwin}, "packages/core: /p/golangci-lint version --short": {Out: "2.1.0\n"},
+				"> packages/core: /p/golangci-lint config verify --config ../../.golangci.yml": {Err: commandtest.ErrExit},
+			},
+			wantCalls: []string{
+				goVersion, "packages/core: /p/golangci-lint version --short", hostEnv,
+				"> packages/core: /p/golangci-lint config verify --config ../../.golangci.yml",
+			},
+			wantOut: "[1/4] NG golangci-lint の設定（config verify）\n",
+			wantErr: "      exit status 1\nNG 止められた\n", wantCode: 1,
+		},
 	})
 }

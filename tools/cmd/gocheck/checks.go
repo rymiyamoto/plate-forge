@@ -52,9 +52,7 @@ func (c *checker) gofmt(ctx context.Context, mod string) []string {
 func (c *checker) vet(ctx context.Context, _ options) int {
 	host, err := c.host(ctx)
 	if err != nil {
-		c.p.Fail(err.Error())
-
-		return 1
+		return fail(ctx, c.p, err.Error())
 	}
 	vet := []string{"vet", allPackages}
 
@@ -69,9 +67,7 @@ func (c *checker) vet(ctx context.Context, _ options) int {
 func (c *checker) build(ctx context.Context, _ options) int {
 	host, err := c.host(ctx)
 	if err != nil {
-		c.p.Fail(err.Error())
-
-		return 1
+		return fail(ctx, c.p, err.Error())
 	}
 
 	return c.jobs(ctx, []job{{
@@ -103,15 +99,11 @@ const verifyTitle = "golangci-lint の設定（config verify）"
 func (c *checker) golangci(ctx context.Context, o options) int {
 	gl, err := c.golangciReady(ctx, o)
 	if err != nil {
-		c.p.Fail(err.Error())
-
-		return 1
+		return fail(ctx, c.p, err.Error())
 	}
 	host, err := c.host(ctx)
 	if err != nil {
-		c.p.Fail(err.Error())
-
-		return 1
+		return fail(ctx, c.p, err.Error())
 	}
 	core := []string{"run", configFlag, "../../.golangci.yml", allPackages}
 	runs := []job{
@@ -128,9 +120,8 @@ func (c *checker) golangci(ctx context.Context, o options) int {
 	})
 	if err != nil {
 		progress.Report(verifyTitle, []string{err.Error()})
-		c.p.Fail("設定を確かめられないので、検査は流さない")
 
-		return 1
+		return fail(ctx, c.p, "設定を確かめられないので、検査は流さない")
 	}
 	progress.Report(verifyTitle, nil)
 

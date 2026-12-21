@@ -125,9 +125,7 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, usage io.Wri
 	}
 	c, err := newChecker(ctx, d, p, o.goName)
 	if err != nil {
-		p.Fail(err.Error())
-
-		return 1
+		return fail(ctx, p, err.Error())
 	}
 
 	return check(c, ctx, o)
@@ -199,6 +197,16 @@ func (c *checker) runJobs(ctx context.Context, progress *ui.Steps, all []job) in
 	}
 
 	return failed
+}
+
+// 手順の外で落ちたとき、止められたのならその理由でなく止められたことを出す
+func fail(ctx context.Context, p *ui.Printer, msg string) int {
+	if ctx.Err() != nil {
+		msg = "止められた"
+	}
+	p.Fail(msg)
+
+	return 1
 }
 
 // 止められたら、落ちた数でなく止められたことを出す（流さなかった手順は数えていない）
