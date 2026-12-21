@@ -27,7 +27,10 @@ var (
 	// このファイルも検査に掛かるので、[] で 1 文字を囲んで、式の行そのものには当てはまらないようにする
 	releaseURL   = regexp.MustCompile(`tinygo-org[/]tinygo|golangci[/]golangci-lint`)
 	otherInstall = regexp.MustCompile(`golangci-lint[@]|golangci-lint[-]action|gotoolchai[n]`)
-	goVersionKey = regexp.MustCompile(`go-version["']?[ \t]*:`)
+	// local は go.mod による toolchain の取得を止める側の値なので通す（tools/cmd/wasm が TinyGo に渡す）。
+	// local+auto のように後ろに続くものは取得しうるので、引用符・空白・行末で終わるものだけにする
+	toolchainLocal = regexp.MustCompile(`gotoolchai[n]=local(["'\s]|$)`)
+	goVersionKey   = regexp.MustCompile(`go-version["']?[ \t]*:`)
 	// setup-go は mise.toml から読んだ steps の出力か go-version-file だけを通す
 	goVersionFromStep = regexp.MustCompile(
 		`^[ \t]+go-version[:][ \t]*\$\{\{[ \t]*steps\.[a-z0-9_-]+\.outputs\.[a-z0-9_]+[ \t]*\}\}[ \t]*$`)
@@ -61,7 +64,7 @@ func hardcodeReason(file, line string) string {
 	}
 	l := inline.ReplaceAllString(strings.ToLower(line), "")
 	reason := pinReason(l)
-	// Makefile は TinyGo に GOTOOLCHAIN=local を渡し、setup-go・setup-node も無いので、入れ方は CI のファイルと Go のコードだけ見る
+	// Makefile には setup-go・setup-node が無いので、入れ方は CI のファイルと Go のコードだけ見る
 	if !slices.Contains(makefiles(), file) {
 		if r := installReason(l); r != "" {
 			reason = r
@@ -92,7 +95,7 @@ func pinReason(l string) string {
 
 func installReason(l string) string {
 	reason := ""
-	if otherInstall.MatchString(l) {
+	if otherInstall.MatchString(toolchainLocal.ReplaceAllString(l, "$1")) {
 		reason = "tool-pin.sh を通さない入れ方"
 	}
 	if goVersionKey.MatchString(l) && !goVersionFromStep.MatchString(l) {
