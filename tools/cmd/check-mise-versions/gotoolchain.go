@@ -25,14 +25,13 @@ func goToolchainProblems(file, src string) []string {
 	}
 	var problems []string
 	ast.PreorderStack(f, nil, func(n ast.Node, stack []ast.Node) bool {
-		lit, ok := n.(*ast.BasicLit)
-		if !ok || lit.Kind != token.STRING {
-			return true
-		}
-		// 構文木まで読めたリテラルは字句として正しいので、Unquote は失敗しない
-		v, _ := strconv.Unquote(lit.Value)
-		if toolchainValue.MatchString(v) && !allowedToolchainLocal(v, stack) {
-			problems = append(problems, fmt.Sprintf("%s:%d: %s", file, fset.Position(lit.Pos()).Line, reasonOtherInstall))
+		if lit, ok := n.(*ast.BasicLit); ok {
+			// 数のリテラルは Unquote が失敗して空になるので当てはまらない。構文木まで読めた文字列は
+			// 字句として正しいので失敗しない
+			v, _ := strconv.Unquote(lit.Value)
+			if toolchainValue.MatchString(v) && !allowedToolchainLocal(v, stack) {
+				problems = append(problems, fmt.Sprintf("%s:%d: %s", file, fset.Position(lit.Pos()).Line, reasonOtherInstall))
+			}
 		}
 
 		return true
