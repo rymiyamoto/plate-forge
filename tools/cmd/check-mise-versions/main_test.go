@@ -29,14 +29,7 @@ func copyRepo(t *testing.T, env []string) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = src.Close() })
-	workflows, err := fs.Glob(src.FS(), ".github/workflows/*.yml")
-	if err != nil || len(workflows) == 0 {
-		t.Fatalf("workflow を探せない: %v", err)
-	}
-	names := append([]string{
-		"mise.toml", "mise.lock", ".node-version", "Makefile", "lefthook.yml",
-		"packages/core/go.mod", "tools/go.mod", ".github/scripts/tool-pin.sh",
-	}, workflows...)
+	names := checkedFiles(t, src.FS())
 	dir := t.TempDir()
 	dst, err := os.OpenRoot(dir)
 	if err != nil {
@@ -54,6 +47,32 @@ func copyRepo(t *testing.T, env []string) string {
 	git(t, env, dir, "add", "-A")
 
 	return dir
+}
+
+// 検査が読む本物のファイル。直書きの検査は tools/ の Go のコードも読むので、
+// 検査そのものが自分の行に当たらないかもここで見る
+func checkedFiles(t *testing.T, src fs.FS) []string {
+	t.Helper()
+	workflows, err := fs.Glob(src, ".github/workflows/*.yml")
+	if err != nil || len(workflows) == 0 {
+		t.Fatalf("workflow を探せない: %v", err)
+	}
+	var goFiles []string
+	err = fs.WalkDir(src, "tools", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".go") {
+			goFiles = append(goFiles, p)
+		}
+
+		return err
+	})
+	if err != nil || len(goFiles) == 0 {
+		t.Fatalf("tools/ の Go のコードを探せない: %v", err)
+	}
+
+	return slices.Concat([]string{
+		"mise.toml", "mise.lock", ".node-version", "Makefile", "lefthook.yml",
+		"packages/core/go.mod", "tools/go.mod", ".github/scripts/tool-pin.sh",
+	}, workflows, goFiles)
 }
 
 // hook から GIT_DIR などが渡っても、そのリポジトリでなく dir で流すよう、GIT_ で始まるものは外す
