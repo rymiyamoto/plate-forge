@@ -46,7 +46,7 @@ func cli(ctx context.Context, args []string, stdout, stderr *os.File, getenv fun
 // flag と同じく、使い方の誤りは 2 で終わる
 const exitUsage = 2
 
-const usageLine = "使い方: go -C tools run ./cmd/wasm <build|build-std|smoke|smoke-std|clean> [フラグ]" +
+const usageLine = "使い方: go -C tools run ./cmd/wasmtool <build|build-std|smoke|smoke-std|clean> [フラグ]" +
 	"（ふだんは make wasm などから呼ぶ）\n"
 
 const subBuild = "build"
@@ -77,7 +77,7 @@ func actions() map[string]action {
 
 func parse(sub string, a action, args []string, usage io.Writer) (options, int, bool) {
 	var o options
-	fs := flag.NewFlagSet("wasm "+sub, flag.ContinueOnError)
+	fs := flag.NewFlagSet("wasmtool "+sub, flag.ContinueOnError)
 	fs.SetOutput(usage)
 	fs.Usage = func() {
 		_, _ = io.WriteString(usage, usageLine)

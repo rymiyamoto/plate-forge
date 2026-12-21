@@ -168,12 +168,12 @@ unexport CDPATH
 
 lint: fmt vet golangci
 
-# Go の検査と WASM のビルド・確かめは tools/ の Go に書いている（tools/cmd/gocheck・tools/cmd/wasm）。
+# Go の検査と WASM のビルド・確かめは tools/ の Go に書いている（tools/cmd/gocheck・tools/cmd/wasmtool）。
 # 道具は PATH の go で動かし、GO はフラグで渡す（GO で動かすと、GO=true のようなものでは何も確かめずに通る）。
 # 値は単一引用符で囲んで 1 つの引数として渡す（中の ' は '\'' に置き換える）
 override sq = '$(subst ','\'',$(1))'
 override GOCHECK = go -C tools run ./cmd/gocheck
-override WASM_TOOL = go -C tools run ./cmd/wasm
+override WASM_TOOL = go -C tools run ./cmd/wasmtool
 
 fmt:
 	$(call require,GO)
