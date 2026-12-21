@@ -81,6 +81,10 @@ linters:
         linters:
           - funlen
           - goconst
+      # tools/ は手元と CI で人が読む検査の道具で、出力もテストの名前も日本語で書く（packages/core には効かせたまま）
+      - path: ^tools/
+        linters:
+          - gosmopolitan
 
 formatters:
   enable:
