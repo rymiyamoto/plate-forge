@@ -1,6 +1,6 @@
 // make wasm・wasm-std・smoke・smoke-std・clean の中身。
 // packages/core を WASM にし、入口を Node で確かめる。
-// Makefile から go -C tools run で呼ぶので、
+// make でも手で流す go -C tools run でも tools/ で動くので、
 // tools/ の親をリポジトリの最上位として扱う
 package main
 

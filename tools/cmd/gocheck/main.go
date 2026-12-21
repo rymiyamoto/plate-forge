@@ -1,5 +1,6 @@
 // make fmt・vet・golangci・go-build・test の中身。packages/core と tools/ の Go を検査する。
-// Makefile から go -C tools run で呼ぶので、tools/ の親をリポジトリの最上位として扱う
+// make でも手で流す go -C tools run でも tools/ で動くので、
+// tools/ の親をリポジトリの最上位として扱う
 package main
 
 import (
