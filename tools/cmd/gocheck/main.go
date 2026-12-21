@@ -80,13 +80,14 @@ func parse(sub string, args []string, usage io.Writer) (options, int, bool) {
 
 		return o, exitUsage, false
 	}
-	if sub == subTest {
+	switch {
+	case sub == subTest:
 		o.testFlags = fs.Args()
-	}
-	if sub != subTest && fs.NArg() != 0 || sub == subGolangci && o.golangciMinor == "" {
+	case fs.NArg() != 0 || sub == subGolangci && o.golangciMinor == "":
 		fs.Usage()
 
 		return o, exitUsage, false
+	default:
 	}
 
 	return o, 0, true
