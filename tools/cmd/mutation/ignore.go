@@ -73,8 +73,8 @@ func compareDirs(ignoreDirs []string) []string {
 	return dirs
 }
 
-// 比べる木。h は HEAD、b は HEAD の .gomuignore を base のものに替えたもの、g は base、
-// g0 は base から .gomuignore を除いたもの
+// 比べる 4 つの木: HEAD（h）、HEAD の .gomuignore を base のものに替えたもの（b）、base（g）、
+// base から .gomuignore を除いたもの（g0）
 type trees struct {
 	h, b, g, g0 string
 }
