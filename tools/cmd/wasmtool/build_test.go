@@ -206,7 +206,7 @@ func TestBuild(t *testing.T) {
 	}
 }
 
-// 写した wasm_exec.js は元のモードを写さず、同じ利用者だけが読み書きできる
+// 写した wasm_exec.js は元のモードを写さず、umask に任せたモードで作る
 func TestPutJSMode(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -221,9 +221,18 @@ func TestPutJSMode(t *testing.T) {
 	if err := putJS(src, dst); err != nil {
 		t.Fatal(err)
 	}
+	// umask を読む方法が無いので、同じ場所に os.Create（0666 を umask で削る）で作ったものと比べる
+	f, err := os.Create(filepath.Clean(filepath.Join(dir, "ref")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := f.Stat()
+	if closeErr := f.Close(); err != nil || closeErr != nil {
+		t.Fatal(err, closeErr)
+	}
 	st, err := os.Stat(dst)
-	if err != nil || st.Mode().Perm() != 0o600 {
-		t.Errorf("モード = %v, %v, want 0600", st.Mode(), err)
+	if err != nil || st.Mode().Perm() != want.Mode().Perm() {
+		t.Errorf("モード = %v, %v, want %v", st.Mode(), err, want.Mode())
 	}
 }
 

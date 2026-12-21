@@ -22,9 +22,10 @@ const (
 	stdJS   = binDir + "/wasm_exec-std.js"
 	// put_js の一時ファイルの後ろに付ける
 	tmpSuffix = ".tmp"
-	// 読むのは同じ利用者の Vite や Node だけなので、ほかの利用者には開けない
-	dirPerm  = 0o750
-	filePerm = 0o600
+	// mkdir -p やシェルのリダイレクトと同じく umask に任せる（ふつうは 0755・0644）。core.wasm は TinyGo が
+	// 0644 で書き、vite build で dist にも写るので、wasm_exec.js と置き場所もほかの利用者が読めるようにそろえる
+	dirPerm  = 0o777
+	filePerm = 0o666
 )
 
 // 手前の結果を使うので、落ちたらそこで止める

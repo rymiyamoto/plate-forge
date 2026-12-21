@@ -85,6 +85,13 @@ linters:
       - path: ^tools/
         linters:
           - gosmopolitan
+      # make wasm が置く wasm_exec.js と置き場所は、mkdir -p やシェルのリダイレクトと同じく umask に任せたモード
+      # （ふつうは 0755・0644）で作る。TinyGo が 0644 で書く core.wasm と並べて vite build が dist に写し、配信するので、
+      # ほかの利用者が読めないモードにはしない
+      - path: ^tools/cmd/wasmtool/build\.go$
+        linters:
+          - gosec
+        text: G30[12]
       # tools/ は git と tool-pin.sh をシェルを通さずに引数で呼ぶ。mise.toml から読んで引数に渡すのは、
       # 行の形の検査（英小文字・数字・- で、- で始まらない）を通った道具の名前だけなので、別のコマンドもオプションにもならない
       - path: ^tools/
