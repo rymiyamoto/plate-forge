@@ -22,10 +22,12 @@ type Reply struct {
 }
 
 // 呼ばれたものを「場所: 環境 コマンド」の形で並べて覚える（引数の中の Root は {root} にする）。
-// 流すもの（Stream）は先頭に「> 」を付ける。答えは Replies から引き、無ければ空の出力で成功にする
+// 流すもの（Stream）は先頭に「> 」を付ける。答えは Replies から引く
 type Fake struct {
 	Root    string
 	Replies map[string]Reply
+	// Replies に無いときの答え（版の確かめのように、どのテストでも同じもの）。nil なら空の出力で成功にする
+	Fallback func(c command.Call) Reply
 
 	mu    sync.Mutex
 	calls []string
@@ -41,7 +43,10 @@ func (f *Fake) Command(_ context.Context, c command.Call) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, key)
-	r := f.Replies[key]
+	r, ok := f.Replies[key]
+	if !ok && f.Fallback != nil {
+		r = f.Fallback(c)
+	}
 
 	return r.Out, r.Err
 }

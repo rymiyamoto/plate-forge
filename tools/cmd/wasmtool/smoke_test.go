@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -214,9 +213,7 @@ func TestSmoke(t *testing.T) {
 				t.Errorf("run(%q) = %d, 標準出力 %q, 標準エラー %q\nwant %d, %q, %q",
 					tt.args, code, out.String(), errOut.String(), tt.wantCode, tt.wantOut, wantErr)
 			}
-			if !slices.Equal(f.Calls(), tt.wantCalls) {
-				t.Errorf("呼んだもの:\n%s\nwant:\n%s", strings.Join(f.Calls(), "\n"), strings.Join(tt.wantCalls, "\n"))
-			}
+			checkList(t, "呼んだもの", f.Calls(), withVersion(tt.args, tt.wantCalls))
 		})
 	}
 }

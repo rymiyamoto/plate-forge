@@ -202,3 +202,40 @@ func listTree(t *testing.T, root string) []string {
 
 	return got
 }
+
+// 道具を決めたら、手順の前に版の出力の形を確かめる（GO=true のようなものを通さない）
+func TestToolVersion(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		args    []string
+		replies map[string]reply
+		wantErr string
+	}{
+		{
+			name: "TINYGO に go を渡した", args: []string{"build", "-dir", "bin/wasm", "-tinygo", "go"},
+			wantErr: "NG TINYGO: 版の出力の形が違う: /p/go version: \"go version go1.26.0 linux/amd64\"\n",
+		},
+		{
+			name: "GO が何も出さない", args: []string{"build-std", "-go", "true"},
+			replies: map[string]reply{": /p/true version": {}},
+			wantErr: "NG GO: 版の出力の形が違う: /p/true version: \"\"\n",
+		},
+		{
+			name: "NODE が動かない", args: []string{"smoke-std"},
+			replies: map[string]reply{": /p/node --version": {Err: commandtest.ErrExit}},
+			wantErr: "NG NODE: 版を読めない: exit status 1\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			root := repotest.NewRoot(t)
+			got := runIn(t, root, tt.args, tt.replies)
+			if got.code != 1 || got.out != "" || got.errOut != tt.wantErr {
+				t.Errorf("run(%q) = %d, %q, %q, want 1, %q", tt.args, got.code, got.out, got.errOut, tt.wantErr)
+			}
+			checkList(t, "呼んだもの", got.calls, withVersion(tt.args, nil))
+		})
+	}
+}

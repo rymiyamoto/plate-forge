@@ -7,14 +7,42 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
 type reply = commandtest.Reply
 
+// 版を尋ねられたら、道具の名前に合わせた形で答える
 func newFake(root string, replies map[string]reply) *commandtest.Fake {
-	return &commandtest.Fake{Root: root, Replies: replies}
+	return &commandtest.Fake{Root: root, Replies: replies, Fallback: func(c command.Call) reply {
+		switch {
+		case c.String() == c.Name+" --version":
+			return reply{Out: "v26.0.0\n"}
+		case c.String() != c.Name+" version":
+			return reply{}
+		case filepath.Base(c.Name) == "tinygo":
+			return reply{Out: "tinygo version 0.42.0 linux/amd64 (using go version go1.26.0 and LLVM version 22.1.4)\n"}
+		default:
+			return reply{Out: "go version go1.26.0 linux/amd64\n"}
+		}
+	}}
+}
+
+// 道具を決めたら手順の前に版を確かめるので、呼ぶものの先頭にそれを足す。道具はフラグで渡したものか既定のもの
+func withVersion(args, calls []string) []string {
+	tool := map[string]struct{ flag, name, version string }{
+		"build":     {flag: "-tinygo", name: "/p/tinygo", version: "version"},
+		"build-std": {flag: "-go", name: "/p/go", version: "version"},
+		"smoke":     {flag: "-node", name: "/p/node", version: "--version"},
+		"smoke-std": {flag: "-node", name: "/p/node", version: "--version"},
+	}[args[0]]
+	if i := slices.Index(args, tool.flag); i >= 0 {
+		tool.name, _ = commandtest.LookPath(args[i+1])
+	}
+
+	return append([]string{": " + tool.name + " " + tool.version}, calls...)
 }
 
 func testDeps(root string, f *commandtest.Fake) deps {

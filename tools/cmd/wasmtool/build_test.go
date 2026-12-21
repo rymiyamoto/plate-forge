@@ -200,7 +200,7 @@ func TestBuild(t *testing.T) {
 			}
 			got := runIn(t, root, tt.args, replies)
 			checkStages(t, got, tt.wantCode, tt.wantOut, strings.ReplaceAll(tt.wantErr, "{root}", root))
-			checkList(t, "呼んだもの", got.calls, tt.wantCalls)
+			checkList(t, "呼んだもの", got.calls, withVersion(tt.args, tt.wantCalls))
 			checkList(t, "成果物", outputs(t, root), tt.wantFiles)
 		})
 	}

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -95,6 +96,43 @@ func Resolve(name, home string, lookPath func(string) (string, error)) (string, 
 	}
 
 	return p, nil
+}
+
+// GO=true のように、何もせずに 0 で終わるものを渡すと何も確かめずに通るので、版の出力の形で見分ける
+type Probe struct {
+	Args []string
+	// 末尾の改行を落とした出力の全体に合わせる（後ろに別の行が続くものは通さない）
+	Want *regexp.Regexp
+}
+
+var (
+	// 「go version go1.26.0 linux/amd64」か、手元で作った
+	// 「go version devel go1.27-abc … linux/amd64」
+	goVersionOut = regexp.MustCompile(`^go version (go[0-9]|devel )[^\n]* [^\s/]+/[^\s/]+$`)
+	// 「tinygo version 0.42.0 darwin/arm64
+	// (using go version go1.27.5 and LLVM version 22.1.4)」
+	tinygoVersionOut = regexp.MustCompile(`^tinygo version [0-9][^\n]* [^\s/]+/[^\s/]+ \(using go version [^\n]*\)$`)
+	// 「v26.15.1」
+	nodeVersionOut = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
+
+	errVersion = errors.New("版の出力の形が違う")
+)
+
+func GoVersion() Probe     { return Probe{Args: []string{"version"}, Want: goVersionOut} }
+func TinyGoVersion() Probe { return Probe{Args: []string{"version"}, Want: tinygoVersionOut} }
+func NodeVersion() Probe   { return Probe{Args: []string{"--version"}, Want: nodeVersionOut} }
+
+func CheckVersion(ctx context.Context, run Func, dir, bin string, p Probe) error {
+	c := Call{Dir: dir, Name: bin, Args: p.Args}
+	out, err := run(ctx, c)
+	if err != nil {
+		return fmt.Errorf("版を読めない: %w", err)
+	}
+	if v := TrimOutput(out); !p.Want.MatchString(v) {
+		return fmt.Errorf("%w: %s: %q", errVersion, c, v)
+	}
+
+	return nil
 }
 
 // 「a\nb\n」のような出力の末尾の改行だけを落とす（シェルの $(...) と同じ）

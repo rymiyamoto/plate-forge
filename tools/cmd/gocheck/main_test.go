@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	hostEnv = "packages/core: /p/go env GOHOSTOS GOHOSTARCH"
-	darwin  = "darwin\narm64\n"
+	hostEnv   = "packages/core: /p/go env GOHOSTOS GOHOSTARCH"
+	goVersion = ": /p/go version"
+	darwin    = "darwin\narm64\n"
 )
 
 type runCase struct {
@@ -62,6 +63,7 @@ func TestFmt(t *testing.T) {
 				"tools: /p/go env GOROOT":         {Out: "/goroot2\n"},
 			},
 			wantCalls: []string{
+				goVersion,
 				"packages/core: /p/go env GOROOT", "packages/core: /goroot/bin/gofmt -l .",
 				"tools: /p/go env GOROOT", "tools: /goroot2/bin/gofmt -l .",
 			},
@@ -75,6 +77,7 @@ func TestFmt(t *testing.T) {
 				"tools: /p/go env GOROOT":               {Out: "/goroot\n"},
 			},
 			wantCalls: []string{
+				goVersion,
 				"packages/core: /p/go env GOROOT", "packages/core: /goroot/bin/gofmt -l .",
 				"tools: /p/go env GOROOT", "tools: /goroot/bin/gofmt -l .",
 			},
@@ -88,7 +91,7 @@ func TestFmt(t *testing.T) {
 				"packages/core: /p/go env GOROOT": {Err: commandtest.ErrExit},
 				"tools: /p/go env GOROOT":         {Out: "\n"},
 			},
-			wantCalls: []string{"packages/core: /p/go env GOROOT", "tools: /p/go env GOROOT"},
+			wantCalls: []string{goVersion, "packages/core: /p/go env GOROOT", "tools: /p/go env GOROOT"},
 			wantOut:   "[1/2] NG gofmt（packages/core）\n[2/2] NG gofmt（tools）\n",
 			wantErr:   "      exit status 1\n      go env GOROOT が空\nNG 2 個の検査で落ちた\n",
 			wantCode:  1,
@@ -101,6 +104,7 @@ func TestFmt(t *testing.T) {
 				"tools: /p/go env GOROOT":               {Out: "/goroot\n"},
 			},
 			wantCalls: []string{
+				goVersion,
 				"packages/core: /p/go env GOROOT", "packages/core: /goroot/bin/gofmt -l .",
 				"tools: /p/go env GOROOT", "tools: /goroot/bin/gofmt -l .",
 			},
@@ -119,6 +123,7 @@ func TestVetBuildTest(t *testing.T) {
 			name: "vet は手元向けと js/wasm 向け", args: []string{"vet", "-go", "/opt/go"},
 			replies: map[string]reply{"packages/core: /opt/go env GOHOSTOS GOHOSTARCH": {Out: "linux\namd64\n"}},
 			wantCalls: []string{
+				": /opt/go version",
 				"packages/core: /opt/go env GOHOSTOS GOHOSTARCH",
 				"> packages/core: GOOS=linux GOARCH=amd64 /opt/go vet ./...",
 				"> packages/core: GOOS=js GOARCH=wasm /opt/go vet ./...",
@@ -135,6 +140,7 @@ func TestVetBuildTest(t *testing.T) {
 				"> tools: GOOS=darwin GOARCH=arm64 /p/go vet ./...":         {Err: commandtest.ErrExit},
 			},
 			wantCalls: []string{
+				goVersion,
 				hostEnv,
 				"> packages/core: GOOS=darwin GOARCH=arm64 /p/go vet ./...",
 				"> packages/core: GOOS=js GOARCH=wasm /p/go vet ./...",
@@ -148,41 +154,41 @@ func TestVetBuildTest(t *testing.T) {
 		{
 			name: "vet で手元の向けを読めない", args: []string{"vet"},
 			replies:   map[string]reply{hostEnv: {Err: commandtest.ErrExit}},
-			wantCalls: []string{hostEnv},
+			wantCalls: []string{goVersion, hostEnv},
 			wantErr:   "NG go env GOHOSTOS GOHOSTARCH を読めない: exit status 1\n",
 			wantCode:  1,
 		},
 		{
 			name: "build は手元向け", args: []string{"build"},
 			replies:   map[string]reply{hostEnv: {Out: darwin}},
-			wantCalls: []string{hostEnv, "> packages/core: GOOS=darwin GOARCH=arm64 /p/go build ./..."},
+			wantCalls: []string{goVersion, hostEnv, "> packages/core: GOOS=darwin GOARCH=arm64 /p/go build ./..."},
 			wantOut:   "[1/1] OK go build（packages/core、darwin/arm64）\nOK go build は通った\n",
 		},
 		{
 			name: "build で手元の向けが 1 行", args: []string{"build"},
 			replies:   map[string]reply{hostEnv: {Out: "darwin\n"}},
-			wantCalls: []string{hostEnv},
+			wantCalls: []string{goVersion, hostEnv},
 			wantErr:   "NG go env GOHOSTOS GOHOSTARCH を読めない: \"darwin\\n\"\n",
 			wantCode:  1,
 		},
 		{
 			name: "build で手元の向けが 3 行", args: []string{"build"},
 			replies:   map[string]reply{hostEnv: {Out: "darwin\narm64\nx\n"}},
-			wantCalls: []string{hostEnv},
+			wantCalls: []string{goVersion, hostEnv},
 			wantErr:   "NG go env GOHOSTOS GOHOSTARCH を読めない: \"darwin\\narm64\\nx\\n\"\n",
 			wantCode:  1,
 		},
 		{
 			name: "build で OS が空", args: []string{"build"},
 			replies:   map[string]reply{hostEnv: {Out: "\narm64\n"}},
-			wantCalls: []string{hostEnv},
+			wantCalls: []string{goVersion, hostEnv},
 			wantErr:   "NG go env GOHOSTOS GOHOSTARCH を読めない: \"\\narm64\\n\"\n",
 			wantCode:  1,
 		},
 		{
 			name: "build で CPU が空", args: []string{"build"},
 			replies:   map[string]reply{hostEnv: {Out: "darwin\n\n"}},
-			wantCalls: []string{hostEnv},
+			wantCalls: []string{goVersion, hostEnv},
 			wantErr:   "NG go env GOHOSTOS GOHOSTARCH を読めない: \"darwin\\n\\n\"\n",
 			wantCode:  1,
 		},
@@ -191,7 +197,7 @@ func TestVetBuildTest(t *testing.T) {
 			replies: map[string]reply{
 				hostEnv: {Out: darwin}, "> packages/core: GOOS=darwin GOARCH=arm64 /p/go build ./...": {Err: commandtest.ErrExit},
 			},
-			wantCalls: []string{hostEnv, "> packages/core: GOOS=darwin GOARCH=arm64 /p/go build ./..."},
+			wantCalls: []string{goVersion, hostEnv, "> packages/core: GOOS=darwin GOARCH=arm64 /p/go build ./..."},
 			wantOut:   "[1/1] NG go build（packages/core、darwin/arm64）\n",
 			wantErr:   "      exit status 1\nNG 1 個の検査で落ちた\n",
 			wantCode:  1,
@@ -199,6 +205,7 @@ func TestVetBuildTest(t *testing.T) {
 		{
 			name: "test は -- の後ろを 1 つずつそのまま go test に渡す", args: []string{"test", "--", "-run", "A|B", "-count=1"},
 			wantCalls: []string{
+				goVersion,
 				"> packages/core: /p/go test -run A|B -count=1 ./...", "> tools: /p/go test -run A|B -count=1 ./...",
 			},
 			wantOut: "[1/2] OK go test（packages/core）\n[2/2] OK go test（tools）\nOK go test は通った\n",
@@ -206,10 +213,20 @@ func TestVetBuildTest(t *testing.T) {
 		{
 			name: "test は -- の後ろが空でも流す", args: []string{"test", "--"},
 			replies:   map[string]reply{"> packages/core: /p/go test ./...": {Err: commandtest.ErrExit}},
-			wantCalls: []string{"> packages/core: /p/go test ./...", "> tools: /p/go test ./..."},
+			wantCalls: []string{goVersion, "> packages/core: /p/go test ./...", "> tools: /p/go test ./..."},
 			wantOut:   "[1/2] NG go test（packages/core）\n[2/2] OK go test（tools）\n",
 			wantErr:   "      exit status 1\nNG 1 個の検査で落ちた\n",
 			wantCode:  1,
+		},
+		{
+			name: "GO が go でない（GO=true）", args: []string{"test", "-go", "true"},
+			replies:   map[string]reply{": /p/true version": {}},
+			wantCalls: []string{": /p/true version"},
+			wantErr:   "NG GO: 版の出力の形が違う: /p/true version: \"\"\n", wantCode: 1,
+		},
+		{
+			name: "GO が動かない", args: []string{"fmt"}, replies: map[string]reply{goVersion: {Err: commandtest.ErrExit}},
+			wantCalls: []string{goVersion}, wantErr: "NG GO: 版を読めない: exit status 1\n", wantCode: 1,
 		},
 		{
 			name: "空の go", args: []string{"vet", "-go", ""},
@@ -233,6 +250,7 @@ func TestGolangci(t *testing.T) {
 				"packages/core: /p/golangci-lint version --short": {Out: "2.16.0\n"}, hostEnv: {Out: darwin},
 			},
 			wantCalls: []string{
+				goVersion,
 				"packages/core: /p/golangci-lint version --short",
 				hostEnv,
 				"> packages/core: /p/golangci-lint config verify --config ../../.golangci.yml",
@@ -252,6 +270,7 @@ func TestGolangci(t *testing.T) {
 				"> packages/core: GOOS=js GOARCH=wasm /gl run --config ../../.golangci.yml ./...": {Err: commandtest.ErrExit},
 			},
 			wantCalls: []string{
+				goVersion,
 				"packages/core: /gl version --short",
 				hostEnv,
 				"> packages/core: /gl config verify --config ../../.golangci.yml",
@@ -274,6 +293,7 @@ func TestGolangci(t *testing.T) {
 				"> packages/core: /p/golangci-lint config verify --config ../../.golangci.yml": {Err: commandtest.ErrExit},
 			},
 			wantCalls: []string{
+				goVersion,
 				"packages/core: /p/golangci-lint version --short", hostEnv,
 				"> packages/core: /p/golangci-lint config verify --config ../../.golangci.yml",
 			},
@@ -286,25 +306,26 @@ func TestGolangci(t *testing.T) {
 			replies: map[string]reply{
 				"packages/core: /p/golangci-lint version --short": {Out: "2.16.0\n"}, hostEnv: {Err: commandtest.ErrExit},
 			},
-			wantCalls: []string{"packages/core: /p/golangci-lint version --short", hostEnv},
+			wantCalls: []string{goVersion, "packages/core: /p/golangci-lint version --short", hostEnv},
 			wantErr:   "NG go env GOHOSTOS GOHOSTARCH を読めない: exit status 1\n",
 			wantCode:  1,
 		},
 		{
 			name: "golangci-lint が見つからない", args: append([]string{"golangci", "-golangci-lint", "missing"}, minor...),
-			wantErr:  "NG GOLANGCI_LINT: 見つからない: missing: not found\n",
-			wantCode: 1,
+			wantCalls: []string{goVersion},
+			wantErr:   "NG GOLANGCI_LINT: 見つからない: missing: not found\n",
+			wantCode:  1,
 		},
 		{
 			name: "golangci-lint が動かない", args: append([]string{"golangci"}, minor...),
 			replies:   map[string]reply{"packages/core: /p/golangci-lint version --short": {Err: commandtest.ErrExit}},
-			wantCalls: []string{"packages/core: /p/golangci-lint version --short"},
+			wantCalls: []string{goVersion, "packages/core: /p/golangci-lint version --short"},
 			wantErr:   "NG golangci-lint を動かせない: /p/golangci-lint: exit status 1\n",
 			wantCode:  1,
 		},
 		{
 			name: "空の golangci-lint", args: append([]string{"golangci", "-golangci-lint", ""}, minor...),
-			wantErr: "NG GOLANGCI_LINT: 空\n", wantCode: 1,
+			wantCalls: []string{goVersion}, wantErr: "NG GOLANGCI_LINT: 空\n", wantCode: 1,
 		},
 	})
 }
@@ -335,7 +356,7 @@ func TestGolangciVersion(t *testing.T) {
 			f := newFake(root, map[string]reply{
 				"packages/core: /p/golangci-lint version --short": {Out: tt.version},
 			})
-			c, err := newChecker(testDeps(root, f), ui.New(io.Discard, io.Discard, false), "go")
+			c, err := newChecker(t.Context(), testDeps(root, f), ui.New(io.Discard, io.Discard, false), "go")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -422,7 +443,7 @@ func TestGolangciSameGo(t *testing.T) {
 			})
 			d := testDeps(root, f)
 			d.lookPath = lookPathWithGo(tt.pathGo)
-			c, err := newChecker(d, ui.New(io.Discard, io.Discard, false), tt.goName)
+			c, err := newChecker(t.Context(), d, ui.New(io.Discard, io.Discard, false), tt.goName)
 			if err != nil {
 				t.Fatal(err)
 			}

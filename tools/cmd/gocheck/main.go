@@ -115,7 +115,7 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, usage io.Wri
 	if !ok {
 		return code
 	}
-	c, err := newChecker(d, p, o.goName)
+	c, err := newChecker(ctx, d, p, o.goName)
 	if err != nil {
 		p.Fail(err.Error())
 
@@ -134,7 +134,7 @@ type checker struct {
 	p        *ui.Printer
 }
 
-func newChecker(d deps, p *ui.Printer, goName string) (*checker, error) {
+func newChecker(ctx context.Context, d deps, p *ui.Printer, goName string) (*checker, error) {
 	cwd, err := d.getwd()
 	if err != nil {
 		return nil, fmt.Errorf("今いるディレクトリを読めない: %w", err)
@@ -145,6 +145,9 @@ func newChecker(d deps, p *ui.Printer, goName string) (*checker, error) {
 	}
 	goBin, err := command.Resolve(goName, d.home, d.lookPath)
 	if err != nil {
+		return nil, fmt.Errorf("GO: %w", err)
+	}
+	if err := command.CheckVersion(ctx, d.command, root, goBin, command.GoVersion()); err != nil {
 		return nil, fmt.Errorf("GO: %w", err)
 	}
 

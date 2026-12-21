@@ -70,6 +70,25 @@ func TestFakeDefault(t *testing.T) {
 	}
 }
 
+// Replies にあるものはそちらが勝つ
+func TestFakeFallback(t *testing.T) {
+	t.Parallel()
+	f := &commandtest.Fake{
+		Root:    "/r",
+		Replies: map[string]commandtest.Reply{": a": {Out: "reply"}},
+		Fallback: func(c command.Call) commandtest.Reply {
+			return commandtest.Reply{Out: "fallback " + c.Name, Err: commandtest.ErrExit}
+		},
+	}
+	tests := []struct{ name, wantOut string }{{name: "a", wantOut: "reply"}, {name: "b", wantOut: "fallback b"}}
+	for _, tt := range tests {
+		out, err := f.Command(t.Context(), command.Call{Dir: "/r", Name: tt.name})
+		if out != tt.wantOut || (err == nil) != (tt.name == "a") {
+			t.Errorf("Command(%s) = %q, %v, want %q", tt.name, out, err, tt.wantOut)
+		}
+	}
+}
+
 func TestLookPath(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

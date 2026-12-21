@@ -62,15 +62,18 @@ type action struct {
 	do func(*builder, context.Context, options) int
 	// 道具のフラグの名前と、Makefile の変数の名前。空なら道具を使わない
 	toolFlag, toolVar string
+	probe             command.Probe
 	needDir           bool
 }
 
 func actions() map[string]action {
 	return map[string]action{
-		subBuild:    {do: (*builder).build, toolFlag: "tinygo", toolVar: "TINYGO", needDir: true},
-		"build-std": {do: (*builder).buildStd, toolFlag: "go", toolVar: "GO"},
-		"smoke":     {do: (*builder).smoke, toolFlag: "node", toolVar: "NODE", needDir: true},
-		"smoke-std": {do: (*builder).smokeStd, toolFlag: "node", toolVar: "NODE"},
+		subBuild: {
+			do: (*builder).build, toolFlag: "tinygo", toolVar: "TINYGO", probe: command.TinyGoVersion(), needDir: true,
+		},
+		"build-std": {do: (*builder).buildStd, toolFlag: "go", toolVar: "GO", probe: command.GoVersion()},
+		"smoke":     {do: (*builder).smoke, toolFlag: "node", toolVar: "NODE", probe: command.NodeVersion(), needDir: true},
+		"smoke-std": {do: (*builder).smokeStd, toolFlag: "node", toolVar: "NODE", probe: command.NodeVersion()},
 		"clean":     {do: (*builder).clean, needDir: true},
 	}
 }
@@ -127,7 +130,7 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, usage io.Wri
 	if !ok {
 		return code
 	}
-	b, err := newBuilder(d, p, a, o)
+	b, err := newBuilder(ctx, d, p, a, o)
 	if err != nil {
 		p.Fail(err.Error())
 
@@ -144,7 +147,7 @@ type builder struct {
 	p       *ui.Printer
 }
 
-func newBuilder(d deps, p *ui.Printer, a action, o options) (*builder, error) {
+func newBuilder(ctx context.Context, d deps, p *ui.Printer, a action, o options) (*builder, error) {
 	cwd, err := d.getwd()
 	if err != nil {
 		return nil, fmt.Errorf("今いるディレクトリを読めない: %w", err)
@@ -157,6 +160,9 @@ func newBuilder(d deps, p *ui.Printer, a action, o options) (*builder, error) {
 	if a.toolFlag != "" {
 		b.tool, err = command.Resolve(o.tool, d.home, d.lookPath)
 		if err != nil {
+			return nil, fmt.Errorf("%s: %w", a.toolVar, err)
+		}
+		if err := command.CheckVersion(ctx, d.command, root, b.tool, a.probe); err != nil {
 			return nil, fmt.Errorf("%s: %w", a.toolVar, err)
 		}
 	}

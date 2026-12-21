@@ -2,6 +2,7 @@ package command_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os/exec"
 	"strings"
@@ -172,5 +173,74 @@ func TestCallString(t *testing.T) {
 	}
 	if got := (command.Call{Name: "go"}).String(); got != "go" {
 		t.Errorf("String() = %q", got)
+	}
+}
+
+func TestCheckVersion(t *testing.T) {
+	t.Parallel()
+	const (
+		goOut     = "go version go1.27.5 darwin/arm64"
+		tinygoOut = "tinygo version 0.42.0 darwin/arm64 (using go version go1.27.5 and LLVM version 22.1.4)"
+	)
+	tests := []struct {
+		name  string
+		probe command.Probe
+		out   string
+		err   error
+		// 空なら通ることを求める
+		wantErr string
+	}{
+		{name: "go", probe: command.GoVersion(), out: goOut + "\n"},
+		{
+			name: "go の手元で作った版", probe: command.GoVersion(),
+			out: "go version devel go1.28-abc Mon Jan 1 2027 +0000 linux/amd64\n",
+		},
+		{name: "go の出力が空（GO=true）", probe: command.GoVersion(), wantErr: `版の出力の形が違う: /x version: ""`},
+		{name: "go の前に何かある", probe: command.GoVersion(), out: "x" + goOut, wantErr: "版の出力の形が違う"},
+		{name: "go の後ろに別の行", probe: command.GoVersion(), out: goOut + "\nx\n", wantErr: "版の出力の形が違う"},
+		{name: "go の版が数字でない", probe: command.GoVersion(), out: "go version gox darwin/arm64", wantErr: "版の出力の形が違う"},
+		{name: "go の向けが無い", probe: command.GoVersion(), out: "go version go1.27.5", wantErr: "版の出力の形が違う"},
+		{name: "go の向けの後ろに何かある", probe: command.GoVersion(), out: goOut + " x", wantErr: "版の出力の形が違う"},
+		{name: "go の向けに / が 2 つ", probe: command.GoVersion(), out: "go version go1.27.5 a/b/c", wantErr: "版の出力の形が違う"},
+		{name: "go が落ちる", probe: command.GoVersion(), err: errLook, wantErr: "版を読めない: not found"},
+		{name: "tinygo", probe: command.TinyGoVersion(), out: tinygoOut + "\n"},
+		{name: "tinygo に go の出力", probe: command.TinyGoVersion(), out: goOut, wantErr: "版の出力の形が違う"},
+		{
+			name: "tinygo の版が数字でない", probe: command.TinyGoVersion(),
+			out: "tinygo version x" + tinygoOut[len("tinygo version 0"):], wantErr: "版の出力の形が違う",
+		},
+		{name: "tinygo の向けが無い", probe: command.TinyGoVersion(), out: "tinygo version 0.42.0 (using go version go1.27.5)",
+			wantErr: "版の出力の形が違う"},
+		{name: "tinygo の括弧が閉じない", probe: command.TinyGoVersion(), out: tinygoOut[:len(tinygoOut)-1], wantErr: "版の出力の形が違う"},
+		{name: "tinygo の後ろに何かある", probe: command.TinyGoVersion(), out: tinygoOut + "x", wantErr: "版の出力の形が違う"},
+		{name: "node", probe: command.NodeVersion(), out: "v26.15.1\n"},
+		{name: "node の v が無い", probe: command.NodeVersion(), out: "26.15.1", wantErr: "版の出力の形が違う"},
+		{name: "node の数が 2 つ", probe: command.NodeVersion(), out: "v26.15", wantErr: "版の出力の形が違う"},
+		{name: "node の前に何かある", probe: command.NodeVersion(), out: "xv26.15.1", wantErr: "版の出力の形が違う"},
+		{name: "node の後ろに何かある", probe: command.NodeVersion(), out: "v26.15.1-pre", wantErr: "版の出力の形が違う"},
+		{name: "node の数が空", probe: command.NodeVersion(), out: "v26..1", wantErr: "版の出力の形が違う"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var got command.Call
+			run := func(_ context.Context, c command.Call) (string, error) {
+				got = c
+
+				return tt.out, tt.err
+			}
+			err := command.CheckVersion(t.Context(), run, "/r", "/x", tt.probe)
+			gotErr := ""
+			if err != nil {
+				gotErr = err.Error()
+			}
+			if !strings.HasPrefix(gotErr, tt.wantErr) || (gotErr == "") != (tt.wantErr == "") {
+				t.Errorf("CheckVersion(%q) = %q, want %q で始まる", tt.out, gotErr, tt.wantErr)
+			}
+			want := command.Call{Dir: "/r", Name: "/x", Args: tt.probe.Args}
+			if got.Dir != want.Dir || got.String() != want.String() || got.Stream || got.Env != nil {
+				t.Errorf("呼んだもの = %+v, want %+v", got, want)
+			}
+		})
 	}
 }
