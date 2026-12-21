@@ -230,7 +230,7 @@ lint: fmt vet golangci
 
 # Go の検査と WASM のビルド・確かめは tools/ の Go に書いている（tools/cmd/gocheck・tools/cmd/wasmtool）。
 # 道具は PATH の go で一時の場所にビルドし（初回は tools/ の依存を取ってくる）、tools/ に移ってから動かす
-# （道具は tools/ の親を最上位とみなす）。
+# （道具は tools/ の親を最上位とみなす）。最上位かはビルドの前に確かめる（別の場所の tools/ を作って動かさないため）。
 # GO はフラグで渡す（GO で道具を作ると、GO=true のようなものでは何も確かめずに通る）。
 # ビルドには手元の GOFLAGS・GOOS・GOARCH（環境変数でも go env -w でも）を効かせない。GOFLAGS=-n や -exec=true では
 # 道具が動かずに 0 で終わり、GOOS=js GOARCH=wasm では道具が js/wasm 向けになって動かないため。
@@ -244,7 +244,8 @@ lint: fmt vet golangci
 # 道具そのものは元の環境のまま動かすので、道具が起こす go などには手元の設定が元どおり効く。
 # 値は単一引用符で囲んで 1 つの引数として渡す（中の ' は '\'' に置き換える）
 override sq = '$(subst ','\'',$(1))'
-override run_tool = goenv="$$(go env GOHOSTOS GOHOSTARCH GOTMPDIR && echo .)" && \
+override run_tool = $(IN_ROOT) && \
+	goenv="$$(go env GOHOSTOS GOHOSTARCH GOTMPDIR && echo .)" && \
 	lines="$$(printf '%s\n' "$$goenv" | sed -n '$$=')" && \
 	{ [ "$$lines" = 4 ] || { echo "go env GOHOSTOS GOHOSTARCH GOTMPDIR の出力が 3 行でない（$$((lines - 1)) 行。値に改行がある・出力が足りないなど）" >&2; exit 1; }; } && \
 	hostos="$$(printf '%s\n' "$$goenv" | sed -n 1p)" && hostarch="$$(printf '%s\n' "$$goenv" | sed -n 2p)" && \
