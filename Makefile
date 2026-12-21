@@ -191,11 +191,12 @@ override mutation_renames = { { git diff -z --raw --no-abbrev -M90% --diff-filte
 	{ echo "MUTATION_BASE から HEAD への移動を読めない" >&2; exit 1; }; }
 
 # 移動の対・base の .gomuignore の一覧・gomu --dry-run の出力は 1 行に 1 つの名前として読むので、
-# base か HEAD の木に改行を含む名前があると別のファイルと取り違える。そうなる前に止める
+# base か HEAD の木に改行を含む名前があると別のファイルと取り違える。そうなる前に止める。
+# BSD tr は UTF-8 のロケールで正しくないバイト列に当たると途中で止まるので、C ロケールで読む
 override no_newline_names = { for c in "$$base" HEAD; do \
 	git ls-tree -r -z --name-only "$$c" > "$$tmp/names" || { echo "$$c の木のファイル名を読めない" >&2; exit 1; }; \
-	n="$$(tr -cd '\012' < "$$tmp/names" | wc -c)" || exit 1; \
-	[ $$n = 0 ] || { echo "$$c の木に改行を含むファイル名があり、移動や門から外れたファイルを名前で突き合わせられない" >&2; exit 1; }; \
+	LC_ALL=C tr -cd '\012' < "$$tmp/names" > "$$tmp/names.nl" || exit 1; \
+	[ ! -s "$$tmp/names.nl" ] || { echo "$$c の木に改行を含むファイル名があり、移動や門から外れたファイルを名前で突き合わせられない" >&2; exit 1; }; \
 	done; }
 
 # 守りの補助は引数や make -e で差し替えられないよう override にする
