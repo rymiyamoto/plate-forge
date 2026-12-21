@@ -10,7 +10,10 @@ on:
       - 'mise.lock'
       - '.github/scripts/tool-pin.sh'
       - '.golangci.yml'
-      - '.github/workflows/go.yml'
+      # tools/ のテストはリポジトリの本物のファイルを写して検査を流すので、それらが変わっても流す
+      - '.node-version'
+      - 'lefthook.yml'
+      - '.github/workflows/*.yml'
       - '.github/workflows/actions.lock'
   push:
     branches: [main]
@@ -22,7 +25,10 @@ on:
       - 'mise.lock'
       - '.github/scripts/tool-pin.sh'
       - '.golangci.yml'
-      - '.github/workflows/go.yml'
+      # tools/ のテストはリポジトリの本物のファイルを写して検査を流すので、それらが変わっても流す
+      - '.node-version'
+      - 'lefthook.yml'
+      - '.github/workflows/*.yml'
       - '.github/workflows/actions.lock'
 
 permissions:
