@@ -61,7 +61,7 @@ describe("スクリプトの入口", () => {
       name: "dev-install.ts でまだ入れていない",
       args: ["dev-install.ts"],
       status: 3,
-      out: "[1/2] OK apps/web/node_modules がシンボリックリンクでない\n[2/2] OK 依存が package-lock.json のとおりか確かめる\n入れ直す: apps/web/node_modules/.package-lock.json が無い（まだ入れていない）\n",
+      out: "[1/2] OK apps/web/node_modules がシンボリックリンクでない\n[2/2] OK 依存が package-lock.json と合わないので入れ直す\n理由: apps/web/node_modules/.package-lock.json が無い（まだ入れていない）\n",
       err: "",
     },
   ])("$name なら $status で終わる", ({ args, status, out, err }) => {

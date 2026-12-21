@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -135,16 +136,37 @@ describe(main, () => {
       const r = run();
       expect(r.code).toBe(exitStale);
       expect(r.out.slice(1)).toStrictEqual([
-        "[2/2] OK 依存が package-lock.json のとおりか確かめる\n",
-        `入れ直す: ${why}\n`,
+        "[2/2] OK 依存が package-lock.json と合わないので入れ直す\n",
+        `理由: ${why}\n`,
       ]);
     },
   );
 
-  it("Makefile の dev は、入れ直す終了コードのときに make web-install を流す", () => {
-    const mk = readRepoFile("Makefile");
-    expect(mk).toContain(`${exitStale}) $(MAKE) web-install ;;`);
-  });
+  // Makefile の dev のレシピから終了コードで分ける所を取り出し、dev-install.ts と make を偽物にして流す
+  it.each([
+    { code: 0, status: 0, out: "make web-dev\n" },
+    { code: 1, status: 1, out: "" },
+    { code: 2, status: 2, out: "" },
+    { code: exitStale, status: 0, out: "make web-install\nmake web-dev\n" },
+    { code: 4, status: 4, out: "" },
+  ])(
+    "Makefile の dev は、dev-install.ts が $code で終わると $status で終わり、$out を流す",
+    ({ code, status, out }) => {
+      const recipe =
+        /^dev:\n(?<body>(?:\t.*\n)+)/mu.exec(readRepoFile("Makefile"))?.groups?.body ?? "";
+      const joined = recipe.replaceAll("\\\n\t", " ");
+      const branch = /\{ rc=0;.*$/mu.exec(joined)?.[0] ?? "";
+      expect(branch).toContain("$(NODE) apps/web/scripts/dev-install.ts");
+      const sh = branch
+        .replace("$(NODE) apps/web/scripts/dev-install.ts", "node_dev_install")
+        .replaceAll("$(MAKE)", "echo make")
+        .replaceAll("$$", "$");
+      const r = spawnSync("/bin/sh", ["-c", `node_dev_install() { return ${code}; }; ${sh}`], {
+        encoding: "utf8",
+      });
+      expect({ status: r.status, out: r.stdout }).toStrictEqual({ status, out });
+    },
+  );
 
   it("package-lock.json が無ければ 1 で終わる", () => {
     arrange(undefined, 1000);

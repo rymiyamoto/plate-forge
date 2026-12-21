@@ -57,8 +57,8 @@ export function main(args: string[], root: string, printer: Printer): number {
     steps.report("依存は package-lock.json のとおり入っている", []);
     return 0;
   }
-  steps.report("依存が package-lock.json のとおりか確かめる", []);
-  printer.say(`入れ直す: ${why}`);
+  steps.report("依存が package-lock.json と合わないので入れ直す", []);
+  printer.say(`理由: ${why}`);
   return exitStale;
 }
 
