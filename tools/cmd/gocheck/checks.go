@@ -17,12 +17,15 @@ func (c *checker) fmt(ctx context.Context, _ options) int {
 	progress := c.p.Steps(len(mods))
 	failed := 0
 	for _, m := range mods {
+		if ctx.Err() != nil {
+			break
+		}
 		if !progress.Report("gofmt（"+m+"）", c.gofmt(ctx, m)) {
 			failed++
 		}
 	}
 
-	return c.finish(failed, "gofmt にかけてある")
+	return c.finish(ctx, failed, "gofmt にかけてある")
 }
 
 func (c *checker) gofmt(ctx context.Context, mod string) []string {
@@ -131,7 +134,7 @@ func (c *checker) golangci(ctx context.Context, o options) int {
 	}
 	progress.Report(verifyTitle, nil)
 
-	return c.finish(c.runJobs(ctx, progress, runs), "golangci-lint は通った")
+	return c.finish(ctx, c.runJobs(ctx, progress, runs), "golangci-lint は通った")
 }
 
 // 版を確かめたものと同じものを流すよう、最初に絶対パスに決める

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"os/exec"
@@ -31,6 +32,8 @@ type runCase struct {
 	wantOut   string
 	wantErr   string
 	wantCode  int
+	// この呼び出しの最中に止められたことにする（空なら止めない）
+	cancelAt string
 }
 
 func runCases(t *testing.T, tests []runCase) {
@@ -40,8 +43,23 @@ func runCases(t *testing.T, tests []runCase) {
 			t.Parallel()
 			root := repotest.NewRoot(t)
 			f := newFake(root, tt.replies)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			d := testDeps(root, f)
+			d.command = func(c context.Context, call command.Call) (string, error) {
+				// 答えは偽物が覚えた呼び出しから引く（偽物の答えと同じもの）
+				_, _ = f.Command(c, call)
+				calls := f.Calls()
+				key := calls[len(calls)-1]
+				if key == tt.cancelAt {
+					cancel()
+				}
+				r := f.Replies[key]
+
+				return r.Out, r.Err
+			}
 			var out, errOut bytes.Buffer
-			code := run(t.Context(), tt.args, testDeps(root, f), ui.New(&out, &errOut, false), &errOut)
+			code := run(ctx, tt.args, d, ui.New(&out, &errOut, false), &errOut)
 			if code != tt.wantCode || out.String() != tt.wantOut || errOut.String() != tt.wantErr {
 				t.Errorf("run(%q) = %d, 標準出力 %q, 標準エラー %q\nwant %d, %q, %q",
 					tt.args, code, out.String(), errOut.String(), tt.wantCode, tt.wantOut, tt.wantErr)
@@ -600,4 +618,56 @@ func TestFmtWithRealGo(t *testing.T) {
 	if code != 1 || out.String() != want {
 		t.Errorf("run() = %d, %q, want 1, %q", code, out.String(), want)
 	}
+}
+
+// 止められたら残りの手順を流さず、落ちた数でなく止められたことを出す
+func TestCanceled(t *testing.T) {
+	t.Parallel()
+	const (
+		coreTest  = "> packages/core: /p/go test ./..."
+		toolsTest = "> tools: /p/go test ./..."
+		coreFmt   = "packages/core: /goroot/bin/gofmt -l ."
+	)
+	runCases(t, []runCase{
+		{
+			name: "最初の手順で止められる", args: []string{"test"}, cancelAt: coreTest,
+			wantCalls: []string{goVersion, coreTest},
+			wantOut:   "[1/2] OK go test（packages/core）\n",
+			wantErr:   "NG 止められた\n", wantCode: 1,
+		},
+		{
+			name: "最後の手順で止められる", args: []string{"test"}, cancelAt: toolsTest,
+			wantCalls: []string{goVersion, coreTest, toolsTest},
+			wantOut:   "[1/2] OK go test（packages/core）\n[2/2] OK go test（tools）\n",
+			wantErr:   "NG 止められた\n", wantCode: 1,
+		},
+		{
+			name: "止められた手順が落ちても落ちた数は出さない", args: []string{"test"}, cancelAt: coreTest,
+			replies:   map[string]reply{coreTest: {Err: commandtest.ErrExit}},
+			wantCalls: []string{goVersion, coreTest},
+			wantOut:   "[1/2] NG go test（packages/core）\n",
+			wantErr:   "      exit status 1\nNG 止められた\n", wantCode: 1,
+		},
+		{
+			name: "gofmt の途中で止められる", args: []string{"fmt"}, cancelAt: coreFmt,
+			replies:   map[string]reply{"packages/core: /p/go env GOROOT": {Out: "/goroot\n"}},
+			wantCalls: []string{goVersion, "packages/core: /p/go env GOROOT", coreFmt},
+			wantOut:   "[1/2] OK gofmt（packages/core）\n",
+			wantErr:   "NG 止められた\n", wantCode: 1,
+		},
+		{
+			name: "golangci の途中で止められる", args: []string{"golangci", "-golangci-minor", "2"},
+			cancelAt: "> packages/core: GOOS=darwin GOARCH=arm64 /p/golangci-lint run --config ../../.golangci.yml ./...",
+			replies: map[string]reply{
+				hostEnv: {Out: darwin}, "packages/core: /p/golangci-lint version --short": {Out: "2.1.0\n"},
+			},
+			wantCalls: []string{
+				goVersion, "packages/core: /p/golangci-lint version --short", hostEnv,
+				"> packages/core: /p/golangci-lint config verify --config ../../.golangci.yml",
+				"> packages/core: GOOS=darwin GOARCH=arm64 /p/golangci-lint run --config ../../.golangci.yml ./...",
+			},
+			wantOut: "[1/4] OK golangci-lint の設定（config verify）\n[2/4] OK golangci-lint（packages/core、darwin/arm64）\n",
+			wantErr: "NG 止められた\n", wantCode: 1,
+		},
+	})
 }

@@ -9,8 +9,8 @@ import (
 )
 
 // mkdir -p で作った途中のディレクトリは、前からあったものと区別できないので残す
-func (b *builder) clean(_ context.Context, o options) int {
-	return b.stages([]stage{
+func (b *builder) clean(ctx context.Context, o options) int {
+	return b.stages(ctx, []stage{
 		{title: "置き場所にシンボリックリンクが無い（" + o.dir + "・" + binDir + "）", do: func() error {
 			if err := b.noLink(o.dir); err != nil {
 				return err

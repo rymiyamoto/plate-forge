@@ -178,13 +178,16 @@ type job struct {
 }
 
 func (c *checker) jobs(ctx context.Context, all []job, success string) int {
-	return c.finish(c.runJobs(ctx, c.p.Steps(len(all)), all), success)
+	return c.finish(ctx, c.runJobs(ctx, c.p.Steps(len(all)), all), success)
 }
 
-// 落ちた手順の数を返す
+// 落ちた手順の数を返す。止められたら残りは流さない
 func (c *checker) runJobs(ctx context.Context, progress *ui.Steps, all []job) int {
 	failed := 0
 	for _, j := range all {
+		if ctx.Err() != nil {
+			break
+		}
 		_, err := c.command(ctx, command.Call{Dir: c.dir(j.dir), Env: j.env, Name: j.name, Args: j.args, Stream: true})
 		var problems []string
 		if err != nil {
@@ -198,7 +201,13 @@ func (c *checker) runJobs(ctx context.Context, progress *ui.Steps, all []job) in
 	return failed
 }
 
-func (c *checker) finish(failed int, success string) int {
+// 止められたら、落ちた数でなく止められたことを出す（流さなかった手順は数えていない）
+func (c *checker) finish(ctx context.Context, failed int, success string) int {
+	if ctx.Err() != nil {
+		c.p.Fail("止められた")
+
+		return 1
+	}
 	if failed > 0 {
 		c.p.Fail(fmt.Sprintf("%d 個の検査で落ちた", failed))
 
