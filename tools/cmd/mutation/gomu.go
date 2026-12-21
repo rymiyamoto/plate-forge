@@ -58,7 +58,7 @@ func (r *runner) testModules(ctx context.Context) []string {
 	var problems []string
 	for _, m := range modules() {
 		_, err := r.command(ctx, command.Call{
-			Dir: r.abs(m), Env: []string{r.tmpEnv()}, Name: r.goBin, Args: []string{"test", "./..."}, Stream: true,
+			Dir: r.abs(m), Env: r.gomuEnv(), Name: r.goBin, Args: []string{"test", "./..."}, Stream: true,
 		})
 		if err != nil {
 			problems = append(problems, m+": "+err.Error())
@@ -202,7 +202,7 @@ const includeGenerated = "--include-generated"
 // dir で gomu --dry-run を流し、門に掛かるファイル（流した場所からの相対パス）を返す
 func (r *runner) dryRun(ctx context.Context, dir string, flags ...string) (map[string]bool, error) {
 	args := append([]string{"run", ".", "--dry-run", notIncremental}, flags...)
-	out, err := r.command(ctx, command.Call{Dir: dir, Env: []string{r.tmpEnv()}, Name: r.gomu, Args: args})
+	out, err := r.command(ctx, command.Call{Dir: dir, Env: r.gomuEnv(), Name: r.gomu, Args: args})
 	if err != nil {
 		return nil, fmt.Errorf("gomu --dry-run: %w", err)
 	}

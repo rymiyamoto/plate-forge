@@ -26,8 +26,8 @@ const (
 	gomuBin    = "{root}/tmp/bin/gomu"
 	installKey = "> : GOENV=off GOSUMDB=sum.golang.org GONOSUMDB= GOPRIVATE= GOINSECURE= GOFLAGS= " +
 		"GOBIN={root}/tmp/bin " + tmpEnv + " /p/go install " + gomuPackage
-	testCoreKey  = "> packages/core: " + tmpEnv + " /p/go test ./..."
-	testToolsKey = "> tools: " + tmpEnv + " /p/go test ./..."
+	testCoreKey  = "> packages/core: " + gomuEnvKey + " /p/go test ./..."
+	testToolsKey = "> tools: " + gomuEnvKey + " /p/go test ./..."
 	gomuEnvKey   = tmpEnv + " GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false"
 	gomuRunArgs  = " run . --ci-mode --threshold 85 --workers 4 --output text"
 )

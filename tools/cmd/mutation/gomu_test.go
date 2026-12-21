@@ -287,7 +287,7 @@ func TestTestModules(t *testing.T) {
 
 func TestDryRun(t *testing.T) {
 	t.Parallel()
-	const key = "packages/core: " + tmpEnv + " " + gomuBin + " run . --dry-run --incremental=false --include-generated"
+	const key = "packages/core: " + gomuEnvKey + " " + gomuBin + " run . --dry-run --incremental=false --include-generated"
 	tests := []struct {
 		name    string
 		out     string

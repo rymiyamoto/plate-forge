@@ -294,7 +294,7 @@ func dry(tree, d, flag string, files ...string) (string, reply) {
 	if d != "." {
 		dir += "/" + d
 	}
-	key := strings.TrimSuffix(dir+": "+tmpEnv+" "+gomuBin+" run . --dry-run --incremental=false "+flag, " ")
+	key := strings.TrimSuffix(dir+": "+gomuEnvKey+" "+gomuBin+" run . --dry-run --incremental=false "+flag, " ")
 	out := make([]string, 0, 1+3*len(files))
 	out = append(out, "Dry run: analyzing")
 	for _, f := range files {
