@@ -71,9 +71,10 @@ func (r *runner) testModules(ctx context.Context) []string {
 func (r *runner) abs(rel string) string { return filepath.Join(r.root, filepath.FromSlash(rel)) }
 
 // gomu はこの環境のまま中の go test を流すので、先に流す go test と --dry-run にも同じものを渡して
-// 通り方と対象を揃える。gomu の中の git が ASCII 以外のファイル名を引用符で囲むと、gomu が Go の
-// ファイルと見なさずに黙って飛ばすので core.quotePath を切る（GIT_ で始まるものは外して渡すので、
-// ここで決めたものだけが効く）
+// 通り方と対象を揃える。
+//
+// gomu の中の git が ASCII 以外のファイル名を引用符で囲むと、gomu が Go のファイルと見なさずに
+// 黙って飛ばすので core.quotePath を切る（GIT_ で始まるものは外して渡すので、ここで決めたものだけが効く）
 func (r *runner) gomuEnv() []string {
 	return []string{r.tmpEnv(), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.quotePath", "GIT_CONFIG_VALUE_0=false"}
 }
