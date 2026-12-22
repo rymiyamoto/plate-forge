@@ -21,6 +21,7 @@ make lint go-build test  # Go の検査とテスト（lint・test は packages/c
 make mutation       # Go のミューテーションテスト（gomu。packages/core と tools/ の全体。中身は tools/cmd/mutation）
 make mutation-diff MUTATION_BASE=main  # main からの差分のファイルと、テストか testdata を変えたパッケージだけを流す（門から外れるファイルが増えたら落とす）
 make wasm smoke     # TinyGo の WASM を bin/wasm に作り、入口を Node で確かめる（中身は tools/cmd/wasmtool）
+make wasm-size      # bin/wasm の core.wasm が上限の大きさを超えていないかを確かめる（ビルドはしない。make wasm の後に流す）
 make wasm-std smoke-std  # 標準の Go で bin/core-std.wasm を作り、入口を Node で確かめる
 make clean          # WASM の成果物を消す（空になった置き場所も。web の置き場所は make clean WASM_DIR=apps/web/public/wasm）
 make web-clean      # web の成果物と Stryker・Playwright の結果を消す

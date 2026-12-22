@@ -34,30 +34,8 @@ const staleShown = 5
 
 func (b *builder) smokeFiles(ctx context.Context, js, wasm, target string) int {
 	return b.stages(ctx, []stage{
-		{title: "成果物がある（" + wasm + "・" + js + "）", do: func() error {
-			for _, f := range []string{wasm, js} {
-				if st, err := os.Stat(b.abs(f)); err != nil || !st.Mode().IsRegular() {
-					return fmt.Errorf("%w: %s。先に make %s を流す", errNotBuilt, f, target)
-				}
-			}
-
-			return nil
-		}},
-		{title: "packages/core のソースより新しい", do: func() error {
-			newer, err := b.newerSources(wasm)
-			if err != nil {
-				return err
-			}
-			if len(newer) == 0 {
-				return nil
-			}
-			shown := newer[:min(len(newer), staleShown)]
-			if rest := len(newer) - len(shown); rest > 0 {
-				shown = append(shown, fmt.Sprintf("ほか %d 件", rest))
-			}
-
-			return fmt.Errorf("%s が %w。先に make %s を流す。新しいもの:\n%s", wasm, errStale, target, strings.Join(shown, "\n"))
-		}},
+		b.builtStage(target, wasm, js),
+		b.freshStage(target, wasm),
 		{title: "Node で入口を確かめる", do: func() error {
 			_, err := b.command(ctx, command.Call{
 				Dir: b.root, Name: b.tool, Args: []string{coreDir + "/cmd/wasm/smoke.mjs", js, wasm}, Stream: true,
@@ -66,6 +44,36 @@ func (b *builder) smokeFiles(ctx context.Context, js, wasm, target string) int {
 			return err
 		}},
 	}, wasm+" の入口は動いた")
+}
+
+func (b *builder) builtStage(target string, files ...string) stage {
+	return stage{title: "成果物がある（" + strings.Join(files, "・") + "）", do: func() error {
+		for _, f := range files {
+			if st, err := os.Stat(b.abs(f)); err != nil || !st.Mode().IsRegular() {
+				return fmt.Errorf("%w: %s。先に make %s を流す", errNotBuilt, f, target)
+			}
+		}
+
+		return nil
+	}}
+}
+
+func (b *builder) freshStage(target, wasm string) stage {
+	return stage{title: "packages/core のソースより新しい", do: func() error {
+		newer, err := b.newerSources(wasm)
+		if err != nil {
+			return err
+		}
+		if len(newer) == 0 {
+			return nil
+		}
+		shown := newer[:min(len(newer), staleShown)]
+		if rest := len(newer) - len(shown); rest > 0 {
+			shown = append(shown, fmt.Sprintf("ほか %d 件", rest))
+		}
+
+		return fmt.Errorf("%s が %w。先に make %s を流す。新しいもの:\n%s", wasm, errStale, target, strings.Join(shown, "\n"))
+	}}
 }
 
 // find -newer と同じく mtime だけを見る。ディレクトリも数えるので、packages/core の下でファイルを
