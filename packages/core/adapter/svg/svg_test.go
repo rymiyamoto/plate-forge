@@ -84,6 +84,16 @@ func TestParseRings(t *testing.T) {
 			[]outline.Ring{ring(0, 0, 10, 0, 10, 10)},
 		},
 		{"flat cubic", path("M0 0C0 0 9 0 9 0V9"), []outline.Ring{ring(0, 0, 9, 0, 9, 9)}},
+		{
+			"flat cubic on a slope",
+			path("M10 20C15 30 30 60 50 100V20Z"),
+			[]outline.Ring{ring(10, 20, 50, 100, 50, 20)},
+		},
+		{
+			"flat cubic shorter than a unit",
+			path("M.1 .1C.15 .2 .3 .5 .4 .7V.1Z"),
+			[]outline.Ring{ring(.1, .1, .4, .7, .4, .1)},
+		},
 		{"thin shapes are kept", path("M0 0H100V.001H0ZM0 5L50 5.0001 100 5"), []outline.Ring{
 			ring(0, 0, 100, 0, 100, .001, 0, .001), ring(0, 5, 50, 5.0001, 100, 5),
 		}},
@@ -345,6 +355,7 @@ func TestParseCurves(t *testing.T) {
 			`<svg viewBox="0 0 100 700"><circle cx="50%" cy="10%" r="8%"/></svg>`, circleOff(70, 40), 2 * half,
 		},
 		{"circle", wrap(`<circle cx="50" cy="50" r="40"/>`), circleOff(50, 40), 2 * half},
+		{"circle without a viewBox", `<svg><circle cx="50" cy="50" r="40"/></svg>`, circleOff(50, 40), 2 * half},
 		{"circle in percent", wrap(`<circle cx="50%" cy="50%" r="40%"/>`), circleOff(50, 40), 2 * half},
 		{"ellipse", wrap(`<ellipse cx="50" cy="50" rx="40" ry="20"/>`), ellipseOff, half},
 		{"ellipse with one radius", wrap(`<ellipse cx="50" cy="50" rx="40"/>`), circleOff(50, 40), 2 * half},
@@ -459,6 +470,7 @@ func TestParseCurveExtent(t *testing.T) {
 		{"only the first control point is off the chord", "M0 0C0 90 90 0 90 0Z", outline.Rect{MaxX: 90, MinY: -40}},
 		{"beyond the start", "M0 0C-90 0 0 0 0 0V-9Z", outline.Rect{MinX: -40, MaxY: 9}},
 		{"beyond the end", "M0 0C0 0 0 0 9 0V-9ZM0 0C0 0 99 0 9 0V-9", outline.Rect{MaxX: 46.79, MaxY: 9}},
+		{"slightly beyond the end", "M0 0C0 0 15 0 9 0V-9", outline.Rect{MaxX: 10.4167, MaxY: 9}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -577,7 +589,8 @@ func TestParseFlatness(t *testing.T) {
 		{"invisible shapes do not count", wrap(small + `<rect width="900" height="900" fill="none"/>`), true},
 		{"larger neighbor", wrap(small + `<rect width="900" height="900"/>`), false},
 		{"taller neighbor", wrap(small + `<rect y="-900" width="1" height="900"/>`), false},
-		{"neighbor with far control points", wrap(small + `<path d="M0 0C900 0 900 0 0 1"/>`), false},
+		{"neighbor with a far first control point", wrap(small + `<path d="M5 5C900 5 5 5.5 5 5.5"/>`), false},
+		{"neighbor with a far second control point", wrap(small + `<path d="M5 5C5 5 900 5 5 5.5"/>`), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -617,6 +630,11 @@ func TestParseVisibility(t *testing.T) {
 		{"name with a hyphen", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="a-b"/>`), true},
 		{"invalid channel is ignored", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="rgb(1,2,x)"/>`), false},
 		{"invalid alpha is ignored", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="rgb(1 2 3 / x)"/>`), false},
+		{"invalid alpha is not transparent", with(`fill="rgb(1 2 3 / x)"`), true},
+		{"missing alpha is not transparent", with(`fill="rgb(1 2 3 /)"`), true},
+		{"negative alpha", with(`fill="rgb(1 2 3 / -1)"`), false},
+		{"four channels are ignored", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="rgb(1 2 3 4 / 1)"/>`), false},
+		{"hex with other letters is ignored", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="#ggg"/>`), false},
 		{"hex with five digits is ignored", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="#12345"/>`), false},
 		{"hex with nine digits is ignored", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="#123456789"/>`), false},
 		{"invalid fill inherits", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="rgb(1,2)"/>`), false},
@@ -627,6 +645,12 @@ func TestParseVisibility(t *testing.T) {
 		{"unset inherits", group(`fill="none"`, `<path d="M0 0H1V1Z" style="fill:unset"/>`), false},
 		{"revert-layer inherits", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="Revert-Layer"/>`), false},
 		{"longer than a keyword", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="revert-layerX"/>`), true},
+		{"revert inherits", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="revert"/>`), false},
+		{
+			"inherit in style beats attribute",
+			group(`fill="none"`, `<path d="M0 0H1V1Z" fill="red" style="fill:inherit"/>`),
+			false,
+		},
 		{"initial does not inherit", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="initial"/>`), true},
 		{"root fill", `<svg fill="none">` + shape + `</svg>`, false},
 		{"style beats attribute", with(`style="fill:none" fill="red"`), false},
@@ -642,6 +666,7 @@ func TestParseVisibility(t *testing.T) {
 		{"declaration after quotes", with(`style="font:'a;(';fill:none"`), false},
 		{"unclosed quote", with(`style="fill:none;font:'a;fill:red"`), false},
 		{"declaration without colon", with(`style=";;x;fill:none"`), false},
+		{"declaration after a stray parenthesis", with(`style="font:a);fill:none"`), false},
 		{"fill-opacity zero", with(`fill-opacity="0"`), false},
 		{"fill-opacity zero percent", with(`fill-opacity="0%"`), false},
 		{"fill-opacity", with(`fill-opacity="0.01"`), true},
@@ -654,12 +679,28 @@ func TestParseVisibility(t *testing.T) {
 		{"display none", with(`display="none"`), false},
 		{"display none of a group", group(`style="display:None"`, `<g display="inline">`+shape+`</g>`), false},
 		{"display block", with(`display="block"`), true},
+		{"display table", with(`display="table"`), true},
+		{"display in style beats attribute", with(`display="none" style="display:block"`), true},
+		{"empty display is ignored", with(`display="none" style="display:"`), false},
 		{"visibility hidden", with(`visibility="hidden"`), false},
 		{"visibility collapse", with(`visibility="collapse"`), false},
+		{"visibility in upper case", with(`visibility="HIDDEN"`), false},
+		{"auto visibility inherits", group(`visibility="hidden"`, `<path d="M0 0H1V1Z" visibility="auto"/>`), false},
+		{"zero visibility inherits", group(`visibility="hidden"`, `<path d="M0 0H1V1Z" visibility="zero"/>`), false},
 		{"visibility is inherited", group(`visibility="hidden"`, shape), false},
 		{"visible in hidden group", group(`visibility="hidden"`, `<path d="M0 0H1V1Z" visibility="visible"/>`), true},
 		{"currentColor", with(`fill="currentColor"`), true},
 		{"transparent currentColor", group(`color="transparent"`, `<path d="M0 0H1V1Z" fill="currentColor"/>`), false},
+		{
+			"color cannot be a reference",
+			group(`color="transparent"`, `<g color="url(#a)" fill="currentColor">`+shape+`</g>`),
+			false,
+		},
+		{
+			"invalid color inherits",
+			group(`color="transparent"`, `<g color="#12" fill="currentColor">`+shape+`</g>`),
+			false,
+		},
 		{
 			"color cannot be currentColor",
 			group(`color="transparent"`, `<g color="currentColor" fill="currentColor">`+shape+`</g>`),
@@ -719,6 +760,7 @@ func TestParseFillRule(t *testing.T) {
 		{"inherited", `<g fill-rule="evenodd"><path ` + ring2 + `/></g>`, outline.EvenOdd},
 		{"overridden", `<g fill-rule="evenodd"><path fill-rule="nonzero" ` + ring2 + `/></g>`, outline.NonZero},
 		{"invalid", `<g fill-rule="evenodd"><path fill-rule="odd" ` + ring2 + `/></g>`, outline.EvenOdd},
+		{"alternate is invalid", `<g fill-rule="evenodd"><path fill-rule="alternate" ` + ring2 + `/></g>`, outline.EvenOdd},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -796,10 +838,13 @@ func TestParseWarnings(t *testing.T) {
 		{"same named color", fills("grey", "gray", "#808080"), nil},
 		{"same default color", shape + fills("black", "currentColor"), nil},
 		{"same unknown color", fills("tomato", "Tomato"), nil},
+		{"same unknown color in upper case", fills("azure", "AZURE"), nil},
+		{"same opaque hex", fills("#fff", "#ffffffff"), nil},
 		{"same function color", fills("hsl(1, 2%, 3%)", "HSL(1 2% 3%)"), nil},
 		{"two colors", fills("#000", "#fff"), []string{svg.WarnMultipleColors}},
 		{"two colors, once", fills("#000", "#fff", "#000", "red"), []string{svg.WarnMultipleColors}},
 		{"last digit differs", fills("#000000", "#000001"), []string{svg.WarnMultipleColors}},
+		{"channels split differently", fills("lab(1 23 4)", "lab(12 3 4)"), []string{svg.WarnMultipleColors}},
 		{
 			"two function colors",
 			fills("color(display-p3 0 0 0)", "color(display-p3 0 0 1)"),
@@ -834,6 +879,8 @@ func TestParseWarnings(t *testing.T) {
 		{"clip path of a group", `<g style="clip-path:url(#a)"><g>` + shape + `</g></g>`, []string{svg.WarnClip}},
 		{"mask", `<g mask="url(#a)">` + shape + `</g>`, []string{svg.WarnClip}},
 		{"no clip path or mask", `<g mask="none" clip-path="None">` + shape + `</g>`, nil},
+		{"clip path by a shape", `<g clip-path="inset(5%)">` + shape + `</g>`, []string{svg.WarnClip}},
+		{"clip path canceled in style", `<g clip-path="url(#a)" style="clip-path:none">` + shape + `</g>`, nil},
 		{"empty clip path", `<g clip-path="">` + shape + `</g>`, nil},
 		{"clip path without shapes", `<g clip-path="url(#a)"/>` + shape, nil},
 		{"gradient", fills("URL(#a)"), []string{svg.WarnPaintServer}},
@@ -907,14 +954,49 @@ func TestParseWarnings(t *testing.T) {
 	}
 }
 
+// 画面が文言に置き換えるときの鍵なので、変えると画面も直すことになる
+func TestParseWarningCodes(t *testing.T) {
+	t.Parallel()
+	const shape = `<path d="M0 0H1V1Z"/>`
+	tests := []struct {
+		want string
+		in   string
+	}{
+		{"svg_multiple_colors", wrap(shape + `<path d="M0 0H1V1Z" fill="red"/>`)},
+		{"svg_style_element", wrap(`<style/>` + shape)},
+		{"svg_stroke_only", wrap(`<path d="M0 0H9" stroke="red"/>` + shape)},
+		{"svg_use", wrap(`<use/>` + shape)},
+		{"svg_clip", wrap(`<g clip-path="url(#a)">` + shape + `</g>`)},
+		{"svg_text", wrap(`<text/>` + shape)},
+		{"svg_image", wrap(`<image/>` + shape)},
+		{"svg_paint_server", wrap(`<path d="M0 0H1V1Z" fill="url(#a)"/>`)},
+		{"svg_nested_svg", wrap(`<svg/>` + shape)},
+		{"svg_entity", wrap(`&a;` + shape)},
+		{"svg_root_transform", `<svg transform="scale(2)">` + shape + `</svg>`},
+		{"svg_css_geometry", wrap(`<g style="scale:2">` + shape + `</g>`)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.want, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(tt.in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := []string{tt.want}; !slices.Equal(got.Warnings, want) {
+				t.Errorf("Warnings = %v, want %v", got.Warnings, want)
+			}
+		})
+	}
+}
+
 func TestParseNamedColors(t *testing.T) {
 	t.Parallel()
 	for name, hex := range map[string]string{
-		"black": "#000", "silver": "#c0c0c0", "gray": "#808080", "white": "#fff", "maroon": "#800000",
+		"black": "#000", "silver": "#c0c0c0", "gray": "#808080", "grey": "#808080", "white": "#fff", "maroon": "#800000",
 		"red": "#f00", "purple": "#800080", "fuchsia": "#f0f", "green": "#008000", "lime": "#0f0", "olive": "#808000",
 		"yellow": "#ff0", "navy": "#000080", "blue": "#00f", "teal": "#008080", "aqua": "#0ff", "orange": "#ffa500",
 	} {
-		in := wrap(`<path d="M0 0H1V1Z" fill="` + name + `"/><path d="M0 0H1V1Z" fill="` + hex + `"/>`)
+		in := wrap(`<path d="M0 0H1V1Z" fill="` + hex + `"/><path d="M0 0H1V1Z" fill="` + name + `"/>`)
 		got, err := svg.Parse([]byte(in))
 		if err != nil || len(got.Warnings) > 0 {
 			t.Errorf("%s and %s: warnings = %v, err = %v", name, hex, got.Warnings, err)
