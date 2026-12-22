@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -15,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { exitStale, main, staleReason } from "../scripts/dev-install.ts";
 import { printer } from "../scripts/ui.ts";
+import { childTestTimeout, runChild } from "./child.ts";
 import { readRepoFile } from "./repo-root.ts";
 
 let root: string;
@@ -167,9 +167,10 @@ describe(main, () => {
         `node_dev_install() { return ${code}; }`,
         `fake_make() { echo make "$1"; [ "$1" != web-install ] || return ${install}; }`,
       ].join("; ");
-      const r = spawnSync("/bin/sh", ["-c", `${fakes}; ${sh}`], { encoding: "utf8" });
+      const r = runChild("/bin/sh", ["-c", `${fakes}; ${sh}`]);
       expect({ status: r.status, out: r.stdout }).toStrictEqual({ status, out });
     },
+    childTestTimeout,
   );
 
   it("package-lock.json が無ければ 1 で終わる", () => {

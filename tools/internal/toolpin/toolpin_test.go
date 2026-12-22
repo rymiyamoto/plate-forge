@@ -33,6 +33,9 @@ const (
 	nodeURL     = "https://nodejs.org/dist/v26.4.1/node-v26.4.1-"
 )
 
+// CI のログの行頭に出るとワークフローコマンドになる。\n は改行でなく 2 文字で、シェルの echo によっては改行に変わる
+const injected = `\n::warning::x`
+
 const miseTOML = `min_version = "2026.11.15"
 
 [tools]
@@ -154,9 +157,12 @@ func pinned(tl tool, a *asset) result {
 	return result{stdout: tl.version + " " + strings.TrimPrefix(a.checksum, "sha256:") + " " + a.url + "\n"}
 }
 
+// 理由に出るときの値の形。\r を含むケースのために、\r を空白にする
+func inReason(value string) string { return strings.ReplaceAll(value, "\r", " ") }
+
 func failure(reason string) result { return result{code: 1, stderr: reason + "\n"} }
 
-func runToolPin(t *testing.T, files map[string]string, args ...string) result {
+func runToolPin(t *testing.T, locale string, files map[string]string, args ...string) result {
 	t.Helper()
 	if _, err := os.ReadFile(script); err != nil {
 		t.Fatal(err)
@@ -174,8 +180,7 @@ func runToolPin(t *testing.T, files map[string]string, args ...string) result {
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(t.Context(), "sh", append([]string{abs}, args...)...)
 	cmd.Dir = dir
-	// macOS の sh は UTF-8 の環境だと、$tool（ のように続く全角の文字の一部まで変数の名前として読む
-	cmd.Env = append(os.Environ(), "LC_ALL=C.UTF-8")
+	cmd.Env = append(os.Environ(), "LC_ALL="+locale)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()
 	if exit := (*exec.ExitError)(nil); err != nil && !errors.As(err, &exit) {
@@ -185,10 +190,15 @@ func runToolPin(t *testing.T, files map[string]string, args ...string) result {
 	return result{code: cmd.ProcessState.ExitCode(), stdout: stdout.String(), stderr: stderr.String()}
 }
 
+// 呼ぶ側のロケールが違っても、結果と日本語の理由が変わらないことを見る
+func locales() []string { return []string{"C.UTF-8", "C"} }
+
 func checkToolPin(t *testing.T, want result, files map[string]string, args ...string) {
 	t.Helper()
-	if got := runToolPin(t, files, args...); got != want {
-		t.Errorf("tool-pin.sh %q\n got %+v\nwant %+v", args, got, want)
+	for _, locale := range locales() {
+		if got := runToolPin(t, locale, files, args...); got != want {
+			t.Errorf("LC_ALL=%s tool-pin.sh %q\n got %+v\nwant %+v", locale, args, got, want)
+		}
 	}
 }
 
@@ -206,12 +216,36 @@ func TestArguments(t *testing.T) {
 		{name: "3 つ", args: []string{"series", "go", "node"}, want: usage},
 		{name: "知らない platform", args: []string{"windows-x64", "go"}, want: failure("知らない platform: windows-x64")},
 		{name: "前だけ合う platform", args: []string{"linux-x64-musl", "go"}, want: failure("知らない platform: linux-x64-musl")},
+		{
+			name: "platform に文字どおりの \\n", args: []string{"linux-x64" + injected, "go"},
+			want: failure("知らない platform: linux-x64" + injected),
+		},
+		{
+			name: "platform に改行と CR", args: []string{"linux-x64\n::warning::x\r::warning::y", "go"},
+			want: failure("知らない platform: linux-x64 ::warning::x ::warning::y"),
+		},
 		{name: "空の platform", args: []string{"", "go"}, want: failure("知らない platform: ")},
 		{
 			name: "mise.toml と mise.lock にはあるが、形を決めていない道具", args: []string{"linux-x64", "jq"},
 			want: failure("知らない道具: jq（tool-pin.sh に backend と URL の形を足す）"),
 		},
 		{name: "どこにも無い道具", args: []string{"linux-x64", "yq"}, want: failure(fmt.Sprintf(unreadable, "yq"))},
+		{
+			name: "道具に文字どおりの \\n", args: []string{"series", "go" + injected},
+			want: failure(fmt.Sprintf(unreadable, "go"+injected)),
+		},
+		{
+			name: "道具に改行", args: []string{"series", "go\n::warning::x"},
+			want: failure(fmt.Sprintf(unreadable, "go ::warning::x")),
+		},
+		{
+			name: "正規表現として読めない道具に改行", args: []string{"series", "go(\n::warning::x"},
+			want: failure(fmt.Sprintf(unreadable, "go( ::warning::x")),
+		},
+		{
+			name: "正規表現として読めない道具に CR", args: []string{"series", "go(\r::warning::x"},
+			want: failure(fmt.Sprintf(unreadable, "go( ::warning::x")),
+		},
 		{name: "空の道具", args: []string{"series", ""}, want: failure(fmt.Sprintf(unreadable, ""))},
 	}
 	for _, tt := range tests {
@@ -256,10 +290,14 @@ func TestSeries(t *testing.T) {
 		{name: "前と後ろが同じ別の道具だけ", toml: head + "golangci-lint = \"2.16.0\"\ntinygo = \"0.42.0\"\n"},
 		{name: "名前の後ろに空白をはさんで続く", toml: head + "go x = \"1.27\"\n"},
 		{name: "ファイルが空"},
-		{name: "2 つ", toml: head + "go = \"1.27\"\ngo = \"1.26\"\n", bad: "1.27\n1.26\n（2 個）"},
-		{name: "同じ版が 2 つ", toml: head + "go = \"1.27\"\ngo = \"1.27\"\n", bad: "1.27\n1.27\n（2 個）"},
-		{name: "2 つで後ろが空", toml: head + "go = \"1.27\"\ngo = \"\"\n", bad: "1.27\n\n（2 個）"},
-		{name: "2 つで前が空", toml: head + "go = \"\"\ngo = \"1.27\"\n", bad: "\n1.27\n（2 個）"},
+		{name: "2 つ", toml: head + "go = \"1.27\"\ngo = \"1.26\"\n", bad: "1.27 1.26 （2 個）"},
+		{name: "同じ版が 2 つ", toml: head + "go = \"1.27\"\ngo = \"1.27\"\n", bad: "1.27 1.27 （2 個）"},
+		{name: "2 つで後ろが空", toml: head + "go = \"1.27\"\ngo = \"\"\n", bad: "1.27  （2 個）"},
+		{name: "2 つで前が空", toml: head + "go = \"\"\ngo = \"1.27\"\n", bad: " 1.27 （2 個）"},
+		{
+			name: "2 つで後ろがワークフローコマンド", toml: head + "go = \"1.27\"\ngo = \"::warning::x\"\n",
+			bad: "1.27 ::warning::x （2 個）",
+		},
 		{name: "空の版", toml: head + "go = \"\"\n"},
 		{name: "latest", toml: head + "go = \"latest\"\n", bad: "latest"},
 		{name: "末尾が x", toml: head + "go = \"1.27.x\"\n", bad: "1.27.x"},
@@ -269,8 +307,12 @@ func TestSeries(t *testing.T) {
 		{name: ". が続く", toml: head + "go = \"1..27\"\n", bad: "1..27"},
 		{name: ". でない区切り", toml: head + "go = \"1-27\"\n", bad: "1-27"},
 		{name: "末尾の空白", toml: head + "go = \"1.27 \"\n", bad: "1.27 "},
-		{name: "途中の CR", toml: head + "go = \"1.\r27\"\n", bad: "1.\r27"},
-		{name: "行末の CR が 2 つ", toml: head + "go = \"1.27\"\r\r\n", bad: "1.27\"\r"},
+		{name: "途中の CR", toml: head + "go = \"1.\r27\"\n", bad: "1. 27"},
+		{name: "途中の CR の後ろがワークフローコマンド", toml: head + "go = \"1.27\r::warning::x\"\n", bad: "1.27 ::warning::x"},
+		{name: "日本語", toml: head + "go = \"最新\r版、\"\n", bad: "最新 版、"},
+		{name: "UTF-8 として読めない", toml: head + "go = \"1.27\xff\r\xe3\x81\"\n", bad: "1.27\xff \xe3\x81"},
+		{name: "行末の CR が 2 つ", toml: head + "go = \"1.27\"\r\r\n", bad: "1.27\" "},
+		{name: "文字どおりの \\n", toml: head + "go = \"1.27" + injected + "\"\n", bad: "1.27" + injected},
 		{name: "引用符が無い", toml: head + "go = 1.27\n", bad: "go = 1.27"},
 		{name: "配列", toml: head + "go = [\"1.27\", \"1.26\"]\n", bad: `1.27", "1.26"]`},
 		{name: "表", toml: head + "go = { version = \"1.27\" }\n", bad: `1.27" }`},
@@ -308,9 +350,10 @@ func TestNodeSeries(t *testing.T) {
 		{name: "名前の版", content: "lts/*\n", bad: "lts/*"},
 		{name: "末尾が .", content: "26.\n", bad: "26."},
 		{name: "末尾の空白", content: "26 \n", bad: "26 "},
-		{name: "途中の CR", content: "2\r6\n", bad: "2\r6"},
-		{name: "行末の CR が 2 つ", content: "26\r\r\n", bad: "26\r"},
+		{name: "途中の CR", content: "2\r6\n", bad: "2 6"},
+		{name: "行末の CR が 2 つ", content: "26\r\r\n", bad: "26 "},
 		{name: "コメント", content: "26 # x\n", bad: "26 # x"},
+		{name: "文字どおりの \\n", content: "26" + injected + "\n", bad: "26" + injected},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -342,9 +385,12 @@ func TestMissingFiles(t *testing.T) {
 			t.Parallel()
 			files := validFiles()
 			delete(files, tt.missing)
-			got := runToolPin(t, files, tt.args...)
-			if got.code == 0 || got.stdout != "" || !strings.Contains(got.stderr, tt.missing) {
-				t.Errorf("tool-pin.sh %q = %+v, want 0 でない終了コードと %s を含む理由", tt.args, got, tt.missing)
+			for _, locale := range locales() {
+				got := runToolPin(t, locale, files, tt.args...)
+				if got.code == 0 || got.stdout != "" || !strings.Contains(got.stderr, tt.missing) {
+					t.Errorf("LC_ALL=%s tool-pin.sh %q = %+v, want 0 でない終了コードと %s を含む理由",
+						locale, tt.args, got, tt.missing)
+				}
 			}
 		})
 	}
@@ -505,6 +551,7 @@ func TestLockVersion(t *testing.T) {
 		{tool: "go", version: `1.27.3" "`, want: malformed},
 		{tool: "go", version: "1.27.3\tx", want: malformed},
 		{tool: "go", version: "1.27.\r3", want: malformed},
+		{tool: "go", version: "1.27.3" + injected, want: malformed},
 	}
 	for _, tt := range tests {
 		pin := tt.series
@@ -520,7 +567,7 @@ func TestLockVersion(t *testing.T) {
 				want = failure(fmt.Sprintf("mise.lock の %s %s が mise.toml の %s と合わない（mise lock を流す）",
 					tt.tool, tt.version, pin))
 			case malformed:
-				want = failure("mise.lock の " + tt.tool + " の version が数字の版でない: " + tt.version)
+				want = failure("mise.lock の " + tt.tool + " の version が数字の版でない: " + inReason(tt.version))
 			default:
 			}
 			files := validFiles(tl)
@@ -553,6 +600,8 @@ func TestChecksum(t *testing.T) {
 		{name: "後ろに空白", checksum: "sha256:" + hex64 + " "},
 		{name: "後ろに引用符", checksum: "sha256:" + hex64 + `"`},
 		{name: "タブの後ろに続く", checksum: "sha256:" + hex64 + "\tx"},
+		{name: "文字どおりの \\n", checksum: "sha256:" + hex64 + injected},
+		{name: "CR の後ろに続く", checksum: "sha256:" + hex64 + "\r::warning::x"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -560,7 +609,7 @@ func TestChecksum(t *testing.T) {
 			tl := toolNamed(t, "go")
 			a := tl.linuxX64(t)
 			a.checksum = tt.checksum
-			want := failure("mise.lock の go（linux-x64）の checksum が sha256:<64 桁> でない: " + tt.checksum)
+			want := failure("mise.lock の go（linux-x64）の checksum が sha256:<64 桁> でない: " + inReason(tt.checksum))
 			if tt.ok {
 				want = pinned(tl, a)
 			}
@@ -579,6 +628,8 @@ func TestBackend(t *testing.T) {
 		{tool: "go", backend: "core:go "},
 		{tool: "go", backend: `core:go"x`},
 		{tool: "go", backend: "core:go\tx"},
+		{tool: "go", backend: "core:go" + injected},
+		{tool: "go", backend: "core:go\r::warning::x"},
 		{tool: "node", backend: "core:go"},
 		{tool: "tinygo", backend: "aqua:evil/tinygo"},
 		{tool: "tinygo", backend: "ubi:tinygo-org/tinygo"},
@@ -589,7 +640,7 @@ func TestBackend(t *testing.T) {
 		t.Run(tt.tool+" "+tt.backend, func(t *testing.T) {
 			t.Parallel()
 			tl := toolNamed(t, tt.tool)
-			want := failure("mise.lock の " + tt.tool + " の backend が " + tl.backend + " でない: " + tt.backend)
+			want := failure("mise.lock の " + tt.tool + " の backend が " + tl.backend + " でない: " + inReason(tt.backend))
 			tl.backend = tt.backend
 			checkToolPin(t, want, validFiles(tl), "linux-x64", tt.tool)
 		})
@@ -623,6 +674,8 @@ func TestURL(t *testing.T) {
 		{name: "途中の空白", tool: "go", url: goURL + "linux amd64.tar.gz"},
 		{name: "末尾の空白", tool: "go", url: goURL + "linux-amd64.tar.gz "},
 		{name: "タブの後ろに続く", tool: "go", url: goURL + "linux-amd64.tar.gz\tx"},
+		{name: "文字どおりの \\n", tool: "go", url: goURL + "linux-amd64.tar.gz" + injected},
+		{name: "CR の後ろに続く", tool: "go", url: goURL + "linux-amd64.tar.gz\r::warning::x"},
 		{name: "引用符", tool: "go", url: goURL + `linux" "amd64.tar.gz`},
 		{name: "前に余計な文字", tool: "go", url: "x" + goURL + "linux-amd64.tar.gz"},
 		{name: "正しい形の前に = と引用符", tool: "go", url: `x = "` + goURL + "linux-amd64.tar.gz"},
@@ -657,11 +710,25 @@ func TestURL(t *testing.T) {
 			tl := toolNamed(t, tt.tool)
 			a := tl.linuxX64(t)
 			a.url = tt.url
-			want := failure("mise.lock の " + tt.tool + "（linux-x64）の URL が決まった形でない: " + tt.url)
+			want := failure("mise.lock の " + tt.tool + "（linux-x64）の URL が決まった形でない: " + inReason(tt.url))
 			if tt.ok {
 				want = pinned(tl, a)
 			}
 			checkToolPin(t, want, validFiles(tl), "linux-x64", tt.tool)
+		})
+	}
+}
+
+// 正規表現として読めない道具の理由は awk が書き、実装ごとに違うので、ワークフローコマンドが行頭に出ないことだけを見る
+func TestUnreadableToolName(t *testing.T) {
+	t.Parallel()
+	for _, locale := range locales() {
+		t.Run(locale, func(t *testing.T) {
+			t.Parallel()
+			got := runToolPin(t, locale, validFiles(), "series", "go("+injected)
+			if got.code == 0 || got.stdout != "" || strings.Contains(got.stderr, "\n::") {
+				t.Errorf("tool-pin.sh = %+v, want 0 でない終了コードと、行頭に :: の無い理由", got)
+			}
 		})
 	}
 }

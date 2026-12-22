@@ -8,7 +8,7 @@ on:
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'
-      - '.github/scripts/tool-pin.sh'
+      - '.github/scripts/*.sh'
       - '.golangci.yml'
       # tools/ のテストはリポジトリの本物のファイルを写して検査を流すので、それらが変わっても流す
       - '.node-version'
@@ -23,7 +23,7 @@ on:
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'
-      - '.github/scripts/tool-pin.sh'
+      - '.github/scripts/*.sh'
       - '.golangci.yml'
       # tools/ のテストはリポジトリの本物のファイルを写して検査を流すので、それらが変わっても流す
       - '.node-version'
