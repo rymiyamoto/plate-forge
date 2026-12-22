@@ -63,7 +63,8 @@ lint: fmt vet golangci
 # Go の検査・ミューテーションテストと WASM のビルド・確かめは tools/ の Go に書いている
 # （tools/cmd/gocheck・tools/cmd/mutation・tools/cmd/wasmtool）。
 # 道具は PATH の go で一時の場所にビルドし（初回は tools/ の依存を取ってくる）、tools/ に移ってから動かす
-# （道具は tools/ の親を最上位とみなす）。
+# （道具は tools/ の親を最上位とみなす）。最上位かはビルドの前に確かめる（別の場所の tools/ を作って動かさないため）。
+# 呼ぶ行は長いので @ でエコーを抑える（make -n では見える）。
 # GO はフラグで渡す（GO で道具を作ると、GO=true のようなものでは何も確かめずに通る）。
 # ビルドには手元の GOFLAGS・GOOS・GOARCH（環境変数でも go env -w でも）を効かせない。GOFLAGS=-n や -exec=true では
 # 道具が動かずに 0 で終わり、GOOS=js GOARCH=wasm では道具が js/wasm 向けになって動かないため。
@@ -73,17 +74,19 @@ lint: fmt vet golangci
 # -buildvcs=false は、git が落ちる環境（所有者の違うリポジトリなど）でもビルドできるようにするため。
 # go env は値ごとに 1 行出す（空の値も空行）。$(...) が末尾の空行を落とさないよう最後に . の行を足し、
 # go env の出力が 3 行でないもの（値に改行がある・出力が足りない）と、GOHOSTOS・GOHOSTARCH が空のものは止める。
-# 道具を置く場所は、noexec の /tmp を GOTMPDIR で避けている環境でも動かせるよう、GOTMPDIR があればその下に作る。
+# 道具を置く場所は、noexec の /tmp を GOTMPDIR で避けている環境でも動かせるよう、GOTMPDIR があればその下に作る（絶対パスに限る）。
 # 道具そのものは元の環境のまま動かすので、道具が起こす go などには手元の設定が元どおり効く。
 # 値は単一引用符で囲んで 1 つの引数として渡す（中の ' は '\'' に置き換える）
 override sq = '$(subst ','\'',$(1))'
-override run_tool = goenv="$$(go env GOHOSTOS GOHOSTARCH GOTMPDIR && echo .)" && \
+override run_tool = $(IN_ROOT) && \
+	goenv="$$(go env GOHOSTOS GOHOSTARCH GOTMPDIR && echo .)" && \
 	lines="$$(printf '%s\n' "$$goenv" | sed -n '$$=')" && \
 	{ [ "$$lines" = 4 ] || { echo "go env GOHOSTOS GOHOSTARCH GOTMPDIR の出力が 3 行でない（$$((lines - 1)) 行。値に改行がある・出力が足りないなど）" >&2; exit 1; }; } && \
 	hostos="$$(printf '%s\n' "$$goenv" | sed -n 1p)" && hostarch="$$(printf '%s\n' "$$goenv" | sed -n 2p)" && \
 	gotmp="$$(printf '%s\n' "$$goenv" | sed -n 3p)" && \
 	{ [ -n "$$hostos" ] || { echo "go env GOHOSTOS が空" >&2; exit 1; }; } && \
 	{ [ -n "$$hostarch" ] || { echo "go env GOHOSTARCH が空" >&2; exit 1; }; } && \
+	{ case "$$gotmp" in ""|/*) ;; *) echo "GOTMPDIR は絶対パスで渡す（相対だと mktemp は最上位から、go は tools/ から読んで食い違う）: $$gotmp" >&2; exit 1;; esac; } && \
 	if [ -n "$$gotmp" ]; then tmp="$$(mktemp -d "$$gotmp/plate-forge-tool.XXXXXX")"; else tmp="$$(mktemp -d)"; fi && \
 	[ -d "$$tmp" ] && trap 'rm -rf "$$tmp"' EXIT && trap 'exit 1' HUP INT TERM && \
 	GOFLAGS=-buildvcs=false GOOS="$$hostos" GOARCH="$$hostarch" go -C tools build -o "$$tmp/$(1)" ./cmd/$(1) && \
@@ -94,61 +97,61 @@ override WASM_TOOL = $(call run_tool,wasmtool)
 
 fmt:
 	$(call require,GO)
-	$(GOCHECK) fmt -go $(call sq,$(GO))
+	@$(GOCHECK) fmt -go $(call sq,$(GO))
 
 vet:
 	$(call require,GO)
-	$(GOCHECK) vet -go $(call sq,$(GO))
+	@$(GOCHECK) vet -go $(call sq,$(GO))
 
 golangci:
 	$(call require,GO)
 	$(call require,GOLANGCI_LINT)
-	$(GOCHECK) golangci -go $(call sq,$(GO)) -golangci-lint $(call sq,$(GOLANGCI_LINT)) -golangci-minor $(GOLANGCI_LINT_MINOR)
+	@$(GOCHECK) golangci -go $(call sq,$(GO)) -golangci-lint $(call sq,$(GOLANGCI_LINT)) -golangci-minor $(GOLANGCI_LINT_MINOR)
 
 go-build:
 	$(call require,GO)
-	$(GOCHECK) build -go $(call sq,$(GO))
+	@$(GOCHECK) build -go $(call sq,$(GO))
 
 # GO_TEST_FLAGS は引用符で囲まずにシェルに分けさせ（中の引用符も解く）、-- の後ろに引数として渡す
 test:
 	$(call require,GO)
-	$(GOCHECK) test -go $(call sq,$(GO)) -- $(GO_TEST_FLAGS)
+	@$(GOCHECK) test -go $(call sq,$(GO)) -- $(GO_TEST_FLAGS)
 
 # 流し方（gomu を一時の場所に入れる・先にテストを流す・ファイルごとの点を確かめる）は tools/cmd/mutation にある。
 # packages/core と tools/ の Go を流す
 mutation:
 	$(call require,GO)
-	$(MUTATION_TOOL) all -go $(call sq,$(GO))
+	@$(MUTATION_TOOL) all -go $(call sq,$(GO))
 
 # MUTATION_BASE からの差分を流す。流すファイルの選び方と、門から外れるファイルが増えていないかの
 # 確かめ（MUTATION_ALLOW_IGNORE=true で通す）は tools/cmd/mutation にある
 mutation-diff:
 	$(call require,GO)
 	$(call require,MUTATION_BASE)
-	$(MUTATION_TOOL) diff -go $(call sq,$(GO))
+	@$(MUTATION_TOOL) diff -go $(call sq,$(GO))
 
 wasm:
 	$(call require,TINYGO)
 	$(require_wasm_dir)
-	$(WASM_TOOL) build -dir $(call sq,$(WASM_OUT)) -tinygo $(call sq,$(TINYGO))
+	@$(WASM_TOOL) build -dir $(call sq,$(WASM_OUT)) -tinygo $(call sq,$(TINYGO))
 
 wasm-std:
 	$(call require,GO)
-	$(WASM_TOOL) build-std -go $(call sq,$(GO))
+	@$(WASM_TOOL) build-std -go $(call sq,$(GO))
 
 # smoke・smoke-std はビルドしない（make wasm smoke のように並べる）
 smoke:
 	$(call require,NODE)
 	$(require_wasm_dir)
-	$(WASM_TOOL) smoke -dir $(call sq,$(WASM_OUT)) -node $(call sq,$(NODE))
+	@$(WASM_TOOL) smoke -dir $(call sq,$(WASM_OUT)) -node $(call sq,$(NODE))
 
 smoke-std:
 	$(call require,NODE)
-	$(WASM_TOOL) smoke-std -node $(call sq,$(NODE))
+	@$(WASM_TOOL) smoke-std -node $(call sq,$(NODE))
 
 clean:
 	$(require_wasm_dir)
-	$(WASM_TOOL) clean -dir $(call sq,$(WASM_OUT))
+	@$(WASM_TOOL) clean -dir $(call sq,$(WASM_OUT))
 
 # npm ci はリンク先を消し、Vite は中にキャッシュを書くので、リンクなら止める
 override need_installed = $(call no_link,apps/web/node_modules) && \
