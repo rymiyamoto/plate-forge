@@ -1,0 +1,225 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/rymiyamoto/plate-forge/tools/internal/command"
+)
+
+// gomu の版はここだけで決める。Dependabot は見ないので手で上げる（docs/tool-versions.md）
+const gomuPackage = "github.com/sivchari/gomu/cmd/gomu@v0.3.0"
+
+const threshold = 85
+
+const notIncremental = "--incremental=false"
+
+// 門に掛ける Go のモジュール。どちらも gomu を流す前にテストを流す
+func modules() []string { return []string{"packages/core", "tools"} }
+
+// 取ってくる gomu を sum.golang.org の記録と照らすよう、入れるときだけ照合を外せる設定を
+// 環境変数でも go env のファイル（GOENV）でも効かせない。流すときは手元の環境のままにして、
+// gomu が中で流す go test を、先に流すテストと同じ環境にする
+func (r *runner) installGomu(ctx context.Context) []string {
+	bin := filepath.Join(r.tmp, "bin")
+	_, err := r.command(ctx, command.Call{
+		Dir: r.root,
+		Env: []string{
+			"GOENV=off", "GOSUMDB=sum.golang.org", "GONOSUMDB=", "GOPRIVATE=", "GOINSECURE=", "GOFLAGS=",
+			"GOBIN=" + bin, r.tmpEnv(),
+		},
+		Name: r.goBin, Args: []string{"install", gomuPackage}, Stream: true,
+	})
+	if err != nil {
+		return []string{err.Error()}
+	}
+	gomu := filepath.Join(bin, "gomu")
+	if st, err := os.Stat(gomu); err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o111 == 0 {
+		return []string{"入れた gomu を動かせない: " + gomu}
+	}
+	r.gomu = gomu
+
+	return nil
+}
+
+// テストが落ちたままだと、gomu はどの変異も killed と数えて門を通すので、先に流して止める。
+// ここは GO で渡した go で流すが、gomu の中の go は PATH のものになる（gomuEnv）
+func (r *runner) testModules(ctx context.Context) []string {
+	var problems []string
+	for _, m := range modules() {
+		_, err := r.command(ctx, command.Call{
+			Dir: r.abs(m), Env: r.gomuEnv(), Name: r.goBin, Args: []string{"test", "./..."}, Stream: true,
+		})
+		if err != nil {
+			problems = append(problems, m+": "+err.Error())
+		}
+	}
+
+	return problems
+}
+
+func (r *runner) abs(rel string) string { return filepath.Join(r.root, filepath.FromSlash(rel)) }
+
+// gomu はこの環境のまま中の go test を流すので、先に流す go test と --dry-run にも同じものを渡して
+// 通り方と対象を揃える。
+//
+// 揃うのは環境だけで、gomu は中の go build・go test を PATH の go で起こすので、GO に PATH と違う go を
+// 渡すと先に流すテストと go が揃わない。そのときビルドできない変異は not viable と数えられ、
+// 門を誤って通すことはない。
+//
+// gomu の中の git が ASCII 以外のファイル名を引用符で囲むと、gomu が Go のファイルと見なさずに
+// 黙って飛ばすので core.quotePath を切る（GIT_ で始まるものは外して渡すので、ここで決めたものだけが効く）
+func (r *runner) gomuEnv() []string {
+	return []string{r.tmpEnv(), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.quotePath", "GIT_CONFIG_VALUE_0=false"}
+}
+
+// gomu の結果のファイル。.gomu_history.json が残っていると前回から変わっていないファイルを飛ばし、
+// 前のレポートが残っていると今回のものと取り違えるので、流す前に消す
+const (
+	historyFile    = ".gomu_history.json"
+	textReportFile = "mutation-report.txt"
+	jsonReportFile = "mutation-report.json"
+)
+
+// rel で gomu を流し、レポートを書いたかと落ちた理由を返す。
+// --ci-mode を付けないと --threshold を見ずに 0 で終わる。console の出力は数だけなので、
+// 生き残った変異の場所が載る text のレポートも書かせ、門で落ちても見えるよう先に出す。
+// 対象が無いと gomu はレポートを書かずに 0 で終わるので、そのときは何も確かめない
+func (r *runner) gomuIn(ctx context.Context, rel string, flags ...string) (bool, []string) {
+	dir := r.abs(rel)
+	for _, f := range []string{historyFile, textReportFile, jsonReportFile} {
+		if err := os.Remove(filepath.Join(dir, f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false, []string{"前の結果を消せない: " + err.Error()}
+		}
+	}
+	args := append([]string{
+		"run", ".", "--ci-mode", "--threshold", strconv.Itoa(threshold), "--workers", "4", "--output", "text",
+	}, flags...)
+	var problems []string
+	_, err := r.command(ctx, command.Call{Dir: dir, Env: r.gomuEnv(), Name: r.gomu, Args: args, Stream: true})
+	if err != nil {
+		problems = append(problems, err.Error())
+	}
+	reports := os.DirFS(dir)
+	text, textErr := fs.ReadFile(reports, textReportFile)
+	wrote := textErr == nil
+	if wrote {
+		_, _ = r.out.Write(text)
+	}
+	report, err := fs.ReadFile(reports, jsonReportFile)
+	switch {
+	case err == nil:
+		problems = append(problems, r.checkFiles(report)...)
+	case wrote:
+		problems = append(problems, jsonReportFile+" が無く、ファイルごとの点を確かめられない")
+	default:
+	}
+
+	return wrote, problems
+}
+
+func (r *runner) checkFiles(report []byte) []string {
+	files, err := parseReport(report)
+	if err != nil {
+		return []string{jsonReportFile + " からファイルごとの点を読めない: " + err.Error()}
+	}
+	// 型や定数だけのファイルのように変異が 1 件も作られなかったときで、確かめるものが無いので通す
+	if len(files) == 0 {
+		_, _ = fmt.Fprintln(r.out, "変異が 0 件だったので、ファイルごとの点は確かめない")
+
+		return nil
+	}
+	if low := lowFiles(files); len(low) > 0 {
+		return []string{fmt.Sprintf("ファイルごとの点がしきい値 %d%% を下回る（killed/viable）:\n%s",
+			threshold, strings.Join(low, "\n"))}
+	}
+
+	return nil
+}
+
+type fileScore struct {
+	FilePath      string `json:"filePath"`
+	TotalMutants  *int   `json:"totalMutants"`
+	KilledMutants *int   `json:"killedMutants"`
+	NotViable     *int   `json:"notViable"`
+}
+
+var (
+	errNoFiles   = errors.New("files が無い")
+	errNoNumbers = errors.New("totalMutants・killedMutants・notViable が無い")
+)
+
+// gomu の門は 1 回に流したファイルの合計の点だけを見て、ファイルごとには見ないので、
+// --ci-mode で書く mutation-report.json の files からファイルごとの点を読む
+func parseReport(report []byte) ([]fileScore, error) {
+	var top struct {
+		Files json.RawMessage `json:"files"`
+	}
+	if err := json.Unmarshal(report, &top); err != nil {
+		return nil, fmt.Errorf("JSON でない: %w", err)
+	}
+	if !bytes.HasPrefix(bytes.TrimSpace(top.Files), []byte("{")) {
+		return nil, errNoFiles
+	}
+	var byName map[string]fileScore
+	if err := json.Unmarshal(top.Files, &byName); err != nil {
+		return nil, fmt.Errorf("files を読めない: %w", err)
+	}
+	files := make([]fileScore, 0, len(byName))
+	for _, name := range slices.Sorted(maps.Keys(byName)) {
+		f := byName[name]
+		if f.TotalMutants == nil || f.KilledMutants == nil || f.NotViable == nil {
+			return nil, fmt.Errorf("%w: %s", errNoNumbers, name)
+		}
+		files = append(files, f)
+	}
+
+	return files, nil
+}
+
+// 点は killed ÷ (全体 − not viable) で、not viable を除くと 0 になるファイルは見ない
+func lowFiles(files []fileScore) []string {
+	var low []string
+	for _, f := range files {
+		viable := *f.TotalMutants - *f.NotViable
+		if viable > 0 && *f.KilledMutants*100 < threshold*viable {
+			low = append(low, fmt.Sprintf("  %s: %d/%d", f.FilePath, *f.KilledMutants, viable))
+		}
+	}
+
+	return low
+}
+
+// gomu --dry-run の出力の「<パス> (<数> mutants)」の行
+var dryRunFile = regexp.MustCompile(`^(.*) \([0-9]* mutants\)$`)
+
+// 生成コードの印を見ずに数える
+const includeGenerated = "--include-generated"
+
+// dir で gomu --dry-run を流し、門に掛かるファイル（流した場所からの相対パス）を返す
+func (r *runner) dryRun(ctx context.Context, dir string, flags ...string) (map[string]bool, error) {
+	args := append([]string{"run", ".", "--dry-run", notIncremental}, flags...)
+	out, err := r.command(ctx, command.Call{Dir: dir, Env: r.gomuEnv(), Name: r.gomu, Args: args})
+	if err != nil {
+		return nil, fmt.Errorf("gomu --dry-run: %w", err)
+	}
+	files := map[string]bool{}
+	for l := range strings.SplitSeq(out, "\n") {
+		if m := dryRunFile.FindStringSubmatch(l); m != nil {
+			files[m[1]] = true
+		}
+	}
+
+	return files, nil
+}

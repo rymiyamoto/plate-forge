@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -287,5 +288,70 @@ func TestMkdirFailure(t *testing.T) {
 	code := run(t.Context(), args, testDeps(root, f), ui.New(&out, &errOut, false), &errOut)
 	if code != 1 || !strings.HasPrefix(errOut.String(), "      置き場所を作れない: ") || slices.Contains(f.Calls(), tinygoBuild) {
 		t.Errorf("run() = %d, %q, %q, want 1 で置き場所を作れない", code, errOut.String(), f.Calls())
+	}
+}
+
+// 止められたら残りの手順を流さず、手順が通っていても止められたことを出す
+func TestStagesCanceled(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// この番号（0 始まり）の手順の最中に止められたことにする。-1 なら止めない
+		cancelAt int
+		failAt   int
+		wantRan  int
+		wantOut  string
+		wantErr  string
+		wantCode int
+	}{
+		{
+			name: "止めない", cancelAt: -1, failAt: -1, wantRan: 3,
+			wantOut: "[1/3] OK a\n[2/3] OK b\n[3/3] OK c\nOK 通った\n",
+		},
+		{
+			name: "最初の手順で止められる", cancelAt: 0, failAt: -1, wantRan: 1,
+			wantOut: "[1/3] OK a\n", wantErr: "NG 止められた\n", wantCode: 1,
+		},
+		{
+			name: "最後の手順で止められる", cancelAt: 2, failAt: -1, wantRan: 3,
+			wantOut: "[1/3] OK a\n[2/3] OK b\n[3/3] OK c\n", wantErr: "NG 止められた\n", wantCode: 1,
+		},
+		{
+			name: "止められた手順が落ちる", cancelAt: 1, failAt: 1, wantRan: 2,
+			wantOut: "[1/3] OK a\n[2/3] NG b\n", wantErr: "      exit status 1\nNG 止められた\n", wantCode: 1,
+		},
+		{
+			name: "止められずに落ちる", cancelAt: -1, failAt: 1, wantRan: 2,
+			wantOut: "[1/3] OK a\n[2/3] NG b\n", wantErr: "      exit status 1\n" + stopped, wantCode: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var out, errOut bytes.Buffer
+			b := &builder{p: ui.New(&out, &errOut, false)}
+			ran := 0
+			all := make([]stage, 3)
+			for i, title := range []string{"a", "b", "c"} {
+				all[i] = stage{title: title, do: func() error {
+					ran++
+					if i == tt.cancelAt {
+						cancel()
+					}
+					if i == tt.failAt {
+						return commandtest.ErrExit
+					}
+
+					return nil
+				}}
+			}
+			code := b.stages(ctx, all, "通った")
+			if code != tt.wantCode || ran != tt.wantRan || out.String() != tt.wantOut || errOut.String() != tt.wantErr {
+				t.Errorf("stages() = %d, %d 個流した, 標準出力 %q, 標準エラー %q\nwant %d, %d, %q, %q",
+					code, ran, out.String(), errOut.String(), tt.wantCode, tt.wantRan, tt.wantOut, tt.wantErr)
+			}
+		})
 	}
 }

@@ -11,8 +11,10 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 	"github.com/rymiyamoto/plate-forge/tools/internal/repo"
@@ -20,13 +22,17 @@ import (
 )
 
 func main() {
+	// 道具だけにシグナルが来たときも子を止めるよう、ctx を取り消す（子へは command.New が SIGINT を送る）
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	home, _ := os.UserHomeDir()
-	os.Exit(cli(context.Background(), os.Args, os.Stdout, os.Stderr, os.Getenv, deps{
+	code := cli(ctx, os.Args, os.Stdout, os.Stderr, os.Getenv, deps{
 		getwd:    os.Getwd,
 		home:     home,
 		lookPath: exec.LookPath,
 		command:  command.New(os.Environ(), os.Stdout, os.Stderr),
-	}))
+	})
+	stop()
+	os.Exit(code)
 }
 
 // main から os のものを受け取るだけにして、端末の見分けや引数の扱いもテストで確かめられるようにする
@@ -119,9 +125,7 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, usage io.Wri
 	}
 	c, err := newChecker(ctx, d, p, o.goName)
 	if err != nil {
-		p.Fail(err.Error())
-
-		return 1
+		return fail(ctx, p, err.Error())
 	}
 
 	return check(c, ctx, o)
@@ -172,13 +176,16 @@ type job struct {
 }
 
 func (c *checker) jobs(ctx context.Context, all []job, success string) int {
-	return c.finish(c.runJobs(ctx, c.p.Steps(len(all)), all), success)
+	return c.finish(ctx, c.runJobs(ctx, c.p.Steps(len(all)), all), success)
 }
 
-// 落ちた手順の数を返す
+// 落ちた手順の数を返す。止められたら残りは流さない
 func (c *checker) runJobs(ctx context.Context, progress *ui.Steps, all []job) int {
 	failed := 0
 	for _, j := range all {
+		if ctx.Err() != nil {
+			break
+		}
 		_, err := c.command(ctx, command.Call{Dir: c.dir(j.dir), Env: j.env, Name: j.name, Args: j.args, Stream: true})
 		var problems []string
 		if err != nil {
@@ -192,7 +199,23 @@ func (c *checker) runJobs(ctx context.Context, progress *ui.Steps, all []job) in
 	return failed
 }
 
-func (c *checker) finish(failed int, success string) int {
+// 手順の外で落ちたとき、止められたのならその理由でなく止められたことを出す
+func fail(ctx context.Context, p *ui.Printer, msg string) int {
+	if ctx.Err() != nil {
+		msg = "止められた"
+	}
+	p.Fail(msg)
+
+	return 1
+}
+
+// 止められたら、落ちた数でなく止められたことを出す（流さなかった手順は数えていない）
+func (c *checker) finish(ctx context.Context, failed int, success string) int {
+	if ctx.Err() != nil {
+		c.p.Fail("止められた")
+
+		return 1
+	}
 	if failed > 0 {
 		c.p.Fail(fmt.Sprintf("%d 個の検査で落ちた", failed))
 

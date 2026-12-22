@@ -33,7 +33,7 @@ var (
 const staleShown = 5
 
 func (b *builder) smokeFiles(ctx context.Context, js, wasm, target string) int {
-	return b.stages([]stage{
+	return b.stages(ctx, []stage{
 		{title: "成果物がある（" + wasm + "・" + js + "）", do: func() error {
 			for _, f := range []string{wasm, js} {
 				if st, err := os.Stat(b.abs(f)); err != nil || !st.Mode().IsRegular() {

@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 type Call struct {
@@ -47,10 +49,27 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
-// make から受け継いだ環境はそのまま渡す（GOFLAGS・GOPATH などは手元の go の設定として効かせる）
+// 取り消してから、子が後片付けを終えるのを待つ長さ。過ぎたら子を SIGKILL で止めて戻る
+const waitDelay = 10 * time.Second
+
+// make から受け継いだ環境はそのまま渡す（GOFLAGS・GOPATH などは手元の go の設定として効かせる）。
+// 子は道具と同じプロセスグループで起こし、端末の Ctrl-C などはこれまでどおり子にも届かせる。
+// 道具だけにシグナルが来て ctx が取り消されたときは、子に SIGINT を送る。go は SIGINT なら
+// 作業場所（$TMPDIR/go-build*）を消してから終わるが、SIGTERM では消さずに終わるため。
+// ただし go は SIGINT を test バイナリや compile に伝えず終わるのを待つので、それらが waitDelay の
+// うちに終わらなければ go は SIGKILL され、作業場所（go-build*・test バイナリ）は残る。
+// gomu はシグナルを扱わず自分の子へ伝えないので、SIGINT で gomu が終わると、
+// gomu の中の go test は孤児になって走り切るまで残りうる。孤児は一時の場所の下の TMPDIR を使い続けるので、
+// 後片付けが「一時の場所を消せない」で落ちたり、消したあとにファイルが残ったりしうる
 func New(environ []string, stdout, stderr io.Writer) Func {
+	return newFunc(environ, stdout, stderr, waitDelay)
+}
+
+func newFunc(environ []string, stdout, stderr io.Writer, delay time.Duration) Func {
 	return func(ctx context.Context, c Call) (string, error) {
 		cmd := exec.CommandContext(ctx, c.Name, c.Args...)
+		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+		cmd.WaitDelay = delay
 		cmd.Dir = c.Dir
 		// nil のままだと親の環境をそのまま使うので、空でも空のまま渡す
 		cmd.Env = append([]string{}, slices.Concat(environ, c.Env)...)
@@ -139,4 +158,19 @@ func CheckVersion(ctx context.Context, run Func, dir, bin string, p Probe) error
 // 「a\nb\n」のような出力の末尾の改行だけを落とす（シェルの $(...) と同じ）
 func TrimOutput(s string) string {
 	return strings.TrimRight(s, "\n")
+}
+
+// git は hook に GIT_DIR・GIT_INDEX_FILE などを渡す。引き継ぐと流す場所でなくそのリポジトリを読み書きし、
+// GIT_DIR だけがあると今いるディレクトリを最上位と取り違えるので外す。どれが効くかは git の版で増えるので
+// GIT_ で始まるものはすべて外す。親の環境をそのまま渡さないよう、空でも nil にしない
+// （[exec.Cmd] の Env は nil なら親の環境を使う）
+func WithoutGitEnv(environ []string) []string {
+	env := []string{}
+	for _, kv := range environ {
+		if !strings.HasPrefix(kv, "GIT_") {
+			env = append(env, kv)
+		}
+	}
+
+	return env
 }

@@ -18,6 +18,8 @@ make web-e2e        # WASM と配信用のビルドを作り直し、本物の�
 make web-mutation   # web のミューテーションテスト（Stryker。全体で数分）
 make web-mutation-diff MUTATION_BASE=main  # main との分かれ目からのコミット済みの差分の src だけを流す（テスト・設定・apps/web/scripts・Makefile・CI を変えたら全体。コミットしていない変更は見ない）
 make lint go-build test  # Go の検査とテスト（lint・test は packages/core と tools/。中身は tools/cmd/gocheck）
+make mutation       # Go のミューテーションテスト（gomu。packages/core と tools/ の全体。中身は tools/cmd/mutation）
+make mutation-diff MUTATION_BASE=main  # main からの差分のファイルと、テストか testdata を変えたパッケージだけを流す（門から外れるファイルが増えたら落とす）
 make wasm smoke     # TinyGo の WASM を bin/wasm に作り、入口を Node で確かめる（中身は tools/cmd/wasmtool）
 make wasm-std smoke-std  # 標準の Go で bin/core-std.wasm を作り、入口を Node で確かめる
 make clean          # WASM の成果物を消す（空になった置き場所も。web の置き場所は make clean WASM_DIR=apps/web/public/wasm）

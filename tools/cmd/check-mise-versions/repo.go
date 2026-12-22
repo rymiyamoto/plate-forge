@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 )
 
 // 検査が読むリポジトリ。tool-pin.sh を呼ぶところをテストで差し替えられるよう関数で持つ
@@ -37,15 +39,15 @@ func (r *repo) exists(name string) bool {
 var errNotWorkTree = errors.New("git の作業ツリーの中で動かす")
 
 // go -C tools run で呼ぶと tools/ で動くので、最上位は git に聞く
-func openRepo(ctx context.Context, dir string, command commander) (*repo, error) {
-	top, err := command(ctx, dir, "git", "rev-parse", "--show-toplevel")
+func openRepo(ctx context.Context, dir string, run commander) (*repo, error) {
+	top, err := run(ctx, dir, "git", "rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errNotWorkTree, err)
 	}
 	root := strings.TrimSuffix(top, "\n")
 	// 改行を含む名前も 1 つのファイルとして読むよう -z で区切る。core.quotePath を切らないと
 	// 日本語などの名前が "\346..." と引用されて名前で比べられない
-	list, err := command(ctx, root, "git", "-c", "core.quotePath=false", "ls-files", "-z")
+	list, err := run(ctx, root, "git", "-c", "core.quotePath=false", "ls-files", "-z")
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files を流せない: %w", err)
 	}
@@ -61,7 +63,7 @@ func openRepo(ctx context.Context, dir string, command commander) (*repo, error)
 		files: files,
 		// URL の形の決まりを 1 か所に保つため、mise.lock の中身は CI が道具を入れるときと同じ tool-pin.sh で確かめる
 		pin: func(args ...string) (string, error) {
-			return command(ctx, root, "sh", append([]string{".github/scripts/tool-pin.sh"}, args...)...)
+			return run(ctx, root, "sh", append([]string{".github/scripts/tool-pin.sh"}, args...)...)
 		},
 	}, nil
 }
@@ -85,11 +87,9 @@ func (e *commandError) Unwrap() error { return e.err }
 // git と tool-pin.sh を起こすところ。テストでは偽物に差し替えて、変異ごとに数百のプロセスを起こさないようにする
 type commander func(ctx context.Context, dir, name string, args ...string) (string, error)
 
-// git は hook に GIT_DIR・GIT_INDEX_FILE などを渡す。引き継ぐと dir でなくそのリポジトリを読み書きし、
-// GIT_DIR だけがあると今いるディレクトリを最上位と取り違えるので外す。どれが効くかは git の版で増えるので
-// GIT_ で始まるものはすべて外す
+// hook から渡る GIT_DIR などを引き継ぐと dir でなくそのリポジトリを読むので外す
 func newCommander(environ []string) commander {
-	env := withoutGitEnv(environ)
+	env := command.WithoutGitEnv(environ)
 
 	return func(ctx context.Context, dir, name string, args ...string) (string, error) {
 		var stdout, stderr bytes.Buffer
@@ -107,16 +107,4 @@ func newCommander(environ []string) commander {
 
 		return stdout.String(), nil
 	}
-}
-
-// 親の環境をそのまま渡さないよう、空でも nil にしない（[exec.Cmd] の Env は nil なら親の環境を使う）
-func withoutGitEnv(environ []string) []string {
-	env := []string{}
-	for _, kv := range environ {
-		if !strings.HasPrefix(kv, "GIT_") {
-			env = append(env, kv)
-		}
-	}
-
-	return env
 }

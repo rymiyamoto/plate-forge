@@ -28,22 +28,33 @@ const (
 	filePerm = 0o666
 )
 
-// 手前の結果を使うので、落ちたらそこで止める
+// 手前の結果を使うので、落ちたらそこで止める。止められたら、手順が通っていても落ちたことにする
 type stage struct {
 	title string
 	do    func() error
 }
 
-func (b *builder) stages(all []stage, success string) int {
+func (b *builder) stages(ctx context.Context, all []stage, success string) int {
 	progress := b.p.Steps(len(all))
 	for _, s := range all {
+		if ctx.Err() != nil {
+			break
+		}
 		if err := s.do(); err != nil {
 			progress.Report(s.title, []string{err.Error()})
+			if ctx.Err() != nil {
+				break
+			}
 			b.p.Fail("途中で止めた")
 
 			return 1
 		}
 		progress.Report(s.title, nil)
+	}
+	if ctx.Err() != nil {
+		b.p.Fail("止められた")
+
+		return 1
 	}
 	b.p.Succeed(success)
 
@@ -57,7 +68,7 @@ func (b *builder) abs(rel string) string { return filepath.Join(b.root, filepath
 func (b *builder) build(ctx context.Context, o options) int {
 	var js string
 
-	return b.stages([]stage{
+	return b.stages(ctx, []stage{
 		{title: "置き場所にシンボリックリンクが無い（" + o.dir + "）", do: func() error { return b.noLink(o.dir) }},
 		{title: "TinyGo の wasm_exec.js を探す", do: func() error {
 			out, err := b.command(ctx, command.Call{Dir: b.root, Name: b.tool, Args: []string{"env", "TINYGOROOT"}})
@@ -92,7 +103,7 @@ func (b *builder) build(ctx context.Context, o options) int {
 func (b *builder) buildStd(ctx context.Context, _ options) int {
 	var js string
 
-	return b.stages([]stage{
+	return b.stages(ctx, []stage{
 		{title: "置き場所にシンボリックリンクが無い（" + binDir + "）", do: func() error { return b.noLink(binDir) }},
 		{title: "Go の wasm_exec.js を探す", do: func() error {
 			out, err := b.command(ctx, command.Call{Dir: b.abs(coreDir), Name: b.tool, Args: []string{"env", "GOROOT"}})

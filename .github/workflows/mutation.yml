@@ -6,6 +6,8 @@ on:
     types: [opened, synchronize, reopened, labeled, unlabeled]
     paths:
       - 'packages/core/**'
+      # 門の道具（tools/cmd/mutation）も、tools/ の Go も門に掛けるので見る
+      - 'tools/**'
       - 'Makefile'
       # 外すファイルを変えると門に掛かるファイルが変わるので、packages/core の外の .gomuignore も見る
       - '.gomuignore'
@@ -37,8 +39,8 @@ jobs:
       ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
       github.event.label.name == 'mutation-ignore-reviewed')
     runs-on: ubuntu-latest
-    # packages/core 直下のテストを変えると packages/core 全体を流すので、full と同じだけ取る
-    timeout-minutes: 30
+    # .gomuignore を変えると packages/core と tools/ の全体を流すので、full と同じだけ取る
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -71,7 +73,8 @@ jobs:
     name: gomu (all files)
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # packages/core と tools/ の 2 つのモジュールの全体を流すので余裕を取る（diff も .gomuignore を変えると同じだけ流す）
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
         with:

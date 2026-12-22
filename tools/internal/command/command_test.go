@@ -4,9 +4,16 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 )
@@ -97,6 +104,89 @@ func TestErrorUnwrap(t *testing.T) {
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
 		t.Errorf("err = %v, want exec.ExitError を包む", err)
 	}
+}
+
+// 取り消したら子に SIGINT を送り、子が終わらなくても待つ長さを過ぎたら SIGKILL で止めて戻る
+func TestNewCancel(t *testing.T) {
+	t.Parallel()
+	// 親が SIGINT を無視したまま起こされると、子も無視を引き継ぐので確かめられない
+	if signal.Ignored(os.Interrupt) {
+		t.Skip("SIGINT を無視する環境で起こされた")
+	}
+	tests := []struct {
+		name   string
+		script string
+		// 取り消してから SIGKILL するまで待つ長さ
+		delay time.Duration
+		want  syscall.Signal
+		// 待つ長さを過ぎてから戻ることを求める
+		waits bool
+	}{
+		// 負荷の高い CI でも待つ長さに届かないよう、待つ長さを十分に長くとる
+		{name: "SIGINT で終わる", script: `echo > "$1"; exec sleep 60`, delay: 5 * time.Second, want: syscall.SIGINT},
+		{
+			name: "SIGINT を無視する子は待つ長さで止める", script: `trap '' INT; sleep 60 & echo $! > "$1"; wait`,
+			delay: 300 * time.Millisecond, want: syscall.SIGKILL, waits: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan error, 1)
+			go func() {
+				_, err := command.NewWithWaitDelay([]string{"PATH=/usr/bin:/bin"}, nil, nil, tt.delay)(ctx, command.Call{
+					Name: "sh", Args: []string{"-c", tt.script, "sh", filepath.Join(dir, "started")},
+				})
+				done <- err
+			}()
+			// 無視したままの sleep は sh を止めても残るので片付ける
+			if pid := waitStarted(t, dir); pid > 0 {
+				t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+			}
+			start := time.Now()
+			cancel()
+			select {
+			case err := <-done:
+				elapsed := time.Since(start)
+				var exitErr *exec.ExitError
+				if !errors.As(err, &exitErr) {
+					t.Fatalf("err = %v, want exec.ExitError", err)
+				}
+				if ws, ok := exitErr.Sys().(syscall.WaitStatus); !ok || ws.Signal() != tt.want {
+					t.Errorf("err = %v, want %v で止まる", err, tt.want)
+				}
+				if waited := elapsed >= tt.delay; waited != tt.waits {
+					t.Errorf("%v で戻った, want 待つ長さ %v を過ぎてから戻るのは %v", elapsed, tt.delay, tt.waits)
+				}
+			case <-time.After(tt.delay + 5*time.Second):
+				t.Fatal("取り消しても戻らない")
+			}
+		})
+	}
+}
+
+// 子が書いたファイルを待つ。中身が PID なら返し、空なら 0 を返す
+func waitStarted(t *testing.T, dir string) int {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	for range 500 {
+		b, err := root.ReadFile("started")
+		if s := strings.TrimSpace(string(b)); err == nil && (len(b) > 0 && b[len(b)-1] == '\n') {
+			pid, _ := strconv.Atoi(s)
+
+			return pid
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("子が動き出さない")
+
+	return 0
 }
 
 var errLook = errors.New("not found")
@@ -277,5 +367,31 @@ func TestProbeArgs(t *testing.T) {
 		if got := strings.Join(tt.probe.Args, " "); got != tt.want {
 			t.Errorf("%s の引数 = %q, want %q", tt.name, got, tt.want)
 		}
+	}
+}
+
+func TestWithoutGitEnv(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		environ []string
+		want    []string
+	}{
+		{name: "nil", environ: nil, want: []string{}},
+		{name: "GIT_ だけ", environ: []string{"GIT_DIR=/x", "GIT_=y"}, want: []string{}},
+		{
+			name:    "GIT_ で始まらないものは残す",
+			environ: []string{"PATH=/bin", "GIT_INDEX_FILE=/i", "GIT=1", "XGIT_DIR=1", "git_dir=1", "GIT_PREFIX=a/"},
+			want:    []string{"PATH=/bin", "GIT=1", "XGIT_DIR=1", "git_dir=1"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := command.WithoutGitEnv(tt.environ)
+			if got == nil || !slices.Equal(got, tt.want) {
+				t.Errorf("WithoutGitEnv(%q) = %#v, want %q", tt.environ, got, tt.want)
+			}
+		})
 	}
 }
