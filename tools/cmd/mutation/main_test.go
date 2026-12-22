@@ -472,6 +472,37 @@ func TestCanceled(t *testing.T) {
 	}
 }
 
+func TestVerdict(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		canceled bool
+		passed   bool
+		wantCode int
+		wantOut  string
+	}{
+		{name: "通った", passed: true},
+		{name: "落ちた", wantCode: 1},
+		{name: "手順の途中で止められた", canceled: true, wantCode: 1, wantOut: "NG 止められた\n"},
+		{name: "門を通ったあと後片付けの間に止められた", canceled: true, passed: true, wantCode: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tt.canceled {
+				cancel()
+			}
+			var out bytes.Buffer
+			code := verdict(ctx, ui.New(&out, &out, false), tt.passed)
+			if code != tt.wantCode || out.String() != tt.wantOut {
+				t.Errorf("verdict(%v) = %d, %q, want %d, %q", tt.passed, code, out.String(), tt.wantCode, tt.wantOut)
+			}
+		})
+	}
+}
+
 // /dev/null は文字デバイスなので端末として扱われる。端末でないほうの一時ファイルに書かれたものを見る
 func TestCLI(t *testing.T) {
 	t.Parallel()

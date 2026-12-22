@@ -111,10 +111,18 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, out, usage i
 	if err != nil {
 		return fail(ctx, p, err.Error())
 	}
-	passed := r.withTemp(ctx, do)
-	// 手順の途中で止められると、どこで止まっても落ちたことにする
+
+	return verdict(ctx, p, r.withTemp(ctx, do))
+}
+
+// 手順の途中で止められると、どこで止まっても落ちたことにする。
+// 門を通ったと出したあと、後片付けの間に止められたときは、相反する「止められた」は出さずに 1 にする
+// （後片付けで落ちたならその理由は withTemp が出している）
+func verdict(ctx context.Context, p *ui.Printer, passed bool) int {
 	if ctx.Err() != nil {
-		p.Fail("止められた")
+		if !passed {
+			p.Fail("止められた")
+		}
 
 		return 1
 	}
