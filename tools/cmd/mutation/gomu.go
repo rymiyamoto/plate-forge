@@ -53,7 +53,8 @@ func (r *runner) installGomu(ctx context.Context) []string {
 	return nil
 }
 
-// テストが落ちたままだと、gomu はどの変異も killed と数えて門を通すので、先に流して止める
+// テストが落ちたままだと、gomu はどの変異も killed と数えて門を通すので、先に流して止める。
+// ここは GO で渡した go で流すが、gomu の中の go は PATH のものになる（gomuEnv）
 func (r *runner) testModules(ctx context.Context) []string {
 	var problems []string
 	for _, m := range modules() {
@@ -72,6 +73,10 @@ func (r *runner) abs(rel string) string { return filepath.Join(r.root, filepath.
 
 // gomu はこの環境のまま中の go test を流すので、先に流す go test と --dry-run にも同じものを渡して
 // 通り方と対象を揃える。
+//
+// 揃うのは環境だけで、gomu は中の go build・go test を PATH の go で起こすので、GO に PATH と違う go を
+// 渡すと先に流すテストと go が揃わない。そのときビルドできない変異は not viable と数えられ、
+// 門を誤って通すことはない。
 //
 // gomu の中の git が ASCII 以外のファイル名を引用符で囲むと、gomu が Go のファイルと見なさずに
 // 黙って飛ばすので core.quotePath を切る（GIT_ で始まるものは外して渡すので、ここで決めたものだけが効く）
