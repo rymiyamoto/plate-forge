@@ -1,6 +1,7 @@
 package mesh
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/mesh/internal/earcut"
@@ -38,13 +39,24 @@ func triangulate(p outline.Polygon) ([]triangle, error) {
 // 三角形の辺から向かい合うものを消すと、多角形の輪がちょうど残るか。反時計回りの三角形でこれが成り立てば
 // 抜けも重なりもなく、面積も多角形と一致する（面積だけを比べると、抜けと重なりが同じ大きさのときに見落とす）
 func covers(tris []triangle, p outline.Polygon) bool {
-	type edge struct{ from, to outline.GridPoint }
-	left := map[edge]int{}
+	// 向きを from < to に揃え、逆向きは n の符号で表す。map で数えると、点が数万のとき TinyGo では GC に何秒もかかる
+	type edge struct {
+		from, to outline.GridPoint
+		n        int
+	}
+	total := len(tris)*len(triangle{}) + len(p.Outer)
+	for _, h := range p.Holes {
+		total += len(h)
+	}
+	edges := make([]edge, 0, total)
 	add := func(ring []outline.GridPoint, n int) {
 		for i, a := range ring {
 			b := ring[(i+1)%len(ring)]
-			left[edge{from: a, to: b}] += n
-			left[edge{from: b, to: a}] -= n
+			if comparePoints(a, b) < 0 {
+				edges = append(edges, edge{from: a, to: b, n: n})
+			} else {
+				edges = append(edges, edge{from: b, to: a, n: -n})
+			}
 		}
 	}
 	for _, t := range tris {
@@ -54,10 +66,15 @@ func covers(tris []triangle, p outline.Polygon) bool {
 	for _, h := range p.Holes {
 		add(h, -1)
 	}
-	for _, n := range left {
-		if n != 0 {
+	slices.SortFunc(edges, func(e, f edge) int {
+		return cmp.Or(comparePoints(e.from, f.from), comparePoints(e.to, f.to))
+	})
+	left := 0
+	for i, e := range edges {
+		if i > 0 && (e.from != edges[i-1].from || e.to != edges[i-1].to) && left != 0 {
 			return false
 		}
+		left += e.n
 	}
-	return true
+	return left == 0
 }

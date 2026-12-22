@@ -100,16 +100,20 @@ func nearestBoundary(edges []edge, active []int) int {
 
 // edges は from の順に並んでいるので、輪は左端の点から、外側のものほど先に見つかる
 func trace(edges []edge) Region {
-	leaving := map[GridPoint][]int{}
+	// 境の辺の番号を、出る点の順に並べたもの。map にすると、点が数万のとき TinyGo では GC に何秒もかかる
+	leaving := make([]int, 0, len(edges))
+	const unseen = -1
+	polygonOf := make([]int, len(edges))
 	for i, e := range edges {
+		polygonOf[i] = unseen
 		if e.boundary {
-			leaving[e.start()] = append(leaving[e.start()], i)
+			leaving = append(leaving, i)
 		}
 	}
+	slices.SortFunc(leaving, func(i, j int) int { return edges[i].start().compare(edges[j].start()) })
 	var region Region
-	polygonOf := map[int]int{}
 	for i, e := range edges {
-		if _, seen := polygonOf[i]; seen || !e.boundary {
+		if polygonOf[i] != unseen || !e.boundary {
 			continue
 		}
 		members := loop(edges, leaving, i)
@@ -132,16 +136,25 @@ func trace(edges []edge) Region {
 	return region
 }
 
-func loop(edges []edge, leaving map[GridPoint][]int, first int) []int {
+func loop(edges []edge, leaving []int, first int) []int {
 	members := []int{first}
 	for {
 		last := members[len(members)-1]
-		next := follow(edges, last, leaving[edges[last].end()])
+		next := follow(edges, last, leavingAt(edges, leaving, edges[last].end()))
 		if next == first {
 			return members
 		}
 		members = append(members, next)
 	}
+}
+
+func leavingAt(edges []edge, leaving []int, p GridPoint) []int {
+	first, _ := slices.BinarySearchFunc(leaving, p, func(i int, p GridPoint) int { return edges[i].start().compare(p) })
+	last := first
+	for last < len(leaving) && edges[leaving[last]].start() == p {
+		last++
+	}
+	return leaving[first:last]
 }
 
 // 点で触れるところでは、内側がつながっているほうへ進む（来た向きから時計回りに見て最初の辺を選ぶ）

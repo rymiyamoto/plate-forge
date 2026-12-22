@@ -155,6 +155,8 @@ func TestCovers(t *testing.T) {
 		{name: "hole takes one triangle", tris: [][3]grid{{a, c, d}}, polygon: framed, want: true},
 		{name: "gap", tris: [][3]grid{{a, b, c}}, polygon: square},
 		{name: "overlap", tris: [][3]grid{{a, b, c}, {a, c, d}, {a, b, c}}, polygon: square},
+		// 左の端が同じ辺どうしで、向きが打ち消し合って見える
+		{name: "nothing covers a zigzag", polygon: outline.Polygon{Outer: ring(0, 0, 4, 0, 2, 1, 4, 4)}},
 		// 抜けと重なりが同じ大きさで、面積だけは合う
 		{name: "same area but overlapping", tris: [][3]grid{{a, b, c}, {a, b, c}}, polygon: square},
 		// 対角線の途中の点が片側にだけある（T 字接合）
