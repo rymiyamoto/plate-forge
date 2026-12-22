@@ -472,32 +472,47 @@ func TestCanceled(t *testing.T) {
 	}
 }
 
-func TestVerdict(t *testing.T) {
+// 止められるのは手順の途中か、手順のあとの後片付けの間
+func TestRunSteps(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name     string
-		canceled bool
-		passed   bool
-		wantCode int
-		wantOut  string
+		name string
+		// 手順が通ったか
+		passed bool
+		// 手順の途中で止められたか・後片付けの間に止められたか
+		canceledInStep, canceledInCleanup bool
+		wantCode                          int
+		wantOut                           string
 	}{
 		{name: "通った", passed: true},
 		{name: "落ちた", wantCode: 1},
-		{name: "手順の途中で止められた", canceled: true, wantCode: 1, wantOut: "NG 止められた\n"},
-		{name: "門を通ったあと後片付けの間に止められた", canceled: true, passed: true, wantCode: 1},
+		{name: "手順の途中で止められた", canceledInStep: true, wantCode: 1, wantOut: "NG 止められた\n"},
+		{name: "門を通ったあと後片付けの間に止められた", passed: true, canceledInCleanup: true, wantCode: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			r, out := newFixture(t, nil, nil).runner()
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			if tt.canceled {
-				cancel()
+			tmp := filepath.Join(t.TempDir(), "tmp")
+			r.mkdir = func(string, string) (string, error) { return tmp, os.Mkdir(tmp, 0o700) }
+			r.removeAll = func(p string) error {
+				if tt.canceledInCleanup {
+					cancel()
+				}
+
+				return os.RemoveAll(p)
 			}
-			var out bytes.Buffer
-			code := verdict(ctx, ui.New(&out, &out, false), tt.passed)
+			code := r.runSteps(ctx, func(*runner, context.Context) bool {
+				if tt.canceledInStep {
+					cancel()
+				}
+
+				return tt.passed
+			})
 			if code != tt.wantCode || out.String() != tt.wantOut {
-				t.Errorf("verdict(%v) = %d, %q, want %d, %q", tt.passed, code, out.String(), tt.wantCode, tt.wantOut)
+				t.Errorf("runSteps() = %d, %q, want %d, %q", code, out.String(), tt.wantCode, tt.wantOut)
 			}
 		})
 	}
