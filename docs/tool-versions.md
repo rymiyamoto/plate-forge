@@ -6,7 +6,7 @@
   - TinyGo: docs/tech-selection.md の「実装時の注意」の版、docs/setup.md の「必要なもの」とその下の行の版、ほかに版を書いたコメント（`git grep -n 'TinyGo 0\.'` で探す。packages/core/cmd/wasm/main.go の recover のように、版で挙動が変わり得るものは確かめ直す）。mise.lock の TinyGo の checksum は、TinyGo が checksum を公開していないので mise のサービス（`checksum_source = "mise-versions"`）から来る。`gh api repos/tinygo-org/tinygo/releases/tags/v<版> --jq '.assets[] | "\(.name) \(.digest)"'` で GitHub のリリースの digest を出し、mise.lock の 4 つの checksum と手で照らす
   - golangci-lint: docs/setup.md の「必要なもの」と docs/development.md の `make lint` の行の版。系列が変わるなら Makefile の `GOLANGCI_LINT_MINOR` と `.golangci.yml`
   - Go: mise.toml の `go` は 1.27 のように系列で書く。パッチの版は手元が mise.lock、CI（TinyGo の job）はその時点の最新の 1.27.x。ほかの job は packages/core/go.mod の版で動かす（tools/go.mod の go 行も同じ版にする）
-  - Node.js: パッチの版は手元が mise.lock、CI はその時点の最新
+  - Node.js: `.node-version` は 26 のように系列で書く（Go と同じく、パッチの版まで書くと mise.lock と合わず tool-pin.sh が落とす）。パッチの版は手元が mise.lock、CI はその時点の最新
   - lefthook: lefthook.yml の `min_version`（ずれると `Verify mise pins` が落とす）と docs/setup.md の「必要なもの」の版。CI では入れないが、`Verify mise pins` が mise.toml のすべての道具を tool-pin.sh に通すので、tool-pin.sh の case は要る
 - CI でも mise の版で入れる道具を足すときは、tool-pin.sh の case に backend と URL の形を足す
 - gomu は tools/cmd/mutation/gomu.go の `gomuPackage`（@v0.3.0）と sum.golang.org で版と中身が決まるので mise では扱わない
