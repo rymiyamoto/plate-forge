@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -16,6 +16,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { execIn, gitIn, linkProblem, removeEmptyDirs, withoutGitEnv } from "../scripts/sys.ts";
+import { childTestTimeout, runChild } from "./child.ts";
 
 let root: string;
 
@@ -169,13 +170,17 @@ describe(execIn, () => {
     ]);
   });
 
-  it("子の出力は取り込まずに、そのまま自分の標準出力・標準エラーに流す", () => {
-    const sys = new URL("../scripts/sys.ts", import.meta.url).href;
-    const child = `process.stdout.write("out"); process.stderr.write("err")`;
-    const code = `import(${JSON.stringify(sys)}).then((m) => m.execIn(".")([process.execPath, "-e", ${JSON.stringify(child)}], {}))`;
-    const r = spawnSync(process.execPath, ["-e", code], { cwd: root, encoding: "utf8" });
-    expect({ out: r.stdout, err: r.stderr }).toStrictEqual({ out: "out", err: "err" });
-  });
+  it(
+    "子の出力は取り込まずに、そのまま自分の標準出力・標準エラーに流す",
+    () => {
+      const sys = new URL("../scripts/sys.ts", import.meta.url).href;
+      const child = `process.stdout.write("out"); process.stderr.write("err")`;
+      const code = `import(${JSON.stringify(sys)}).then((m) => m.execIn(".")([process.execPath, "-e", ${JSON.stringify(child)}], {}))`;
+      const r = runChild(process.execPath, ["-e", code], { cwd: root });
+      expect({ out: r.stdout, err: r.stderr }).toStrictEqual({ out: "out", err: "err" });
+    },
+    childTestTimeout,
+  );
 
   it("見つからないコマンドはそう返す", () => {
     expect(execIn(root)(["./no-such-command"], {})).toStrictEqual({

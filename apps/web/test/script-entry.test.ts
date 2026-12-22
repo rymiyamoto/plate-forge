@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import type { readFileSync } from "node:fs";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Env } from "../scripts/ui.ts";
+import { childTestTimeout, runChild } from "./child.ts";
 
 // make から呼ぶ入口として、別のプロセスで流したときの終了コードと出力を確かめる。
 // 標準出力・標準エラーはパイプなので、色と絵文字を外した形になる
@@ -109,11 +109,19 @@ async function load(name: Name, argv: string[], extraEnv: Env = {}) {
 }
 
 describe("スクリプトの入口", () => {
-  it.each(cases)("$name なら $status で終わる", ({ args, status, out, err }) => {
-    const [name = "", ...rest] = args;
-    const r = spawnSync(process.execPath, [script(name), ...rest], { cwd, encoding: "utf8", env });
-    expect({ status: r.status, out: r.stdout, err: r.stderr }).toStrictEqual({ status, out, err });
-  });
+  it.each(cases)(
+    "$name なら $status で終わる",
+    ({ args, status, out, err }) => {
+      const [name = "", ...rest] = args;
+      const r = runChild(process.execPath, [script(name), ...rest], { cwd, env });
+      expect({ status: r.status, out: r.stdout, err: r.stderr }).toStrictEqual({
+        status,
+        out,
+        err,
+      });
+    },
+    childTestTimeout,
+  );
 
   it.each(cases)(
     "同じプロセスで読み込んでも、$name なら $status で終わる",

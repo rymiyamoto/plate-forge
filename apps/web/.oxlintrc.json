@@ -81,6 +81,7 @@
       "files": [
         "scripts/**",
         "test/check-tsconfig.test.ts",
+        "test/child.ts",
         "test/dev-install.test.ts",
         "test/mutation-per-file.test.ts",
         "test/repo-root.ts",
