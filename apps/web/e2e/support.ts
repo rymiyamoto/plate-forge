@@ -21,17 +21,19 @@ export const warningTexts = {
   exceedsBed: "プレートが A1 mini のベッド（180 mm）より大きいです",
   baseTooThin: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです",
   baseTooThick: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです",
+  strokeOnly: "線だけの図形は省きました。線をアウトライン化して（塗りのパスにして）ください",
 } as const;
 
 export const staleNote = "前の入力の結果を表示しています";
 
-// 土台だけを作る段階なので、パーツはフィラメント 1 の 1 つ
-export function previewName(p: Plate): string {
-  return `プレートのプレビュー（フィラメント 1: ${p.widthMm} × ${p.heightMm} × ${p.baseMm} mm）`;
+// ロゴの大きさ（mm）。例 "150 × 75 × 1.6"
+export function previewName(p: Plate, logo?: string): string {
+  const plate = `土台・フィラメント 1: ${p.widthMm} × ${p.heightMm} × ${p.baseMm} mm`;
+  return `プレートのプレビュー（${plate}${logo ? `、ロゴ・フィラメント 2: ${logo} mm` : ""}）`;
 }
 
-export function stalePreviewName(p: Plate): string {
-  return `${previewName(p)}（前の入力の結果）`;
+export function stalePreviewName(p: Plate, logo?: string): string {
+  return `${previewName(p, logo)}（前の入力の結果）`;
 }
 
 export function field(page: Page, key: keyof typeof fieldLabels): Locator {
@@ -43,9 +45,13 @@ export function preview(page: Page): Locator {
 }
 
 // 版の数字は見ず、読み込み中の表示が版に置き換わったことを見る
-export async function expectReady(page: Page, plate: Plate = defaultPlate): Promise<void> {
+export async function expectReady(
+  page: Page,
+  plate: Plate = defaultPlate,
+  logo?: string,
+): Promise<void> {
   await expect(page.getByText(/core \d+\.\d+\.\d+/u)).toBeVisible();
-  await expect(preview(page)).toHaveAccessibleName(previewName(plate));
+  await expect(preview(page)).toHaveAccessibleName(previewName(plate, logo));
   await expect(page.getByRole("alert")).toHaveCount(0);
 }
 
