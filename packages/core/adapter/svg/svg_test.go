@@ -84,6 +84,10 @@ func TestParseRings(t *testing.T) {
 			[]outline.Ring{ring(0, 0, 10, 0, 10, 10)},
 		},
 		{"flat cubic", path("M0 0C0 0 9 0 9 0V9"), []outline.Ring{ring(0, 0, 9, 0, 9, 9)}},
+		{"thin shapes are kept", path("M0 0H100V.001H0ZM0 5L50 5.0001 100 5"), []outline.Ring{
+			ring(0, 0, 100, 0, 100, .001, 0, .001), ring(0, 5, 50, 5.0001, 100, 5),
+		}},
+		{"figure eight is kept", path("M0 0L10 10V0L0 10Z"), []outline.Ring{ring(0, 0, 10, 10, 10, 0, 0, 10)}},
 		{"rect", wrap(`<rect x="1" y="2" width="10" height="10"/>`), []outline.Ring{square}},
 		{
 			"rect with one zero radius",
@@ -166,6 +170,39 @@ func TestParseTransform(t *testing.T) {
 					t.Fatal(where, err)
 				}
 				checkRings(t, rings(got), []outline.Ring{tt.want})
+			}
+		})
+	}
+}
+
+// 面積のない図形は、線だけの図形として扱う
+func TestParseStraight(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		in   string
+	}{
+		{"horizontal", `<path stroke="red" d="M0 10H50H100"/>`},
+		{"back and forth", `<path stroke="red" d="M0 0H5H0H5Z"/>`},
+		{"starting in the middle", `<path stroke="red" d="M5 5L0 0 10 10 3 3"/>`},
+		{"polyline", `<polyline stroke="red" points="0 0 1 3 2 6 3 9"/>`},
+		{"rounded polyline", `<polyline stroke="red" points="0 0 .1 .3 .2 .6 .7 2.1"/>`},
+		{"rotated", `<path stroke="red" transform="rotate(33) scale(1.7)" d="M1 1H5H9H2"/>`},
+		{"rotated far from the origin", `<path stroke="red" transform="translate(1e8 1e8) rotate(33)" d="M1 1H5H9H2"/>`},
+		{"collapsed circle", `<circle stroke="red" cx="50" cy="50" r="9" transform="scale(1,0)"/>`},
+		{"collapsed rotated circle", `<circle stroke="red" cx="5" cy="5" r="9" transform="rotate(33) scale(1,0)"/>`},
+		{"point", `<circle stroke="red" cx="5" cy="5" r="9" transform="scale(0)"/>`},
+		{"straight curve", `<path stroke="red" d="M0 0C-9-9 30 30 20 20"/>`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(wrap(tt.in)))
+			if !errors.Is(err, svg.ErrNoShapes) || len(got.Fills) > 0 {
+				t.Errorf("fills = %v, err = %v, want ErrNoShapes", got.Fills, err)
+			}
+			if want := []string{svg.WarnStrokeOnly}; !slices.Equal(got.Warnings, want) {
+				t.Errorf("Warnings = %v, want %v", got.Warnings, want)
 			}
 		})
 	}

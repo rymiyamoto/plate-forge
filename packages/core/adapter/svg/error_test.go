@@ -401,6 +401,8 @@ func TestParseExtremeNumbers(t *testing.T) {
 		"M0 0C1e-320 1e-320 0 1e-320 1e-320 0V1e-320",
 		"M1e9 1e9C-1e9-1e9 1e9-1e9-1e9 1e9Z",
 		"M0 0C0 0 0 0 0 0C0 0 0 0 0 0Z",
+		"M0 0C5e-324 0 1e-323 0 1.5e-323 0V5e-324H0",
+		"M0 0C0 5e-324 5e-324 1e-323 5e-324 1.5e-323H0",
 	} {
 		got, err := svg.Parse([]byte(path(d)))
 		if err != nil && !errors.Is(err, svg.ErrNoShapes) {

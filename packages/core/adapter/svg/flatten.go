@@ -40,13 +40,44 @@ func (b *bounds) addSubpath(s subpath) {
 	}
 }
 
-func (b *bounds) tolerance() float64 {
-	return max(b.MaxX-b.MinX, b.MaxY-b.MinY) * flatness
+type precision struct {
+	// 折れ線と曲線のずれの上限
+	tolerance float64
+	// これより細い輪は線とみなす
+	thin float64
 }
 
-// 面積を持ちえないもの（違う点が 3 つに満たない）は nil
-func (s subpath) ring(tolerance float64, points *budget) (outline.Ring, error) {
-	const triangle = 3
+func (b *bounds) precision() precision {
+	const (
+		// 長辺を 170 mm にしても 1e-6 mm に満たず、刷れる図形を消すことはない
+		thinRatio = 1e-9
+		// 原点から遠い図形では座標の丸め（float64 で 1.1e-16 倍）が上の幅を超える。変換を重ねたぶんの余裕を見る
+		rounding = 1e-14
+	)
+	size := max(b.MaxX-b.MinX, b.MaxY-b.MinY)
+	far := max(math.Abs(b.MinX), math.Abs(b.MaxX), math.Abs(b.MinY), math.Abs(b.MaxY))
+	return precision{tolerance: size * flatness, thin: max(size*thinRatio, far*rounding)}
+}
+
+// すべての点が 1 本の直線に乗る輪か。符号付き面積は 8 の字でも 0 になるので使わない
+func (p precision) straight(ring outline.Ring) bool {
+	a, b := ring[0], ring[0]
+	length := 0.0
+	for _, q := range ring {
+		if d := math.Hypot(q.X-a.X, q.Y-a.Y); d > length {
+			b, length = q, d
+		}
+	}
+	for _, q := range ring {
+		if math.Abs((b.X-a.X)*(q.Y-a.Y)-(b.Y-a.Y)*(q.X-a.X)) > p.thin*length {
+			return false
+		}
+	}
+	return true
+}
+
+// 面積を持たないものは nil
+func (s subpath) ring(limits precision, points *budget) (outline.Ring, error) {
 	ring := outline.Ring{s.start}
 	push := func(p outline.Point) {
 		if p != ring[len(ring)-1] {
@@ -55,7 +86,7 @@ func (s subpath) ring(tolerance float64, points *budget) (outline.Ring, error) {
 	}
 	from := s.start
 	for _, seg := range s.segs {
-		n := seg.divisions(from, tolerance)
+		n := seg.divisions(from, limits.tolerance)
 		if err := points.take(n); err != nil {
 			return nil, err
 		}
@@ -68,7 +99,7 @@ func (s subpath) ring(tolerance float64, points *budget) (outline.Ring, error) {
 	for len(ring) > 1 && ring[len(ring)-1] == ring[0] {
 		ring = ring[:len(ring)-1]
 	}
-	if len(ring) < triangle {
+	if limits.straight(ring) {
 		return nil, nil
 	}
 	return ring, nil
@@ -84,7 +115,12 @@ func (s segment) divisions(from outline.Point, tolerance float64) int {
 	}
 	second := func(p, q, r outline.Point) float64 { return math.Hypot(p.X-2*q.X+r.X, p.Y-2*q.Y+r.Y) }
 	const ratio = 6.0 / 8
-	n := math.Ceil(math.Sqrt(ratio * max(second(from, s.c1, s.c2), second(s.c1, s.c2, s.end)) / tolerance))
+	bend := ratio * max(second(from, s.c1, s.c2), second(s.c1, s.c2, s.end))
+	// 等間隔に並ぶ制御点は直線。tolerance も 0 だと 0/0 になる
+	if bend == 0 {
+		return 1
+	}
+	n := math.Ceil(math.Sqrt(bend / tolerance))
 	return int(max(1, min(n, maxCurvePoints)))
 }
 

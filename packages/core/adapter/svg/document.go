@@ -297,12 +297,12 @@ func (d *document) fills() ([]outline.Fill, error) {
 			box.addSubpath(sub)
 		}
 	}
-	tolerance := box.tolerance()
+	limits := box.precision()
 	points := budget(maxPoints)
 	var fills []outline.Fill
 	color := ""
 	for _, s := range d.shapes {
-		rings, err := s.rings(tolerance, &points)
+		rings, err := s.rings(limits, &points)
 		if err != nil {
 			return nil, err
 		}
@@ -332,10 +332,10 @@ func (d *document) warnFill(s shape, previous string) {
 	}
 }
 
-func (s shape) rings(tolerance float64, points *budget) ([]outline.Ring, error) {
+func (s shape) rings(limits precision, points *budget) ([]outline.Ring, error) {
 	var rings []outline.Ring
 	for _, sub := range s.subpaths {
-		ring, err := sub.ring(tolerance, points)
+		ring, err := sub.ring(limits, points)
 		if err != nil {
 			return nil, err
 		}
