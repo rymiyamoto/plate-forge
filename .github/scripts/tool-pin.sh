@@ -54,7 +54,7 @@ lock=$(awk -v t="$tool" -v p="$mode" '
 ' mise.lock)
 field() {
 	printf '%s\n' "$lock" | awk -F '\t' -v k="$1" '$1 == k { sub(/^[^\t]*\t/, ""); print; c++ } END { if (c != 1) exit 1 }' || {
-		echo "mise.lock の $tool（$mode）の $1 が 1 つでない" >&2
+		echo "mise.lock の ${tool}（${mode}）の $1 が 1 つでない" >&2
 		exit 1
 	}
 }
@@ -83,7 +83,7 @@ esac
 }
 sha=${checksum#sha256:}
 printf '%s\n' "$checksum" | grep -Eqx 'sha256:[0-9a-f]{64}' || {
-	echo "mise.lock の $tool（$mode）の checksum が sha256:<64 桁> でない: $checksum" >&2
+	echo "mise.lock の ${tool}（${mode}）の checksum が sha256:<64 桁> でない: $checksum" >&2
 	exit 1
 }
 
@@ -94,7 +94,7 @@ tinygo) want_backend=aqua:tinygo-org/tinygo prefix="https://github.com/tinygo-or
 golangci-lint) want_backend=aqua:golangci/golangci-lint prefix="https://github.com/golangci/golangci-lint/releases/download/v$version/golangci-lint-$version-" ;;
 lefthook) want_backend=aqua:evilmartians/lefthook prefix="https://github.com/evilmartians/lefthook/releases/download/v$version/lefthook_${version}_" ;;
 *)
-	echo "知らない道具: $tool（tool-pin.sh に backend と URL の形を足す）" >&2
+	echo "知らない道具: ${tool}（tool-pin.sh に backend と URL の形を足す）" >&2
 	exit 1
 	;;
 esac
@@ -111,7 +111,7 @@ case "$url" in
 *) [ "$rest" = "$url" ] || ! printf '%s\n' "$rest" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9._-]*' || ok=1 ;;
 esac
 [ -n "$ok" ] || {
-	echo "mise.lock の $tool（$mode）の URL が決まった形でない: $url" >&2
+	echo "mise.lock の ${tool}（${mode}）の URL が決まった形でない: $url" >&2
 	exit 1
 }
 
