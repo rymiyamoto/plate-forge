@@ -10,7 +10,11 @@
 //   - 速さのための工夫のうち、穴をつなぐ相手を探す区画の索引、z 順の基数ソート、点の少ない形の総当たりを省いた
 package earcut
 
-import "github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
+import (
+	"slices"
+
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
+)
 
 // 輪の上の点。輪は双方向の循環リストで持つ
 type node struct {
@@ -31,17 +35,20 @@ func Triangulate(points []outline.GridPoint, holes []int) [][3]int {
 }
 
 func clipAll(points []outline.GridPoint, holes []int) *clipper {
-	outerEnd := len(points)
-	if len(holes) > 0 {
-		outerEnd = holes[0]
+	starts := slices.Concat([]int{0}, holes, []int{len(points)})
+	rings := make([]*node, len(starts)-1)
+	for i := range rings {
+		rings[i] = newRing(points, starts[i], starts[i+1])
 	}
-	outer := newRing(points, 0, outerEnd)
-	eliminateHoles(points, holes, outer)
+	outer := rings[0]
+	eliminateHoles(rings[1:], outer)
 
+	// 穴を 1 つつなぐと点が 2 つ増え、三角形は点より少ない
+	const joined = 2
 	c := &clipper{
-		triangles: make([][3]int, 0, len(points)+len(holes)+len(holes)),
+		triangles: make([][3]int, 0, len(points)+joined*len(holes)),
 		pending:   []*node{outer},
-		curve:     newCurve(points[:outerEnd]),
+		curve:     newCurve(points[:starts[1]]),
 	}
 	for len(c.pending) > 0 {
 		last := len(c.pending) - 1
@@ -53,6 +60,7 @@ func clipAll(points []outline.GridPoint, holes []int) *clipper {
 }
 
 type clipper struct {
+	// 容量は三角形の数の上限。輪のつなぎ方が壊れて切り終わらないときも、ここで止まる
 	triangles [][3]int
 	// 分けた輪のうち、まだ三角形にしていないもの。再帰にすると TinyGo のスタックが溢れうる
 	pending []*node
@@ -67,7 +75,7 @@ func (c *clipper) clip(ear *node) {
 	// 出っ張りだけの輪では、どの角も耳になる。確かめると、扇形の長い三角形ごとに多くの点を調べることになる
 	convex := isConvex(ear)
 	stop := ear
-	for ear.prev != ear.next {
+	for ear.prev != ear.next && len(c.triangles) < cap(c.triangles) {
 		prev, next := ear.prev, ear.next
 		if area(prev, ear, next) < 0 && (convex || c.isEar(ear)) {
 			c.triangles = append(c.triangles, [3]int{prev.index, ear.index, next.index})
@@ -123,25 +131,23 @@ func newCorner(b *node) corner {
 }
 
 // 出っ張った点だけが中に入ることはないので、へこんだ点だけを数える。辺に触れるだけの点で止まらずに済む
-func (t corner) blockedBy(p *node) bool {
-	return p.x >= t.minX && p.x <= t.maxX && p.y >= t.minY && p.y <= t.maxY &&
-		p != t.a && p != t.c && inTriangle(t.a, t.b, t.c, p) && area(p.prev, p, p.next) >= 0
+func (t *corner) blockedBy(p *node) bool {
+	return t.near(p) && p != t.a && p != t.c && inTriangle(t.a, t.b, t.c, p) && area(p.prev, p, p.next) >= 0
+}
+
+// 外接矩形に入るか。inTriangle だけでも結果は同じだが、先に外すほうが速い
+func (t *corner) near(p *node) bool {
+	return p.x >= t.minX && p.x <= t.maxX && p.y >= t.minY && p.y <= t.maxY
 }
 
 // 内側を通る対角線で輪を 2 つに分け、それぞれを後で三角形にする
 func (c *clipper) split(start *node) {
-	a := start
-	for {
+	for a := range start.ring() {
 		for b := a.next.next; b != a.prev; b = b.next {
-			if !isValidDiagonal(a, b) {
-				continue
+			if isValidDiagonal(a, b) {
+				c.pending = append(c.pending, connect(a, b), a)
+				return
 			}
-			c.pending = append(c.pending, connect(a, b), a)
-			return
-		}
-		a = a.next
-		if a == start {
-			return
 		}
 	}
 }

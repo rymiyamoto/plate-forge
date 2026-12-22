@@ -23,21 +23,16 @@ func inTriangle(a, b, c, p *node) bool {
 		(b.x-p.x)*(c.y-p.y) >= (c.x-p.x)*(b.y-p.y)
 }
 
-// 端で触れるだけのものは数えない
-func crosses(p1, q1, p2, q2 *node) bool {
-	return area(p1, q1, p2)*area(p1, q1, q2) < 0 && area(p2, q2, p1)*area(p2, q2, q1) < 0
-}
-
-// 端で触れるものも数える
+// 線分 p1-q1 と p2-q2 が 1 点でも共有するか
 func touches(p1, q1, p2, q2 *node) bool {
-	return crosses(p1, q1, p2, q2) ||
-		onSegment(p1, p2, q1) || onSegment(p1, q2, q1) || onSegment(p2, p1, q2) || onSegment(p2, q1, q2)
+	// 4 点が 1 本の直線にのるときは meetsLine では分からないので、外接矩形でも比べる
+	return max(p1.x, q1.x) >= min(p2.x, q2.x) && max(p2.x, q2.x) >= min(p1.x, q1.x) &&
+		max(p1.y, q1.y) >= min(p2.y, q2.y) && max(p2.y, q2.y) >= min(p1.y, q1.y) &&
+		meetsLine(p1, q1, p2, q2) && meetsLine(p2, q2, p1, q1)
 }
 
-func onSegment(p, q, r *node) bool {
-	return area(p, r, q) == 0 &&
-		q.x <= max(p.x, r.x) && q.x >= min(p.x, r.x) && q.y <= max(p.y, r.y) && q.y >= min(p.y, r.y)
-}
+// 線分 p-q が、a と b を通る直線に触れるか
+func meetsLine(p, q, a, b *node) bool { return area(a, b, p)*area(a, b, q) <= 0 }
 
 func isValidDiagonal(a, b *node) bool {
 	return locallyInside(a, b) && locallyInside(b, a) && !intersectsRing(a, b)
