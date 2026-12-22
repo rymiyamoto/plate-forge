@@ -25,9 +25,7 @@ const diffSteps = prepareSteps + 1
 func (r *runner) diff(ctx context.Context) bool {
 	base, pl, err := r.diffPlan(ctx)
 	if err != nil {
-		r.p.Fail(err.Error())
-
-		return false
+		return r.stop(ctx, err.Error())
 	}
 	runs := r.gomuRuns(pl, base)
 	progress := r.p.Steps(diffSteps + len(runs))
@@ -35,9 +33,7 @@ func (r *runner) diff(ctx context.Context) bool {
 		return false
 	}
 	if !progress.Report(ignoreTitle, r.ignoreCheck(ctx, base, pl.ignoreDirs)) {
-		r.p.Fail("門から外れるファイルが増えたので gomu は流さない")
-
-		return false
+		return r.stop(ctx, "門から外れるファイルが増えたので gomu は流さない")
 	}
 	failed, ran := r.gomuEach(ctx, progress, runs)
 	if !ran && failed == 0 && ctx.Err() == nil {

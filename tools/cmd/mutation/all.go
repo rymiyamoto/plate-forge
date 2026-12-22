@@ -17,14 +17,10 @@ const (
 // gomu を入れてテストを流す。どちらかで落ちたら gomu は流さない
 func (r *runner) prepare(ctx context.Context, progress *ui.Steps) bool {
 	if !progress.Report(installTitle, r.installGomu(ctx)) {
-		r.p.Fail("gomu を入れられないので止めた")
-
-		return false
+		return r.stop(ctx, "gomu を入れられないので止めた")
 	}
 	if !progress.Report(testTitle, r.testModules(ctx)) {
-		r.p.Fail("テストが落ちたので gomu は流さない")
-
-		return false
+		return r.stop(ctx, "テストが落ちたので gomu は流さない")
 	}
 
 	return true

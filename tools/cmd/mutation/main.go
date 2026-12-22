@@ -109,9 +109,7 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, out, usage i
 	}
 	r, err := newRunner(ctx, d, p, out, goName)
 	if err != nil {
-		p.Fail(err.Error())
-
-		return 1
+		return fail(ctx, p, err.Error())
 	}
 	passed := r.withTemp(ctx, do)
 	// 手順の途中で止められると、どこで止まっても落ちたことにする
@@ -125,6 +123,25 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, out, usage i
 	}
 
 	return 0
+}
+
+// 手順の外で落ちたとき、止められたのならその理由でなく止められたことを出す
+func fail(ctx context.Context, p *ui.Printer, msg string) int {
+	if ctx.Err() != nil {
+		msg = "止められた"
+	}
+	p.Fail(msg)
+
+	return 1
+}
+
+// 手順の中で落ちたときの理由を出す。止められたのなら run が止められたことを出すので、理由は出さない
+func (r *runner) stop(ctx context.Context, msg string) bool {
+	if ctx.Err() == nil {
+		r.p.Fail(msg)
+	}
+
+	return false
 }
 
 type runner struct {

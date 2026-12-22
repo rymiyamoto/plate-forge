@@ -379,6 +379,78 @@ func TestWithTemp(t *testing.T) {
 	})
 }
 
+// 手順の外の判定で落ちたとき、止められていれば理由の行でなく止められたことだけを出す。
+// 手順の中の理由（Report の行）は残す
+func TestCanceledOutsideSteps(t *testing.T) {
+	t.Parallel()
+	fail := reply{Err: commandtest.ErrExit}
+	prepared := "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\n"
+	tests := []struct {
+		name     string
+		sub      string
+		failAt   string
+		canceled bool
+		wantOut  string
+		wantErr  string
+	}{
+		{name: "go の版の確かめで落ちる", sub: "all", failAt: goVersion, wantErr: "NG GO: 版を読めない: exit status 1\n"},
+		{name: "go の版の確かめで止められる", sub: "all", failAt: goVersion, canceled: true, wantErr: "NG 止められた\n"},
+		{
+			name: "gomu を入れるところで落ちる", sub: "all", failAt: installKey, wantOut: "[1/4] NG " + installTitle + "\n",
+			wantErr: "      exit status 1\nNG gomu を入れられないので止めた\n",
+		},
+		{
+			name: "gomu を入れるところで止められる", sub: "all", failAt: installKey, canceled: true,
+			wantOut: "[1/4] NG " + installTitle + "\n", wantErr: "      exit status 1\nNG 止められた\n",
+		},
+		{
+			name: "テストで落ちる", sub: "all", failAt: testToolsKey,
+			wantOut: "[1/4] OK " + installTitle + "\n[2/4] NG " + testTitle + "\n",
+			wantErr: "      tools: exit status 1\nNG テストが落ちたので gomu は流さない\n",
+		},
+		{
+			name: "テストで止められる", sub: "all", failAt: testToolsKey, canceled: true,
+			wantOut: "[1/4] OK " + installTitle + "\n[2/4] NG " + testTitle + "\n",
+			wantErr: "      tools: exit status 1\nNG 止められた\n",
+		},
+		{
+			name: "差分を読むところで落ちる", sub: subDiff, failAt: revParse,
+			wantErr: "NG MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: main\n",
+		},
+		{name: "差分を読むところで止められる", sub: subDiff, failAt: revParse, canceled: true, wantErr: "NG 止められた\n"},
+		{
+			name: "外れるファイルの確かめで落ちる", sub: subDiff, failAt: renKey, wantOut: prepared + "[3/4] NG " + ignoreTitle + "\n",
+			wantErr: "      MUTATION_BASE から HEAD への移動を読めない: exit status 1\n" +
+				"NG 門から外れるファイルが増えたので gomu は流さない\n",
+		},
+		{
+			name: "外れるファイルの確かめで止められる", sub: subDiff, failAt: renKey, canceled: true,
+			wantOut: prepared + "[3/4] NG " + ignoreTitle + "\n",
+			wantErr: "      MUTATION_BASE から HEAD への移動を読めない: exit status 1\nNG 止められた\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			replies := map[string]reply{revParse: {Out: "abc\n"}, diffKey: {Out: "packages/core/x.go\x00"}, tt.failAt: fail}
+			f := newFixture(t, replies, map[string]effect{installKey: installEffect})
+			f.env["MUTATION_BASE"] = "main"
+			writeFile(t, filepath.Join(f.root, ".git"), "", 0o600)
+			if tt.canceled {
+				f.cancelAt = tt.failAt
+			}
+			got := f.run(tt.sub)
+			if got.code != 1 || got.out != tt.wantOut || got.errOut != tt.wantErr {
+				t.Errorf("run(%s) = %d, 標準出力 %q, 標準エラー %q\nwant 1, %q, %q",
+					tt.sub, got.code, got.out, got.errOut, tt.wantOut, tt.wantErr)
+			}
+			if got.calls[len(got.calls)-1] != tt.failAt {
+				t.Errorf("最後に呼んだもの = %q, want %q", got.calls[len(got.calls)-1], tt.failAt)
+			}
+		})
+	}
+}
+
 // 止められたら、手順が通っても落ちたことにする
 func TestCanceled(t *testing.T) {
 	t.Parallel()
