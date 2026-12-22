@@ -47,6 +47,8 @@ type xmlReader struct {
 	attrs  []attribute
 	// 読んでいる属性の値に、展開しない参照があった
 	unresolved bool
+	// 直前の next が読み飛ばした、要素の中身の文字に、展開しない参照があった
+	entityText bool
 }
 
 func (r *xmlReader) errorAt(pos int, msg string) error {
@@ -54,6 +56,7 @@ func (r *xmlReader) errorAt(pos int, msg string) error {
 }
 
 func (r *xmlReader) next() (event, error) {
+	r.entityText = false
 	if r.pendingEnd {
 		r.pendingEnd = false
 		r.open = r.open[:len(r.open)-1]
@@ -99,7 +102,21 @@ func (r *xmlReader) skipText() error {
 	if len(r.open) == 0 && strings.Trim(r.s[start:r.pos], spaces) != "" {
 		return r.errorAt(start, "not an SVG: text outside the root element")
 	}
+	r.entityText = r.entityText || hasEntity(r.s[start:r.pos])
 	return nil
+}
+
+func hasEntity(text string) bool {
+	_, rest, found := strings.Cut(text, "&")
+	for found {
+		n := xmlReader{s: rest}
+		name := n.readName()
+		if _, known := predefined(name); !known && name != "" && n.skipByte(';') {
+			return true
+		}
+		_, rest, found = strings.Cut(rest, "&")
+	}
+	return false
 }
 
 func (r *xmlReader) skipMarkup(rest string) error {
@@ -327,6 +344,15 @@ func (r *xmlReader) reference(name string) (string, bool) {
 	if digits, ok := strings.CutPrefix(name, "#"); ok {
 		return characterReference(digits)
 	}
+	if text, ok := predefined(name); ok {
+		return text, true
+	}
+	r.unresolved = true
+	n := xmlReader{s: name}
+	return "&" + name + ";", name != "" && n.readName() == name
+}
+
+func predefined(name string) (string, bool) {
 	switch name {
 	case "amp":
 		return "&", true
@@ -339,9 +365,7 @@ func (r *xmlReader) reference(name string) (string, bool) {
 	case "apos":
 		return "'", true
 	default:
-		r.unresolved = true
-		n := xmlReader{s: name}
-		return "&" + name + ";", name != "" && n.readName() == name
+		return "", false
 	}
 }
 

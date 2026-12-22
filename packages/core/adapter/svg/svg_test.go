@@ -757,6 +757,15 @@ func TestParseWarnings(t *testing.T) {
 		{"entity of an empty group", `<g style="&st0;"/>` + shape, nil},
 		{"entity in defs", `<defs style="&st0;"><path style="&st0;" d="M0 0H1V1Z"/></defs>` + shape, nil},
 		{"entity of hidden shapes", `<g style="&st0;"><path visibility="hidden"/><path display="none"/></g>` + shape, nil},
+		{"entity as content", `<g>a &lt; &#38; & b &shape;</g>` + shape, []string{svg.WarnEntity}},
+		{"entity before a comment", `&shape;<!-- a -->` + shape, []string{svg.WarnEntity}},
+		{"references in content", `<g>&amp;&lt;&gt;&quot;&apos;&#65;&#x41; &; & a; &a</g>` + shape, nil},
+		{"entity in CDATA", `<![CDATA[&a;]]>` + shape, nil},
+		{
+			"entity in undrawn content",
+			`<title>&a;</title><defs>&a;<g>&a;</g></defs><g display="none">&a;</g><path>&a;</path>` + shape, nil,
+		},
+		{"entity in text", `<text>&a;</text>` + shape, []string{svg.WarnText}},
 		{"escaped ampersand is not an entity", `<path style="&amp;st0;" d="M0 0H1V1Z"/>`, nil},
 		{"unknown elements", `<sodipodi:namedview xmlns:sodipodi="urn:x"/><filter/>` + shape, nil},
 		{

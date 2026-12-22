@@ -75,6 +75,10 @@ func (d *document) read() error {
 		if err != nil || ev == eventEOF {
 			return err
 		}
+		// 実体に図形が書かれているかもしれない
+		if d.xml.entityText && !d.frames[len(d.frames)-1].skip {
+			d.warn(WarnEntity)
+		}
 		if ev == eventEnd {
 			last := len(d.frames) - 1
 			d.namespaces = d.namespaces[:d.frames[last].namespaces]
