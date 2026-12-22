@@ -269,6 +269,8 @@ func TestSeries(t *testing.T) {
 		{name: ". が続く", toml: head + "go = \"1..27\"\n", bad: "1..27"},
 		{name: ". でない区切り", toml: head + "go = \"1-27\"\n", bad: "1-27"},
 		{name: "末尾の空白", toml: head + "go = \"1.27 \"\n", bad: "1.27 "},
+		{name: "途中の CR", toml: head + "go = \"1.\r27\"\n", bad: "1.\r27"},
+		{name: "行末の CR が 2 つ", toml: head + "go = \"1.27\"\r\r\n", bad: "1.27\"\r"},
 		{name: "引用符が無い", toml: head + "go = 1.27\n", bad: "go = 1.27"},
 		{name: "配列", toml: head + "go = [\"1.27\", \"1.26\"]\n", bad: `1.27", "1.26"]`},
 		{name: "表", toml: head + "go = { version = \"1.27\" }\n", bad: `1.27" }`},
@@ -306,6 +308,8 @@ func TestNodeSeries(t *testing.T) {
 		{name: "名前の版", content: "lts/*\n", bad: "lts/*"},
 		{name: "末尾が .", content: "26.\n", bad: "26."},
 		{name: "末尾の空白", content: "26 \n", bad: "26 "},
+		{name: "途中の CR", content: "2\r6\n", bad: "2\r6"},
+		{name: "行末の CR が 2 つ", content: "26\r\r\n", bad: "26\r"},
 		{name: "コメント", content: "26 # x\n", bad: "26 # x"},
 	}
 	for _, tt := range tests {
@@ -400,6 +404,7 @@ func TestLockShape(t *testing.T) {
 		{name: "引用符が無い", old: version, replacement: "version = 1.27.3\n", want: notOne("version")},
 		{name: "閉じる引用符が無い", old: version, replacement: "version = \"1.27.3\n", want: notOne("version")},
 		{name: "値の後ろにコメント", old: version, replacement: "version = \"1.27.3\" # x\n", want: notOne("version")},
+		{name: "行末の CR が 2 つ", old: version, replacement: "version = \"1.27.3\"\r\r\n", want: notOne("version")},
 		{name: "字下げ", old: url, replacement: " " + url, want: notOne("url")},
 		{name: "[ を含む行を節と読まない", old: version, replacement: "specifiers = [\"1.27\"]\n" + version},
 		{name: "= の前後と行末に空白", old: url, replacement: "url \t= \t\"" + x64.url + "\" \t\n"},
@@ -499,6 +504,7 @@ func TestLockVersion(t *testing.T) {
 		{tool: "go", version: " 1.27.3", want: malformed},
 		{tool: "go", version: `1.27.3" "`, want: malformed},
 		{tool: "go", version: "1.27.3\tx", want: malformed},
+		{tool: "go", version: "1.27.\r3", want: malformed},
 	}
 	for _, tt := range tests {
 		pin := tt.series
@@ -603,6 +609,7 @@ func TestURL(t *testing.T) {
 		{name: "目印の entries を含む", tool: "go", url: goURL + "entries", ok: true},
 		{name: "空", tool: "go"},
 		{name: "ファイル名の残りが空", tool: "go", url: goURL},
+		{name: "ファイル名に使える文字だけ", tool: "go", url: "example.com"},
 		{name: "残りの先頭が .", tool: "node", url: nodeURL + ".tar.gz"},
 		{name: "残りの先頭が -", tool: "go", url: goURL + "-linux.tar.gz"},
 		{name: "/", tool: "go", url: goURL + "linux/amd64.tar.gz"},
