@@ -76,7 +76,8 @@
     "unicorn/require-post-message-target-origin": "off" // Worker の postMessage は targetOrigin を取らない
   },
   "overrides": [
-    // 層の依存の向き（docs/architecture.md）。同じ規則は後の override が置き換えるので、層ごとにすべて書く
+    // 層の依存の向き（docs/architecture.md）。同じ規則は後の override が置き換えるので、層ごとにすべて書く。
+    // 末尾が層の名前だけの形は index.ts の読み込み。npm のパッケージ（@vueuse/core など）や同じ層のファイルに当てないよう、../ から書く
     {
       // 層の外に置いたファイル
       "files": ["src/**"],
@@ -119,7 +120,15 @@
               { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
               { "group": ["vue"], "message": "Vue に触れるのは画面と composables だけにする" },
               {
-                "group": ["**/App.vue", "**/components/**", "**/composables/**", "**/preview/**"],
+                "group": [
+                  "**/App.vue",
+                  "**/components/**",
+                  "../**/components",
+                  "**/composables/**",
+                  "../**/composables",
+                  "**/preview/**",
+                  "../**/preview"
+                ],
                 "message": "依存は docs/architecture.md の向きにそろえる"
               }
             ]
@@ -140,9 +149,13 @@
                 "group": [
                   "**/App.vue",
                   "**/components/**",
+                  "../**/components",
                   "**/composables/**",
+                  "../**/composables",
                   "**/core/**",
-                  "**/worker/**"
+                  "../**/core",
+                  "**/worker/**",
+                  "../**/worker"
                 ],
                 "message": "依存は docs/architecture.md の向きにそろえる"
               }
@@ -161,7 +174,15 @@
             "patterns": [
               { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
               {
-                "group": ["**/App.vue", "**/components/**", "**/preview/**", "**/worker/**"],
+                "group": [
+                  "**/App.vue",
+                  "**/components/**",
+                  "../**/components",
+                  "**/preview/**",
+                  "../**/preview",
+                  "**/worker/**",
+                  "../**/worker"
+                ],
                 "message": "依存は docs/architecture.md の向きにそろえる"
               }
             ]
@@ -170,8 +191,8 @@
       }
     },
     {
-      // 画面
-      "files": ["src/App.vue", "src/main.ts", "src/components/**"],
+      // 画面の入口。src の直下なので層は ./ から始まる
+      "files": ["src/App.vue", "src/main.ts"],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",
@@ -179,7 +200,25 @@
             "patterns": [
               { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
               {
-                "group": ["**/core/**", "**/worker/**"],
+                "group": ["**/core/**", "./core", "**/worker/**", "./worker"],
+                "message": "コアとの通信は composables を通す"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // 画面の部品
+      "files": ["src/components/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
+              {
+                "group": ["**/core/**", "../**/core", "**/worker/**", "../**/worker"],
                 "message": "コアとの通信は composables を通す"
               }
             ]
