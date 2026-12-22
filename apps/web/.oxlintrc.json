@@ -146,7 +146,7 @@
             "patterns": [
               { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
               {
-                "group": ["**/App.vue", "**/components/**", "**/preview/**"],
+                "group": ["**/App.vue", "**/components/**", "**/preview/**", "**/worker/**"],
                 "message": "依存は docs/architecture.md の向きにそろえる"
               }
             ]
