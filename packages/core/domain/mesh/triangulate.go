@@ -3,8 +3,7 @@ package mesh
 import (
 	"slices"
 
-	"github.com/rclancey/go-earcut"
-
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/mesh/internal/earcut"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
@@ -26,64 +25,14 @@ func triangulate(p outline.Polygon) ([]triangle, error) {
 	sorted := slices.Clone(points)
 	slices.SortFunc(sorted, comparePoints)
 	sorted = slices.Compact(sorted)
-	for _, v := range views() {
-		tris, ok := cut(points, holes, v)
-		if !ok {
-			continue
-		}
-		var out []triangle
-		for _, t := range tris {
-			out = appendSplit(out, t, sorted)
-		}
-		if covers(out, p) {
-			return out, nil
-		}
+	var out []triangle
+	for _, c := range earcut.Triangulate(points, holes) {
+		out = appendSplit(out, triangle{points[c[0]], points[c[1]], points[c[2]]}, sorted)
 	}
-	return nil, errTriangulate
-}
-
-// x・y に掛ける 2 行 2 列
-type view [2][2]int64
-
-func (v view) apply(p outline.GridPoint) outline.GridPoint {
-	return outline.GridPoint{X: v[0][0]*p.X + v[0][1]*p.Y, Y: v[1][0]*p.X + v[1][1]*p.Y}
-}
-
-// earcut は穴を左端の点で外周につなぐので、穴が点で触れ合うところでは左端の選び方しだいで失敗する。
-// 面積と向きの変わらない変換（90 度ずつの回転とせん断）を掛けると、別の点でつながる
-func views() []view {
-	return []view{
-		{{1, 0}, {0, 1}},
-		{{0, -1}, {1, 0}},
-		{{-1, 0}, {0, -1}},
-		{{0, 1}, {-1, 0}},
-		{{1, 1}, {0, 1}},
-		{{1, 0}, {1, 1}},
+	if !covers(out, p) {
+		return nil, errTriangulate
 	}
-}
-
-// 格子の整数のまま渡すので、earcut の中の面積や内外の判定は float64 でも誤差なく決まる
-func cut(points []outline.GridPoint, holes []int, v view) ([]triangle, bool) {
-	const dim = 2
-	flat := make([]float64, 0, len(points)*dim)
-	for _, p := range points {
-		q := v.apply(p)
-		flat = append(flat, float64(q.X), float64(q.Y))
-	}
-	index, err := earcut.Earcut(flat, holes, dim)
-	if err != nil {
-		return nil, false
-	}
-	const corners = len(triangle{})
-	tris := make([]triangle, 0, len(index)/corners)
-	for c := range slices.Chunk(index, corners) {
-		t := triangle{points[c[0]], points[c[1]], points[c[2]]}
-		if t.doubleArea() <= 0 {
-			return nil, false
-		}
-		tris = append(tris, t)
-	}
-	return tris, true
+	return out, nil
 }
 
 // 三角形の辺から向かい合うものを消すと、多角形の輪がちょうど残るか。反時計回りの三角形でこれが成り立てば

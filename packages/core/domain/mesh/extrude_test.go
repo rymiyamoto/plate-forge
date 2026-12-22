@@ -71,7 +71,6 @@ func TestExtrude(t *testing.T) {
 		}, z1: 1},
 		{name: "outer passes one point twice", region: outerOnly(ring(
 			0, 0, 10, 0, 10, 10, 0, 10, 0, 5, 4, 7, 4, 3, 0, 5)), z1: 1},
-		// ここから下は、そのままの向きの earcut が失敗する形
 		{name: "touching holes, first case", region: outline.Region{{
 			Outer: ring(0, 0, 5, 0, 5, 5, 2, 5, 1, 3, 0, 4),
 			Holes: [][]grid{ring(4, 3, 3, 2, 3, 3, 3, 4, 4, 4, 3, 3)},
@@ -79,6 +78,10 @@ func TestExtrude(t *testing.T) {
 		{name: "touching holes, second case", region: outline.Region{{
 			Outer: ring(0, 0, 8, 0, 8, 8, 4, 8, 3, 7, 2, 6, 1, 6, 0, 8),
 			Holes: [][]grid{ring(5, 1, 2, 1, 2, 3, 4, 5, 3, 5, 3, 6, 4, 6, 4, 5, 5, 6, 5, 3, 2, 3)},
+		}}, z1: 1},
+		{name: "outer passes one point twice near a hole", region: outline.Region{{
+			Outer: ring(1, 17, 19, 21, 14, 29, 13, 23, 12, 25, 14, 29, 21, 28, 22, 29, 23, 29, 26, 27, 25, 34, 20, 38),
+			Holes: [][]grid{ring(25, 30, 24, 30, 24, 33)},
 		}}, z1: 1},
 	}
 	for _, tt := range tests {
