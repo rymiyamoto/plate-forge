@@ -513,6 +513,11 @@ func TestRunSteps(t *testing.T) {
 			name: "門を通ったあと後片付けの間に止められた", passed: true, canceledInCleanup: true, wantCode: 1,
 			wantOut: "NG 後片付けの間に止められた\n",
 		},
+		{name: "落ちたあと後片付けの間に止められた", canceledInCleanup: true, wantCode: 1, wantOut: "NG 止められた\n"},
+		{
+			name: "手順の最後で止められても門を通ったなら後片付けの間に止められたとみなす", passed: true, canceledInStep: true,
+			wantCode: 1, wantOut: "NG 後片付けの間に止められた\n",
+		},
 		{name: "通ったが消せない", passed: true, removeFails: true, wantCode: 1, wantOut: cannotRemove},
 		{name: "落ちて消せない", removeFails: true, wantCode: 1, wantOut: cannotRemove},
 		{
