@@ -110,7 +110,7 @@
 - 生成の呼び出しは Web Worker 内で try/catch し、入力エラーと panic（例外）を別の種類（例 `{kind: "panic"}`）にして postMessage で返す。入力エラーは戻り値で返すので、それ以外の例外（RuntimeError、RangeError など）はすべて panic として扱う。`error` が `generate: internal error:` で始まるときと `go.exited` が true のときも panic として扱う。生成ごとにタイムアウトを設ける（無限ループや極端に遅い入力）。
   - タイムアウトは Web Worker が処理を始めた時点から数える。Web Worker は生成を始める直前に `{kind: "started"}` を postMessage し、メインスレッドはそれを受けてからタイマーを張る（Web Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）。
   - まだ始まっていない要求は 1 件だけ持ち、新しい要求で上書きする。新しい要求が来ても、実行中の要求は terminate しない（タイムアウトのときだけ止める）。
-  - メインスレッドは panic とタイムアウトのとき、Web Worker を terminate して作り直し、フォントを渡し直す。入力エラーは作り直す理由にしない。ほかに作り直すのは、WASM のメモリが大きくなったときだけ（[設計](architecture.md)の「画面」）。
+  - メインスレッドは、生成中の panic・タイムアウト・Web Worker のエラーと、要求や応答の受け渡しの失敗のとき、Web Worker を terminate して作り直し、フォントを渡し直す。要求を終えたあとに WASM のメモリが上限を超えていたときも作り直す（[構成と依存の向き](architecture.md)の「画面」）。入力エラーそのものでは作り直さない。
   - 作り直したあと、同じ入力を自動で送り直さない（同じ panic やタイムアウトを繰り返す）。未着手の新しい要求があれば、それは送る（落ちた入力と同じ内容なら送らない）。
 - TinyGo では `js.FuncOf` の中の再帰が溢れやすい。既定のスタックは 64 KiB（`targets/wasm.json` の `default-stack-size`）で、深さはおよそ 64 KiB ÷ 1 段の使用量（0.42.0 で 16 B/段なら約 4000 段、260 B/段なら約 250 段）。標準 Go では数千段でも通る。TinyGo のスタックより先にエンジンのスタックが尽きると RangeError になる（深さはブラウザごとに違う）。再帰を避けるか `-stack-size` を指定し（`-stack-size` はエンジンのスタックの RangeError には効かない）、TinyGo のビルド物でも深い入力を試す。
 - TinyGo と標準 Go の wasm_exec.js は互換がない（取り違えると読み込みで落ちる）。CI では TinyGo のビルド物を同じ版の wasm_exec.js で Node 上で動かして確かめる。

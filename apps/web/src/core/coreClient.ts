@@ -12,8 +12,8 @@ const startTimeoutMs = 5000;
 // started から数える（Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）
 const generateTimeoutMs = 10_000;
 // TinyGo の GC は数 MiB の確保を回収し損ねることがあり、WASM のメモリは縮まないので、超えたら Worker ごと捨てる。
-// TinyGo 0.42.0 で測ると、点が 20,000 個の SVG は 200 回で 512 MiB に収まり、59,000 個だと 5 回目で 1 GiB になり、
-// 78 回目に 4 GiB で落ちた。ふつうの入力では作り直さず、重い入力でも落ちる手前に余裕がある大きさにする
+// メモリは倍々に増えるので、作り直すのは 1 GiB になったとき。TinyGo 0.42.0 で測ると、点が 20,000 個の SVG は 200 回でも
+// 512 MiB に収まって作り直さず、59,000 個だと 5 回目で 1 GiB になり、放っておくと 78 回目に 4 GiB で落ちた
 const maxMemoryBytes = 512 * 1024 * 1024;
 // ハッシュ付きの Worker のスクリプトは新しい版の公開で消え、古いページには SPA のフォールバックの index.html が返る
 const reloadHint =
