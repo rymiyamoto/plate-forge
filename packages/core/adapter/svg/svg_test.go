@@ -499,7 +499,12 @@ func TestParseFlatnessInViewBox(t *testing.T) {
 		{"far neighbor", wrap(circle + `<path d="M9000 0h1v1z"/>`), circleOff(50, 40), 100},
 		{"far neighbor above", wrap(circle + `<path d="M0 -9000h1v1z"/>`), circleOff(50, 40), 100},
 		{"large curve across the viewBox", wrap(`<circle cx="50" cy="1050" r="1000"/>`), inView, 100},
-		{"outside of the viewBox", wrap(circle + `<circle cx="50" cy="9000" r="1000"/>`), circleOff(9000, 1000), 9960},
+		{"below the viewBox", wrap(circle + `<circle cx="50" cy="9000" r="40"/>`), circleOff(9000, 40), 9030},
+		{
+			"left of the viewBox",
+			`<svg viewBox="9000 0 100 100">` + circle + `<circle cx="9050" cy="50" r="40"/></svg>`,
+			circleOff(50, 40), 9080,
+		},
 		{"nothing in the viewBox", wrap(`<circle cx="50" cy="9000" r="1000"/>`), circleOff(9000, 1000), 2000},
 	}
 	for _, tt := range tests {
