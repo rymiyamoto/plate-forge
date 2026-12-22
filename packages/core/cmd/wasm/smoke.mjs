@@ -60,15 +60,17 @@ function measure(positions) {
   };
 }
 
-function expectLogo(part, { min, max, volume }) {
+// minTriangles は、点の多い形が粗くならずに通ったことを見るため
+function expectLogo(part, { min, max, volume, tolerance = 1e-5, minTriangles = 0 }) {
   assert.equal(part.name, "logo");
   assert.equal(part.filament, 2);
   assert.ok(part.positions instanceof Float32Array);
   assert.equal(part.positions.length % 9, 0);
+  assert.ok(part.positions.length / 9 >= minTriangles, `三角形が ${part.positions.length / 9} 枚しかない`);
   const got = measure(part.positions);
   assert.ok(got.closed, "メッシュが閉じていない");
   assert.deepEqual([got.min, got.max], [min.map(Math.fround), max.map(Math.fround)]);
-  assert.ok(Math.abs(got.volume - volume) < volume * 1e-5, `体積が ${got.volume}（期待は ${volume}）`);
+  assert.ok(Math.abs(got.volume - volume) < volume * tolerance, `体積が ${got.volume}（期待は ${volume}）`);
 }
 
 // logo を渡さなければ、土台だけのはず
@@ -105,6 +107,11 @@ const svgOf = (body) => new TextEncoder().encode(`<svg xmlns="http://www.w3.org/
 const square = '<rect x="10" y="10" width="20" height="20"/>';
 // 既定のプレートは 170×100×2.6 mm、盛り上げは 1.6 mm。余白は四方に 10 mm なので、正方形は 1 辺 80 mm になる
 const squareLogo = { min: [-40, -40, 2.6], max: [40, 40, 4.2], volume: 80 * 80 * 1.6 };
+// 1 辺 100 の四角に、半径 2 の丸い穴を 20×20 個あける
+const holes = Array.from(
+  { length: 400 },
+  (_, i) => `M${(i % 20) * 5 + 0.5} ${Math.floor(i / 20) * 5 + 2.5}a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z`,
+);
 const okCases = [
   { name: "既定値", args: ["{}"], warnings: [], first: [-85, -50, 0] },
   { name: "一部の項目だけ", args: ['{"widthMm":120}'], warnings: [], first: [-60, -50, 0] },
@@ -130,6 +137,14 @@ const okCases = [
     warnings: [],
     first: [-85, -50, 0],
     logo: { ...squareLogo, volume: (80 * 80 - 40 * 40) * 1.6 },
+  },
+  {
+    name: "丸い穴が 400 個",
+    args: ["{}", svgOf(`<path fill-rule="evenodd" d="M0 0H100V100H0Z${holes.join("")}"/>`)],
+    warnings: [],
+    first: [-85, -50, 0],
+    // 円は折れ線になるので、体積は少しずれる
+    logo: { ...squareLogo, volume: (80 * 80 - 400 * Math.PI * 1.6 ** 2) * 1.6, tolerance: 0.005, minTriangles: 20_000 },
   },
   {
     name: "viewBox からはみ出した分は切り取る",

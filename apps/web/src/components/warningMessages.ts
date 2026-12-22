@@ -3,7 +3,7 @@ export const warningMessages: Record<string, string> = {
   exceeds_bed: "プレートが A1 mini のベッド（180 mm）より大きいです",
   base_too_thin: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです",
   base_too_thick: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです",
-  svg_multiple_colors: "SVG に複数の色がありますが、ロゴは 1 色にまとめて作りました",
+  svg_multiple_colors: "SVG の色の違いは反映しません。ロゴは 1 色として扱います",
   svg_style_element:
     "SVG の <style> は読めません。色や形が違うときは、スタイルを要素の属性にして書き出してください",
   svg_stroke_only: "線だけの図形は省きました。線をアウトライン化して（塗りのパスにして）ください",
@@ -12,7 +12,7 @@ export const warningMessages: Record<string, string> = {
   svg_text: "文字は省きました。文字をアウトライン化してください",
   svg_image: "画像は省きました。トレースしてパスにしてください",
   svg_paint_server:
-    "グラデーションや模様は、全体を塗った形で作りました。形が違うときは、単色の塗りのパスにしてください",
+    "グラデーションや模様は、図形全体を塗ったものとして扱います。形が違うときは、単色の塗りのパスにしてください",
   svg_nested_svg:
     "入れ子の svg の位置と大きさは反映していません。形が違うときは、入れ子を解除して書き出してください",
   svg_entity:
@@ -22,5 +22,5 @@ export const warningMessages: Record<string, string> = {
   svg_css_geometry:
     "CSS で書いた変形・位置・寸法は反映していません。形が違うときは、要素の属性にして書き出してください",
   svg_no_shapes:
-    "ロゴにできる塗りの図形がないため、土台だけを作りました。塗りのパスを、SVG の表示範囲（viewBox）の中に置いてください",
+    "ロゴにできる塗りの図形がないか、プレートが小さすぎてつぶれるため、土台だけを作りました。塗りのパスを SVG の表示範囲（viewBox）の中に置くか、プレートを大きくしてください",
 };

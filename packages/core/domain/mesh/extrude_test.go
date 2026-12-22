@@ -153,7 +153,12 @@ func TestCovers(t *testing.T) {
 	}{
 		{name: "two triangles", tris: [][3]grid{{a, b, c}, {a, c, d}}, polygon: square, want: true},
 		{name: "hole takes one triangle", tris: [][3]grid{{a, c, d}}, polygon: framed, want: true},
+		{
+			name: "same point twice in a row", tris: [][3]grid{{a, b, c}, {a, c, d}},
+			polygon: outline.Polygon{Outer: []grid{a, b, b, c, d}}, want: true,
+		},
 		{name: "gap", tris: [][3]grid{{a, b, c}}, polygon: square},
+		{name: "nothing covers a clockwise diamond", polygon: outline.Polygon{Outer: ring(0, 2, 2, 4, 4, 2, 2, 0)}},
 		{name: "overlap", tris: [][3]grid{{a, b, c}, {a, c, d}, {a, b, c}}, polygon: square},
 		// 左の端が同じ辺どうしで、向きが打ち消し合って見える
 		{name: "nothing covers a zigzag", polygon: outline.Polygon{Outer: ring(0, 0, 4, 0, 2, 1, 4, 4)}},
