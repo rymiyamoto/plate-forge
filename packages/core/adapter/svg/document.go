@@ -326,15 +326,25 @@ func (d *document) addShape(f *frame, local string) error {
 	return nil
 }
 
-// 折れ線の細かさは図形の全体と viewBox で決まるので、読み終えてから折れ線にする
-func (d *document) fills() ([]outline.Fill, error) {
-	var box bounds
+func (d *document) precision() precision {
+	var whole, visible bounds
 	for _, s := range d.shapes {
 		for _, sub := range s.subpaths {
+			var box bounds
 			box.addSubpath(sub)
+			whole.addRect(box.Rect)
+			// 離れた図形をまとめた矩形で重なりを取ると、間の何もない所まで残る範囲に入る
+			if d.viewBox != nil && !apart(box.Rect, *d.viewBox) {
+				visible.addRect(intersect(box.Rect, *d.viewBox))
+			}
 		}
 	}
-	limits := box.precision(d.viewBox)
+	return newPrecision(whole.Rect, visible.Rect, d.viewBox)
+}
+
+// 折れ線の細かさは図形の全体と viewBox で決まるので、読み終えてから折れ線にする
+func (d *document) fills() ([]outline.Fill, error) {
+	limits := d.precision()
 	points := budget(maxPoints)
 	var fills []outline.Fill
 	color := ""

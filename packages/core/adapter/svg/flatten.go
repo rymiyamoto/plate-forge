@@ -26,6 +26,11 @@ func (b *bounds) add(p outline.Point) {
 	b.MinY, b.MaxY = min(b.MinY, p.Y), max(b.MaxY, p.Y)
 }
 
+func (b *bounds) addRect(r outline.Rect) {
+	b.add(outline.Point{X: r.MinX, Y: r.MinY})
+	b.add(outline.Point{X: r.MaxX, Y: r.MaxY})
+}
+
 func (b *bounds) addSubpath(s subpath) {
 	b.add(s.start)
 	for _, seg := range s.segs {
@@ -65,24 +70,22 @@ type precision struct {
 	thin float64
 }
 
-// 後段は viewBox で切り取ってから広げるので、図形と viewBox の重なりを刷る範囲とみなす
-func (b *bounds) precision(view *outline.Rect) precision {
+// whole は図形の全体、visible はそのうち viewBox で切り取って残る範囲。後段は残った範囲を広げる
+func newPrecision(whole, visible outline.Rect, view *outline.Rect) precision {
 	const (
 		// 長辺を 170 mm にしても 1e-6 mm に満たず、刷れる図形を消すことはない
 		thinRatio = 1e-9
 		// 原点から遠い図形では座標の丸め（float64 で 1.1e-16 倍）が上の幅を超える。変換を重ねたぶんの余裕を見る
 		rounding = 1e-14
 	)
-	whole := longSide(b.Rect)
-	size := whole
-	if view != nil && !apart(b.Rect, *view) {
-		if s := longSide(intersect(b.Rect, *view)); s > 0 {
-			size = s
-		}
+	size := longSide(visible)
+	if size == 0 {
+		size = longSide(whole)
 	}
-	far := max(math.Abs(b.MinX), math.Abs(b.MaxX), math.Abs(b.MinY), math.Abs(b.MaxY))
+	far := max(math.Abs(whole.MinX), math.Abs(whole.MaxX), math.Abs(whole.MinY), math.Abs(whole.MaxY))
 	return precision{
-		tolerance: tolerance(size), view: view, outside: tolerance(whole), thin: max(size*thinRatio, far*rounding),
+		tolerance: tolerance(size), view: view, outside: tolerance(longSide(whole)),
+		thin: max(size*thinRatio, far*rounding),
 	}
 }
 
