@@ -1,0 +1,760 @@
+package svg_test
+
+import (
+	"errors"
+	"math"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/svg"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
+)
+
+func wrap(body string) string {
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">` + body + `</svg>`
+}
+
+func path(d string) string { return wrap(`<path d="` + d + `"/>`) }
+
+// 期待する輪は SVG と同じ下向きの Y で書く
+func ring(xy ...float64) outline.Ring {
+	var r outline.Ring
+	for p := range slices.Chunk(xy, 2) {
+		r = append(r, outline.Point{X: p[0], Y: -p[1]})
+	}
+	return r
+}
+
+func near(a, b outline.Point) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) < 1e-9 }
+
+func rings(d svg.Drawing) []outline.Ring {
+	var out []outline.Ring
+	for _, f := range d.Fills {
+		out = append(out, f.Rings...)
+	}
+	return out
+}
+
+func checkRings(t *testing.T, got, want []outline.Ring) {
+	t.Helper()
+	same := func(a, b outline.Ring) bool { return slices.EqualFunc(a, b, near) }
+	if !slices.EqualFunc(got, want, same) {
+		t.Errorf("rings = %v, want %v", got, want)
+	}
+}
+
+func TestParseRings(t *testing.T) {
+	t.Parallel()
+	square := ring(1, 2, 11, 2, 11, 12, 1, 12)
+	tests := []struct {
+		name string
+		in   string
+		want []outline.Ring
+	}{
+		{"absolute lines", path("M1 2L11 2L11 12L1 12Z"), []outline.Ring{square}},
+		{"relative lines", path("m1 2l10 0l0 10l-10 0z"), []outline.Ring{square}},
+		{"horizontal and vertical", path("M1 2H11V12H1Z"), []outline.Ring{square}},
+		{"relative horizontal and vertical", path("m1 2h10v10h-10z"), []outline.Ring{square}},
+		{"open subpath is closed", path("M1 2H11V12H1"), []outline.Ring{square}},
+		{"explicit return to start", path("M1 2H11V12H1V2Z"), []outline.Ring{square}},
+		{"repeated points are merged", path("M1 2L1 2H11H11V12H1V2L1 2Z"), []outline.Ring{square}},
+		{"commands are repeated", path("M1 2 11 2 11 12 1 12z"), []outline.Ring{square}},
+		{"relative move repeats as line", path("m1 2 10 0 0 10-10 0z"), []outline.Ring{square}},
+		{"repeated horizontal", path("M1 2H5 11V7 12H1"), []outline.Ring{ring(1, 2, 5, 2, 11, 2, 11, 7, 11, 12, 1, 12)}},
+		{"packed numbers", path("M.5.5 1-2+3.5e0,1E-1Z"), []outline.Ring{ring(.5, .5, 1, -2, 3.5, .1)}},
+		{"exponents and trailing dot", path("M1e1 2e+1L3.e1,20 1000e-3 0z"), []outline.Ring{ring(10, 20, 30, 20, 1, 0)}},
+		{"all kinds of space", path(" \n\tM\r1\n,\t2 H 11 V 12 H 1 Z \n"), []outline.Ring{square}},
+		{
+			"line after close starts at the start",
+			path("M1 1H2V2ZL5 1V5Z"),
+			[]outline.Ring{ring(1, 1, 2, 1, 2, 2), ring(1, 1, 5, 1, 5, 5)},
+		},
+		{
+			"relative move after close",
+			path("m1 1h1v1zm5 5h1v1z"),
+			[]outline.Ring{ring(1, 1, 2, 1, 2, 2), ring(6, 6, 7, 6, 7, 7)},
+		},
+		{"rings without area are dropped", path("M0 0H5ZM9 9M1 2H11V12H1ZM7 7"), []outline.Ring{square}},
+		{
+			"tiny radius arc is a line",
+			path("M0 0A0 5 0 0 1 10 0A5 0 0 0 1 10 10A5 5 0 0 1 10 10"),
+			[]outline.Ring{ring(0, 0, 10, 0, 10, 10)},
+		},
+		{"flat cubic", path("M0 0C0 0 9 0 9 0V9"), []outline.Ring{ring(0, 0, 9, 0, 9, 9)}},
+		{"rect", wrap(`<rect x="1" y="2" width="10" height="10"/>`), []outline.Ring{square}},
+		{
+			"rect with one zero radius",
+			wrap(`<rect x="1" y="2" width="10" height="10" rx="0" ry="3"/>`),
+			[]outline.Ring{square},
+		},
+		{
+			"rect with the other zero radius",
+			wrap(`<rect x="1" y="2" width="10" height="10" rx="3" ry="0"/>`),
+			[]outline.Ring{square},
+		},
+		{
+			"rect with auto radius",
+			wrap(`<rect x="1" y="2" width="10" height="10" rx="auto" ry="-1"/>`),
+			[]outline.Ring{square},
+		},
+		{"rect in percent", wrap(`<rect x="1%" y=" 2% " width="10%" height="10%"/>`), []outline.Ring{square}},
+		{
+			"rect in absolute units",
+			wrap(`<rect width="1in" height="2.54cm"/><rect width="25.4mm" height="72pt"/><rect width="6PC" height="96px"/>`),
+			[]outline.Ring{ring(0, 0, 96, 0, 96, 96, 0, 96), ring(0, 0, 96, 0, 96, 96, 0, 96), ring(0, 0, 96, 0, 96, 96, 0, 96)},
+		},
+		{
+			"percent of width and height",
+			`<svg width="200" height="1in"><rect width="50%" height="50%"/></svg>`,
+			[]outline.Ring{ring(0, 0, 100, 0, 100, 48, 0, 48)},
+		},
+		{"polygon", wrap(`<polygon points="1,2 11,2,11 12 1 12"/>`), []outline.Ring{square}},
+		{"polyline", wrap(`<polyline points=" 1 2 11 2 11 12 1 12 "/>`), []outline.Ring{square}},
+		{
+			"empty shapes are not errors",
+			wrap(`<path/><path d=" "/><path d="none"/><polygon/><polygon points=""/><rect/><rect width="1"/>` +
+				`<rect height="1"/><rect width="-1" height="1"/><circle/><circle r="-1"/><ellipse rx="0" ry="1"/>` +
+				`<ellipse rx="1" ry="0"/><line x2="5"/><rect x="1" y="2" width="10" height="10"/>`),
+			[]outline.Ring{square},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(tt.in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkRings(t, rings(got), tt.want)
+		})
+	}
+}
+
+func TestParseTransform(t *testing.T) {
+	t.Parallel()
+	const s = `<path d="M0 0H2V1Z"/>`
+	tests := []struct {
+		name      string
+		transform string
+		want      outline.Ring
+	}{
+		{"none", "none", ring(0, 0, 2, 0, 2, 1)},
+		{"empty", " ", ring(0, 0, 2, 0, 2, 1)},
+		{"translate", "translate(3 4)", ring(3, 4, 5, 4, 5, 5)},
+		{"translate x only", "translate(3)", ring(3, 0, 5, 0, 5, 1)},
+		{"scale", "scale(2,3)", ring(0, 0, 4, 0, 4, 3)},
+		{"scale both", "scale(-2)", ring(0, 0, -4, 0, -4, -2)},
+		{"rotate", "rotate(90)", ring(0, 0, 0, 2, -1, 2)},
+		{"rotate around a point", "rotate(90, 2, 0)", ring(2, -2, 2, 0, 1, 0)},
+		{"skewX", "skewX(45)", ring(0, 0, 2, 0, 3, 1)},
+		{"skewY", "skewY(45)", ring(0, 0, 2, 2, 2, 3)},
+		{"matrix", "matrix(1 2 3 4 5 6)", ring(5, 6, 7, 10, 10, 14)},
+		{"list applies right to left", " translate(1 0) , scale( 2 )rotate (90)", ring(1, 0, 1, 4, -1, 4)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			for where, in := range map[string]string{
+				"on the group": wrap(`<g transform="` + tt.transform + `">` + s + `</g>`),
+				"on the shape": wrap(strings.Replace(s, "<path", `<path transform="`+tt.transform+`"`, 1)),
+			} {
+				got, err := svg.Parse([]byte(in))
+				if err != nil {
+					t.Fatal(where, err)
+				}
+				checkRings(t, rings(got), []outline.Ring{tt.want})
+			}
+		})
+	}
+}
+
+func TestParseNestedTransform(t *testing.T) {
+	t.Parallel()
+	in := wrap(`<g transform="translate(10 0)"><a transform="scale(2)">` +
+		`<path transform="translate(1 1)" d="M0 0H2V1Z"/></a><path d="M0 0H2V1Z"/></g><switch><path d="M0 0H2V1Z"/></switch>`)
+	got, err := svg.Parse([]byte(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkRings(t, rings(got), []outline.Ring{
+		ring(12, 2, 16, 2, 16, 4), ring(10, 0, 12, 0, 12, 1), ring(0, 0, 2, 0, 2, 1),
+	})
+}
+
+// 点を p からの距離で確かめる曲線
+type curve struct {
+	name string
+	in   string
+	// 輪の点 p が曲線からどれだけ離れているか
+	off func(p outline.Point) float64
+	// 輪の囲む面積
+	area float64
+}
+
+func area(r outline.Ring) float64 {
+	sum := 0.0
+	for i, p := range r {
+		q := r[(i+1)%len(r)]
+		sum += p.X*q.Y - q.X*p.Y
+	}
+	return math.Abs(sum) / 2
+}
+
+// 中心の x が 50 の円
+func circleOff(cy, r float64) func(outline.Point) float64 {
+	return func(p outline.Point) float64 { return math.Abs(math.Hypot(p.X-50, -p.Y-cy) - r) }
+}
+
+func TestParseCurves(t *testing.T) {
+	t.Parallel()
+	ellipseOff := func(p outline.Point) float64 { return math.Abs(math.Hypot((p.X-50)/40, (-p.Y-50)/20)-1) * 20 }
+	half := math.Pi * 40 * 40 / 2
+	// 半径 50、弦 50 の弓形
+	segment := 50 * 50 * (math.Pi/3 - math.Sin(math.Pi/3)) / 2
+	tests := []curve{
+		{"circle", wrap(`<circle cx="50" cy="50" r="40"/>`), circleOff(50, 40), 2 * half},
+		{"circle in percent", wrap(`<circle cx="50%" cy="50%" r="40%"/>`), circleOff(50, 40), 2 * half},
+		{"ellipse", wrap(`<ellipse cx="50" cy="50" rx="40" ry="20"/>`), ellipseOff, half},
+		{"ellipse with one radius", wrap(`<ellipse cx="50" cy="50" rx="40"/>`), circleOff(50, 40), 2 * half},
+		{"ellipse with the other radius", wrap(`<ellipse cx="50" cy="50" ry="40"/>`), circleOff(50, 40), 2 * half},
+		{
+			"fully rounded rect",
+			wrap(`<rect x="10" y="10" width="80" height="80" rx="99"/>`),
+			circleOff(50, 40),
+			2 * half,
+		},
+		{
+			"fully rounded rect by ry",
+			wrap(`<rect x="10" y="10" width="80" height="80" ry="40"/>`),
+			circleOff(50, 40),
+			2 * half,
+		},
+		{"scaled circle", wrap(`<circle cx="5" cy="5" r="4" transform="scale(10)"/>`), circleOff(50, 40), 2 * half},
+		{"two half arcs", path("M10 50A40 40 0 0 1 90 50A40 40 0 0 1 10 50"), circleOff(50, 40), 2 * half},
+		{"radius too small grows", path("M10 50A1 1 0 0 1 90 50A2 2 9 1 1 10 50"), circleOff(50, 40), 2 * half},
+		{"negative radius", path("M10 50A-40-40 0 0 1 90 50"), circleOff(50, 40), half},
+		{"packed flags", path("M10 50a40 40 0 1180 0a40 40 0 11-80 0"), circleOff(50, 40), 2 * half},
+		{"small arc", path("M25 0A50 50 0 0 0 75 0"), circleOff(-50*math.Sqrt(3)/2, 50), segment},
+		{"small arc, other side", path("M25 0A50 50 0 0 1 75 0"), circleOff(50*math.Sqrt(3)/2, 50), segment},
+		{"large arc", path("M25 0A50 50 0 1 0 75 0"), circleOff(50*math.Sqrt(3)/2, 50), math.Pi*2500 - segment},
+		{
+			"large arc, other side",
+			path("M25 0A50 50 0 1 1 75 0"),
+			circleOff(-50*math.Sqrt(3)/2, 50),
+			math.Pi*2500 - segment,
+		},
+		{"tilted arc", path("M50 30A20 40 90 0 1 50 70A20 40 90 0 1 50 30"), ellipseOff, half},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(tt.in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkCurve(t, rings(got)[0], tt, 100)
+		})
+	}
+}
+
+// size は図形全体の長辺。170 mm に広げて 0.01 mm までを許す
+func checkCurve(t *testing.T, r outline.Ring, want curve, size float64) {
+	t.Helper()
+	tolerance := size * 0.01 / 170
+	for i, p := range r {
+		if off := want.off(p); off > tolerance {
+			t.Errorf("point %d %v is %g off the curve", i, p, off)
+		}
+		// 弦（最後は直線かもしれない）の中点
+		if i+1 < len(r) {
+			mid := outline.Point{X: (p.X + r[i+1].X) / 2, Y: (p.Y + r[i+1].Y) / 2}
+			if off := want.off(mid); off > tolerance && len(r) > 8 {
+				t.Errorf("chord %d is %g off the curve", i, off)
+			}
+		}
+	}
+	if a := area(r); math.Abs(a-want.area) > want.area*1e-3 {
+		t.Errorf("area = %g, want %g", a, want.area)
+	}
+	if len(r) > 600 {
+		t.Errorf("%d points, too fine", len(r))
+	}
+}
+
+// 同じ曲線を別の書き方にしたもの
+func TestParseSameCurves(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		a, b string
+	}{
+		{"relative cubic", "M10 10C20 0 30 20 40 10", "m10 10c10-10 20 10 30 0"},
+		{"smooth cubic", "M10 10C20 0 30 20 40 10S60 20 70 10", "M10 10C20 0 30 20 40 10C50 0 60 20 70 10"},
+		{"smooth after smooth", "M0 0C1 5 5 5 9 0s8 5 9 0 8 5 9 0", "M0 0C1 5 5 5 9 0C13-5 17 5 18 0C19-5 26 5 27 0"},
+		{"smooth cubic without cubic", "M10 10L20 10S40 30 50 10", "M10 10L20 10C20 10 40 30 50 10"},
+		{"smooth cubic after quadratic", "M0 0Q5 9 9 0S15 9 20 0", "M0 0Q5 9 9 0C9 0 15 9 20 0"},
+		{"quadratic as cubic", "M0 0Q30 60 60 0", "M0 0C20 40 40 40 60 0"},
+		{"relative quadratic", "M9 9Q30 60 60 9", "m9 9q21 51 51 0"},
+		{"smooth quadratic", "M0 0Q10 20 20 0T40 0 60 0", "M0 0Q10 20 20 0Q30-20 40 0Q50 20 60 0"},
+		{"relative smooth quadratic", "M0 0Q10 20 20 0T40 0", "M0 0q10 20 20 0t20 0"},
+		{"smooth quadratic without quadratic", "M0 0L20 0T40 0V9", "M0 0L20 0Q20 0 40 0V9"},
+		{"smooth quadratic after cubic", "M0 0C1 5 5 5 9 0T20 0V9", "M0 0C1 5 5 5 9 0Q9 0 20 0V9"},
+		{"smooth after close", "M0 0C1 5 5 5 9 0ZS5 5 9 9V0", "M0 0C1 5 5 5 9 0ZC0 0 5 5 9 9V0"},
+		{"relative arc", "M10 10A20 10 30 0 1 40 20V0", "m10 10a20 10 30 01 30 10V0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			a, errA := svg.Parse([]byte(path(tt.a)))
+			b, errB := svg.Parse([]byte(path(tt.b)))
+			if err := errors.Join(errA, errB); err != nil {
+				t.Fatal(err)
+			}
+			checkRings(t, rings(a), rings(b))
+		})
+	}
+}
+
+// 制御点が弦から離れていれば、直線にまとめない
+func TestParseCurveExtent(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		d    string
+		want outline.Rect
+	}{
+		{"only the second control point is off the chord", "M0 0C0 0 90 90 90 0Z", outline.Rect{MaxX: 90, MinY: -40}},
+		{"only the first control point is off the chord", "M0 0C0 90 90 0 90 0Z", outline.Rect{MaxX: 90, MinY: -40}},
+		{"beyond the start", "M0 0C-90 0 0 0 0 0V-9Z", outline.Rect{MinX: -40, MaxY: 9}},
+		{"beyond the end", "M0 0C0 0 0 0 9 0V-9ZM0 0C0 0 99 0 9 0V-9", outline.Rect{MaxX: 46.79, MaxY: 9}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(path(tt.d)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var box outline.Rect
+			for _, p := range slices.Concat(rings(got)...) {
+				box.MinX, box.MaxX = min(box.MinX, p.X), max(box.MaxX, p.X)
+				box.MinY, box.MaxY = min(box.MinY, p.Y), max(box.MaxY, p.Y)
+			}
+			off := max(math.Abs(box.MinX-tt.want.MinX), math.Abs(box.MaxX-tt.want.MaxX),
+				math.Abs(box.MinY-tt.want.MinY), math.Abs(box.MaxY-tt.want.MaxY))
+			if off > 0.02 {
+				t.Errorf("box = %v, want %v", box, tt.want)
+			}
+		})
+	}
+}
+
+// 細かさは viewBox でなく、図形全体の大きさに合わせる
+func TestParseFlatness(t *testing.T) {
+	t.Parallel()
+	const small = `<circle cx="5" cy="5" r="1"/>`
+	count := func(in string) int {
+		got, err := svg.Parse([]byte(in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(rings(got)[0])
+	}
+	want := count(wrap(`<circle cx="50" cy="50" r="40"/>`))
+	tests := []struct {
+		name string
+		in   string
+		same bool
+	}{
+		{"small part of the viewBox", wrap(small), true},
+		{"scaled up", wrap(`<g transform="scale(1000)">` + small + `</g>`), true},
+		{"moves without lines do not count", wrap(small + `<path d="M900 900M5 5h.1v.1M900 900"/>`), true},
+		{"invisible shapes do not count", wrap(small + `<rect width="900" height="900" fill="none"/>`), true},
+		{"larger neighbor", wrap(small + `<rect width="900" height="900"/>`), false},
+		{"taller neighbor", wrap(small + `<rect y="-900" width="1" height="900"/>`), false},
+		{"neighbor with far control points", wrap(small + `<path d="M0 0C900 0 900 0 0 1"/>`), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := count(tt.in); (got == want) != tt.same {
+				t.Errorf("%d points, circle alone has %d", got, want)
+			}
+		})
+	}
+}
+
+func TestParseVisibility(t *testing.T) {
+	t.Parallel()
+	const shape = `<path d="M0 0H1V1Z"/>`
+	with := func(attrs string) string { return wrap(`<path d="M0 0H1V1Z" ` + attrs + `/>`) }
+	group := func(attrs, inner string) string { return wrap(`<g ` + attrs + `>` + inner + `</g>`) }
+	tests := []struct {
+		name string
+		in   string
+		want bool
+	}{
+		{"default fill", with(``), true},
+		{"fill none", with(`fill="none"`), false},
+		{"fill none with spaces", with(`fill=" None "`), false},
+		{"transparent", with(`fill="transparent"`), false},
+		{"hex alpha zero", with(`fill="#1230"`), false},
+		{"long hex alpha zero", with(`fill="#12345600"`), false},
+		{"hex alpha", with(`fill="#12345601"`), true},
+		{"rgba alpha zero", with(`fill="rgba(1, 2, 3, 0)"`), false},
+		{"rgba alpha", with(`fill="rgba(1, 2, 3, .1)"`), true},
+		{"rgb slash alpha zero", with(`fill="rgb(1 2 3 / 0%)"`), false},
+		{"hsla alpha zero", with(`fill="hsla(1, 2%, 3%, 0)"`), false},
+		{"display-p3 black", with(`fill="color(display-p3 0 0 0)"`), true},
+		{"invalid fill is ignored", with(`fill="#12"`), true},
+		{"unclosed function is ignored", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="rgb(1,2,3"/>`), false},
+		{"invalid name is ignored", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="a1"/>`), false},
+		{"name with a hyphen", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="a-b"/>`), true},
+		{"invalid channel is ignored", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="rgb(1,2,x)"/>`), false},
+		{"invalid alpha is ignored", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="rgb(1 2 3 / x)"/>`), false},
+		{"hex with five digits is ignored", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="#12345"/>`), false},
+		{"hex with nine digits is ignored", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="#123456789"/>`), false},
+		{"invalid fill inherits", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="rgb(1,2)"/>`), false},
+		{"empty fill inherits", group(`fill="none"`, `<path d="M0 0H1V1Z" fill=""/>`), false},
+		{"inherited none", group(`fill="none"`, shape), false},
+		{"overridden none", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="red"/>`), true},
+		{"explicit inherit", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="inherit"/>`), false},
+		{"unset inherits", group(`fill="none"`, `<path d="M0 0H1V1Z" style="fill:unset"/>`), false},
+		{"initial does not inherit", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="initial"/>`), true},
+		{"root fill", `<svg fill="none">` + shape + `</svg>`, false},
+		{"style beats attribute", with(`style="fill:none" fill="red"`), false},
+		{"attribute loses to style", with(`fill="none" style="fill:red"`), true},
+		{"style ignores invalid values", with(`fill="none" style="fill:#zz"`), false},
+		{"last declaration wins", with(`style="fill:red;fill:none"`), false},
+		{"important", with(`style="fill:none !important"`), false},
+		{"upper case property", with(`style=" FILL : none ;"`), false},
+		{"style with comments", with(`style="/* fill:red; */fill:none/* ; */;"`), false},
+		{"unclosed comment", with(`style="fill:none;/*fill:red"`), false},
+		{"semicolon in url", with(`style="font:url(a;fill:none;b)"`), true},
+		{"semicolon in quotes", with(`style="font:'a;fill:none;';stroke:red"`), true},
+		{"declaration after quotes", with(`style="font:'a;(';fill:none"`), false},
+		{"unclosed quote", with(`style="fill:none;font:'a;fill:red"`), false},
+		{"declaration without colon", with(`style=";;x;fill:none"`), false},
+		{"fill-opacity zero", with(`fill-opacity="0"`), false},
+		{"fill-opacity zero percent", with(`fill-opacity="0%"`), false},
+		{"fill-opacity", with(`fill-opacity="0.01"`), true},
+		{"fill-opacity garbage", with(`fill-opacity="0x"`), true},
+		{"fill-opacity is inherited", group(`fill-opacity="0"`, shape), false},
+		{"opacity zero", with(`opacity="0"`), false},
+		{"negative opacity", with(`opacity="-1"`), false},
+		{"opacity", with(`opacity=".5"`), true},
+		{"opacity zero of a group", group(`opacity="0"`, `<g opacity="1">`+shape+`</g>`), false},
+		{"display none", with(`display="none"`), false},
+		{"display none of a group", group(`style="display:None"`, `<g display="inline">`+shape+`</g>`), false},
+		{"display block", with(`display="block"`), true},
+		{"visibility hidden", with(`visibility="hidden"`), false},
+		{"visibility collapse", with(`visibility="collapse"`), false},
+		{"visibility is inherited", group(`visibility="hidden"`, shape), false},
+		{"visible in hidden group", group(`visibility="hidden"`, `<path d="M0 0H1V1Z" visibility="visible"/>`), true},
+		{"currentColor", with(`fill="currentColor"`), true},
+		{"transparent currentColor", group(`color="transparent"`, `<path d="M0 0H1V1Z" fill="currentColor"/>`), false},
+		{
+			"color cannot be currentColor",
+			group(`color="transparent"`, `<g color="currentColor" fill="currentColor">`+shape+`</g>`),
+			false,
+		},
+		{"defs", wrap(`<defs>` + shape + `<g>` + shape + `</g></defs>`), false},
+		{"symbol", wrap(`<symbol>` + shape + `</symbol>`), false},
+		{"clipPath", wrap(`<clipPath>` + shape + `</clipPath>`), false},
+		{"metadata", wrap(`<title>a</title><desc>` + shape + `</desc><metadata>` + shape + `</metadata>`), false},
+		{"inside a shape", wrap(`<path>` + shape + `</path>`), false},
+		{"foreign namespace", wrap(`<x:g xmlns:x="urn:x">` + shape + `</x:g>`), false},
+		{"foreign default namespace", wrap(`<g xmlns="urn:x">` + shape + `</g>`), false},
+		{"undeclared prefix", wrap(`<x:path d="M0 0H1V1Z"/>`), false},
+		{"after a foreign element", wrap(`<x xmlns="urn:x"/>` + shape), true},
+		{
+			"another prefix for svg",
+			wrap(`<x:g xmlns:x="http://www.w3.org/2000/svg">` + strings.Replace(shape, "path", "x:path", 1) + `</x:g>`),
+			true,
+		},
+		{"prefixed root", `<svg:svg xmlns:svg="http://www.w3.org/2000/svg"><svg:path d="M0 0H1V1Z"/></svg:svg>`, true},
+		{
+			"unprefixed child of prefixed root",
+			`<svg:svg xmlns:svg="http://www.w3.org/2000/svg">` + shape + `</svg:svg>`,
+			false,
+		},
+		{"unrelated attribute like xmlns", wrap(`<g xmlnsx="urn:x" xmlns.y="urn:y">` + shape + `</g>`), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var wantErr error
+			if !tt.want {
+				wantErr = svg.ErrNoShapes
+			}
+			got, err := svg.Parse([]byte(tt.in))
+			if !errors.Is(err, wantErr) {
+				t.Errorf("err = %v, want %v", err, wantErr)
+			}
+			if got.Warnings == nil {
+				t.Error("Warnings = nil, want an empty slice")
+			}
+		})
+	}
+}
+
+func TestParseFillRule(t *testing.T) {
+	t.Parallel()
+	const ring2 = `d="M0 0H9V9H0ZM3 3H6V6H3Z"`
+	tests := []struct {
+		name string
+		in   string
+		want outline.FillRule
+	}{
+		{"default", `<path ` + ring2 + `/>`, outline.NonZero},
+		{"evenodd", `<path fill-rule="evenodd" ` + ring2 + `/>`, outline.EvenOdd},
+		{"style", `<path fill-rule="nonzero" style="fill-rule:EvenOdd" ` + ring2 + `/>`, outline.EvenOdd},
+		{"inherited", `<g fill-rule="evenodd"><path ` + ring2 + `/></g>`, outline.EvenOdd},
+		{"overridden", `<g fill-rule="evenodd"><path fill-rule="nonzero" ` + ring2 + `/></g>`, outline.NonZero},
+		{"invalid", `<g fill-rule="evenodd"><path fill-rule="odd" ` + ring2 + `/></g>`, outline.EvenOdd},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(wrap(tt.in)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Fills) != 1 || len(got.Fills[0].Rings) != 2 || got.Fills[0].Rule != tt.want {
+				t.Errorf("fills = %v, want one fill with two rings and rule %d", got.Fills, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseViewBox(t *testing.T) {
+	t.Parallel()
+	const shape = `<path d="M0 0H1V1Z"/>`
+	tests := []struct {
+		name string
+		in   string
+		want *outline.Rect
+	}{
+		{"missing", `<svg width="10" height="10">` + shape + `</svg>`, nil},
+		{
+			"at the origin",
+			`<svg viewBox="0 0 20 10">` + shape + `</svg>`,
+			&outline.Rect{MinX: 0, MinY: -10, MaxX: 20, MaxY: 0},
+		},
+		{
+			"moved",
+			`<svg viewBox=" -1, 2,3 4 ">` + shape + `</svg>`,
+			&outline.Rect{MinX: -1, MinY: -6, MaxX: 2, MaxY: -2},
+		},
+		{"no shapes", `<svg viewBox="0 0 2 1"/>`, &outline.Rect{MinX: 0, MinY: -1, MaxX: 2, MaxY: 0}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(tt.in))
+			if err != nil && !errors.Is(err, svg.ErrNoShapes) {
+				t.Fatal(err)
+			}
+			if (got.ViewBox == nil) != (tt.want == nil) || (tt.want != nil && *got.ViewBox != *tt.want) {
+				t.Errorf("ViewBox = %v, want %v", got.ViewBox, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseWarnings(t *testing.T) {
+	t.Parallel()
+	const shape = `<path d="M0 0H1V1Z"/>`
+	fills := func(colors ...string) string {
+		const start, end = `<path d="M0 0H1V1Z" fill="`, `"/>`
+		return start + strings.Join(colors, end+start) + end
+	}
+	tests := []struct {
+		name string
+		in   string
+		want []string
+	}{
+		{"nothing", shape, nil},
+		{
+			"same color",
+			fills("#000", "black", "#000000", "rgb(0,0,0)", "RGB(0% 0% 0%)", "#000f") +
+				fills("#00000080", "rgba(0,0,0,.5)", "#000 icc-color(a)"),
+			nil,
+		},
+		{"same rounded color", fills("#ff8000", "rgb(255, 127.6, -3)", "rgb(300 50.2% 0)"), nil},
+		{"same small channel", fills("#0f1000", "rgb(15,16,0)"), nil},
+		{"same named color", fills("grey", "gray", "#808080"), nil},
+		{"same default color", shape + fills("black", "currentColor"), nil},
+		{"same unknown color", fills("tomato", "Tomato"), nil},
+		{"same function color", fills("hsl(1, 2%, 3%)", "HSL(1 2% 3%)"), nil},
+		{"two colors", fills("#000", "#fff"), []string{svg.WarnMultipleColors}},
+		{"two colors, once", fills("#000", "#fff", "#000", "red"), []string{svg.WarnMultipleColors}},
+		{"last digit differs", fills("#000000", "#000001"), []string{svg.WarnMultipleColors}},
+		{
+			"two function colors",
+			fills("color(display-p3 0 0 0)", "color(display-p3 0 0 1)"),
+			[]string{svg.WarnMultipleColors},
+		},
+		{"invisible color", fills("#000", "none", "#fff0") + `<path d="M0 0H9" fill="red"/>`, nil},
+		{"style element", `<style>.a{fill:red}</style>` + shape, []string{svg.WarnStyleElement}},
+		{"style element in defs", `<defs><style/><style/></defs>` + shape, []string{svg.WarnStyleElement}},
+		{"foreign style element", `<x:style xmlns:x="urn:x"/>` + shape, nil},
+		{"stroke only", `<path d="M0 0H1V1Z" fill="none" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
+		{"stroke with fill", `<path d="M0 0H1V1Z" stroke="red"/>`, nil},
+		{"line", `<line x1="1" y1="2" x2="3" y2="4" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
+		{"line without stroke", `<line x1="1" y1="2" x2="3" y2="4"/>` + shape, nil},
+		{"stroke width zero", `<path d="M0 0H1V1Z" fill="none" stroke="red" stroke-width="0px"/>` + shape, nil},
+		{
+			"stroke width",
+			`<path d="M0 0H1V1Z" fill="none" stroke="red" stroke-width=".1px"/>` + shape,
+			[]string{svg.WarnStrokeOnly},
+		},
+		{"stroke opacity zero", `<path d="M0 0H1V1Z" fill="none" stroke="red" stroke-opacity="0"/>` + shape, nil},
+		{"hidden stroke", `<path d="M0 0H1V1Z" fill="none" stroke="red" visibility="hidden"/>` + shape, nil},
+		{"use", `<use href="#a"/><use href="#b"/>` + shape, []string{svg.WarnUse}},
+		{"text", `<text>a<tspan>b</tspan></text>` + shape, []string{svg.WarnText}},
+		{"image", `<image/>` + shape, []string{svg.WarnImage}},
+		{
+			"hidden use, text and image",
+			`<g visibility="hidden"><use/><text/><image/></g><g display="none"><use/><text/><image/></g>` + shape,
+			nil,
+		},
+		{"unused use, text and image", `<defs><use/><text/><image/></defs>` + shape, nil},
+		{"clip path", `<path clip-path="url(#a)" d="M0 0H1V1Z"/>`, []string{svg.WarnClip}},
+		{"clip path of a group", `<g style="clip-path:url(#a)"><g>` + shape + `</g></g>`, []string{svg.WarnClip}},
+		{"mask", `<g mask="url(#a)">` + shape + `</g>`, []string{svg.WarnClip}},
+		{"no clip path or mask", `<g mask="none" clip-path="None">` + shape + `</g>`, nil},
+		{"empty clip path", `<g clip-path="">` + shape + `</g>`, nil},
+		{"clip path without shapes", `<g clip-path="url(#a)"/>` + shape, nil},
+		{"gradient", fills("URL(#a)"), []string{svg.WarnPaintServer}},
+		{"unused gradient", `<defs><linearGradient id="a"><stop/></linearGradient></defs>` + shape, nil},
+		{"nested svg", `<svg x="1">` + shape + `</svg>`, []string{svg.WarnNestedSVG}},
+		{"unknown elements", `<sodipodi:namedview xmlns:sodipodi="urn:x"/><filter/>` + shape, nil},
+		{
+			"in order of appearance",
+			`<image/><text/><use/><style/>` + fills("url(#a)", "red"),
+			[]string{
+				svg.WarnImage, svg.WarnText, svg.WarnUse, svg.WarnStyleElement, svg.WarnPaintServer, svg.WarnMultipleColors,
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(wrap(tt.in)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got.Warnings, tt.want) {
+				t.Errorf("Warnings = %v, want %v", got.Warnings, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseNamedColors(t *testing.T) {
+	t.Parallel()
+	for name, hex := range map[string]string{
+		"black": "#000", "silver": "#c0c0c0", "gray": "#808080", "white": "#fff", "maroon": "#800000",
+		"red": "#f00", "purple": "#800080", "fuchsia": "#f0f", "green": "#008000", "lime": "#0f0", "olive": "#808000",
+		"yellow": "#ff0", "navy": "#000080", "blue": "#00f", "teal": "#008080", "aqua": "#0ff", "orange": "#ffa500",
+	} {
+		in := wrap(`<path d="M0 0H1V1Z" fill="` + name + `"/><path d="M0 0H1V1Z" fill="` + hex + `"/>`)
+		got, err := svg.Parse([]byte(in))
+		if err != nil || len(got.Warnings) > 0 {
+			t.Errorf("%s and %s: warnings = %v, err = %v", name, hex, got.Warnings, err)
+		}
+	}
+}
+
+func TestParseNoShapesKeepsWarnings(t *testing.T) {
+	t.Parallel()
+	got, err := svg.Parse([]byte(wrap(`<text>a</text><path d="M0 0H9" stroke="red"/>`)))
+	if !errors.Is(err, svg.ErrNoShapes) {
+		t.Errorf("err = %v, want ErrNoShapes", err)
+	}
+	if want := []string{svg.WarnText, svg.WarnStrokeOnly}; !slices.Equal(got.Warnings, want) {
+		t.Errorf("Warnings = %v, want %v", got.Warnings, want)
+	}
+	if got.ViewBox == nil {
+		t.Error("ViewBox = nil")
+	}
+}
+
+// 長い色はないものとして扱う
+func TestParseLongColor(t *testing.T) {
+	t.Parallel()
+	color := func(n int) string { return "x(" + strings.Repeat("1", n-len("x()")) + ")" }
+	tests := []struct {
+		name string
+		size int
+		want []string
+	}{
+		{"at the limit", 128, []string{svg.WarnMultipleColors}},
+		{"over the limit", 129, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(wrap(`<path d="M0 0H1V1Z"/><path d="M0 0H1V1Z" fill="` + color(tt.size) + `"/>`)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got.Warnings, tt.want) {
+				t.Errorf("Warnings = %v, want %v", got.Warnings, tt.want)
+			}
+		})
+	}
+}
+
+// どこから描き始めても比べられるよう、p から始まる輪にする
+func startAt(r outline.Ring, p outline.Point) outline.Ring {
+	i := slices.IndexFunc(r, func(q outline.Point) bool { return near(p, q) })
+	if i < 0 {
+		return r
+	}
+	return slices.Concat(r[i:], r[:i])
+}
+
+// 書き出す道具の癖をまねた自作のもの。どれも同じ「四角に丸い穴」と四角を描く
+func TestParseExports(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		file string
+		want []string
+	}{
+		{"illustrator.svg", []string{svg.WarnStyleElement}},
+		{"inkscape.svg", nil},
+		{"figma.svg", []string{svg.WarnClip, svg.WarnMultipleColors}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.file, func(t *testing.T) {
+			t.Parallel()
+			data, err := os.ReadFile(filepath.Join("testdata", tt.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := svg.Parse(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got.Warnings, tt.want) {
+				t.Errorf("Warnings = %v, want %v", got.Warnings, tt.want)
+			}
+			if got.ViewBox == nil || *got.ViewBox != (outline.Rect{MinX: 0, MinY: -100, MaxX: 200, MaxY: 0}) {
+				t.Errorf("ViewBox = %v", got.ViewBox)
+			}
+			if len(got.Fills) != 2 || len(got.Fills[0].Rings) != 2 || got.Fills[0].Rule != outline.EvenOdd {
+				t.Fatalf("fills = %v, want a holed fill and a plain one", got.Fills)
+			}
+			checkCurve(t, got.Fills[0].Rings[1], curve{off: circleOff(50, 20), area: math.Pi * 400}, 170)
+			plain := ring(120, 30, 180, 30, 180, 70, 120, 70)
+			checkRings(t, []outline.Ring{got.Fills[0].Rings[0], startAt(got.Fills[1].Rings[0], plain[0])}, []outline.Ring{
+				ring(10, 10, 90, 10, 90, 90, 10, 90), plain,
+			})
+		})
+	}
+}
