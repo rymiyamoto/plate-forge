@@ -48,6 +48,14 @@ func TestRunArgs(t *testing.T) {
 			name: "clean は道具を取らない", args: []string{"clean", "-node", "node", "-dir", "bin/wasm"}, wantCode: 2,
 			wantOut: "flag provided but not defined: -node\n" + usage,
 		},
+		{
+			name: "size は道具を取らない", args: []string{"size", "-node", "node", "-dir", "bin/wasm"}, wantCode: 2,
+			wantOut: "flag provided but not defined: -node\n" + usage,
+		},
+		{
+			name: "size も -dir が要る", args: []string{"size"}, wantCode: 2,
+			wantOut: "-dir は bin/wasm か apps/web/public/wasm: \"\"\n",
+		},
 		{name: "引数は取らない", args: []string{"smoke-std", "a"}, wantCode: 2, wantOut: usage},
 		{name: "空の引数も取らない", args: []string{"clean", "-dir", "bin/wasm", ""}, wantCode: 2, wantOut: usage},
 		{name: "-dir が無い", args: []string{"build"}, wantCode: 2, wantOut: "-dir は bin/wasm か apps/web/public/wasm: \"\"\n"},
