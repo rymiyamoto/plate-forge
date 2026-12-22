@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope } from "vue";
 
 import { useCore } from "../src/composables/useCore";
-import type { PlateParams, WorkerRequest, WorkerResponse } from "../src/core/types";
+import type { WorkerRequest, WorkerResponse } from "../src/core/protocol";
+import type { PlateParams } from "../src/model/plate";
 
 class FakeWorker {
   static instances: FakeWorker[] = [];

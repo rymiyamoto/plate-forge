@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 
 import type { Core } from "../src/composables/useCore";
-import type { GenerateResult, PlateParams } from "../src/core/types";
+import type { GenerateResult, PlateParams } from "../src/model/plate";
 
 const core = vi.hoisted(() => ({}) as Partial<Core>);
 

@@ -7,5 +7,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["src/worker/**/*.ts", "src/core/types.ts"]
+  "include": ["src/worker/**/*.ts", "src/core/protocol.ts", "src/model/plate.ts"]
 }

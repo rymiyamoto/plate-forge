@@ -1,10 +1,10 @@
 /// <reference lib="webworker" />
 // wasm_exec.js をバンドルすると Node の判定が崩れるので、importScripts で読むクラシックな Worker にしている。
 // 開発サーバーは import 文（型だけでも export {} が）を残して構文エラーになるので、import 文は書かない
-type GenerateResult = import("../core/types").GenerateResult;
-type PlatePart = import("../core/types").PlatePart;
-type WorkerRequest = import("../core/types").WorkerRequest;
-type WorkerResponse = import("../core/types").WorkerResponse;
+type GenerateResult = import("../model/plate").GenerateResult;
+type PlatePart = import("../model/plate").PlatePart;
+type WorkerRequest = import("../core/protocol").WorkerRequest;
+type WorkerResponse = import("../core/protocol").WorkerResponse;
 
 interface CoreApi {
   generate: (paramsJSON: string, svg?: Uint8Array) => unknown;

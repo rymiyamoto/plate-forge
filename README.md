@@ -17,7 +17,7 @@ packages/core/adapter/    外の形式との変換（寸法の JSON、WASM の�
 packages/core/cmd/wasm/   JS 向けの入口（globalThis.plateForge）と Node での確認（smoke.mjs）
 ```
 
-コアの層の分け方と依存の向きは[コアの構成](docs/architecture.md)にある。
+層の分け方と依存の向きは[構成と依存の向き](docs/architecture.md)にある。
 
 ## 始め方
 
@@ -38,7 +38,7 @@ make dev            # シェルで mise を有効にしていなければ mise e
 
 ## ドキュメント
 
-- [コアの構成](docs/architecture.md): 層の分け方、依存の向き、これから足すものの置き場所
+- [構成と依存の向き](docs/architecture.md): 層の分け方、依存の向き、これから足すものの置き場所
 - [手元で動かす準備](docs/setup.md): 必要なもの、mise の入れ方、mise.lock の対応 OS、mise の安全について
 - [make のターゲット](docs/commands.md): ビルド・検査・テストのコマンド一覧
 - [A1 mini での色替え](docs/printing.md): 予定している使い方

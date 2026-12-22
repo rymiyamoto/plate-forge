@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { reactive, watch } from "vue";
 import PlatePreview from "./components/PlatePreview.vue";
+import { warningMessages } from "./components/warningMessages";
 import { useCore } from "./composables/useCore";
-import { defaultParams, warningMessages } from "./core/types";
-import type { PlateParams } from "./core/types";
+import { defaultParams } from "./model/plate";
+import type { PlateParams } from "./model/plate";
 
 const params = reactive<PlateParams>({ ...defaultParams });
 const {
