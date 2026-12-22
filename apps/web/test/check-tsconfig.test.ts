@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { checkTsconfig } from "../scripts/check-tsconfig.ts";
 
@@ -11,6 +11,7 @@ const tsc = fileURLToPath(new URL("../node_modules/.bin/tsc", import.meta.url));
 let root: string;
 
 afterEach(() => {
+  vi.useRealTimers();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -194,6 +195,53 @@ describe(checkTsconfig, () => {
       files: app({ include: ["src/**/*.ts", 1] }),
       want: [expect.stringMatching(/^\.\/tsconfig\.app\.json を読めない: .*TS5024/u)],
     },
+    ...[
+      { name: "./ で始まる", include: "./src/*.ts", file: "src/a.ts" },
+      { name: "名前が . で終わるディレクトリの", include: "src./*.ts", file: "src./a.ts" },
+      { name: "ファイルを名指しした", include: "src/a.ts", file: "src/a.ts" },
+      { name: "ディレクトリの", include: "src", file: "src/sub/a.ts" },
+      { name: "/ で終わる", include: "pkg/src/", file: "pkg/src/a.ts" },
+      { name: "途中の名前に . があるディレクトリの", include: "v1.x/src", file: "v1.x/src/a.ts" },
+      { name: ".tsx の", include: "src/*.tsx", file: "src/a.tsx" },
+      { name: ".mts の", include: "src/*.mts", file: "src/a.mts" },
+      { name: ".cts の", include: "src/*.cts", file: "src/a.cts" },
+    ].map(({ name, include, file }) => ({
+      name: `${name} include が当たれば通す（${include}）`,
+      files: {
+        "tsconfig.json": top("./tsconfig.app.json"),
+        "tsconfig.app.json": JSON.stringify({ include: [include] }),
+        [file]: "export {};",
+      },
+      want: [],
+    })),
+    {
+      name: "include ごとに別のファイルに当たれば通す",
+      files: { ...app({ include: ["src/**/*.ts", "lib/**/*.ts"] }), "lib/c.ts": "export {};" },
+      want: [],
+    },
+    {
+      name: "include が無く files で名指ししていれば通す",
+      files: app({ files: ["src/a.ts"] }),
+      want: [],
+    },
+    {
+      name: ".vue の include は設定のあるディレクトリから探す",
+      files: { ...app({ include: ["src/**/*.ts", "only-here/*.vue"] }), "only-here/c.vue": "" },
+      want: [],
+    },
+    {
+      name: "ts の無いディレクトリの include は止める",
+      files: { ...app({ include: ["src/**/*.ts", "assets"] }), "assets/a.png": "" },
+      want: ['./tsconfig.app.json の include が何にも当たらない: "assets"'],
+    },
+    {
+      name: "allowJs で .ts.js だけに当たる include は止める",
+      files: {
+        ...app({ compilerOptions: { allowJs: true, noEmit: true }, include: ["src/*.js"] }),
+        "src/c.ts.js": "",
+      },
+      want: ["./tsconfig.app.json に検査する ts のファイルが無い"],
+    },
     {
       name: "問題はまとめて出す",
       files: {
@@ -219,6 +267,31 @@ describe(checkTsconfig, () => {
     expect(checkTsconfig(root, slow, 100)).toStrictEqual([
       "tsconfig.json を読めない: tsc が全体の期限（0.1 秒）までに終わらなかった",
     ]);
+  });
+
+  // 0 は spawnSync では期限なしの意味になるので、ちょうど 0 も流さずに止める
+  it.each([-1, 0])("残りの時間が %d ミリ秒なら tsc を流さずに止める", (budgetMs) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    arrange(app({ include: ["src/**/*.ts"] }));
+    expect(checkTsconfig(root, tsc, budgetMs)).toStrictEqual([
+      `tsconfig.json を読めない: tsc が全体の期限（${budgetMs / 1000} 秒）までに終わらなかった`,
+    ]);
+  });
+
+  it("tsc を起こせなければ理由を出して止める", () => {
+    arrange(app({ include: ["src/**/*.ts"] }));
+    expect(checkTsconfig(root, path.join(root, "no-tsc"))).toStrictEqual([
+      expect.stringMatching(/^tsconfig\.json を読めない: .*ENOENT/u),
+    ]);
+  });
+
+  it("tsc が空行の後に理由を書いても、理由の最初の行を出す", () => {
+    arrange(app({ include: ["src/**/*.ts"] }));
+    const noisy = path.join(root, "noisy-tsc");
+    writeFileSync(noisy, "#!/bin/sh\nprintf '\\n\\nerror TS1\\nerror TS2\\n'\nexit 1\n", {
+      mode: 0o755,
+    });
+    expect(checkTsconfig(root, noisy)).toStrictEqual(["tsconfig.json を読めない: error TS1"]);
   });
 
   it("設定は読めてもファイルを集められなければ tsc の文で止める", () => {

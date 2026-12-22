@@ -1,10 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import type { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Env } from "../scripts/ui.ts";
 
 // make から呼ぶ入口として、別のプロセスで流したときの終了コードと出力を確かめる。
 // 標準出力・標準エラーはパイプなので、色と絵文字を外した形になる
@@ -20,57 +23,202 @@ afterEach(() => {
   rmSync(cwd, { recursive: true, force: true });
 });
 
+const env = { PATH: "/usr/bin:/bin" };
+
+const cases = [
+  {
+    name: "web-clean.ts（引数なし）",
+    args: ["web-clean.ts"],
+    status: 0,
+    out: "[1/3] OK 消す場所にシンボリックリンクが無い\n[2/3] OK 成果物と結果を消す\n[3/3] OK 空になったディレクトリを消す\nOK web の成果物と Stryker・Playwright の結果を消した\n",
+    err: "",
+  },
+  {
+    name: "web-clean.ts に引数",
+    args: ["web-clean.ts", "x"],
+    status: 2,
+    out: "",
+    err: "NG 使い方: node apps/web/scripts/web-clean.ts（引数なし）\n",
+  },
+  {
+    name: "web-mutation.ts に引数なし",
+    args: ["web-mutation.ts"],
+    status: 2,
+    out: "",
+    err: "NG 使い方: node apps/web/scripts/web-mutation.ts <all|diff> <npm のコマンド...>\n",
+  },
+  {
+    name: "web-mutation.ts の差分で MUTATION_BASE が無い",
+    args: ["web-mutation.ts", "diff", "npm"],
+    status: 1,
+    out: "",
+    err: "NG MUTATION_BASE が空\n",
+  },
+  {
+    name: "dev-install.ts に引数",
+    args: ["dev-install.ts", "make"],
+    status: 2,
+    out: "",
+    err: "NG 使い方: node apps/web/scripts/dev-install.ts（引数なし）\n",
+  },
+  {
+    name: "dev-install.ts でまだ入れていない",
+    args: ["dev-install.ts"],
+    status: 3,
+    out: "[1/2] OK apps/web/node_modules がシンボリックリンクでない\n[2/2] OK 依存が package-lock.json と合わないので入れ直す\n理由: apps/web/node_modules/.package-lock.json が無い（まだ入れていない）\n",
+    err: "",
+  },
+];
+
+// Stryker の変異は別のプロセスに届かないので、入口は同じプロセスで読み込んでも確かめる。
+// 入口は process だけを見て動くので、偽物に差し替えて終了コードと出力を受け取る
+const modules = {
+  "check-tsconfig.ts": () => import("../scripts/check-tsconfig.ts"),
+  "dev-install.ts": () => import("../scripts/dev-install.ts"),
+  "mutation-per-file.ts": () => import("../scripts/mutation-per-file.ts"),
+  "web-clean.ts": () => import("../scripts/web-clean.ts"),
+  "web-mutation.ts": () => import("../scripts/web-mutation.ts"),
+};
+type Name = keyof typeof modules;
+
+async function load(name: Name, argv: string[], extraEnv: Env = {}) {
+  let out = "";
+  let err = "";
+  const fake = {
+    argv: [process.execPath, ...argv],
+    cwd: () => cwd,
+    env: { ...env, ...extraEnv },
+    execArgv: [],
+    execPath: process.execPath,
+    exitCode: undefined as number | undefined,
+    stdout: { write: (s: string) => (out += s) },
+    stderr: { write: (s: string) => (err += s) },
+  };
+  vi.spyOn(console, "error").mockImplementation((line: string) => {
+    err += `${line}\n`;
+  });
+  vi.stubGlobal("process", fake);
+  vi.resetModules();
+  try {
+    await modules[name]();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+  return { status: fake.exitCode, out, err };
+}
+
 describe("スクリプトの入口", () => {
+  it.each(cases)("$name なら $status で終わる", ({ args, status, out, err }) => {
+    const [name = "", ...rest] = args;
+    const r = spawnSync(process.execPath, [script(name), ...rest], { cwd, encoding: "utf8", env });
+    expect({ status: r.status, out: r.stdout, err: r.stderr }).toStrictEqual({ status, out, err });
+  });
+
+  it.each(cases)(
+    "同じプロセスで読み込んでも、$name なら $status で終わる",
+    async ({ args, status, out, err }) => {
+      const [name = "", ...rest] = args;
+      await expect(load(name as Name, [script(name), ...rest])).resolves.toStrictEqual({
+        status,
+        out,
+        err,
+      });
+    },
+  );
+
+  it("シンボリックリンク越しに呼ばれても入口として動く", async () => {
+    const link = path.join(cwd, "link.ts");
+    symlinkSync(script("web-clean.ts"), link);
+    await expect(load("web-clean.ts", [link, "x"])).resolves.toMatchObject({ status: 2 });
+  });
+
+  it.each(
+    (Object.keys(modules) as Name[]).flatMap((name) => [
+      { name, how: "別のファイルが入口", argv: [import.meta.filename] },
+      { name, how: "入口のファイルが無い", argv: [] },
+    ]),
+  )("$name は $how なら何もしない", async ({ name, argv }) => {
+    await expect(load(name, argv)).resolves.toStrictEqual({ status: undefined, out: "", err: "" });
+  });
+});
+
+describe("check-tsconfig.ts の入口", () => {
+  // 渡した場所の node_modules/.bin/tsc を使う
   it.each([
     {
-      name: "web-clean.ts（引数なし）",
-      args: ["web-clean.ts"],
+      name: "問題が無い",
+      tsc: `case "$*" in *--listFilesOnly*) echo /x/a.ts;; *) echo '{"references":[{"path":"./tsconfig.json"}]}';; esac`,
       status: 0,
-      out: "[1/3] OK 消す場所にシンボリックリンクが無い\n[2/3] OK 成果物と結果を消す\n[3/3] OK 空になったディレクトリを消す\nOK web の成果物と Stryker・Playwright の結果を消した\n",
       err: "",
     },
     {
-      name: "web-clean.ts に引数",
-      args: ["web-clean.ts", "x"],
-      status: 2,
-      out: "",
-      err: "NG 使い方: node apps/web/scripts/web-clean.ts（引数なし）\n",
-    },
-    {
-      name: "web-mutation.ts に引数なし",
-      args: ["web-mutation.ts"],
-      status: 2,
-      out: "",
-      err: "NG 使い方: node apps/web/scripts/web-mutation.ts <all|diff> <npm のコマンド...>\n",
-    },
-    {
-      name: "web-mutation.ts の差分で MUTATION_BASE が無い",
-      args: ["web-mutation.ts", "diff", "npm"],
+      name: "問題がある",
+      tsc: `echo '{"references":[{"path":"./a.json"},{"path":"./b.json"}]}'`,
       status: 1,
+      err: "references の先が無い: ./a.json\nreferences の先が無い: ./b.json\n",
+    },
+  ])("$name なら $status で終わる", async ({ tsc, status, err }) => {
+    mkdirSync(path.join(cwd, "node_modules/.bin"), { recursive: true });
+    writeFileSync(path.join(cwd, "tsconfig.json"), "{}");
+    writeFileSync(path.join(cwd, "node_modules/.bin/tsc"), `#!/bin/sh\n${tsc}\n`, { mode: 0o755 });
+    await expect(
+      load("check-tsconfig.ts", [script("check-tsconfig.ts"), cwd]),
+    ).resolves.toStrictEqual({
+      status,
       out: "",
-      err: "NG MUTATION_BASE が空\n",
-    },
-    {
-      name: "dev-install.ts に引数",
-      args: ["dev-install.ts", "make"],
-      status: 2,
-      out: "",
-      err: "NG 使い方: node apps/web/scripts/dev-install.ts（引数なし）\n",
-    },
-    {
-      name: "dev-install.ts でまだ入れていない",
-      args: ["dev-install.ts"],
-      status: 3,
-      out: "[1/2] OK apps/web/node_modules がシンボリックリンクでない\n[2/2] OK 依存が package-lock.json と合わないので入れ直す\n理由: apps/web/node_modules/.package-lock.json が無い（まだ入れていない）\n",
-      err: "",
-    },
-  ])("$name なら $status で終わる", ({ args, status, out, err }) => {
-    const [name = "", ...rest] = args;
-    const r = spawnSync(process.execPath, [script(name), ...rest], {
-      cwd,
-      encoding: "utf8",
-      env: { PATH: "/usr/bin:/bin" },
+      err,
     });
-    expect({ status: r.status, out: r.stdout, err: r.stderr }).toStrictEqual({ status, out, err });
+  });
+});
+
+const mutants = (...statuses: string[]) => ({ mutants: statuses.map((status) => ({ status })) });
+
+describe("mutation-per-file.ts の入口", () => {
+  afterEach(() => {
+    vi.doUnmock("node:fs");
+  });
+
+  it.each([
+    {
+      name: "全体で break 以上",
+      files: { "src/a.ts": mutants("Killed"), "src/b.ts": mutants("Ignored") },
+      listed: {},
+      status: 0,
+      err: "src/b.ts: 変異が 0 件（すべて無効）\n",
+    },
+    {
+      name: "全体で break を下回る",
+      files: { "src/a.ts": mutants("Killed", "Survived"), "src/b.ts": mutants("Ignored") },
+      listed: {},
+      status: 1,
+      err: "src/b.ts: 変異が 0 件（すべて無効）\nsrc/a.ts: 50.00（1/2）が break の 85 を下回る\n",
+    },
+    {
+      name: "差分で変異が 0 件のファイルがある",
+      files: { "src/main.ts": mutants("Killed") },
+      listed: { STRYKER_MUTATE: "src/types.ts" },
+      status: 0,
+      err: "src/types.ts: 変異が 0 件\n",
+    },
+  ])("$name なら $status で終わる", async ({ files, listed, status, err }) => {
+    // レポートの場所はスクリプトからの相対で決まり、手元の本物のレポートと重なるので、読むところだけ差し替える
+    const read: string[] = [];
+    vi.doMock(import("node:fs"), async (importOriginal) => ({
+      ...(await importOriginal()),
+      readFileSync: ((url: URL, encoding: string) => {
+        read.push(`${url.href} ${encoding}`);
+        return JSON.stringify({ files });
+      }) as typeof readFileSync,
+    }));
+    const name = "mutation-per-file.ts";
+    await expect(load(name, [script(name)], listed)).resolves.toStrictEqual({
+      status,
+      out: "",
+      err,
+    });
+    expect(read).toStrictEqual([
+      `${new URL("../reports/mutation/mutation.json", import.meta.url).href} utf8`,
+    ]);
   });
 });

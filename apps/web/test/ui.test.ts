@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { decorated, printer } from "../scripts/ui.ts";
+import { decorated, printer, stdPrinter } from "../scripts/ui.ts";
 
 describe(decorated, () => {
   it.each([
@@ -75,6 +75,39 @@ describe(printer, () => {
       c.p.say("知らせ");
       expect(c.out).toStrictEqual([ok, "知らせ\n"]);
       expect(c.err).toStrictEqual([ng]);
+    },
+  );
+});
+
+describe(stdPrinter, () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // 端末でないストリームの isTTY は undefined
+  it.each([
+    { out: true, err: true, noColor: undefined, deco: true },
+    { out: true, err: true, noColor: "1", deco: false },
+    { out: true, err: undefined, noColor: undefined, deco: false },
+    { out: undefined, err: true, noColor: undefined, deco: false },
+    { out: undefined, err: undefined, noColor: undefined, deco: false },
+  ])(
+    "端末かが標準出力 $out・標準エラー $err、NO_COLOR が $noColor なら、飾りは $deco で書き分ける",
+    ({ out, err, noColor, deco }) => {
+      const wrote: string[] = [];
+      const stream = (name: string, isTTY: boolean | undefined) => ({
+        isTTY,
+        write: (s: string) => wrote.push(`${name}: ${s}`),
+      });
+      vi.stubGlobal("process", { stdout: stream("out", out), stderr: stream("err", err) });
+      const p = stdPrinter({ NO_COLOR: noColor });
+      p.succeed("済んだ");
+      p.fail("止めた");
+      expect(wrote).toStrictEqual(
+        deco
+          ? ["out: \u001B[32m✅\u001B[0m 済んだ\n", "err: \u001B[31m❌\u001B[0m 止めた\n"]
+          : ["out: OK 済んだ\n", "err: NG 止めた\n"],
+      );
     },
   );
 });
