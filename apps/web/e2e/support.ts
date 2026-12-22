@@ -7,7 +7,7 @@ export interface Plate {
   baseMm: number;
 }
 
-// packages/core/params/params.go の Default。画面の初期値がずれたら落とす
+// packages/core/domain/params/params.go の Default。画面の初期値がずれたら落とす
 export const defaultPlate: Plate = { widthMm: 170, heightMm: 100, baseMm: 2.6 };
 
 export const fieldLabels = {

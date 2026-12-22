@@ -1,16 +1,17 @@
-package plate_test
+package generate_test
 
 import (
 	"errors"
 	"slices"
 	"testing"
 
-	"github.com/rymiyamoto/plate-forge/packages/core/mesh"
-	"github.com/rymiyamoto/plate-forge/packages/core/params"
-	"github.com/rymiyamoto/plate-forge/packages/core/plate"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/mesh"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/plate"
+	"github.com/rymiyamoto/plate-forge/packages/core/usecase/generate"
 )
 
-func TestGenerateBase(t *testing.T) {
+func TestPlateBase(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -24,12 +25,12 @@ func TestGenerateBase(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := tt.p
-			res, err := plate.Generate(p, nil)
+			res, err := generate.Plate(p)
 			if err != nil {
-				t.Fatalf("Generate(%+v, nil) error = %v, want nil", p, err)
+				t.Fatalf("Plate(%+v) error = %v, want nil", p, err)
 			}
 			if len(res.Parts) != 1 {
-				t.Fatalf("Generate(%+v, nil) parts = %+v, want 1 part", p, res.Parts)
+				t.Fatalf("Plate(%+v) parts = %+v, want 1 part", p, res.Parts)
 			}
 			base := res.Parts[0]
 			if base.Name != plate.PartBase || base.Filament != 1 {
@@ -43,61 +44,33 @@ func TestGenerateBase(t *testing.T) {
 	}
 }
 
-func TestGenerateWarnings(t *testing.T) {
+func TestPlateWarnings(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name string
-		mod  func(*params.Params)
-		svg  []byte
-		want []string
+		name  string
+		width float64
+		want  []string
 	}{
-		{name: "nil svg", svg: nil, want: []string{}},
-		{name: "empty svg", svg: []byte{}, want: []string{}},
-		{name: "one byte svg", svg: []byte("<"), want: []string{plate.WarnSVGNotSupported}},
-		{name: "svg is not supported yet", svg: []byte("<svg/>"), want: []string{plate.WarnSVGNotSupported}},
-		{
-			name: "params warnings come first",
-			mod:  func(p *params.Params) { p.WidthMM = 200 },
-			svg:  []byte("<svg/>"),
-			want: []string{params.WarnExceedsBed, plate.WarnSVGNotSupported},
-		},
+		{name: "no warnings", width: 170, want: []string{}},
+		{name: "exceeds bed", width: 200, want: []string{params.WarnExceedsBed}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
-			if tt.mod != nil {
-				tt.mod(&p)
-			}
-			res, err := plate.Generate(p, tt.svg)
+			p.WidthMM = tt.width
+			res, err := generate.Plate(p)
 			if err != nil {
-				t.Fatalf("Generate(%+v, %q) error = %v, want nil", p, tt.svg, err)
+				t.Fatalf("Plate(%+v) error = %v, want nil", p, err)
 			}
 			if res.Warnings == nil || !slices.Equal(res.Warnings, tt.want) {
-				t.Errorf("Generate(%+v, %q) warnings = %#v, want %#v", p, tt.svg, res.Warnings, tt.want)
+				t.Errorf("Plate(%+v) warnings = %#v, want %#v", p, res.Warnings, tt.want)
 			}
 		})
 	}
 }
 
-// 画面が警告の文言と部品の名前を引くので固定する
-func TestContractValues(t *testing.T) {
-	t.Parallel()
-	tests := []struct{ name, got, want string }{
-		{name: "svg not supported", got: plate.WarnSVGNotSupported, want: "svg_not_supported"},
-		{name: "base part", got: plate.PartBase, want: "base"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if tt.got != tt.want {
-				t.Errorf("got %q, want %q", tt.got, tt.want)
-			}
-		})
-	}
-}
-
-func TestGenerateInvalid(t *testing.T) {
+func TestPlateInvalid(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -125,15 +98,15 @@ func TestGenerateInvalid(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
 			tt.mod(&p)
-			res, err := plate.Generate(p, nil)
+			res, err := generate.Plate(p)
 			if want := "invalid params: " + tt.want; err == nil || err.Error() != want {
-				t.Fatalf("Generate(%+v, nil) error = %v, want %q", p, err, want)
+				t.Fatalf("Plate(%+v) error = %v, want %q", p, err, want)
 			}
 			if inner := errors.Unwrap(err); inner == nil || inner.Error() != tt.want {
 				t.Errorf("errors.Unwrap(%v) = %v, want %q", err, inner, tt.want)
 			}
 			if res.Parts != nil || res.Warnings != nil {
-				t.Errorf("Generate(%+v, nil) = %+v with error, want zero Result", p, res)
+				t.Errorf("Plate(%+v) = %+v with error, want zero Result", p, res)
 			}
 		})
 	}

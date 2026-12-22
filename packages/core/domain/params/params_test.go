@@ -1,0 +1,179 @@
+package params_test
+
+import (
+	"math"
+	"slices"
+	"testing"
+
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
+)
+
+func TestValidate(t *testing.T) {
+	t.Parallel()
+	nan, inf := math.NaN(), math.Inf(1)
+	below := func(v float64) float64 { return math.Nextafter(v, math.Inf(-1)) }
+	above := func(v float64) float64 { return math.Nextafter(v, math.Inf(1)) }
+	// 定数を少しでも動かしたら落ちるよう、境界はリテラルで書き、すぐ隣の float64 も試す
+	tests := []struct {
+		name     string
+		mod      func(*params.Params)
+		wantErr  bool
+		wantWarn []string
+	}{
+		{name: "default", mod: func(*params.Params) {}},
+		{name: "zero width", mod: func(p *params.Params) { p.WidthMM = 0 }, wantErr: true},
+		{name: "negative height", mod: func(p *params.Params) { p.HeightMM = -1 }, wantErr: true},
+		{name: "NaN width", mod: func(p *params.Params) { p.WidthMM = nan }, wantErr: true},
+		{name: "Inf height", mod: func(p *params.Params) { p.HeightMM = inf }, wantErr: true},
+		{name: "huge width", mod: func(p *params.Params) { p.WidthMM = 1e39 }, wantErr: true},
+		{name: "tiny width", mod: func(p *params.Params) { p.WidthMM = 1e-50 }, wantErr: true},
+		{name: "width below min", mod: func(p *params.Params) { p.WidthMM = below(0.1) }, wantErr: true},
+		{name: "width at min", mod: func(p *params.Params) { p.WidthMM = 0.1 }},
+		{name: "width in middle", mod: func(p *params.Params) { p.WidthMM = 500 }, wantWarn: []string{params.WarnExceedsBed}},
+		{name: "width at max", mod: func(p *params.Params) { p.WidthMM = 1000 }, wantWarn: []string{params.WarnExceedsBed}},
+		{name: "width above max", mod: func(p *params.Params) { p.WidthMM = above(1000) }, wantErr: true},
+		{name: "height below min", mod: func(p *params.Params) { p.HeightMM = below(0.1) }, wantErr: true},
+		{name: "height at min", mod: func(p *params.Params) { p.HeightMM = 0.1 }},
+		{
+			name:     "height in middle",
+			mod:      func(p *params.Params) { p.HeightMM = 500 },
+			wantWarn: []string{params.WarnExceedsBed},
+		},
+		{name: "height at max", mod: func(p *params.Params) { p.HeightMM = 1000 }, wantWarn: []string{params.WarnExceedsBed}},
+		{name: "height above max", mod: func(p *params.Params) { p.HeightMM = above(1000) }, wantErr: true},
+		{name: "zero base", mod: func(p *params.Params) { p.BaseMM = 0 }, wantErr: true},
+		{name: "NaN base", mod: func(p *params.Params) { p.BaseMM = nan }, wantErr: true},
+		{name: "huge base", mod: func(p *params.Params) { p.BaseMM = 1e39 }, wantErr: true},
+		{name: "base below min dim", mod: func(p *params.Params) { p.BaseMM = below(0.1) }, wantErr: true},
+		{name: "base at min dim", mod: func(p *params.Params) { p.BaseMM = 0.1 }, wantWarn: []string{params.WarnBaseTooThin}},
+		{
+			name:     "base in middle of dims",
+			mod:      func(p *params.Params) { p.BaseMM = 500 },
+			wantWarn: []string{params.WarnBaseTooThick},
+		},
+		{
+			name:     "base at max dim",
+			mod:      func(p *params.Params) { p.BaseMM = 1000 },
+			wantWarn: []string{params.WarnBaseTooThick},
+		},
+		{name: "base above max dim", mod: func(p *params.Params) { p.BaseMM = above(1000) }, wantErr: true},
+		{name: "negative raise", mod: func(p *params.Params) { p.RaiseMM = -1 }, wantErr: true},
+		{name: "raise just below zero", mod: func(p *params.Params) { p.RaiseMM = below(0) }, wantErr: true},
+		{name: "NaN raise", mod: func(p *params.Params) { p.RaiseMM = nan }, wantErr: true},
+		{name: "Inf raise", mod: func(p *params.Params) { p.RaiseMM = inf }, wantErr: true},
+		{name: "zero raise", mod: func(p *params.Params) { p.RaiseMM = 0 }},
+		{name: "smallest positive raise", mod: func(p *params.Params) { p.RaiseMM = above(0) }, wantErr: true},
+		{name: "tiny raise", mod: func(p *params.Params) { p.RaiseMM = 1e-300 }, wantErr: true},
+		{name: "raise below min", mod: func(p *params.Params) { p.RaiseMM = below(0.1) }, wantErr: true},
+		{name: "raise at min", mod: func(p *params.Params) { p.RaiseMM = 0.1 }},
+		{name: "raise in middle", mod: func(p *params.Params) { p.RaiseMM = 500 }},
+		{name: "raise at max", mod: func(p *params.Params) { p.RaiseMM = 1000 }},
+		{name: "raise above max", mod: func(p *params.Params) { p.RaiseMM = above(1000) }, wantErr: true},
+		{name: "fits bed exactly", mod: func(p *params.Params) { p.WidthMM, p.HeightMM = 180, 180 }},
+		{name: "fits bed with room", mod: func(p *params.Params) { p.WidthMM, p.HeightMM = 90, 90 }},
+		{
+			name:     "width exceeds bed",
+			mod:      func(p *params.Params) { p.WidthMM = above(180) },
+			wantWarn: []string{params.WarnExceedsBed},
+		},
+		{
+			name:     "height exceeds bed",
+			mod:      func(p *params.Params) { p.HeightMM = above(180) },
+			wantWarn: []string{params.WarnExceedsBed},
+		},
+		{name: "base at min", mod: func(p *params.Params) { p.BaseMM = 2.4 }},
+		{name: "base in middle", mod: func(p *params.Params) { p.BaseMM = 2.7 }},
+		{
+			name:     "base below min",
+			mod:      func(p *params.Params) { p.BaseMM = below(2.4) },
+			wantWarn: []string{params.WarnBaseTooThin},
+		},
+		{name: "base at max", mod: func(p *params.Params) { p.BaseMM = 3.0 }},
+		{
+			name:     "base above max",
+			mod:      func(p *params.Params) { p.BaseMM = above(3.0) },
+			wantWarn: []string{params.WarnBaseTooThick},
+		},
+		{
+			name:     "several warnings",
+			mod:      func(p *params.Params) { p.WidthMM, p.BaseMM = 200, 1 },
+			wantWarn: []string{params.WarnExceedsBed, params.WarnBaseTooThin},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := params.Default()
+			tt.mod(&p)
+			warns, err := p.Validate()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("%+v.Validate() error = %v, wantErr %v", p, err, tt.wantErr)
+			}
+			if !slices.Equal(warns, tt.wantWarn) {
+				t.Errorf("%+v.Validate() warnings = %v, want %v", p, warns, tt.wantWarn)
+			}
+		})
+	}
+}
+
+// 画面がこの文言を出すので固定する
+func TestValidateErrorMessages(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		p    params.Params
+		want string
+	}{
+		{
+			name: "width",
+			p:    params.Params{WidthMM: 0, HeightMM: 1, BaseMM: 1},
+			want: "widthMm must be between 0.1 and 1000 mm: 0",
+		},
+		{
+			name: "height",
+			p:    params.Params{WidthMM: 1, HeightMM: 1001, BaseMM: 1},
+			want: "heightMm must be between 0.1 and 1000 mm: 1001",
+		},
+		{
+			name: "base",
+			p:    params.Params{WidthMM: 1, HeightMM: 1, BaseMM: 0.05},
+			want: "baseMm must be between 0.1 and 1000 mm: 0.05",
+		},
+		{
+			name: "raise",
+			p:    params.Params{WidthMM: 1, HeightMM: 1, BaseMM: 1, RaiseMM: -1},
+			want: "raiseMm must be 0 or between 0.1 and 1000 mm: -1",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := tt.p.Validate()
+			if err == nil || err.Error() != tt.want {
+				t.Errorf("%+v.Validate() error = %v, want %q", tt.p, err, tt.want)
+			}
+		})
+	}
+}
+
+// 画面の初期値と警告の文言の対応がこの値に依存するので固定する
+func TestContractValues(t *testing.T) {
+	t.Parallel()
+	want := params.Params{WidthMM: 170, HeightMM: 100, BaseMM: 2.6, RaiseMM: 1.6}
+	if got := params.Default(); got != want {
+		t.Errorf("Default() = %+v, want %+v", got, want)
+	}
+	tests := []struct{ name, got, want string }{
+		{name: "exceeds bed", got: params.WarnExceedsBed, want: "exceeds_bed"},
+		{name: "base too thin", got: params.WarnBaseTooThin, want: "base_too_thin"},
+		{name: "base too thick", got: params.WarnBaseTooThick, want: "base_too_thick"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if tt.got != tt.want {
+				t.Errorf("got %q, want %q", tt.got, tt.want)
+			}
+		})
+	}
+}

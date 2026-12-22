@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/rymiyamoto/plate-forge/packages/core/mesh"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/mesh"
 )
 
 func TestBox(t *testing.T) {

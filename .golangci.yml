@@ -5,7 +5,6 @@ linters:
   # linter も黙って有効になるので、新しい指摘に気づける（版は Makefile と CI で止めている）
   default: all
   disable:
-    - depguard # 許可リストなしでは全 import がエラーになるので、依存は go.mod のレビューで見る
     - err113 # 呼び出し側が区別しないエラーまで sentinel にさせる（Google Go Style Guide と合わない）
     - exhaustruct # 非推奨（exhaustruct_v5 に置き換え）
     - exhaustruct_v5 # ゼロ値で済むフィールドまで書かせる（ゼロ値を活かすのが Go の流儀）
@@ -17,6 +16,26 @@ linters:
     - wsl # 非推奨（wsl_v5 に置き換え）
     - wsl_v5 # 空行の好みで、gofmt にも Google Go Style Guide にもない規則
   settings:
+    depguard:
+      # packages/core の依存の向き（docs/architecture.md）。許可リストは置かず、向きに逆らう import だけを落とす
+      rules:
+        domain:
+          files: ["**/packages/core/domain/**"]
+          deny:
+            - pkg: github.com/rymiyamoto/plate-forge/packages/core/usecase
+              desc: domain はほかの層に依存させない
+            - pkg: github.com/rymiyamoto/plate-forge/packages/core/adapter
+              desc: domain はほかの層に依存させない
+        usecase:
+          files: ["**/packages/core/usecase/**"]
+          deny:
+            - pkg: github.com/rymiyamoto/plate-forge/packages/core/adapter
+              desc: usecase は外の形式を知らない。変換した値を入口から渡す
+        js:
+          files: ["**/packages/core/**", "!**/packages/core/cmd/**"]
+          deny:
+            - pkg: syscall/js
+              desc: 手元の go test で試せるよう、JS に触れるのは cmd/wasm だけにする
     errcheck:
       # 型アサーションの ok の確かめ漏れも見る（`_ =` での明示的な無視は既定の check-blank: false で許している）
       check-type-assertions: true
