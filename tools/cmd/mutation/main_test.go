@@ -329,10 +329,10 @@ func TestDiffRuns(t *testing.T) {
 	}
 }
 
-func TestWithTemp(t *testing.T) {
+// 止められていれば、作れない理由でなく止められたことだけを出す
+func TestWithTempCannotCreate(t *testing.T) {
 	t.Parallel()
-	// 止められていれば、作れない理由でなく止められたことだけを出す
-	mkdirTests := []struct {
+	tests := []struct {
 		name string
 		// 一時の場所の下の t を作れないようにするか（でなければ一時の場所そのものを作れない）
 		under    bool
@@ -344,7 +344,7 @@ func TestWithTemp(t *testing.T) {
 		{name: "下に作れない", under: true, want: "NG 一時の場所を作れない: "},
 		{name: "下に作れずに止められた", under: true, canceled: true, want: "NG 止められた\n"},
 	}
-	for _, tt := range mkdirTests {
+	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, nil, nil)
@@ -373,27 +373,29 @@ func TestWithTemp(t *testing.T) {
 			}
 		})
 	}
-	t.Run("消せない", func(t *testing.T) {
-		t.Parallel()
-		r, out := newFixture(t, nil, nil).runner()
-		tmp := filepath.Join(t.TempDir(), "tmp")
-		r.mkdir = func(string, string) (string, error) { return tmp, os.Mkdir(tmp, 0o700) }
-		var removed string
-		r.removeAll = func(p string) error {
-			removed = p
+}
 
-			return commandtest.ErrNotFound
-		}
-		var ran bool
-		passed := r.withTemp(t.Context(), func(r *runner, _ context.Context) bool {
-			ran = r.tmp == tmp
+// 手順が通っても、消せなければ落ちたことにする
+func TestWithTempCannotRemove(t *testing.T) {
+	t.Parallel()
+	r, out := newFixture(t, nil, nil).runner()
+	tmp := filepath.Join(t.TempDir(), "tmp")
+	r.mkdir = func(string, string) (string, error) { return tmp, os.Mkdir(tmp, 0o700) }
+	var removed string
+	r.removeAll = func(p string) error {
+		removed = p
 
-			return true
-		})
-		if passed || !ran || removed != tmp || out.String() != "NG 一時の場所を消せない: not found\n" {
-			t.Errorf("withTemp() = %v, 手順で一時の場所を使えた %v, %q を消した, %q", passed, ran, removed, out.String())
-		}
+		return commandtest.ErrNotFound
+	}
+	var ran bool
+	passed := r.withTemp(t.Context(), func(r *runner, _ context.Context) bool {
+		ran = r.tmp == tmp
+
+		return true
 	})
+	if passed || !ran || removed != tmp || out.String() != "NG 一時の場所を消せない: not found\n" {
+		t.Errorf("withTemp() = %v, 手順で一時の場所を使えた %v, %q を消した, %q", passed, ran, removed, out.String())
+	}
 }
 
 // 落ちたところごとに、落ちた理由を出す。止められていれば理由の行でなく止められたことを出し、
@@ -534,11 +536,14 @@ func TestRunSteps(t *testing.T) {
 				if tt.canceledInCleanup {
 					cancel()
 				}
-				if err := os.RemoveAll(p); err != nil || !tt.removeFails {
-					return err
+				if err := os.RemoveAll(p); err != nil {
+					t.Error(err)
+				}
+				if tt.removeFails {
+					return commandtest.ErrNotFound
 				}
 
-				return commandtest.ErrNotFound
+				return nil
 			}
 			code := r.runSteps(ctx, func(*runner, context.Context) bool {
 				if tt.canceledInStep {
