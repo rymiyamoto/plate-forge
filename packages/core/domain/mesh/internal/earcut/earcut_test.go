@@ -275,6 +275,72 @@ func TestTriangulate(t *testing.T) {
 	}
 }
 
+// 調べた点の数まで合うことを、数えられる大きさの形で確かめる
+func TestTriangulateCounting(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		outer       []grid
+		want        [][3]int
+		wantChecked int
+	}{
+		{name: "convex", outer: ring(0, 0, 4, 0, 4, 4, 0, 4), want: [][3]int{{2, 3, 0}, {2, 0, 1}}},
+		{
+			name: "point on a side", outer: ring(0, 0, 2, 0, 4, 0, 4, 4, 0, 4),
+			want: [][3]int{{3, 4, 0}, {3, 0, 1}, {3, 1, 2}}, wantChecked: 9,
+		},
+		{
+			name: "arrow", outer: ring(0, 0, 4, 2, 0, 4, 1, 2),
+			want: [][3]int{{3, 0, 1}, {3, 1, 2}}, wantChecked: 4,
+		},
+		{
+			name: "steps", outer: ring(0, 0, 6, 0, 6, 2, 4, 2, 4, 4, 2, 4, 2, 6, 0, 6),
+			want: [][3]int{{6, 7, 0}, {0, 1, 2}, {0, 2, 3}, {0, 3, 4}, {0, 4, 5}, {0, 5, 6}}, wantChecked: 22,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, checked := earcut.TriangulateCounting(tt.outer, nil)
+			if !slices.Equal(got, tt.want) || checked != tt.wantChecked {
+				t.Errorf("triangles = %v, checked = %d, want %v, %d", got, checked, tt.want, tt.wantChecked)
+			}
+		})
+	}
+}
+
+// 決めた形の輪でなくても、止まらなくなったり三角形が増え続けたりしない
+func TestTriangulateBroken(t *testing.T) {
+	t.Parallel()
+	square := ring(0, 0, 9, 0, 9, 9, 0, 9)
+	tests := []struct {
+		name  string
+		outer []grid
+		hole  []grid
+	}{
+		{name: "two points", outer: ring(0, 0, 1, 0)},
+		{name: "same points", outer: ring(1, 1, 1, 1, 1, 1)},
+		{name: "line", outer: ring(0, 0, 1, 1, 3, 3, 2, 2)},
+		{name: "clockwise", outer: ring(0, 0, 0, 9, 9, 9, 9, 0)},
+		{name: "crossing", outer: ring(0, 0, 10, 0, 0, 10, 10, 20)},
+		{name: "hole to the left", outer: square, hole: ring(-9, 1, -9, 3, -7, 3)},
+		{name: "hole to the right", outer: square, hole: ring(19, 1, 19, 3, 21, 3)},
+		{name: "hole over a side", outer: square, hole: ring(5, 1, 5, 3, 21, 3)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			points, starts := tt.outer, []int(nil)
+			if tt.hole != nil {
+				points, starts = slices.Concat(tt.outer, tt.hole), []int{len(tt.outer)}
+			}
+			if got := earcut.Triangulate(points, starts); len(got) > len(points) {
+				t.Errorf("triangles = %d for %d points", len(got), len(points))
+			}
+		})
+	}
+}
+
 // 90 度ずつの 4 通りと、それぞれを裏返した 4 通り。裏返したものは、輪の向きを保つよう逆順にする
 func turned(ring []grid, way int) []grid {
 	const turns = 4
