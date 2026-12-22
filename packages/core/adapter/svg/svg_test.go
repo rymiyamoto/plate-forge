@@ -423,6 +423,8 @@ func TestParseVisibility(t *testing.T) {
 		{"overridden none", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="red"/>`), true},
 		{"explicit inherit", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="inherit"/>`), false},
 		{"unset inherits", group(`fill="none"`, `<path d="M0 0H1V1Z" style="fill:unset"/>`), false},
+		{"revert-layer inherits", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="Revert-Layer"/>`), false},
+		{"longer than a keyword", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="revert-layerX"/>`), true},
 		{"initial does not inherit", group(`fill="none"`, `<path d="M0 0H1V1Z" fill="initial"/>`), true},
 		{"root fill", `<svg fill="none">` + shape + `</svg>`, false},
 		{"style beats attribute", with(`style="fill:none" fill="red"`), false},

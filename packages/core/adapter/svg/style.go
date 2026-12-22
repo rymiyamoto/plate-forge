@@ -136,7 +136,7 @@ func (s *style) child(rules *[propCount]propertyRule, attrs []attribute) style {
 }
 
 func (s *style) set(p property, r propertyRule, inherited, value string) {
-	switch lower(value[:min(len(value), len("revert-layer"))]) {
+	switch lower(value) {
 	case "inherit", "unset", "revert", "revert-layer":
 		s[p] = inherited
 	case "initial":
