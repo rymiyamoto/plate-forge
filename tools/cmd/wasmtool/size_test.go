@@ -52,6 +52,13 @@ func TestSize(t *testing.T) {
 			wantCode: 1,
 		},
 		{
+			name: "大きく超える", size: 378_450, wantOut: passed + ng3(3, stageSize),
+			wantErr: "bin/wasm/core.wasm が上限を超えた: 378450 バイト（上限 300000 バイト、超えた量 78450 バイト）\n" +
+				"      意図した増加なら tools/cmd/wasmtool/size.go の sizeLimit を上げる\n" +
+				"      意図していなければ、packages/core の import の順（cmd/wasm/main.go の _ \"bytes\" など）と増えた依存を疑う\n",
+			wantCode: 1,
+		},
+		{
 			name: "web の置き場所", dir: "apps/web/public/wasm", size: 1,
 			wantOut: ok3(1, "成果物がある（apps/web/public/wasm/core.wasm）") + ok3(2, stageFresh) + ok3(3, stageSize) +
 				"OK apps/web/public/wasm/core.wasm は 1 バイト（上限 300000 バイト）\n",
