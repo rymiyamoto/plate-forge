@@ -21,6 +21,7 @@ const (
 	WarnNestedSVG      = "svg_nested_svg"
 	WarnEntity         = "svg_entity"
 	WarnRootTransform  = "svg_root_transform"
+	WarnCSSGeometry    = "svg_css_geometry"
 )
 
 const (

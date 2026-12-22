@@ -18,6 +18,8 @@ type namespace struct {
 	svg    bool
 }
 
+const attrTransform = "transform"
+
 // 開いている要素
 type frame struct {
 	style style
@@ -28,6 +30,8 @@ type frame struct {
 	clipped bool
 	// 自身か親の見た目に、読めない実体がある
 	entity bool
+	// 自身か親に、読まない変換・位置・寸法がある
+	displaced bool
 	// この要素の宣言を足す前の namespaces の数
 	namespaces int
 }
@@ -162,7 +166,7 @@ func (d *document) startRoot(f *frame, local string) error {
 	initial := initialStyle(&d.rules)
 	// SVG は下が正なので、ここで Y を逆にする。最上位の transform は checkRootTransform で見る
 	f.ctm = scaling(1, -1)
-	d.applyStyle(f, &initial)
+	d.applyStyle(f, local, &initial)
 	return d.checkRootTransform(f)
 }
 
@@ -215,16 +219,17 @@ func (d *document) checkRootTransform(f *frame) error {
 	return nil
 }
 
-func (d *document) applyStyle(f *frame, parent *style) {
+func (d *document) applyStyle(f *frame, local string, parent *style) {
 	s := parent.child(&d.rules, d.xml.attrs)
 	f.style = s
 	f.entity = f.entity || unresolvedStyle(&d.rules, d.xml.attrs)
+	f.displaced = f.displaced || ignoredGeometry(local, d.xml.attrs)
 	f.skip = f.skip || s[propDisplay] == paintNone || s[propOpacity] == valueZero
 	f.clipped = f.clipped || s[propClipPath] != paintNone || s[propMask] != paintNone
 }
 
 func (d *document) startChild(f *frame, parent frame, local string) error {
-	f.skip, f.clipped, f.entity = parent.skip, parent.clipped, parent.entity
+	f.skip, f.clipped, f.entity, f.displaced = parent.skip, parent.clipped, parent.entity, parent.displaced
 	// Illustrator は defs の中に置く
 	if local == styleName {
 		d.warn(WarnStyleElement)
@@ -232,7 +237,7 @@ func (d *document) startChild(f *frame, parent frame, local string) error {
 	if f.skip {
 		return nil
 	}
-	d.applyStyle(f, &parent.style)
+	d.applyStyle(f, local, &parent.style)
 	if f.skip {
 		return nil
 	}
@@ -271,13 +276,17 @@ func (d *document) warnUnsupported(f *frame, local string) {
 }
 
 func (d *document) transform(f *frame) error {
-	s, ok := findAttribute(d.xml.attrs, "transform")
+	s, ok := findAttribute(d.xml.attrs, attrTransform)
 	if !ok {
 		return nil
 	}
 	m, err := parseTransform(s)
 	f.ctm = f.ctm.mul(m)
-	return attributeError("transform", err)
+	// 移動だけなら、どこを原点にしても同じ
+	if m != translation(m.e, m.f) && movedOrigin(d.xml.attrs) {
+		f.displaced = true
+	}
+	return attributeError(attrTransform, err)
 }
 
 func (d *document) addShape(f *frame, local string) error {
@@ -294,6 +303,10 @@ func (d *document) addShape(f *frame, local string) error {
 	}
 	if err := d.transform(f); err != nil {
 		return err
+	}
+	// 寸法が style にしかなく、図形が消えるときにも残す
+	if f.displaced {
+		d.warn(WarnCSSGeometry)
 	}
 	b := builder{ctm: f.ctm, points: &d.points}
 	r := shapeReader{b: &b, view: d.view, attrs: d.xml.attrs}
