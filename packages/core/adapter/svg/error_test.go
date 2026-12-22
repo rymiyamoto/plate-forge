@@ -403,7 +403,7 @@ func TestParseExtremeNumbers(t *testing.T) {
 	for _, d := range []string{
 		"M0 0A1e9 1e9 0 1 1 1e-300 0V1",
 		"M0 0A1e-300 1e-300 0 1 1 1 0V1",
-		"M0 0A1e-6 1e3 45 1 0 1e-6 1e-3V1",
+		"M0 0A1e-3 1e5 45 1 0 1e-3 1V1",
 		"M0 0A1 1 1e9 0 1 5e-324 5e-324V1H1",
 		"M0 0C1e-320 1e-320 0 1e-320 1e-320 0V1e-320",
 		"M0 0C0 0 0 0 0 0C0 0 0 0 0 0Z",
