@@ -6,12 +6,9 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
-// 折れ線と曲線のずれの上限を、図形全体の長辺に対する比で表したもの。A1 mini に載る最大の既定の幅 170 mm に
+// 折れ線と曲線のずれの上限を、刷る範囲の長辺に対する比で表したもの。A1 mini に載る最大の既定の幅 170 mm に
 // 広げて 0.01 mm（ノズル 0.4 mm・層 0.2 mm より十分小さい）
 const flatness = 0.01 / 170
-
-// flatness と外接矩形から決まる数は 200 に届かない。長辺が 0 に近く割り算があふれたときの歯止め
-const maxCurvePoints = 256
 
 type bounds struct {
 	outline.Rect
@@ -40,23 +37,53 @@ func (b *bounds) addSubpath(s subpath) {
 	}
 }
 
+// 極端に小さい図形でも 0 にしない（0 では曲線をいくら分けても届かない）
+func tolerance(size float64) float64 { return max(size*flatness, math.SmallestNonzeroFloat64) }
+
+func longSide(r outline.Rect) float64 { return max(r.MaxX-r.MinX, r.MaxY-r.MinY) }
+
+// 離れていれば、幅か高さが負になる
+func intersect(a, b outline.Rect) outline.Rect {
+	return outline.Rect{
+		MinX: max(a.MinX, b.MinX), MinY: max(a.MinY, b.MinY),
+		MaxX: min(a.MaxX, b.MaxX), MaxY: min(a.MaxY, b.MaxY),
+	}
+}
+
+func apart(a, b outline.Rect) bool {
+	r := intersect(a, b)
+	return r.MaxX < r.MinX || r.MaxY < r.MinY
+}
+
 type precision struct {
 	// 折れ線と曲線のずれの上限
 	tolerance float64
+	// 後段は viewBox で切り取るので、その外だけを通る曲線は粗くてよい。viewBox がなければ nil
+	view    *outline.Rect
+	outside float64
 	// これより細い輪は線とみなす
 	thin float64
 }
 
-func (b *bounds) precision() precision {
+// 後段は viewBox で切り取ってから広げるので、図形と viewBox の重なりを刷る範囲とみなす
+func (b *bounds) precision(view *outline.Rect) precision {
 	const (
 		// 長辺を 170 mm にしても 1e-6 mm に満たず、刷れる図形を消すことはない
 		thinRatio = 1e-9
 		// 原点から遠い図形では座標の丸め（float64 で 1.1e-16 倍）が上の幅を超える。変換を重ねたぶんの余裕を見る
 		rounding = 1e-14
 	)
-	size := max(b.MaxX-b.MinX, b.MaxY-b.MinY)
+	whole := longSide(b.Rect)
+	size := whole
+	if view != nil && !apart(b.Rect, *view) {
+		if s := longSide(intersect(b.Rect, *view)); s > 0 {
+			size = s
+		}
+	}
 	far := max(math.Abs(b.MinX), math.Abs(b.MaxX), math.Abs(b.MinY), math.Abs(b.MaxY))
-	return precision{tolerance: size * flatness, thin: max(size*thinRatio, far*rounding)}
+	return precision{
+		tolerance: tolerance(size), view: view, outside: tolerance(whole), thin: max(size*thinRatio, far*rounding),
+	}
 }
 
 // すべての点が 1 本の直線に乗る輪か。符号付き面積は 8 の字でも 0 になるので使わない
@@ -76,6 +103,18 @@ func (p precision) straight(ring outline.Ring) bool {
 	return true
 }
 
+func (p precision) at(from outline.Point, s segment) float64 {
+	if p.view == nil || !s.curve {
+		return p.tolerance
+	}
+	var hull bounds
+	hull.addSubpath(subpath{start: from, segs: []segment{s}})
+	if apart(hull.Rect, *p.view) {
+		return p.outside
+	}
+	return p.tolerance
+}
+
 // 面積を持たないものは nil
 func (s subpath) ring(limits precision, points *budget) (outline.Ring, error) {
 	ring := outline.Ring{s.start}
@@ -86,7 +125,7 @@ func (s subpath) ring(limits precision, points *budget) (outline.Ring, error) {
 	}
 	from := s.start
 	for _, seg := range s.segs {
-		n := seg.divisions(from, limits.tolerance)
+		n := seg.divisions(from, limits.at(from, seg))
 		if err := points.take(n); err != nil {
 			return nil, err
 		}
@@ -120,8 +159,10 @@ func (s segment) divisions(from outline.Point, tolerance float64) int {
 	if bend == 0 {
 		return 1
 	}
+	// 図形が viewBox に収まっていれば 200 に届かない。大きくはみ出す曲線では増えるので、粗くせずに
+	// points の上限でエラーにする
 	n := math.Ceil(math.Sqrt(bend / tolerance))
-	return int(max(1, min(n, maxCurvePoints)))
+	return int(max(1, min(n, maxPoints+1)))
 }
 
 // 線分 ab までの距離

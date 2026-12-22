@@ -469,6 +469,59 @@ func TestParseCurveExtent(t *testing.T) {
 	}
 }
 
+// viewBox で切り取って広げるので、外の図形で粗くしない
+func TestParseFlatnessInViewBox(t *testing.T) {
+	t.Parallel()
+	const circle = `<circle cx="50" cy="50" r="40"/>`
+	inView := func(p outline.Point) float64 {
+		if -p.Y > 100 {
+			return math.Inf(1)
+		}
+		return circleOff(1050, 1000)(p)
+	}
+	tests := []struct {
+		name string
+		in   string
+		off  func(outline.Point) float64
+		size float64
+	}{
+		{"far neighbor", wrap(circle + `<path d="M9000 0h1v1z"/>`), circleOff(50, 40), 100},
+		{"far neighbor above", wrap(circle + `<path d="M0 -9000h1v1z"/>`), circleOff(50, 40), 100},
+		{"large curve across the viewBox", wrap(`<circle cx="50" cy="1050" r="1000"/>`), inView, 100},
+		{"outside of the viewBox", wrap(circle + `<circle cx="50" cy="9000" r="1000"/>`), circleOff(9000, 1000), 9960},
+		{"nothing in the viewBox", wrap(`<circle cx="50" cy="9000" r="1000"/>`), circleOff(9000, 1000), 2000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(tt.in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			worst := 0.0
+			for _, r := range rings(got) {
+				worst = max(worst, chordOff(r, tt.off))
+			}
+			// 1/9 より細かければ、要らない点を足している
+			if limit := tt.size * 0.01 / 170; worst > limit || worst < limit/9 {
+				t.Errorf("chords are %g off, want about %g", worst, limit)
+			}
+		})
+	}
+}
+
+// 円の近くを通る弦の、円からのずれの最大
+func chordOff(r outline.Ring, off func(outline.Point) float64) float64 {
+	worst := 0.0
+	for i, p := range r {
+		q := r[(i+1)%len(r)]
+		if off(p) < 1e-2 && off(q) < 1e-2 {
+			worst = max(worst, off(outline.Point{X: (p.X + q.X) / 2, Y: (p.Y + q.Y) / 2}))
+		}
+	}
+	return worst
+}
+
 // 細かさは viewBox でなく、図形全体の大きさに合わせる
 func TestParseFlatness(t *testing.T) {
 	t.Parallel()

@@ -326,7 +326,7 @@ func (d *document) addShape(f *frame, local string) error {
 	return nil
 }
 
-// 折れ線の細かさは全体の大きさで決まるので、読み終えてから折れ線にする
+// 折れ線の細かさは図形の全体と viewBox で決まるので、読み終えてから折れ線にする
 func (d *document) fills() ([]outline.Fill, error) {
 	var box bounds
 	for _, s := range d.shapes {
@@ -334,7 +334,7 @@ func (d *document) fills() ([]outline.Fill, error) {
 			box.addSubpath(sub)
 		}
 	}
-	limits := box.precision()
+	limits := box.precision(d.viewBox)
 	points := budget(maxPoints)
 	var fills []outline.Fill
 	color := ""

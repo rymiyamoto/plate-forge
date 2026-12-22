@@ -327,6 +327,7 @@ func TestParseLimits(t *testing.T) {
 	t.Parallel()
 	const shape = `<path d="M0 0H1V1Z"/>`
 	const maxBytes, maxPoints = 10 << 20, 200_000
+	const complexError = "svg is too complex: more than 200000 points"
 	pad := func(n int) string {
 		s := wrap(shape + "<!---->")
 		return strings.Replace(s, "<!---->", "<!--"+strings.Repeat(" ", n-len(s))+"-->", 1)
@@ -372,6 +373,7 @@ func TestParseLimits(t *testing.T) {
 		{"points below the limit", zigzag(maxPoints - 1), ""},
 		{"points at the limit", zigzag(maxPoints), ""},
 		{"points over the limit", zigzag(maxPoints + 1), "svg is too complex: more than 200000 points"},
+		{"huge curve across the viewBox is not made coarse", path("M1e9 1e9C-1e9-1e9 1e9-1e9-1e9 1e9Z"), complexError},
 		{"few curves", curves(100), ""},
 		{"curves over the limit", curves(10_000), "svg is too complex: more than 200000 points"},
 		{"lines at the limit have no area", subpaths(maxPoints), svg.ErrNoShapes.Error()},
@@ -404,7 +406,6 @@ func TestParseExtremeNumbers(t *testing.T) {
 		"M0 0A1e-3 1e6 45 1 0 1e-3 1V1",
 		"M0 0A1 1 1e9 0 1 5e-324 5e-324V1H1",
 		"M0 0C1e-320 1e-320 0 1e-320 1e-320 0V1e-320",
-		"M1e9 1e9C-1e9-1e9 1e9-1e9-1e9 1e9Z",
 		"M0 0C0 0 0 0 0 0C0 0 0 0 0 0Z",
 		"M0 0C5e-324 0 1e-323 0 1.5e-323 0V5e-324H0",
 		"M0 0C0 5e-324 5e-324 1e-323 5e-324 1.5e-323H0",
