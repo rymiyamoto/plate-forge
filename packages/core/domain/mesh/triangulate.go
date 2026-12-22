@@ -80,10 +80,11 @@ func cancels(edges []edge) bool {
 	})
 	left := 0
 	for i, e := range edges {
-		if i > 0 && (e.from != edges[i-1].from || e.to != edges[i-1].to) && left != 0 {
+		left += e.n
+		last := i+1 == len(edges) || e.from != edges[i+1].from || e.to != edges[i+1].to
+		if last && left != 0 {
 			return false
 		}
-		left += e.n
 	}
-	return left == 0
+	return true
 }
