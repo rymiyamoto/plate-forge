@@ -7,6 +7,9 @@ export const childTimeout = 30_000;
 // childTimeout までに終わった子を落とさないよう、childTimeout で流すテストの期限はこちらにする
 export const childTestTimeout = childTimeout + 5000;
 
+// 落ちた理由に含める標準エラーの長さ。単位は文字
+const stderrTail = 1000;
+
 // 期限が無いと、子が固まったときに Vitest も返らない
 export function runChild(
   cmd: string,
@@ -16,7 +19,9 @@ export function runChild(
   const { timeout = childTimeout } = options;
   const r = spawnSync(cmd, args, { ...options, encoding: "utf8", timeout, killSignal: "SIGKILL" });
   if ((r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") {
-    throw new Error(`${[cmd, ...args].join(" ")} が ${timeout / 1000} 秒で終わらないので止めた`);
+    const why = `${[cmd, ...args].join(" ")} が ${timeout / 1000} 秒で終わらないので止めた`;
+    const said = r.stderr.trimEnd().slice(-stderrTail);
+    throw new Error(said === "" ? why : `${why}: ${said}`);
   }
   if (r.error) {
     throw r.error;
