@@ -51,7 +51,7 @@ jobs:
         with:
           go-version-file: packages/core/go.mod
           check-latest: true
-          # go.mod が packages/core/・tools/ の下にあり、依存も tools/ の 1 つだけなのでキャッシュしない
+          # go.mod が packages/core/・tools/ の下にあり、依存も 1 つずつしかないのでキャッシュしない
           cache: false
       - run: go version
       - run: make fmt
