@@ -2,7 +2,9 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -280,8 +282,63 @@ func TestTestModules(t *testing.T) {
 			f := newFixture(t, tt.replies, nil)
 			r, _ := f.runner()
 			checkList(t, "testModules", r.testModules(t.Context()), tt.want)
-			checkList(t, "呼んだもの", f.fake.Calls(), []string{goVersion, testCoreKey, testToolsKey})
+			checkList(t, "呼んだもの", f.fake.Calls(), []string{goVersion, goFlagsKey, testCoreKey, testToolsKey})
 		})
+	}
+}
+
+func TestLimitTests(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		reply reply
+		// limit を置く所にディレクトリがある
+		blocked bool
+		want    string
+		// エラーの始まり。空なら成功を求める
+		wantErr string
+	}{
+		{name: "手元の GOFLAGS が無い", reply: reply{Out: "\n"}, want: testFlags},
+		{name: "手元の GOFLAGS に足す", reply: reply{Out: "-mod=mod -v\n"}, want: "-mod=mod -v " + testFlags},
+		{name: "GOFLAGS を読めない", reply: reply{Err: commandtest.ErrExit}, wantErr: "GOFLAGS を読めない: exit status 1"},
+		{name: "スクリプトを置けない", blocked: true, wantErr: "テストの上限を決めるスクリプトを置けない: "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, map[string]reply{goFlagsKey: tt.reply}, nil)
+			r, _ := f.runner()
+			r.goFlags = ""
+			if tt.blocked {
+				writeFile(t, filepath.Join(r.tmp, "limit", "x"), "", 0o600)
+			}
+			err := r.limitTests(t.Context())
+			if got := errString(err); (got == "") != (tt.wantErr == "") || !strings.HasPrefix(got, tt.wantErr) {
+				t.Fatalf("limitTests() = %v, want %q", err, tt.wantErr)
+			}
+			if want := strings.ReplaceAll(tt.want, "{root}", f.root); r.goFlags != want {
+				t.Errorf("GOFLAGS = %q, want %q", r.goFlags, want)
+			}
+		})
+	}
+}
+
+// -exec で渡されたテストを、引数と終わり方を変えずに起こす
+func TestLimitScript(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, nil, nil)
+	r, _ := f.runner()
+	if err := r.limitTests(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.CommandContext(t.Context(), "sh", filepath.Join(r.tmp, "limit"),
+		"sh", "-c", `echo "$1|$(ulimit -v)"; exit 3`, "x", "a b").Output()
+	limit := "3145728"
+	if runtime.GOOS == "darwin" {
+		limit = "unlimited"
+	}
+	if got, want := string(out), "a b|"+limit+"\n"; got != want || errString(err) != "exit status 3" {
+		t.Errorf("limit = %q, %v, want %q, exit status 3", got, err, want)
 	}
 }
 

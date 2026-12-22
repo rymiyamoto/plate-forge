@@ -56,6 +56,9 @@ func (r *runner) installGomu(ctx context.Context) []string {
 // テストが落ちたままだと、gomu はどの変異も killed と数えて門を通すので、先に流して止める。
 // ここは GO で渡した go で流すが、gomu の中の go は PATH のものになる（gomuEnv）
 func (r *runner) testModules(ctx context.Context) []string {
+	if err := r.limitTests(ctx); err != nil {
+		return []string{err.Error()}
+	}
 	var problems []string
 	for _, m := range modules() {
 		_, err := r.command(ctx, command.Call{
@@ -67,6 +70,32 @@ func (r *runner) testModules(ctx context.Context) []string {
 	}
 
 	return problems
+}
+
+// 変異で終わらなくなったテストを止める。gomu は --timeout（既定の 30 秒）で go だけを止め、test バイナリは
+// 親を失って go test の既定の 10 分まで動き続ける。止まるまでの間に、増え続ける変異は CI の機械のメモリを
+// 使い切って runner ごと落とす。gomu には go test のフラグを渡す口が無いので GOFLAGS に足す
+const (
+	// ビルドの時間を足しても gomu の --timeout より先に来る長さ
+	testTimeout = "20s"
+	// 同時に流す 4 つが 16 GB の機械に収まる大きさ（KiB）。Go は使わなくてもアドレスを 1 GB ほど取る。
+	// macOS は ulimit -v を受けないので、上限なしで流す
+	limitScript = "ulimit -v 3145728 2>/dev/null\nexec \"$@\"\n"
+)
+
+func (r *runner) limitTests(ctx context.Context) error {
+	script := filepath.Join(r.tmp, "limit")
+	if err := os.WriteFile(script, []byte(limitScript), filePerm); err != nil {
+		return fmt.Errorf("テストの上限を決めるスクリプトを置けない: %w", err)
+	}
+	// 環境変数で渡すと go env -w の値が効かなくなるので、どちらで決めたものも引き継ぐ
+	out, err := r.command(ctx, command.Call{Dir: r.root, Name: r.goBin, Args: []string{"env", "GOFLAGS"}})
+	if err != nil {
+		return fmt.Errorf("GOFLAGS を読めない: %w", err)
+	}
+	r.goFlags = strings.TrimSpace(strings.TrimSpace(out) + " -timeout=" + testTimeout + ` "-exec=sh '` + script + `'"`)
+
+	return nil
 }
 
 func (r *runner) abs(rel string) string { return filepath.Join(r.root, filepath.FromSlash(rel)) }
@@ -81,7 +110,10 @@ func (r *runner) abs(rel string) string { return filepath.Join(r.root, filepath.
 // gomu の中の git が ASCII 以外のファイル名を引用符で囲むと、gomu が Go のファイルと見なさずに
 // 黙って飛ばすので core.quotePath を切る（GIT_ で始まるものは外して渡すので、ここで決めたものだけが効く）
 func (r *runner) gomuEnv() []string {
-	return []string{r.tmpEnv(), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.quotePath", "GIT_CONFIG_VALUE_0=false"}
+	return []string{
+		r.tmpEnv(), "GOFLAGS=" + r.goFlags,
+		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.quotePath", "GIT_CONFIG_VALUE_0=false",
+	}
 }
 
 // gomu の結果のファイル。.gomu_history.json が残っていると前回から変わっていないファイルを飛ばし、

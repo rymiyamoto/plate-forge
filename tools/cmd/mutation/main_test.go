@@ -113,32 +113,32 @@ func TestAll(t *testing.T) {
 	}{
 		{
 			name: "通る", effects: effects,
-			wantCalls: []string{goVersion, installKey, testCoreKey, testToolsKey, core, tools},
+			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, core, tools},
 			wantOut: "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] OK gomu（packages/core）\n" +
 				"tools report\n[4/4] OK gomu（tools）\nOK ミューテーションテストの門を通った\n",
 		},
 		{
 			name: "gomu が落ちても残りを流す", effects: effects, replies: map[string]reply{core: {Err: commandtest.ErrExit}},
-			wantCalls: []string{goVersion, installKey, testCoreKey, testToolsKey, core, tools},
+			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, core, tools},
 			wantOut: "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] NG gomu（packages/core）\n" +
 				"tools report\n[4/4] OK gomu（tools）\n",
 			wantErr: "      exit status 1\nNG ミューテーションテストの門で落ちた\n", wantCode: 1,
 		},
 		{
 			name: "テストが落ちたら gomu は流さない", effects: effects, replies: map[string]reply{testToolsKey: {Err: commandtest.ErrExit}},
-			wantCalls: []string{goVersion, installKey, testCoreKey, testToolsKey},
+			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey},
 			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] NG " + testTitle + "\n",
 			wantErr:   "      tools: exit status 1\nNG テストが落ちたので gomu は流さない\n", wantCode: 1,
 		},
 		{
 			name: "1 つ目の gomu で止められたら残りを流さない", effects: effects, cancelAt: core,
-			wantCalls: []string{goVersion, installKey, testCoreKey, testToolsKey, core},
+			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, core},
 			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] OK gomu（packages/core）\n",
 			wantErr:   "NG 止められた\n", wantCode: 1,
 		},
 		{
 			name: "最後の gomu で止められる", effects: effects, cancelAt: tools,
-			wantCalls: []string{goVersion, installKey, testCoreKey, testToolsKey, core, tools},
+			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, core, tools},
 			wantOut: "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] OK gomu（packages/core）\n" +
 				"tools report\n[4/4] OK gomu（tools）\n",
 			wantErr: "NG 止められた\n", wantCode: 1,
@@ -146,7 +146,7 @@ func TestAll(t *testing.T) {
 		{
 			name: "止められた gomu が落ちたら、その手順の理由は残し門で落ちたとは出さない", effects: effects, cancelAt: core,
 			replies:   map[string]reply{core: {Err: commandtest.ErrExit}},
-			wantCalls: []string{goVersion, installKey, testCoreKey, testToolsKey, core},
+			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, core},
 			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] NG gomu（packages/core）\n",
 			wantErr:   "      exit status 1\nNG 止められた\n", wantCode: 1,
 		},
@@ -197,9 +197,10 @@ func TestDiff(t *testing.T) {
 		},
 		{
 			name: "外れるファイルを確かめられなければ gomu は流さない", names: "packages/core/x.go\x00", replies: ignoreFail,
-			effects:   map[string]effect{installKey: installEffect},
-			wantCalls: append(append([]string{goVersion}, gitCalls...), installKey, testCoreKey, testToolsKey, renKey),
-			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\n[3/4] NG " + ignoreTitle + "\n",
+			effects: map[string]effect{installKey: installEffect},
+			wantCalls: append(append([]string{goVersion}, gitCalls...),
+				installKey, goFlagsKey, testCoreKey, testToolsKey, renKey),
+			wantOut: "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\n[3/4] NG " + ignoreTitle + "\n",
 			wantErr: "      MUTATION_BASE から HEAD への移動を読めない: exit status 1\n" +
 				"NG 門から外れるファイルが増えたので gomu は流さない\n",
 			wantCode: 1,
@@ -208,7 +209,7 @@ func TestDiff(t *testing.T) {
 			name: "テストが落ちたら外れるファイルも確かめない", names: "packages/core/x.go\x00",
 			replies:   map[string]reply{testCoreKey: {Err: commandtest.ErrExit}},
 			effects:   map[string]effect{installKey: installEffect},
-			wantCalls: append(append([]string{goVersion}, gitCalls...), installKey, testCoreKey, testToolsKey),
+			wantCalls: append(append([]string{goVersion}, gitCalls...), installKey, goFlagsKey, testCoreKey, testToolsKey),
 			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] NG " + testTitle + "\n",
 			wantErr:   "      packages/core: exit status 1\nNG テストが落ちたので gomu は流さない\n", wantCode: 1,
 		},
@@ -421,6 +422,11 @@ func TestFailedOrCanceled(t *testing.T) {
 		{
 			name: "gomu を入れるところで止められる", sub: "all", failAt: installKey, canceled: true,
 			wantOut: "[1/4] NG " + installTitle + "\n", wantErr: "      exit status 1\nNG 止められた\n",
+		},
+		{
+			name: "GOFLAGS を読むところで落ちる", sub: "all", failAt: goFlagsKey,
+			wantOut: "[1/4] OK " + installTitle + "\n[2/4] NG " + testTitle + "\n",
+			wantErr: "      GOFLAGS を読めない: exit status 1\nNG テストが落ちたので gomu は流さない\n",
 		},
 		{
 			name: "テストで落ちる", sub: "all", failAt: testToolsKey,

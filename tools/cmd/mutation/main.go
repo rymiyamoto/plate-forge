@@ -174,6 +174,8 @@ type runner struct {
 	out io.Writer
 	// withTemp で決める一時の場所と、そこに入れた gomu
 	tmp, gomu string
+	// gomu とその前のテストに渡す GOFLAGS（limitTests で決める）
+	goFlags string
 }
 
 func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName string) (*runner, error) {
