@@ -36,14 +36,15 @@ func triangulate(p outline.Polygon) ([]triangle, error) {
 	return out, nil
 }
 
+// from は comparePoints の順で to より前。n は from から to へ進む本数から逆向きの本数を引いたもの
+type edge struct {
+	from, to outline.GridPoint
+	n        int
+}
+
 // 三角形の辺から向かい合うものを消すと、多角形の輪がちょうど残るか。反時計回りの三角形でこれが成り立てば
 // 抜けも重なりもなく、面積も多角形と一致する（面積だけを比べると、抜けと重なりが同じ大きさのときに見落とす）
 func covers(tris []triangle, p outline.Polygon) bool {
-	// 向きを from < to に揃え、逆向きは n の符号で表す。map で数えると、点が数万のとき TinyGo では GC に何秒もかかる
-	type edge struct {
-		from, to outline.GridPoint
-		n        int
-	}
 	total := len(tris)*len(triangle{}) + len(p.Outer)
 	for _, h := range p.Holes {
 		total += len(h)
@@ -66,6 +67,11 @@ func covers(tris []triangle, p outline.Polygon) bool {
 	for _, h := range p.Holes {
 		add(h, -1)
 	}
+	return cancels(edges)
+}
+
+// どの辺も、同じ辺どうしで n を足すと 0 になるか。map で数えると、点が数万のとき TinyGo では GC に何秒もかかる
+func cancels(edges []edge) bool {
 	slices.SortFunc(edges, func(e, f edge) int {
 		return cmp.Or(comparePoints(e.from, f.from), comparePoints(e.to, f.to))
 	})
