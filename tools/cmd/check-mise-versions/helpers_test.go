@@ -14,14 +14,14 @@ import (
 
 var errFakePin = errors.New("tool-pin.sh が落ちた")
 
-// files を一時ディレクトリに書き、その名前を git ls-files の一覧として持つ repo を作る
+// 一時ディレクトリに files を書き、その名前を git ls-files の一覧として持つ repo を作る
 func fakeRepo(t *testing.T, files map[string]string, pin func(args ...string) (string, error)) *repo {
 	t.Helper()
 
 	return &repo{root: writeTree(t, files), files: slices.Sorted(maps.Keys(files)), pin: pin}
 }
 
-// files を一時ディレクトリに書いて、その場所を返す
+// 一時ディレクトリに files を書いて、その場所を返す
 func writeTree(t *testing.T, files map[string]string) string {
 	t.Helper()
 	root := t.TempDir()

@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'packages/core/**'
+      # make wasm などの中身は tools/cmd/wasmtool にある
+      - 'tools/**'
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'
@@ -15,6 +17,8 @@ on:
     branches: [main]
     paths:
       - 'packages/core/**'
+      # make wasm などの中身は tools/cmd/wasmtool にある
+      - 'tools/**'
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'

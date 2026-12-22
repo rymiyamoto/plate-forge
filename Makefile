@@ -1,4 +1,5 @@
-# PATH 上のコマンド名か絶対パスで渡す（レシピは packages/core で動くので相対パスは不可）
+# PATH 上のコマンド名か絶対パスで渡す（道具は packages/core などに移ってから流すので相対パスは不可）。
+# Go の検査と WASM のターゲット（clean も）は、道具を動かすのに PATH の go と tools/ の依存の取得（初回）も要る
 GO ?= go
 GO_TEST_FLAGS ?=
 GOLANGCI_LINT ?= golangci-lint
@@ -208,7 +209,6 @@ override IN_ROOT = { [ -f Makefile ] && [ ! -L Makefile ] && [ -f packages/core/
 # 空のままだと "cd packages/core && test ./..." がシェル組み込みの test になり、黙って成功する
 override require = $(if $(strip $($(1))),,$(error $(1) が空))
 override have = command -v $(1) >/dev/null || { echo "$(1) が見つからない" >&2; exit 1; }
-override need_out = [ -n "$(WASM_OUT)" ] || { echo "WASM_OUT が空" >&2; exit 1; }
 override require_wasm_dir = \
 	$(if $(filter environment%,$(origin WASM_DIR)),$(error WASM_DIR は make の引数で渡す（make wasm WASM_DIR=...）)) \
 	$(if $(WASM_OUT),,$(error WASM_DIR は $(WASM_DIR_BIN) か $(WASM_DIR_WEB)))
@@ -222,87 +222,66 @@ unexport CDPATH
 # smoke は成果物を読むので、-j でも書いた順に動かす
 .NOTPARALLEL:
 
-# mtime だけを見るので、packages/core の下でファイルを足したり消したりしても古いとみなす
-override fresh = newer="$$(find packages/core \( -type d -o \( -name '*.go' ! -name '*_test.go' \) -o -name go.mod -o -name go.sum \) \
-	-newer "$(1)" -print)" && \
-	{ [ -z "$$newer" ] || { echo "$(1) が packages/core のソースより古い。先に make $(2) を流す" >&2; exit 1; }; }
-
 .PHONY: lint fmt vet golangci go-build test wasm wasm-std smoke smoke-std clean \
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
 	web-e2e-install web-e2e web-clean mutation mutation-diff
 
 lint: fmt vet golangci
 
-# go.mod による toolchain の切り替えに揃えるため、それぞれのモジュールの中で調べた GOROOT の gofmt を使う
+# Go の検査と WASM のビルド・確かめは tools/ の Go に書いている（tools/cmd/gocheck・tools/cmd/wasmtool）。
+# 道具は PATH の go で一時の場所にビルドし（初回は tools/ の依存を取ってくる）、tools/ に移ってから動かす
+# （道具は tools/ の親を最上位とみなす）。最上位かはビルドの前に確かめる（別の場所の tools/ を作って動かさないため）。
+# 呼ぶ行は長いので @ でエコーを抑える（make -n では見える）。
+# GO はフラグで渡す（GO で道具を作ると、GO=true のようなものでは何も確かめずに通る）。
+# ビルドには手元の GOFLAGS・GOOS・GOARCH（環境変数でも go env -w でも）を効かせない。GOFLAGS=-n や -exec=true では
+# 道具が動かずに 0 で終わり、GOOS=js GOARCH=wasm では道具が js/wasm 向けになって動かないため。
+# go は環境変数が空だと go env -w の値に戻るので、空でない値で上書きする。GOENV=off にはしない
+# （GOTOOLCHAIN=local や GOPROXY・GOPRIVATE などの go env -w の設定まで消えるため）。
+# GOHOSTOS・GOHOSTARCH は go 自身の OS・CPU で、GOOS・GOARCH や go env -w の値に左右されない。
+# -buildvcs=false は、git が落ちる環境（所有者の違うリポジトリなど）でもビルドできるようにするため。
+# go env は値ごとに 1 行出す（空の値も空行）。$(...) が末尾の空行を落とさないよう最後に . の行を足し、
+# go env の出力が 3 行でないもの（値に改行がある・出力が足りない）と、GOHOSTOS・GOHOSTARCH が空のものは止める。
+# 道具を置く場所は、noexec の /tmp を GOTMPDIR で避けている環境でも動かせるよう、GOTMPDIR があればその下に作る（絶対パスに限る）。
+# 道具そのものは元の環境のまま動かすので、道具が起こす go などには手元の設定が元どおり効く。
+# 値は単一引用符で囲んで 1 つの引数として渡す（中の ' は '\'' に置き換える）
+override sq = '$(subst ','\'',$(1))'
+override run_tool = $(IN_ROOT) && \
+	goenv="$$(go env GOHOSTOS GOHOSTARCH GOTMPDIR && echo .)" && \
+	lines="$$(printf '%s\n' "$$goenv" | sed -n '$$=')" && \
+	{ [ "$$lines" = 4 ] || { echo "go env GOHOSTOS GOHOSTARCH GOTMPDIR の出力が 3 行でない（$$((lines - 1)) 行。値に改行がある・出力が足りないなど）" >&2; exit 1; }; } && \
+	hostos="$$(printf '%s\n' "$$goenv" | sed -n 1p)" && hostarch="$$(printf '%s\n' "$$goenv" | sed -n 2p)" && \
+	gotmp="$$(printf '%s\n' "$$goenv" | sed -n 3p)" && \
+	{ [ -n "$$hostos" ] || { echo "go env GOHOSTOS が空" >&2; exit 1; }; } && \
+	{ [ -n "$$hostarch" ] || { echo "go env GOHOSTARCH が空" >&2; exit 1; }; } && \
+	{ case "$$gotmp" in ""|/*) ;; *) echo "GOTMPDIR は絶対パスで渡す（相対だと mktemp は最上位から、go は tools/ から読んで食い違う）: $$gotmp" >&2; exit 1;; esac; } && \
+	if [ -n "$$gotmp" ]; then tmp="$$(mktemp -d "$$gotmp/plate-forge-tool.XXXXXX")"; else tmp="$$(mktemp -d)"; fi && \
+	[ -d "$$tmp" ] && trap 'rm -rf "$$tmp"' EXIT && trap 'exit 1' HUP INT TERM && \
+	GOFLAGS=-buildvcs=false GOOS="$$hostos" GOARCH="$$hostarch" go -C tools build -o "$$tmp/$(1)" ./cmd/$(1) && \
+	cd tools && "$$tmp/$(1)"
+override GOCHECK = $(call run_tool,gocheck)
+override WASM_TOOL = $(call run_tool,wasmtool)
+
 fmt:
 	$(call require,GO)
-	$(IN_ROOT)
-	$(call have,$(GO))
-	for d in packages/core tools; do \
-		gofmt="$$(cd "./$$d" && $(GO) env GOROOT)/bin/gofmt" && \
-		out="$$(cd "./$$d" && "$$gofmt" -l .)" && \
-		{ [ -z "$$out" ] || { echo "gofmt にかけていないファイルがある（$$d）:" >&2; echo "$$out" >&2; exit 1; }; } || exit 1; \
-	done
+	@$(GOCHECK) fmt -go $(call sq,$(GO))
 
-# 環境変数の GOOS・GOARCH を引き継ぐと最初の回も js/wasm 向けになるので、手元の OS・CPU を明示する
-override NATIVE_ENV = goos="$$(cd ./packages/core && $(GO) env GOHOSTOS)" && goarch="$$(cd ./packages/core && $(GO) env GOHOSTARCH)"
-
-# コアは WASM にもするので、js/wasm 向けでも vet する。tools/ は手元と CI で動かすだけなので手元の向けだけ
 vet:
 	$(call require,GO)
-	$(IN_ROOT)
-	$(call have,$(GO))
-	$(NATIVE_ENV) && cd ./packages/core && GOOS="$$goos" GOARCH="$$goarch" $(GO) vet ./...
-	cd ./packages/core && GOOS=js GOARCH=wasm $(GO) vet ./...
-	$(NATIVE_ENV) && cd ./tools && GOOS="$$goos" GOARCH="$$goarch" $(GO) vet ./...
+	@$(GOCHECK) vet -go $(call sq,$(GO))
 
-# vet と同じく js/wasm 向けでも調べる。設定は上の階層から探させず、リポジトリのものに決める。
-# run は設定のキーの綴り違いを黙って読み飛ばすので、先に config verify で止める。
-# 版を確かめたものと同じものを流すよう、最初に絶対パスに決める（相対パスになったら止める）。
-# 空白を含むパスのため引用符で囲むので、シェルがしない先頭の ~/ の展開はここでする
-# 版は数字と . だけの 1 行で比べる（* は改行にも合うので、後ろに別の行が続く出力も通ってしまう）
-# golangci-lint は GO でなく PATH の go を呼ぶので、GO を変えたときは PATH の go と同じものか確かめる
 golangci:
 	$(call require,GO)
 	$(call require,GOLANGCI_LINT)
-	$(IN_ROOT)
-	$(call have,$(GO))
-	gl="$(GOLANGCI_LINT)"; case "$$gl" in "~/"*) gl="$$HOME/$${gl#"~/"}" ;; esac; \
-	gl="$$(command -v "$$gl")" || \
-		{ echo "golangci-lint が見つからない: $(GOLANGCI_LINT)" >&2; exit 1; }; \
-	case "$$gl" in /*) ;; *) \
-		echo "golangci-lint は packages/core に移ってから動かすので、絶対パスか PATH 上のコマンド名で渡す: $$gl" >&2; exit 1 ;; \
-	esac; \
-	if [ "$(GO)" != go ]; then \
-		a="$(GO)" && case "$$a" in "~/"*) a="$$HOME/$${a#"~/"}" ;; esac && \
-		a="$$(command -v "$$a")" && a="$$(realpath "$$a")" && \
-		b="$$(command -v go)" && b="$$(realpath "$$b")" && [ "$$a" = "$$b" ] || \
-		{ echo "golangci-lint は PATH の go を使うので、GO と PATH の go を揃える: $(GO)" >&2; exit 1; }; \
-	fi; \
-	v="$$(cd ./packages/core && "$$gl" version --short)" || \
-		{ echo "golangci-lint を動かせない: $$gl" >&2; exit 1; }; \
-	case "$$v" in *[!0-9.]*) v_ok= ;; $(GOLANGCI_LINT_MINOR).*) v_ok=1 ;; *) v_ok= ;; esac; \
-	[ -n "$$v_ok" ] || \
-		{ echo "golangci-lint は $(GOLANGCI_LINT_MINOR).x を使う（いまは $$v）: $$gl" >&2; exit 1; }; \
-	(cd ./packages/core && "$$gl" config verify --config ../../.golangci.yml) && \
-	$(NATIVE_ENV) && \
-	(cd ./packages/core && GOOS="$$goos" GOARCH="$$goarch" "$$gl" run --config ../../.golangci.yml ./...) && \
-	(cd ./packages/core && GOOS=js GOARCH=wasm "$$gl" run --config ../../.golangci.yml ./...) && \
-	(cd ./tools && GOOS="$$goos" GOARCH="$$goarch" "$$gl" run --config ../.golangci.yml ./...)
+	@$(GOCHECK) golangci -go $(call sq,$(GO)) -golangci-lint $(call sq,$(GOLANGCI_LINT)) -golangci-minor $(GOLANGCI_LINT_MINOR)
 
-# タグの無いファイルが main パッケージに混ざると、vet は通ってもネイティブのビルドが壊れる
 go-build:
 	$(call require,GO)
-	$(IN_ROOT)
-	$(call have,$(GO))
-	$(NATIVE_ENV) && cd ./packages/core && GOOS="$$goos" GOARCH="$$goarch" $(GO) build ./...
+	@$(GOCHECK) build -go $(call sq,$(GO))
 
+# GO_TEST_FLAGS は引用符で囲まずにシェルに分けさせ（中の引用符も解く）、-- の後ろに引数として渡す
 test:
 	$(call require,GO)
-	$(IN_ROOT)
-	$(call have,$(GO))
-	cd ./packages/core && $(GO) test $(GO_TEST_FLAGS) ./...
-	cd ./tools && $(GO) test $(GO_TEST_FLAGS) ./...
+	@$(GOCHECK) test -go $(call sq,$(GO)) -- $(GO_TEST_FLAGS)
 
 mutation:
 	$(call require,GO)
@@ -377,66 +356,28 @@ mutation-diff:
 		[ -n "$$ran" ] || [ "$$rc" -ne 0 ] || echo "差分に変異の対象の Go ファイルがないので流さない"; \
 		exit $$rc; }
 
-# 元が読み取り専用でも上書きできるようモードを写さず、失敗しても半端なものを $(2) に残さない
-override put_js = rm -f -- "$(2)" "$(2).tmp" && cat "$(1)" > "$(2).tmp" && mv -f -- "$(2).tmp" "$(2)"
-
-# TinyGo には GO でなく PATH の go が使われる。GOTOOLCHAIN=local で go.mod による toolchain の取得をさせない
 wasm:
 	$(call require,TINYGO)
 	$(require_wasm_dir)
-	$(need_out) && \
-	$(IN_ROOT) && \
-	$(call have,$(TINYGO)) && \
-	$(call no_link,$(WASM_OUT)) && \
-	root="$$($(TINYGO) env TINYGOROOT)" && \
-	{ [ -f "$$root/targets/wasm_exec.js" ] || { echo "TinyGo の wasm_exec.js が見つからない: $$root" >&2; exit 1; }; } && \
-	mkdir -p "$(WASM_OUT)" && \
-	out="$$(cd "./$(WASM_OUT)" && pwd)" && \
-	(cd ./packages/core && GOTOOLCHAIN=local $(TINYGO) build -target wasm -opt=2 -no-debug -o "$$out/core.wasm" ./cmd/wasm) && \
-	$(call put_js,$$root/targets/wasm_exec.js,$$out/wasm_exec.js)
+	@$(WASM_TOOL) build -dir $(call sq,$(WASM_OUT)) -tinygo $(call sq,$(TINYGO))
 
 wasm-std:
 	$(call require,GO)
-	$(IN_ROOT) && \
-	$(call have,$(GO)) && \
-	$(call no_link,bin) && \
-	goroot="$$(cd ./packages/core && $(GO) env GOROOT)" && \
-	{ [ -n "$$goroot" ] && [ -f "$$goroot/lib/wasm/wasm_exec.js" ] || { echo "Go の wasm_exec.js が見つからない: $$goroot" >&2; exit 1; }; } && \
-	mkdir -p bin && \
-	(cd ./packages/core && GOOS=js GOARCH=wasm $(GO) build -o ../../bin/core-std.wasm ./cmd/wasm) && \
-	$(call put_js,$$goroot/lib/wasm/wasm_exec.js,bin/wasm_exec-std.js)
+	@$(WASM_TOOL) build-std -go $(call sq,$(GO))
 
 # smoke・smoke-std はビルドしない（make wasm smoke のように並べる）
 smoke:
 	$(call require,NODE)
 	$(require_wasm_dir)
-	$(need_out) && \
-	$(IN_ROOT) && \
-	$(call have,$(NODE)) && \
-	{ [ -f "$(WASM_OUT)/core.wasm" ] && [ -f "$(WASM_OUT)/wasm_exec.js" ] || { echo "先に make wasm を流す: $(WASM_OUT)" >&2; exit 1; }; } && \
-	$(call fresh,$(WASM_OUT)/core.wasm,wasm) && \
-	$(NODE) packages/core/cmd/wasm/smoke.mjs "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/core.wasm"
+	@$(WASM_TOOL) smoke -dir $(call sq,$(WASM_OUT)) -node $(call sq,$(NODE))
 
 smoke-std:
 	$(call require,NODE)
-	$(IN_ROOT) && \
-	$(call have,$(NODE)) && \
-	{ [ -f bin/core-std.wasm ] && [ -f bin/wasm_exec-std.js ] || { echo "先に make wasm-std を流す" >&2; exit 1; }; } && \
-	$(call fresh,bin/core-std.wasm,wasm-std) && \
-	$(NODE) packages/core/cmd/wasm/smoke.mjs bin/wasm_exec-std.js bin/core-std.wasm
+	@$(WASM_TOOL) smoke-std -node $(call sq,$(NODE))
 
-# mkdir -p で作った途中のディレクトリは、前からあったものと区別できないので残す
 clean:
 	$(require_wasm_dir)
-	$(need_out) && \
-	$(IN_ROOT) && \
-	$(call no_link,$(WASM_OUT)) && \
-	$(call no_link,bin) && \
-	rm -f bin/core-std.wasm bin/wasm_exec-std.js bin/wasm_exec-std.js.tmp \
-		"$(WASM_OUT)/core.wasm" "$(WASM_OUT)/wasm_exec.js" "$(WASM_OUT)/wasm_exec.js.tmp" && \
-	for d in "$(WASM_OUT)" bin; do \
-		[ ! -d "$$d" ] || [ -n "$$(ls -A "$$d")" ] || rmdir "$$d" || exit 1; \
-	done
+	@$(WASM_TOOL) clean -dir $(call sq,$(WASM_OUT))
 
 # npm ci はリンク先を消し、Vite は中にキャッシュを書くので、リンクなら止める
 override need_installed = $(call no_link,apps/web/node_modules) && \
