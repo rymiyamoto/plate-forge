@@ -55,8 +55,11 @@ func movedOrigin(attrs []attribute) bool {
 			}
 		})
 	}
-	return slices.ContainsFunc(strings.Fields(origin), func(v string) bool {
-		n, err := parseLength(v, 1)
-		return err != nil || n != 0
-	})
+	// 切り出した文字列を並べて持つと、TinyGo の GC がその数だけ入力の先頭までたどり、長い値では終わらなくなる
+	for v := range strings.FieldsSeq(origin) {
+		if n, err := parseLength(v, 1); err != nil || n != 0 {
+			return true
+		}
+	}
+	return false
 }
