@@ -211,6 +211,7 @@ func TestParseStraight(t *testing.T) {
 		{"collapsed circle", `<circle stroke="red" cx="50" cy="50" r="9" transform="scale(1,0)"/>`},
 		{"collapsed rotated circle", `<circle stroke="red" cx="5" cy="5" r="9" transform="rotate(33) scale(1,0)"/>`},
 		{"point", `<circle stroke="red" cx="5" cy="5" r="9" transform="scale(0)"/>`},
+		{"too thin to print", `<path stroke="red" d="M0 0H100V1e-8Z"/>`},
 		{"straight curve", `<path stroke="red" d="M0 0C-9-9 30 30 20 20"/>`},
 	}
 	for _, tt := range tests {
@@ -323,6 +324,16 @@ func TestParseCurves(t *testing.T) {
 			"arc tilted by 30 degrees",
 			path("M15.35898384862245 30A40 20 30 0 1 84.64101615137756 70A40 20 30 0 1 15.35898384862245 30"),
 			tiltedOff, half,
+		},
+		{
+			// 同じ楕円の、媒介変数で 0 度から 100 度までの弓形
+			"tilted arc shorter than a half",
+			path("M84.64101615137756 70A40 20 30 0 1 34.13642085402853 63.58498767519929"),
+			tiltedOff, 40 * 20 * (100*math.Pi/180 - math.Sin(100*math.Pi/180)) / 2,
+		},
+		{
+			"ellipse in percent of a nonsquare viewBox",
+			`<svg viewBox="0 0 80 40"><ellipse cx="50" cy="50" rx="50%" ry="50%"/></svg>`, ellipseOff, half,
 		},
 		{
 			"rounded nonsquare rect",
