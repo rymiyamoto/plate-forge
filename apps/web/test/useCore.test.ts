@@ -92,6 +92,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -820,6 +821,83 @@ describe("SVG を含む入力", () => {
     core.retry();
     expect(workers()).toHaveLength(2);
     expect(lastSent().svg).toBe(svgA);
+  });
+});
+
+// times 回だけ投げる
+function failPost(times: number) {
+  const post = vi.spyOn(FakeWorker.prototype, "postMessage");
+  for (let i = 0; i < times; i++) {
+    post.mockImplementationOnce(() => {
+      throw new DOMException("写しを作れません", "DataCloneError");
+    });
+  }
+  return post;
+}
+
+describe("要求を渡すところで投げたとき", () => {
+  const svg = new Uint8Array([1]);
+  const failed =
+    "コアに入力を渡せませんでした: DataCloneError: 写しを作れません。入力を変えるか、再試行してください";
+
+  it("1 回だけなら、作り直してエラーと再試行を出し、再試行で同じ入力を送る", () => {
+    const core = ready();
+    failPost(1);
+    core.generate(params(1), svg);
+    expect(core.busy.value).toBe(false);
+    expect(core.error.value).toBe(failed);
+    expect(core.stale.value).toBe(true);
+    expect(core.retryable.value).toBe(true);
+    expect(workers().map((w) => w.terminated)).toStrictEqual([true, false]);
+    last().emit({ kind: "ready", version: "v" });
+    expect(sent()).toStrictEqual([]);
+
+    core.retry();
+    expect(sent()).toStrictEqual([[1, svg]]);
+    last().emit({ kind: "result", id: lastSent().id, result });
+    expect(core.error.value).toBeUndefined();
+    // 渡せなかった要求の期限が残っていない
+    vi.advanceTimersByTime(60_000);
+    expect(workers()).toHaveLength(2);
+  });
+
+  it("別の入力に変えれば、作り直しのあとで送る", () => {
+    const core = ready();
+    failPost(1);
+    core.generate(params(1), svg);
+    core.generate(params(1));
+    last().emit({ kind: "ready", version: "v" });
+    expect(sent()).toStrictEqual([[1, undefined]]);
+    last().emit({ kind: "result", id: lastSent().id, result });
+    expect(core.error.value).toBeUndefined();
+  });
+
+  it("待たせていた要求で投げても、作り直す", () => {
+    const core = ready();
+    core.generate(params(1));
+    core.generate(params(1), svg);
+    failPost(1);
+    last().emit({ kind: "result", id: lastSent().id, result });
+    expect(core.busy.value).toBe(false);
+    expect(core.error.value).toBe(failed);
+    expect(core.retryable.value).toBe(true);
+  });
+
+  it("投げ続けても、作り直すのは操作 1 回につき 1 回だけ", () => {
+    const core = ready();
+    const post = failPost(100);
+    core.generate(params(1), svg);
+    for (const count of [2, 3, 4]) {
+      last().emit({ kind: "ready", version: "v" });
+      vi.advanceTimersByTime(60_000);
+      expect(workers()).toHaveLength(count);
+      expect(post).toHaveBeenCalledTimes(count - 1);
+      expect(core.busy.value).toBe(false);
+      expect(core.retrying.value).toBe(false);
+      expect(core.error.value).toBe(failed);
+      expect(core.retryable.value).toBe(true);
+      core.retry();
+    }
   });
 });
 

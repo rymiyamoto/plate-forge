@@ -231,7 +231,13 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     events.sent();
     const msg: WorkerRequest = { kind: "generate", id: running.id, ...running.input };
     // 寸法だけの変更や再試行でまた送るので、SVG は転送（transfer）せずに写しを渡す
-    worker.postMessage(msg);
+    try {
+      worker.postMessage(msg);
+    } catch (error_) {
+      // 大きい SVG の写しを確保できないなど
+      crash(`コアに入力を渡せませんでした: ${String(error_)}`);
+      return;
+    }
     running.timer = setDeadline(startTimeoutMs, () =>
       crash(`コアが ${startTimeoutMs / 1000} 秒たっても生成を始めなかったため作り直しました`),
     );
