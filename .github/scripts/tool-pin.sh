@@ -72,15 +72,13 @@ printf '%s\n' "$version" | grep -Eqx '[0-9]+(\.[0-9]+)*' || {
 	echo "mise.lock の $tool の version が数字の版でない: $version" >&2
 	exit 1
 }
-ok=
-case "$tool" in
-go | node) case "$version" in "$series".*) ok=1 ;; esac ;;
-*) [ "$version" != "$series" ] || ok=1 ;;
-esac
-[ -n "$ok" ] || {
+case "$tool:$version" in
+go:"$series".* | node:"$series".* | *:"$series") ;;
+*)
 	echo "mise.lock の $tool $version が mise.toml の $series と合わない（mise lock を流す）" >&2
 	exit 1
-}
+	;;
+esac
 sha=${checksum#sha256:}
 printf '%s\n' "$checksum" | grep -Eqx 'sha256:[0-9a-f]{64}' || {
 	echo "mise.lock の ${tool}（${mode}）の checksum が sha256:<64 桁> でない: $checksum" >&2

@@ -448,23 +448,33 @@ func TestLockVersion(t *testing.T) {
 		mismatch
 		malformed
 	)
-	series := map[string]string{
+	defaults := map[string]string{
 		"go": "1.27", "node": "26", "tinygo": "0.42.0", "golangci-lint": "2.16.0", "lefthook": "2.3.3",
 	}
 	tests := []struct {
 		tool, version string
-		want          int
+		// mise.toml（node は .node-version）の版。空なら上の defaults
+		series string
+		want   int
 	}{
 		{tool: "go", version: "1.27.0", want: ok},
 		{tool: "go", version: "1.27.10", want: ok},
-		{tool: "go", version: "1.27", want: mismatch},
+		{tool: "go", version: "1.27", want: ok},
+		{tool: "go", series: "1.27.3", version: "1.27.3", want: ok},
+		{tool: "go", series: "1.27.3", version: "1.27.4", want: mismatch},
+		{tool: "go", series: "1.27.3", version: "1.27.30", want: mismatch},
+		{tool: "go", series: "1.27.3", version: "1.27", want: mismatch},
 		{tool: "go", version: "1.26.9", want: mismatch},
 		{tool: "go", version: "1.28.0", want: mismatch},
 		{tool: "go", version: "1.270.1", want: mismatch},
 		{tool: "go", version: "11.27.1", want: mismatch},
 		{tool: "go", version: "1.2.7", want: mismatch},
 		{tool: "node", version: "26.0.0", want: ok},
-		{tool: "node", version: "26", want: mismatch},
+		{tool: "node", version: "26", want: ok},
+		{tool: "node", series: "26.15.1", version: "26.15.1", want: ok},
+		{tool: "node", series: "26.15.1", version: "26.15.2", want: mismatch},
+		{tool: "node", series: "26.15.1", version: "26.15.10", want: mismatch},
+		{tool: "node", series: "26.15.1", version: "26", want: mismatch},
 		{tool: "node", version: "25.9.9", want: mismatch},
 		{tool: "node", version: "27.0.0", want: mismatch},
 		{tool: "node", version: "260.1.0", want: mismatch},
@@ -490,19 +500,26 @@ func TestLockVersion(t *testing.T) {
 		{tool: "go", version: "1.27.3\tx", want: malformed},
 	}
 	for _, tt := range tests {
-		t.Run(tt.tool+" "+tt.version, func(t *testing.T) {
+		pin := tt.series
+		if pin == "" {
+			pin = defaults[tt.tool]
+		}
+		t.Run(tt.tool+" "+pin+" "+tt.version, func(t *testing.T) {
 			t.Parallel()
 			tl := toolNamed(t, tt.tool).withVersion(tt.version)
 			want := pinned(tl, tl.linuxX64(t))
 			switch tt.want {
 			case mismatch:
 				want = failure(fmt.Sprintf("mise.lock の %s %s が mise.toml の %s と合わない（mise lock を流す）",
-					tt.tool, tt.version, series[tt.tool]))
+					tt.tool, tt.version, pin))
 			case malformed:
 				want = failure("mise.lock の " + tt.tool + " の version が数字の版でない: " + tt.version)
 			default:
 			}
-			checkToolPin(t, want, validFiles(tl), "linux-x64", tt.tool)
+			files := validFiles(tl)
+			files[miseTOMLFile] = "[tools]\n" + tt.tool + " = \"" + pin + "\"\n"
+			files[nodeVersionFile] = pin + "\n"
+			checkToolPin(t, want, files, "linux-x64", tt.tool)
 		})
 	}
 }
