@@ -331,36 +331,48 @@ func TestDiffRuns(t *testing.T) {
 
 func TestWithTemp(t *testing.T) {
 	t.Parallel()
-	t.Run("作れない", func(t *testing.T) {
-		t.Parallel()
-		f := newFixture(t, nil, nil)
-		d := f.deps()
-		d.mkdirTemp = func(string, string) (string, error) { return "", commandtest.ErrNotFound }
-		var out bytes.Buffer
-		code := run(t.Context(), []string{"all"}, d, ui.New(&out, &out, false), &out, &out)
-		if code != 1 || out.String() != "NG 一時の場所を作れない: not found\n" {
-			t.Errorf("run() = %d, %q", code, out.String())
-		}
-	})
-	t.Run("下に作れない", func(t *testing.T) {
-		t.Parallel()
-		f := newFixture(t, nil, nil)
-		d := f.deps()
-		d.mkdirTemp = func(string, string) (string, error) {
+	// 止められていれば、作れない理由でなく止められたことだけを出す
+	mkdirTests := []struct {
+		name string
+		// 一時の場所の下の t を作れないようにするか（でなければ一時の場所そのものを作れない）
+		under    bool
+		canceled bool
+		want     string
+	}{
+		{name: "作れない", want: "NG 一時の場所を作れない: not found\n"},
+		{name: "作れずに止められた", canceled: true, want: "NG 止められた\n"},
+		{name: "下に作れない", under: true, want: "NG 一時の場所を作れない: "},
+		{name: "下に作れずに止められた", under: true, canceled: true, want: "NG 止められた\n"},
+	}
+	for _, tt := range mkdirTests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, nil, nil)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			d := f.deps()
 			p := filepath.Join(f.root, "tmp")
-			writeFile(t, filepath.Join(p, "t"), "", 0o600)
+			d.mkdirTemp = func(string, string) (string, error) {
+				if tt.canceled {
+					cancel()
+				}
+				if !tt.under {
+					return "", commandtest.ErrNotFound
+				}
+				writeFile(t, filepath.Join(p, "t"), "", 0o600)
 
-			return p, nil
-		}
-		var out bytes.Buffer
-		code := run(t.Context(), []string{"all"}, d, ui.New(&out, &out, false), &out, &out)
-		if code != 1 || !strings.HasPrefix(out.String(), "NG 一時の場所を作れない: ") {
-			t.Errorf("run() = %d, %q", code, out.String())
-		}
-		if _, err := os.Stat(filepath.Join(f.root, "tmp")); err == nil {
-			t.Error("一時の場所が残っている")
-		}
-	})
+				return p, nil
+			}
+			var out bytes.Buffer
+			code := run(ctx, []string{"all"}, d, ui.New(&out, &out, false), &out, &out)
+			if code != 1 || !strings.HasPrefix(out.String(), tt.want) || strings.Count(out.String(), "\n") != 1 {
+				t.Errorf("run() = %d, %q, want 1, %q で始まる一行", code, out.String(), tt.want)
+			}
+			if _, err := os.Stat(p); err == nil {
+				t.Error("一時の場所が残っている")
+			}
+		})
+	}
 	t.Run("消せない", func(t *testing.T) {
 		t.Parallel()
 		r, out := newFixture(t, nil, nil).runner()

@@ -203,9 +203,7 @@ func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName
 func (r *runner) withTemp(ctx context.Context, do func(*runner, context.Context) bool) (passed bool) {
 	tmp, err := r.mkdir("", "plate-forge-mutation-")
 	if err != nil {
-		r.p.Fail("一時の場所を作れない: " + err.Error())
-
-		return false
+		return r.stop(ctx, "一時の場所を作れない: "+err.Error())
 	}
 	defer func() {
 		if err := r.removeAll(tmp); err != nil {
@@ -214,9 +212,7 @@ func (r *runner) withTemp(ctx context.Context, do func(*runner, context.Context)
 		}
 	}()
 	if err := os.Mkdir(r.tmpDir(tmp), dirPerm); err != nil {
-		r.p.Fail("一時の場所を作れない: " + err.Error())
-
-		return false
+		return r.stop(ctx, "一時の場所を作れない: "+err.Error())
 	}
 	r.tmp = tmp
 
