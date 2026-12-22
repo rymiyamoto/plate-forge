@@ -33,6 +33,9 @@ const (
 	nodeURL     = "https://nodejs.org/dist/v26.4.1/node-v26.4.1-"
 )
 
+// \n は改行でなく 2 文字。シェルの echo によっては改行に変わり、CI のログの行頭にワークフローコマンドが出る
+const injected = `\n::warning::x`
+
 const miseTOML = `min_version = "2026.11.15"
 
 [tools]
@@ -206,12 +209,20 @@ func TestArguments(t *testing.T) {
 		{name: "3 つ", args: []string{"series", "go", "node"}, want: usage},
 		{name: "知らない platform", args: []string{"windows-x64", "go"}, want: failure("知らない platform: windows-x64")},
 		{name: "前だけ合う platform", args: []string{"linux-x64-musl", "go"}, want: failure("知らない platform: linux-x64-musl")},
+		{
+			name: "platform に文字どおりの \\n", args: []string{"linux-x64" + injected, "go"},
+			want: failure("知らない platform: linux-x64" + injected),
+		},
 		{name: "空の platform", args: []string{"", "go"}, want: failure("知らない platform: ")},
 		{
 			name: "mise.toml と mise.lock にはあるが、形を決めていない道具", args: []string{"linux-x64", "jq"},
 			want: failure("知らない道具: jq（tool-pin.sh に backend と URL の形を足す）"),
 		},
 		{name: "どこにも無い道具", args: []string{"linux-x64", "yq"}, want: failure(fmt.Sprintf(unreadable, "yq"))},
+		{
+			name: "道具に文字どおりの \\n", args: []string{"series", "go" + injected},
+			want: failure(fmt.Sprintf(unreadable, "go"+injected)),
+		},
 		{name: "空の道具", args: []string{"series", ""}, want: failure(fmt.Sprintf(unreadable, ""))},
 	}
 	for _, tt := range tests {
@@ -271,6 +282,7 @@ func TestSeries(t *testing.T) {
 		{name: "末尾の空白", toml: head + "go = \"1.27 \"\n", bad: "1.27 "},
 		{name: "途中の CR", toml: head + "go = \"1.\r27\"\n", bad: "1.\r27"},
 		{name: "行末の CR が 2 つ", toml: head + "go = \"1.27\"\r\r\n", bad: "1.27\"\r"},
+		{name: "文字どおりの \\n", toml: head + "go = \"1.27" + injected + "\"\n", bad: "1.27" + injected},
 		{name: "引用符が無い", toml: head + "go = 1.27\n", bad: "go = 1.27"},
 		{name: "配列", toml: head + "go = [\"1.27\", \"1.26\"]\n", bad: `1.27", "1.26"]`},
 		{name: "表", toml: head + "go = { version = \"1.27\" }\n", bad: `1.27" }`},
@@ -311,6 +323,7 @@ func TestNodeSeries(t *testing.T) {
 		{name: "途中の CR", content: "2\r6\n", bad: "2\r6"},
 		{name: "行末の CR が 2 つ", content: "26\r\r\n", bad: "26\r"},
 		{name: "コメント", content: "26 # x\n", bad: "26 # x"},
+		{name: "文字どおりの \\n", content: "26" + injected + "\n", bad: "26" + injected},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -505,6 +518,7 @@ func TestLockVersion(t *testing.T) {
 		{tool: "go", version: `1.27.3" "`, want: malformed},
 		{tool: "go", version: "1.27.3\tx", want: malformed},
 		{tool: "go", version: "1.27.\r3", want: malformed},
+		{tool: "go", version: "1.27.3" + injected, want: malformed},
 	}
 	for _, tt := range tests {
 		pin := tt.series
@@ -553,6 +567,7 @@ func TestChecksum(t *testing.T) {
 		{name: "後ろに空白", checksum: "sha256:" + hex64 + " "},
 		{name: "後ろに引用符", checksum: "sha256:" + hex64 + `"`},
 		{name: "タブの後ろに続く", checksum: "sha256:" + hex64 + "\tx"},
+		{name: "文字どおりの \\n", checksum: "sha256:" + hex64 + injected},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -579,6 +594,7 @@ func TestBackend(t *testing.T) {
 		{tool: "go", backend: "core:go "},
 		{tool: "go", backend: `core:go"x`},
 		{tool: "go", backend: "core:go\tx"},
+		{tool: "go", backend: "core:go" + injected},
 		{tool: "node", backend: "core:go"},
 		{tool: "tinygo", backend: "aqua:evil/tinygo"},
 		{tool: "tinygo", backend: "ubi:tinygo-org/tinygo"},
@@ -623,6 +639,7 @@ func TestURL(t *testing.T) {
 		{name: "途中の空白", tool: "go", url: goURL + "linux amd64.tar.gz"},
 		{name: "末尾の空白", tool: "go", url: goURL + "linux-amd64.tar.gz "},
 		{name: "タブの後ろに続く", tool: "go", url: goURL + "linux-amd64.tar.gz\tx"},
+		{name: "文字どおりの \\n", tool: "go", url: goURL + "linux-amd64.tar.gz" + injected},
 		{name: "引用符", tool: "go", url: goURL + `linux" "amd64.tar.gz`},
 		{name: "前に余計な文字", tool: "go", url: "x" + goURL + "linux-amd64.tar.gz"},
 		{name: "正しい形の前に = と引用符", tool: "go", url: `x = "` + goURL + "linux-amd64.tar.gz"},
