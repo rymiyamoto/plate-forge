@@ -88,7 +88,8 @@ func (r *runner) limitTests(ctx context.Context) error {
 	if err := os.WriteFile(script, []byte(limitScript), filePerm); err != nil {
 		return fmt.Errorf("テストの上限を決めるスクリプトを置けない: %w", err)
 	}
-	// 環境変数で渡すと go env -w の値が効かなくなるので、どちらで決めたものも引き継ぐ
+	// 環境変数で渡すと go env -w の値が効かなくなるので、どちらで決めたものも前に置いて引き継ぐ。
+	// 同じフラグは後ろが勝つので、-timeout と -exec だけは手元の値でなくここの値になる
 	out, err := r.command(ctx, command.Call{Dir: r.root, Name: r.goBin, Args: []string{"env", "GOFLAGS"}})
 	if err != nil {
 		return fmt.Errorf("GOFLAGS を読めない: %w", err)
