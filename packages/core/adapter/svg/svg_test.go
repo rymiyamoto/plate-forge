@@ -2,11 +2,9 @@ package svg_test
 
 import (
 	"errors"
-	"fmt"
 	"math"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -1009,39 +1007,6 @@ func TestParseExports(t *testing.T) {
 			checkRings(t, []outline.Ring{got.Fills[0].Rings[0], startAt(got.Fills[1].Rings[0], plain[0])}, []outline.Ring{
 				ring(10, 10, 90, 10, 90, 90, 10, 90), plain,
 			})
-		})
-	}
-}
-
-// 呼び出し側は、同じ置き場所を次の SVG に使い回す
-func TestParseDoesNotKeepData(t *testing.T) {
-	t.Parallel()
-	const square = `<path fill="#123456" d="M1 2L11 2L11 12L1 12Z"/>`
-	tests := []struct {
-		name string
-		in   string
-	}{
-		{"shapes and warnings", wrap(square + `<path fill="red" d="M1 2h9v9z"/><text>a</text>`)},
-		{"no shapes", wrap(`<text>a</text>`)},
-		{"error with a name from the data", wrap(`<unclosed>`)},
-		{"error with a value from the data", wrap(`<path d="M1 2L3 x"/>`)},
-		{"number out of range", wrap(`<path d="M1 2L3 1e999"/>`)},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			want, wantErr := svg.Parse([]byte(tt.in))
-			data := []byte(tt.in)
-			got, err := svg.Parse(data)
-			for i := range data {
-				data[i] = '#'
-			}
-			if !reflect.DeepEqual(got, want) {
-				t.Errorf("Parse(%q) = %+v after the data changed, want %+v", tt.in, got, want)
-			}
-			if fmt.Sprint(err) != fmt.Sprint(wantErr) {
-				t.Errorf("Parse(%q) error = %v after the data changed, want %v", tt.in, err, wantErr)
-			}
 		})
 	}
 }
