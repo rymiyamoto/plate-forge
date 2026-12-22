@@ -398,8 +398,9 @@ describe(main, () => {
     const a = arrange(fake, ["apps/web/src/a.ts"]);
     expect(main(["diff", "npm"], a.deps)).toBe(1);
     expect(a.out.at(-1)).toBe(step);
-    expect(a.err.join("")).toContain(want);
-    expect(a.err.join("")).not.toContain(notWant);
+    expect(a.err).toHaveLength(1);
+    expect(a.err[0]).toContain(want);
+    expect(a.err[0]).not.toContain(notWant);
     expect(a.execCalls).toStrictEqual([]);
   });
 

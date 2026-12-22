@@ -49,7 +49,8 @@ export function check(report: Report, min: number, files?: string[]): Checked {
     const valid = detected + count(undetectedStatuses);
     total += valid;
     if (valid === 0) {
-      // Stryker disable all などで外したファイル。前は有効だったかは分からないので、差分版で流したものだけ落とす
+      // 無効化のコメントなどで外したファイル。前は有効だったかは分からないので、差分版で流したものだけ落とす。
+      // 無効化の書式そのものをコメントの頭に書くと、Stryker が効かせてこのファイルの変異が外れる
       const invalid = `${file}: 変異が 0 件（すべて無効）`;
       if (files === undefined) {
         notes.push(invalid);

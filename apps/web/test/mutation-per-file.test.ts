@@ -38,17 +38,21 @@ describe(check, () => {
   });
 
   it.each([
-    { name: "Timeout は検出に数える", others: ["Timeout"], below: false },
-    { name: "NoCoverage は生き残りに数える", others: ["NoCoverage"], below: true },
+    { name: "Timeout は検出に数える", others: ["Timeout"], want: [] },
+    {
+      name: "NoCoverage は生き残りに数える",
+      others: ["NoCoverage"],
+      want: ["src/a.ts: 90.00（9/10）が break の 95 を下回る"],
+    },
     {
       name: "Ignored・CompileError・RuntimeError は数えない",
       others: ["Ignored", "CompileError", "RuntimeError"],
-      below: false,
+      want: [],
     },
-  ])("$name", ({ others, below }) => {
+  ])("$name", ({ others, want }) => {
     // 9 件の検出に 1 件足して 90 か 100 かを、break 95 で見分ける
     const { errors } = check(report({ "src/a.ts": file(9, 0, others) }), 95);
-    expect(errors.length > 0).toBe(below);
+    expect(errors).toStrictEqual(want);
   });
 
   it.each([

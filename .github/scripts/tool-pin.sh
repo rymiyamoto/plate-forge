@@ -17,10 +17,12 @@ tool=$2
 if [ "$tool" = node ]; then
 	series=$(sed -n '1{s/\r$//;p;}' .node-version)
 else
+	# $( ) は末尾の空行を落とすので、2 つ目が空の版でも 2 つあると分かるよう個数の行を足す
 	series=$(awk -v t="$tool" '
 		{ sub(/\r$/, ""); sub(/[ \t]*#.*$/, ""); sub(/^[ \t]+/, "") }
 		/^\[/ { sec = $0; next }
-		sec == "[tools]" && $0 ~ "^" t "[ \t]*=" { v = $0; sub(/^[^"]*"/, "", v); sub(/"$/, "", v); print v }
+		sec == "[tools]" && $0 ~ "^" t "[ \t]*=" { v = $0; sub(/^[^"]*"/, "", v); sub(/"$/, "", v); print v; n++ }
+		END { if (n > 1) print "（" n " 個）" }
 	' mise.toml)
 fi
 [ "$(printf '%s\n' "$series" | grep -c '')" -eq 1 ] && printf '%s\n' "$series" | grep -Eqx '[0-9]+(\.[0-9]+)*' || {
@@ -51,8 +53,8 @@ lock=$(awk -v t="$tool" -v p="$mode" '
 	END { if (n != 1) print "entries\t" n }
 ' mise.lock)
 field() {
-	printf '%s\n' "$lock" | awk -F '\t' -v k="$1" '$1 == k { print $2; c++ } END { if (c != 1) exit 1 }' || {
-		echo "mise.lock の $tool（$mode）の $1 が 1 つでない" >&2
+	printf '%s\n' "$lock" | awk -F '\t' -v k="$1" '$1 == k { sub(/^[^\t]*\t/, ""); print; c++ } END { if (c != 1) exit 1 }' || {
+		echo "mise.lock の ${tool}（${mode}）の $1 が 1 つでない" >&2
 		exit 1
 	}
 }
@@ -79,7 +81,7 @@ go:"$series".* | node:"$series".* | *:"$series") ;;
 esac
 sha=${checksum#sha256:}
 printf '%s\n' "$checksum" | grep -Eqx 'sha256:[0-9a-f]{64}' || {
-	echo "mise.lock の $tool（$mode）の checksum が sha256:<64 桁> でない: $checksum" >&2
+	echo "mise.lock の ${tool}（${mode}）の checksum が sha256:<64 桁> でない: $checksum" >&2
 	exit 1
 }
 
@@ -90,7 +92,7 @@ tinygo) want_backend=aqua:tinygo-org/tinygo prefix="https://github.com/tinygo-or
 golangci-lint) want_backend=aqua:golangci/golangci-lint prefix="https://github.com/golangci/golangci-lint/releases/download/v$version/golangci-lint-$version-" ;;
 lefthook) want_backend=aqua:evilmartians/lefthook prefix="https://github.com/evilmartians/lefthook/releases/download/v$version/lefthook_${version}_" ;;
 *)
-	echo "知らない道具: $tool（tool-pin.sh に backend と URL の形を足す）" >&2
+	echo "知らない道具: ${tool}（tool-pin.sh に backend と URL の形を足す）" >&2
 	exit 1
 	;;
 esac
@@ -107,7 +109,7 @@ case "$url" in
 *) [ "$rest" = "$url" ] || ! printf '%s\n' "$rest" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9._-]*' || ok=1 ;;
 esac
 [ -n "$ok" ] || {
-	echo "mise.lock の $tool（$mode）の URL が決まった形でない: $url" >&2
+	echo "mise.lock の ${tool}（${mode}）の URL が決まった形でない: $url" >&2
 	exit 1
 }
 

@@ -68,6 +68,23 @@ describe(main, () => {
     ]);
   });
 
+  it.each([
+    "apps/web/public/wasm/core.wasm",
+    "apps/web/public/wasm/wasm_exec.js",
+    "apps/web/public/wasm/wasm_exec.js.tmp",
+    "apps/web/.cloudflare/output/x",
+    "apps/web/.cloudflare/types/x",
+    "apps/web/reports/x",
+    "apps/web/.stryker-tmp/x",
+    "apps/web/test-results/x",
+    "apps/web/playwright-report/x",
+    "apps/web/blob-report/x",
+  ])("%s を消す", (rel) => {
+    put(rel);
+    expect(run().code).toBe(0);
+    expect(exists(rel)).toBe(false);
+  });
+
   it("消すもの以外と、開発サーバーのデータは残す", () => {
     put(
       ...files,
