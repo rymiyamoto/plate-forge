@@ -3,11 +3,14 @@ package wasmapi
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/paramsjson"
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/svg"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
+	"github.com/rymiyamoto/plate-forge/packages/core/usecase/generate"
 )
 
 // Worker が入力エラーとして扱うよう、値の誤りも JSON の誤りと同じ invalid params にする
@@ -22,15 +25,44 @@ func ParseParams(paramsJSON string) (params.Params, error) {
 	return p, nil
 }
 
-// adapter/svg を実装したら消す
-const WarnSVGNotSupported = "svg_not_supported"
+// 塗りの図形がないか、viewBox の外にしかなく、土台だけを作った。画面が文言に置き換える
+const WarnSVGNoShapes = "svg_no_shapes"
 
-func AppendSVGWarning(warnings []string, svg []byte) []string {
-	if len(svg) == 0 {
-		return warnings
+// svgData が空ならロゴなし
+func Generate(paramsJSON string, svgData []byte) (generate.Result, error) {
+	p, err := ParseParams(paramsJSON)
+	if err != nil {
+		return generate.Result{}, err
 	}
-	return append(warnings, WarnSVGNotSupported)
+	logo, warnings, err := parseLogo(svgData)
+	if err != nil {
+		return generate.Result{}, err
+	}
+	res, err := generate.Plate(p, logo)
+	if err != nil {
+		// 寸法は確かめてあるので、ロゴの誤りしか残っていない
+		return generate.Result{}, invalidSVG(err)
+	}
+	res.Warnings = append(res.Warnings, warnings...)
+	if res.LogoEmpty {
+		res.Warnings = append(res.Warnings, WarnSVGNoShapes)
+	}
+	return res, nil
 }
+
+func parseLogo(svgData []byte) (*generate.Logo, []string, error) {
+	if len(svgData) == 0 {
+		return nil, nil, nil
+	}
+	drawing, err := svg.Parse(svgData)
+	// 図形がないときも土台は作れて、読めなかったものの警告も残っている
+	if err != nil && !errors.Is(err, svg.ErrNoShapes) {
+		return nil, nil, invalidSVG(err)
+	}
+	return &generate.Logo{Fills: drawing.Fills, Clip: drawing.ViewBox}, drawing.Warnings, nil
+}
+
+func invalidSVG(err error) error { return fmt.Errorf("invalid svg: %w", err) }
 
 // Float32Array は実行環境のバイト順で読むので、対象はリトルエンディアンの環境（ブラウザと主な Node）に限る
 func Float32Bytes(v []float32) []byte {

@@ -8,8 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/svg"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/wasmapi"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/plate"
+	"github.com/rymiyamoto/plate-forge/packages/core/usecase/generate"
 )
 
 func TestParseParams(t *testing.T) {
@@ -73,34 +76,80 @@ func TestParseParams(t *testing.T) {
 	}
 }
 
-func TestAppendSVGWarning(t *testing.T) {
+func TestGenerate(t *testing.T) {
 	t.Parallel()
+	const (
+		square  = `<rect x="10" y="10" width="20" height="20"/>`
+		text    = `<text>a</text>`
+		outside = `<rect x="200" y="0" width="20" height="20"/>`
+	)
+	doc := func(body string) string { return `<svg viewBox="0 0 100 100">` + body + `</svg>` }
+	const def, wide, flat = `{}`, `{"widthMm":200}`, `{"raiseMm":0}`
+	base, both := []string{plate.PartBase}, []string{plate.PartBase, plate.PartLogo}
 	tests := []struct {
-		name     string
-		warnings []string
-		svg      []byte
-		want     []string
+		name      string
+		params    string
+		svg       string
+		wantParts []string
+		wantWarn  []string
+		wantErr   string
 	}{
-		{name: "nil svg", warnings: []string{}, svg: nil, want: []string{}},
-		{name: "empty svg", warnings: []string{}, svg: []byte{}, want: []string{}},
-		{name: "one byte svg", warnings: []string{}, svg: []byte("<"), want: []string{"svg_not_supported"}},
-		{name: "several bytes", warnings: []string{}, svg: []byte("<svg/>"), want: []string{"svg_not_supported"}},
+		{name: "no svg", params: def, wantParts: base, wantWarn: []string{}},
+		{name: "one byte", params: def, svg: "<", wantErr: "invalid svg: line 1: malformed tag"},
+		{name: "square", params: def, svg: doc(square), wantParts: both, wantWarn: []string{}},
+		{name: "no raise", params: flat, svg: doc(square), wantParts: base, wantWarn: []string{}},
 		{
-			name:     "after other warnings",
-			warnings: []string{params.WarnExceedsBed},
-			svg:      []byte("<svg/>"),
-			want:     []string{params.WarnExceedsBed, "svg_not_supported"},
+			name: "part of the svg is not read", params: def, svg: doc(square + text),
+			wantParts: both, wantWarn: []string{svg.WarnText},
+		},
+		{
+			name: "warnings about the size come first", params: wide, svg: doc(square + text),
+			wantParts: both, wantWarn: []string{params.WarnExceedsBed, svg.WarnText},
+		},
+		{name: "no shapes", params: def, svg: doc(""), wantParts: base, wantWarn: []string{wasmapi.WarnSVGNoShapes}},
+		{
+			name: "no shapes with the reason", params: wide, svg: doc(text),
+			wantParts: base, wantWarn: []string{params.WarnExceedsBed, svg.WarnText, wasmapi.WarnSVGNoShapes},
+		},
+		{
+			name: "outside the viewBox", params: def, svg: doc(outside + text),
+			wantParts: base, wantWarn: []string{svg.WarnText, wasmapi.WarnSVGNoShapes},
+		},
+		{name: "not closed", params: def, svg: "<svg>", wantErr: "invalid svg: line 1: <svg> is not closed"},
+		{
+			name: "invalid params and svg", params: `{"widthMm":0}`, svg: "<",
+			wantErr: "invalid params: widthMm must be between 0.1 and 1000 mm: 0",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := wasmapi.AppendSVGWarning(tt.warnings, tt.svg)
-			if got == nil || !slices.Equal(got, tt.want) {
-				t.Errorf("AppendSVGWarning(%v, %q) = %#v, want %#v", tt.warnings, tt.svg, got, tt.want)
+			res, err := wasmapi.Generate(tt.params, []byte(tt.svg))
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr {
+					t.Errorf("Generate() error = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Generate() error = %v, want nil", err)
+			}
+			if got := partNames(res); !slices.Equal(got, tt.wantParts) {
+				t.Errorf("Generate() parts = %v, want %v", got, tt.wantParts)
+			}
+			if res.Warnings == nil || !slices.Equal(res.Warnings, tt.wantWarn) {
+				t.Errorf("Generate() warnings = %#v, want %#v", res.Warnings, tt.wantWarn)
 			}
 		})
 	}
+}
+
+func partNames(res generate.Result) []string {
+	names := make([]string, len(res.Parts))
+	for i, p := range res.Parts {
+		names[i] = p.Name
+	}
+	return names
 }
 
 func TestFloat32Bytes(t *testing.T) {
