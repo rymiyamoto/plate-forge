@@ -17,10 +17,12 @@ tool=$2
 if [ "$tool" = node ]; then
 	series=$(sed -n '1{s/\r$//;p;}' .node-version)
 else
+	# $( ) は末尾の空行を落とすので、2 つ目が空の版でも 2 つあると分かるよう個数の行を足す
 	series=$(awk -v t="$tool" '
 		{ sub(/\r$/, ""); sub(/[ \t]*#.*$/, ""); sub(/^[ \t]+/, "") }
 		/^\[/ { sec = $0; next }
-		sec == "[tools]" && $0 ~ "^" t "[ \t]*=" { v = $0; sub(/^[^"]*"/, "", v); sub(/"$/, "", v); print v }
+		sec == "[tools]" && $0 ~ "^" t "[ \t]*=" { v = $0; sub(/^[^"]*"/, "", v); sub(/"$/, "", v); print v; n++ }
+		END { if (n > 1) print "（" n " 個）" }
 	' mise.toml)
 fi
 [ "$(printf '%s\n' "$series" | grep -c '')" -eq 1 ] && printf '%s\n' "$series" | grep -Eqx '[0-9]+(\.[0-9]+)*' || {
@@ -51,7 +53,7 @@ lock=$(awk -v t="$tool" -v p="$mode" '
 	END { if (n != 1) print "entries\t" n }
 ' mise.lock)
 field() {
-	printf '%s\n' "$lock" | awk -F '\t' -v k="$1" '$1 == k { print $2; c++ } END { if (c != 1) exit 1 }' || {
+	printf '%s\n' "$lock" | awk -F '\t' -v k="$1" '$1 == k { sub(/^[^\t]*\t/, ""); print; c++ } END { if (c != 1) exit 1 }' || {
 		echo "mise.lock の $tool（$mode）の $1 が 1 つでない" >&2
 		exit 1
 	}
