@@ -38,13 +38,13 @@ export default {
   },
   mutate:
     listed === undefined
-      ? ["src/**/*.ts", "src/**/*.vue", "!src/**/*.d.ts"]
+      ? ["src/**/*.ts", "src/**/*.vue", "!src/**/*.d.ts", "scripts/**/*.ts"]
       : [...new Set([...listed, canary])],
   coverageAnalysis: "perTest",
   concurrency: 4,
   reporters: ["clear-text", "progress", "html", "json"],
   clearTextReporter: { allowEmojis: false, logTests: false },
-  // break の 85 は core の gomu（Makefile の MUTATION_THRESHOLD）に揃える。今の実測（全体で 97 台、いちばん低いファイルでも 96 台）より下げてあるのは、
+  // break の 85 は core の gomu（Makefile の MUTATION_THRESHOLD）に揃える。今の実測（全体で 98 台、いちばん低いファイルでも 96 台）より下げてあるのは、
   // 少ない変異しか持たない新しいファイルや、等価で殺せない変異が 1〜2 件残っただけで止めないため。
   // break は mutation-per-file.ts がファイルごとにも当てる。low・high は報告の色分けで、実測が緑に入る値にしている
   thresholds: { high: 95, low: 90, break: 85 },
