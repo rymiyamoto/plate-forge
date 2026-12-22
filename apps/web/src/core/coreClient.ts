@@ -1,0 +1,248 @@
+import type { GenerateResult } from "../model/plate";
+import { setDeadline } from "./deadline";
+import type { Deadline } from "./deadline";
+import type { WorkerRequest, WorkerResponse } from "./protocol";
+
+// Worker から何も届かない時間で数え、progress が届くたびに数え直す
+const initIdleTimeoutMs = 15_000;
+// 約 50 kbit/s でも 5 分で約 1.8 MiB 読める
+const initTotalTimeoutMs = 5 * 60_000;
+// Worker は onmessage の最初で started を送るので、遅れるのは Worker のイベントループが generate の外で塞がっているとき
+const startTimeoutMs = 5000;
+// started から数える（Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）
+const generateTimeoutMs = 10_000;
+// ハッシュ付きの Worker のスクリプトは新しい版の公開で消え、古いページには SPA のフォールバックの index.html が返る
+const reloadHint =
+  "新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください";
+
+interface Running {
+  id: number;
+  paramsJSON: string;
+  timer?: Deadline;
+}
+
+export interface CoreEvents {
+  starting: () => void;
+  // core.wasm の読み込んだバイト数
+  progress: (loaded: number) => void;
+  ready: (version: string) => void;
+  sent: () => void;
+  result: (paramsJSON: string, result: GenerateResult) => void;
+  inputError: (paramsJSON: string, message: string) => void;
+  // 生成中に止まった。このあと自動で作り直す
+  crashed: (paramsJSON: string, message: string) => void;
+  // 止めてある。自動では作り直さず、start を待つ
+  fatal: (message: string) => void;
+  stopped: () => void;
+}
+
+export interface CoreClient {
+  start: () => void;
+  stop: () => void;
+  send: (paramsJSON: string) => void;
+  // 落ちる原因になった入力でも送り直す
+  resend: (paramsJSON: string) => void;
+}
+
+// 送る要求は同時に 1 件、未着手は最新の 1 件だけ持つ。実行中の要求はタイムアウトのときだけ止める
+export function createCoreClient(events: CoreEvents): CoreClient {
+  let worker: Worker | undefined;
+  let ready = false;
+  let initTimer: Deadline | undefined;
+  let initTotalTimer: Deadline | undefined;
+  let running: Running | undefined;
+  let pending: string | undefined;
+  // 同じ panic やタイムアウトを繰り返さないよう、作り直しの原因になった入力は送り直さない
+  let crashedJSON: string | undefined;
+  let lastId = 0;
+
+  function start() {
+    ready = false;
+    events.starting();
+    const w = new Worker(new URL("../worker/core.worker.ts", import.meta.url));
+    worker = w;
+    w.onmessage = (ev: MessageEvent<WorkerResponse>) => {
+      if (w !== worker) {
+        return;
+      }
+      try {
+        onMessage(ev.data);
+      } catch (error_) {
+        crash(`Worker からの応答を処理できませんでした: ${String(error_)}`);
+      }
+    };
+    w.onerror = (ev: ErrorEvent) => {
+      if (w !== worker) {
+        return;
+      }
+      ev.preventDefault();
+      // スクリプトが 404 や MIME 違いのとき、ブラウザは message の無いただの Event を送る
+      const msg = (ev.message ?? "").trim() || "Worker の読み込みか実行に失敗しました";
+      if (ready) {
+        crash(msg);
+      } else {
+        fail(`コアを起動できませんでした: ${msg.replace(/[。.]$/u, "")}。${reloadHint}`);
+      }
+    };
+    w.onmessageerror = () => {
+      if (w === worker) {
+        crash("Worker からの応答を受け取れませんでした");
+      }
+    };
+    armInitTimer();
+    initTotalTimer = setDeadline(initTotalTimeoutMs, () =>
+      fail(`コアの読み込みが ${initTotalTimeoutMs / 60_000} 分で終わらなかったため止めました`),
+    );
+  }
+
+  function armInitTimer() {
+    initTimer?.cancel();
+    initTimer = setDeadline(initIdleTimeoutMs, () =>
+      fail(`コアの読み込みが ${initIdleTimeoutMs / 1000} 秒進まなかったため止めました`),
+    );
+  }
+
+  function clearInitTimers() {
+    initTimer?.cancel();
+    initTotalTimer?.cancel();
+  }
+
+  function stop() {
+    worker?.terminate();
+    worker = undefined;
+    ready = false;
+    clearInitTimers();
+    running?.timer?.cancel();
+    running = undefined;
+    events.stopped();
+  }
+
+  function fail(message: string) {
+    stop();
+    events.fatal(message);
+  }
+
+  // 生成していないときに落ちたら、作り直しても同じように落ちて際限なく繰り返しうるので retry を待つ
+  function crash(message: string) {
+    if (!running) {
+      fail(`${message}（生成していないときにコアが止まったため、自動では作り直しません）`);
+      return;
+    }
+    const { paramsJSON } = running;
+    crashedJSON = paramsJSON;
+    stop();
+    events.crashed(
+      paramsJSON,
+      `${message.replace(/[。.]$/u, "")}。入力を変えるか、再試行してください`,
+    );
+    start();
+  }
+
+  function onMessage(msg: WorkerResponse) {
+    switch (msg.kind) {
+      case "progress": {
+        if (ready) {
+          return;
+        }
+        events.progress(msg.loaded);
+        armInitTimer();
+        return;
+      }
+      case "ready": {
+        clearInitTimers();
+        ready = true;
+        events.ready(msg.version);
+        if (pending === crashedJSON) {
+          pending = undefined;
+        }
+        crashedJSON = undefined;
+        sendNext();
+        return;
+      }
+      case "init-error": {
+        fail(msg.message);
+        return;
+      }
+      case "started": {
+        if (!running || msg.id !== running.id) {
+          return;
+        }
+        running.timer?.cancel();
+        running.timer = setDeadline(generateTimeoutMs, () =>
+          crash(`生成が ${generateTimeoutMs / 1000} 秒で終わらなかったため止めました`),
+        );
+        return;
+      }
+      case "result": {
+        const paramsJSON = finish(msg.id);
+        if (paramsJSON === undefined) {
+          return;
+        }
+        events.result(paramsJSON, msg.result);
+        sendNext();
+        return;
+      }
+      case "input-error": {
+        const paramsJSON = finish(msg.id);
+        if (paramsJSON === undefined) {
+          return;
+        }
+        events.inputError(paramsJSON, msg.message);
+        sendNext();
+        return;
+      }
+      case "panic": {
+        if (!running || msg.id !== running.id) {
+          return;
+        }
+        // 文が空だと「: 。」だけが残るので、見出しだけにする
+        const detail = msg.message.trim();
+        const head = "コアの内部でエラーが起きたため作り直しました";
+        crash(detail ? `${head}: ${detail}` : head);
+        return;
+      }
+      default: {
+        // 型の上では来ないが、Worker との食い違いで来たら、処理できない応答として crash に回す
+        // （生成中なら作り直し、生成していなければ fatal にする）
+        throw new Error(`知らない応答: ${JSON.stringify(msg satisfies never)}`);
+      }
+    }
+  }
+
+  // 終えた要求の入力を返す。実行中のものでなければ undefined
+  function finish(id: number): string | undefined {
+    if (!running || id !== running.id) {
+      return undefined;
+    }
+    const { paramsJSON, timer } = running;
+    timer?.cancel();
+    running = undefined;
+    return paramsJSON;
+  }
+
+  function sendNext() {
+    if (!worker || !ready || running || pending === undefined) {
+      return;
+    }
+    running = { id: ++lastId, paramsJSON: pending };
+    pending = undefined;
+    events.sent();
+    const msg: WorkerRequest = { kind: "generate", id: running.id, paramsJSON: running.paramsJSON };
+    worker.postMessage(msg);
+    running.timer = setDeadline(startTimeoutMs, () =>
+      crash(`コアが ${startTimeoutMs / 1000} 秒たっても生成を始めなかったため作り直しました`),
+    );
+  }
+
+  function send(paramsJSON: string) {
+    pending = paramsJSON;
+    sendNext();
+  }
+
+  function resend(paramsJSON: string) {
+    crashedJSON = undefined;
+    send(paramsJSON);
+  }
+
+  return { start, stop, send, resend };
+}

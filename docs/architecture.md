@@ -42,7 +42,7 @@ App.vue・components/   画面と文言
 composables/     preview/
 画面の状態と操作   three.js の描画
   ↓
-core/            Worker とのメッセージ
+core/            Worker の起動・期限・作り直しと、メッセージの型
   ↓ メッセージ
 worker/          WASM を呼ぶ
 
