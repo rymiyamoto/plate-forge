@@ -66,7 +66,7 @@ describe("警告", () => {
 });
 
 describe("入力欄", () => {
-  // 初期値は packages/core/params の Default、平面の大きさは横と縦、厚みは土台と盛り上げで書く
+  // 初期値は packages/core/domain/params の Default、平面の大きさは横と縦、厚みは土台と盛り上げで書く
   it.each([
     { name: "widthMm", label: "横 (mm)", step: "1", value: 170 },
     { name: "heightMm", label: "縦 (mm)", step: "1", value: 100 },

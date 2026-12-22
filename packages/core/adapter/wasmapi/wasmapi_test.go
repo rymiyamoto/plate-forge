@@ -4,11 +4,12 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/rymiyamoto/plate-forge/packages/core/params"
-	"github.com/rymiyamoto/plate-forge/packages/core/wasmapi"
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/wasmapi"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
 )
 
 func TestParseParams(t *testing.T) {
@@ -67,6 +68,36 @@ func TestParseParams(t *testing.T) {
 			}
 			if got != tt.want {
 				t.Errorf("ParseParams(%q) = %+v, want %+v", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAppendSVGWarning(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		warnings []string
+		svg      []byte
+		want     []string
+	}{
+		{name: "nil svg", warnings: []string{}, svg: nil, want: []string{}},
+		{name: "empty svg", warnings: []string{}, svg: []byte{}, want: []string{}},
+		{name: "one byte svg", warnings: []string{}, svg: []byte("<"), want: []string{"svg_not_supported"}},
+		{name: "several bytes", warnings: []string{}, svg: []byte("<svg/>"), want: []string{"svg_not_supported"}},
+		{
+			name:     "after other warnings",
+			warnings: []string{params.WarnExceedsBed},
+			svg:      []byte("<svg/>"),
+			want:     []string{params.WarnExceedsBed, "svg_not_supported"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := wasmapi.AppendSVGWarning(tt.warnings, tt.svg)
+			if got == nil || !slices.Equal(got, tt.want) {
+				t.Errorf("AppendSVGWarning(%v, %q) = %#v, want %#v", tt.warnings, tt.svg, got, tt.want)
 			}
 		})
 	}

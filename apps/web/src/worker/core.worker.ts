@@ -20,7 +20,7 @@ const wasmUrl = "/wasm/core.wasm";
 // wasm_exec.js と core.wasm の TinyGo の版が食い違うと、読み込みで落ちることがある（版は見ていない）
 const loadHint =
   "開発中なら make web-wasm で apps/web/public/wasm を作ってから再試行してください。公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください";
-// packages/core/wasmapi の Recover と packages/core/cmd/wasm の generate が panic を error で返すときの接頭辞
+// packages/core/adapter/wasmapi の Recover と packages/core/cmd/wasm の generate が panic を error で返すときの接頭辞
 const internalErrorPrefix = "generate: internal error:";
 
 function post(msg: WorkerResponse, transfer: Transferable[] = []) {

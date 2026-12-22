@@ -44,7 +44,7 @@ interface Row {
   want: { plate: Partial<Plate>; warnings: string[] } | { error: string };
 }
 
-// 範囲は packages/core/params/params.go（寸法は 0.1〜1000 mm、盛り上げは 0 か 0.1〜1000 mm、
+// 範囲は packages/core/domain/params/params.go（寸法は 0.1〜1000 mm、盛り上げは 0 か 0.1〜1000 mm、
 // ベッドは 180 mm、土台の推奨は 2.4〜3.0 mm）
 const rows: Row[] = [
   // 横（寸法の範囲とベッド）

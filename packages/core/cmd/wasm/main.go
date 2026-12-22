@@ -13,24 +13,27 @@
 package main
 
 import (
+	// 消すと WASM が約 0.12 MB 増える（TinyGo 0.42.0）。初期化は import をたどる順で決まり、fmt より先に unicode に
+	// 着かないと、unicode の表がビルド時に片付かずに残る
+	_ "bytes"
 	"errors"
 	"syscall/js"
 
-	"github.com/rymiyamoto/plate-forge/packages/core/plate"
-	"github.com/rymiyamoto/plate-forge/packages/core/wasmapi"
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/wasmapi"
+	"github.com/rymiyamoto/plate-forge/packages/core/usecase/generate"
 )
 
 const version = "0.0.0"
 
 func main() {
 	api := newObject()
-	api.Set("generate", js.FuncOf(generate))
+	api.Set("generate", js.FuncOf(generateFunc))
 	api.Set("version", js.FuncOf(func(js.Value, []js.Value) any { return version }))
 	js.Global().Set("plateForge", api)
 	select {}
 }
 
-func generate(_ js.Value, args []js.Value) any {
+func generateFunc(_ js.Value, args []js.Value) any {
 	// TinyGo 0.42 は wasm で recover できず、panic はそのまま例外になる
 	return wasmapi.Recover(func() any { return generateJS(args) }, generateError)
 }
@@ -48,10 +51,11 @@ func generateJS(args []js.Value) any {
 		return generateError(err.Error())
 	}
 
-	res, err := plate.Generate(p, svg)
+	res, err := generate.Plate(p)
 	if err != nil {
 		return generateError(err.Error())
 	}
+	res.Warnings = wasmapi.AppendSVGWarning(res.Warnings, svg)
 	return resultJS(res)
 }
 
@@ -75,7 +79,7 @@ func svgArg(rest []js.Value) ([]byte, error) {
 	return svg, nil
 }
 
-func resultJS(res plate.Result) js.Value {
+func resultJS(res generate.Result) js.Value {
 	parts := js.Global().Get("Array").New(len(res.Parts))
 	for i, part := range res.Parts {
 		o := newObject()

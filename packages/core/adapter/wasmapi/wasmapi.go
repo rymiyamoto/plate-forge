@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/rymiyamoto/plate-forge/packages/core/params"
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/paramsjson"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
 )
 
 // Worker が入力エラーとして扱うよう、値の誤りも JSON の誤りと同じ invalid params にする
 func ParseParams(paramsJSON string) (params.Params, error) {
-	p, err := params.Parse([]byte(paramsJSON))
+	p, err := paramsjson.Parse([]byte(paramsJSON))
 	if err == nil {
 		_, err = p.Validate()
 	}
@@ -19,6 +20,16 @@ func ParseParams(paramsJSON string) (params.Params, error) {
 		return params.Params{}, fmt.Errorf("invalid params: %w", err)
 	}
 	return p, nil
+}
+
+// adapter/svg を実装したら消す
+const WarnSVGNotSupported = "svg_not_supported"
+
+func AppendSVGWarning(warnings []string, svg []byte) []string {
+	if len(svg) == 0 {
+		return warnings
+	}
+	return append(warnings, WarnSVGNotSupported)
 }
 
 // Float32Array は実行環境のバイト順で読むので、対象はリトルエンディアンの環境（ブラウザと主な Node）に限る

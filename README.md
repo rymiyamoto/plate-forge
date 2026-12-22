@@ -11,12 +11,13 @@
 
 ```
 apps/web/                 Vue＋three.js のプレビュー画面。コアは src/worker/ の Web Worker の中で動かす
-packages/core/params/     寸法の読み取り（JSON）、既定値、範囲の検査と警告
-packages/core/mesh/       三角形の組み立て
-packages/core/plate/      プレートの生成（ジオメトリ本体）
-packages/core/wasmapi/    WASM の入口の補助（入力の読み取り、panic を error で返す）
+packages/core/domain/     寸法の決まり（既定値、範囲、警告）、部品、三角形の組み立て
+packages/core/usecase/    寸法からプレートの部品を作る
+packages/core/adapter/    外の形式との変換（寸法の JSON、WASM の入口の補助）
 packages/core/cmd/wasm/   JS 向けの入口（globalThis.plateForge）と Node での確認（smoke.mjs）
 ```
+
+コアの層の分け方と依存の向きは[コアの構成](docs/architecture.md)にある。
 
 ## 始め方
 
@@ -37,6 +38,7 @@ make dev            # シェルで mise を有効にしていなければ mise e
 
 ## ドキュメント
 
+- [コアの構成](docs/architecture.md): 層の分け方、依存の向き、これから足すものの置き場所
 - [手元で動かす準備](docs/setup.md): 必要なもの、mise の入れ方、mise.lock の対応 OS、mise の安全について
 - [make のターゲット](docs/commands.md): ビルド・検査・テストのコマンド一覧
 - [A1 mini での色替え](docs/printing.md): 予定している使い方
