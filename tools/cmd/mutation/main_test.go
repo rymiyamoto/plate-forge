@@ -372,9 +372,14 @@ func TestWithTemp(t *testing.T) {
 
 			return commandtest.ErrNotFound
 		}
-		passed := r.withTemp(t.Context(), func(r *runner, _ context.Context) bool { return r.tmp == tmp })
-		if !passed || removed != tmp || out.String() != "NG 一時の場所を消せない: not found\n" {
-			t.Errorf("withTemp() = %v, %q を消した, %q", passed, removed, out.String())
+		var ran bool
+		passed := r.withTemp(t.Context(), func(r *runner, _ context.Context) bool {
+			ran = r.tmp == tmp
+
+			return true
+		})
+		if passed || !ran || removed != tmp || out.String() != "NG 一時の場所を消せない: not found\n" {
+			t.Errorf("withTemp() = %v, 手順で一時の場所を使えた %v, %q を消した, %q", passed, ran, removed, out.String())
 		}
 	})
 }
@@ -475,19 +480,32 @@ func TestCanceled(t *testing.T) {
 // 止められるのは手順の途中か、手順のあとの後片付けの間
 func TestRunSteps(t *testing.T) {
 	t.Parallel()
+	const cannotRemove = "NG 一時の場所を消せない: not found\n"
 	tests := []struct {
 		name string
 		// 手順が通ったか
 		passed bool
 		// 手順の途中で止められたか・後片付けの間に止められたか
 		canceledInStep, canceledInCleanup bool
-		wantCode                          int
-		wantOut                           string
+		// 一時の場所を消せないか
+		removeFails bool
+		wantCode    int
+		wantOut     string
 	}{
 		{name: "通った", passed: true},
 		{name: "落ちた", wantCode: 1},
 		{name: "手順の途中で止められた", canceledInStep: true, wantCode: 1, wantOut: "NG 止められた\n"},
 		{name: "門を通ったあと後片付けの間に止められた", passed: true, canceledInCleanup: true, wantCode: 1},
+		{name: "通ったが消せない", passed: true, removeFails: true, wantCode: 1, wantOut: cannotRemove},
+		{name: "落ちて消せない", removeFails: true, wantCode: 1, wantOut: cannotRemove},
+		{
+			name: "手順の途中で止められて消せない", canceledInStep: true, removeFails: true, wantCode: 1,
+			wantOut: cannotRemove + "NG 止められた\n",
+		},
+		{
+			name: "門を通ったあと後片付けの間に止められて消せない", passed: true, canceledInCleanup: true, removeFails: true,
+			wantCode: 1, wantOut: cannotRemove,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -501,8 +519,11 @@ func TestRunSteps(t *testing.T) {
 				if tt.canceledInCleanup {
 					cancel()
 				}
+				if err := os.RemoveAll(p); err != nil || !tt.removeFails {
+					return err
+				}
 
-				return os.RemoveAll(p)
+				return commandtest.ErrNotFound
 			}
 			code := r.runSteps(ctx, func(*runner, context.Context) bool {
 				if tt.canceledInStep {

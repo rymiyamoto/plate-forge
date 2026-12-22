@@ -117,11 +117,16 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, out, usage i
 
 // 手順の途中で止められると、どこで止まっても落ちたことにする。
 // 門を通ったと出したあと、後片付けの間に止められたときは、相反する「止められた」は出さずに 1 にする
-// （後片付けで落ちたならその理由は withTemp が出している）
+// （後片付けで落ちたならその理由は withTemp が出し、門を通っても落ちたことにしている）
 func (r *runner) runSteps(ctx context.Context, do func(*runner, context.Context) bool) int {
-	passed := r.withTemp(ctx, do)
+	var gate bool
+	passed := r.withTemp(ctx, func(r *runner, ctx context.Context) bool {
+		gate = do(r, ctx)
+
+		return gate
+	})
 	if ctx.Err() != nil {
-		if !passed {
+		if !gate {
 			r.p.Fail("止められた")
 		}
 
@@ -193,7 +198,7 @@ func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName
 
 // gomu（gomu_overlay_*）と go（go-build*）は TMPDIR に作業場所を作り、止められると残すので、
 // 一時の場所の下の t を TMPDIR にして、終わったら一時の場所ごと消す
-func (r *runner) withTemp(ctx context.Context, do func(*runner, context.Context) bool) bool {
+func (r *runner) withTemp(ctx context.Context, do func(*runner, context.Context) bool) (passed bool) {
 	tmp, err := r.mkdir("", "plate-forge-mutation-")
 	if err != nil {
 		r.p.Fail("一時の場所を作れない: " + err.Error())
@@ -203,6 +208,7 @@ func (r *runner) withTemp(ctx context.Context, do func(*runner, context.Context)
 	defer func() {
 		if err := r.removeAll(tmp); err != nil {
 			r.p.Fail("一時の場所を消せない: " + err.Error())
+			passed = false
 		}
 	}()
 	if err := os.Mkdir(r.tmpDir(tmp), dirPerm); err != nil {
