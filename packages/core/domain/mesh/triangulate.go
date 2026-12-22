@@ -53,10 +53,13 @@ func covers(tris []triangle, p outline.Polygon) bool {
 	add := func(ring []outline.GridPoint, n int) {
 		for i, a := range ring {
 			b := ring[(i+1)%len(ring)]
-			if comparePoints(a, b) < 0 {
+			switch comparePoints(a, b) {
+			case -1:
 				edges = append(edges, edge{from: a, to: b, n: n})
-			} else {
+			case 1:
 				edges = append(edges, edge{from: b, to: a, n: -n})
+			default:
+				// 同じ点が続くところに辺はない
 			}
 		}
 	}
