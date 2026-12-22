@@ -144,7 +144,7 @@ func TestAll(t *testing.T) {
 			wantErr: "NG 止められた\n", wantCode: 1,
 		},
 		{
-			name: "止められた gomu が落ちても門で落ちたとは出さない", effects: effects, cancelAt: core,
+			name: "止められた gomu が落ちたら、その手順の理由は残し門で落ちたとは出さない", effects: effects, cancelAt: core,
 			replies:   map[string]reply{core: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goVersion, installKey, testCoreKey, testToolsKey, core},
 			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] NG gomu（packages/core）\n",
