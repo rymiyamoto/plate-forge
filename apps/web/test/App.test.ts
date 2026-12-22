@@ -56,7 +56,7 @@ describe("警告", () => {
     { code: "base_too_thick", want: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです" },
     {
       code: "svg_multiple_colors",
-      want: "SVG に複数の色がありますが、ロゴは 1 色にまとめて作りました",
+      want: "SVG の色の違いは反映しません。ロゴは 1 色として扱います",
     },
     {
       code: "svg_style_element",
@@ -84,7 +84,7 @@ describe("警告", () => {
     },
     {
       code: "svg_paint_server",
-      want: "グラデーションや模様は、全体を塗った形で作りました。形が違うときは、単色の塗りのパスにしてください",
+      want: "グラデーションや模様は、図形全体を塗ったものとして扱います。形が違うときは、単色の塗りのパスにしてください",
     },
     {
       code: "svg_nested_svg",
@@ -104,7 +104,7 @@ describe("警告", () => {
     },
     {
       code: "svg_no_shapes",
-      want: "ロゴにできる塗りの図形がないため、土台だけを作りました。塗りのパスを、SVG の表示範囲（viewBox）の中に置いてください",
+      want: "ロゴにできる塗りの図形がないか、プレートが小さすぎてつぶれるため、土台だけを作りました。塗りのパスを SVG の表示範囲（viewBox）の中に置くか、プレートを大きくしてください",
     },
     { code: "unknown_code", want: "unknown_code" },
   ])("警告 $code は「$want」と出す", async ({ code, want }) => {

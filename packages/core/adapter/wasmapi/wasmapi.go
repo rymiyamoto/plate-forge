@@ -25,7 +25,8 @@ func ParseParams(paramsJSON string) (params.Params, error) {
 	return p, nil
 }
 
-// 塗りの図形がないか、viewBox の外にしかなく、土台だけを作った。画面が文言に置き換える
+// 塗りの図形がない、viewBox の外にしかない、プレートが小さすぎてつぶれる、のどれかで、土台だけを作った。
+// 画面が文言に置き換える
 const WarnSVGNoShapes = "svg_no_shapes"
 
 // svgData が空ならロゴなし
