@@ -18,7 +18,7 @@ export interface PlatePart {
   name: string;
   // 1 始まり（Bambu Studio の 3MF の extruder 番号）
   filament: number;
-  // インデックスなしの三角形の並び。mm、Z が上、底面 z=0、xy の中心が原点
+  // インデックスなしの三角形の並び。mm、Z が上、土台の底面が z=0、xy の中心が原点
   positions: Float32Array;
 }
 

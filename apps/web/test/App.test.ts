@@ -17,7 +17,7 @@ vi.mock(import("../src/composables/useCore"), () => ({
 async function setup(
   stale: boolean,
   extra: Partial<Record<keyof Core, unknown>> = {},
-  warnings = ["svg_not_supported"],
+  warnings = ["exceeds_bed"],
 ) {
   const result: GenerateResult = { parts: [], warnings };
   Object.assign(core, {
@@ -55,8 +55,56 @@ describe("警告", () => {
     { code: "base_too_thin", want: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです" },
     { code: "base_too_thick", want: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです" },
     {
-      code: "svg_not_supported",
-      want: "ロゴ（SVG）の押し出しにはまだ対応していないため、土台だけを作りました",
+      code: "svg_multiple_colors",
+      want: "SVG に複数の色がありますが、ロゴは 1 色にまとめて作りました",
+    },
+    {
+      code: "svg_style_element",
+      want: "SVG の <style> は読めません。色や形が違うときは、スタイルを要素の属性にして書き出してください",
+    },
+    {
+      code: "svg_stroke_only",
+      want: "線だけの図形は省きました。線をアウトライン化して（塗りのパスにして）ください",
+    },
+    {
+      code: "svg_use",
+      want: "複製した図形（use）は省きました。シンボルやクローンの参照を解除して書き出してください",
+    },
+    {
+      code: "svg_clip",
+      want: "クリップとマスクは反映していません。形が違うときは、パスそのものを切り抜いてください",
+    },
+    {
+      code: "svg_text",
+      want: "文字は省きました。文字をアウトライン化してください",
+    },
+    {
+      code: "svg_image",
+      want: "画像は省きました。トレースしてパスにしてください",
+    },
+    {
+      code: "svg_paint_server",
+      want: "グラデーションや模様は、全体を塗った形で作りました。形が違うときは、単色の塗りのパスにしてください",
+    },
+    {
+      code: "svg_nested_svg",
+      want: "入れ子の svg の位置と大きさは反映していません。形が違うときは、入れ子を解除して書き出してください",
+    },
+    {
+      code: "svg_entity",
+      want: "SVG の中の参照（&名前;）は読めません。形が違うときは、別の設定かツールで書き出し直してください",
+    },
+    {
+      code: "svg_root_transform",
+      want: "SVG 全体にかけた変形（transform）は反映していません。向きや形が違うときは、図形のほうを変形してください",
+    },
+    {
+      code: "svg_css_geometry",
+      want: "CSS で書いた変形・位置・寸法は反映していません。形が違うときは、要素の属性にして書き出してください",
+    },
+    {
+      code: "svg_no_shapes",
+      want: "ロゴにできる塗りの図形がないため、土台だけを作りました。塗りのパスを、SVG の表示範囲（viewBox）の中に置いてください",
     },
     { code: "unknown_code", want: "unknown_code" },
   ])("警告 $code は「$want」と出す", async ({ code, want }) => {
