@@ -1068,6 +1068,34 @@ describe("メモリを空けるための作り直し", () => {
     expect(core.error.value).toBeUndefined();
   });
 
+  it("何回か生成したあとでも、作り直したあとでも、超えるたびに作り直し、待ちは SVG ごと送る", () => {
+    const svg = new Uint8Array([1]);
+    const finish = (bytes: number) =>
+      last().emit({ kind: "result", id: lastSent().id, result, memoryBytes: bytes });
+    const core = ready();
+    for (const w of [1, 2, 3]) {
+      core.generate(params(w));
+      finish(memoryBytes);
+    }
+    expect(workers()).toHaveLength(1);
+
+    core.generate(params(4));
+    core.generate(params(5), svg);
+    finish(limit + 1);
+    expect(workers()).toHaveLength(2);
+    last().emit({ kind: "ready", version: "v" });
+    expect(sent()).toStrictEqual([[5, svg]]);
+    expect(lastSent().svg).toBe(svg);
+
+    finish(limit + 1);
+    expect(workers()).toHaveLength(3);
+    core.generate(params(6), svg);
+    last().emit({ kind: "ready", version: "v" });
+    expect(sent()).toStrictEqual([[6, svg]]);
+    expect(core.error.value).toBeUndefined();
+    expect(core.fatal.value).toBeUndefined();
+  });
+
   const startFailures = [
     {
       name: "init-error",
