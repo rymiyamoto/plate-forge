@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 
-import { mount } from "@vue/test-utils";
-import { describe, expect, it, vi } from "vitest";
-import { ref } from "vue";
+import { flushPromises, mount } from "@vue/test-utils";
+import { describe, expect, it, test, vi } from "vitest";
+import { nextTick, ref } from "vue";
 
 import type { Core } from "../src/composables/useCore";
-import type { GenerateResult, PlateParams } from "../src/model/plate";
+import type { GenerateResult } from "../src/model/plate";
 
 const core = vi.hoisted(() => ({}) as Partial<Core>);
 
@@ -30,7 +30,7 @@ async function setup(
     retryable: ref(false),
     retrying: ref(false),
     loadedBytes: ref<number>(),
-    generate: vi.fn<(params: PlateParams) => void>(),
+    generate: vi.fn<Core["generate"]>(),
     retry: vi.fn<() => void>(),
     ...extra,
   });
@@ -130,7 +130,7 @@ describe("入力欄", () => {
 
   it("入力の順は横・縦・土台・盛り上げ", async () => {
     const wrapper = await setup(false);
-    expect(wrapper.findAll("input").map((i) => i.attributes("name"))).toStrictEqual([
+    expect(wrapper.findAll("input[type=number]").map((i) => i.attributes("name"))).toStrictEqual([
       "widthMm",
       "heightMm",
       "baseMm",
@@ -142,15 +142,13 @@ describe("入力欄", () => {
     const wrapper = await setup(false);
     const generate = core.generate as ReturnType<typeof vi.fn>;
     expect(generate.mock.calls).toStrictEqual([
-      [{ widthMm: 170, heightMm: 100, baseMm: 2.6, raiseMm: 1.6 }],
+      [{ widthMm: 170, heightMm: 100, baseMm: 2.6, raiseMm: 1.6 }, undefined],
     ]);
     await wrapper.get("input[name=heightMm]").setValue("120");
-    expect(generate).toHaveBeenLastCalledWith({
-      widthMm: 170,
-      heightMm: 120,
-      baseMm: 2.6,
-      raiseMm: 1.6,
-    });
+    expect(generate.mock.lastCall).toStrictEqual([
+      { widthMm: 170, heightMm: 120, baseMm: 2.6, raiseMm: 1.6 },
+      undefined,
+    ]);
   });
 });
 
@@ -160,7 +158,7 @@ describe("エラーの再試行", () => {
       error: ref("止めました。入力を変えるか、再試行してください"),
       retryable: ref(true),
     });
-    await wrapper.get("button").trigger("click");
+    await wrapper.get(".error button").trigger("click");
     expect(core.retry).toHaveBeenCalledTimes(1);
   });
 
@@ -170,7 +168,7 @@ describe("エラーの再試行", () => {
       error: ref("止めました"),
       retryable: ref(true),
     });
-    expect(wrapper.findAll("button")).toHaveLength(1);
+    expect(wrapper.findAll(".error button")).toHaveLength(1);
   });
 
   it("再試行中はエラーの枠でなく、進み具合の表示に出す", async () => {
@@ -182,6 +180,71 @@ describe("エラーの再試行", () => {
 
   it("入力エラーにはボタンを出さない", async () => {
     const wrapper = await setup(true, { error: ref("widthMm is out of range") });
-    expect(wrapper.find("button").exists()).toBe(false);
+    expect(wrapper.find(".error button").exists()).toBe(false);
   });
+
+  it("SVG のエラーは直し方を添えて出す", async () => {
+    const wrapper = await setup(true, {
+      error: ref("generate: invalid svg: line 1: <svg> is not closed"),
+    });
+    expect(wrapper.get("[role=alert]").text()).toMatch(/^SVG を読めませんでした。/u);
+  });
+});
+
+const svgFile = (text: string, name = "a.svg") => new File([text], name);
+
+async function choose(wrapper: Awaited<ReturnType<typeof setup>>, file: File) {
+  wrapper.getComponent({ name: "LogoPicker" }).vm.$emit("select", file);
+  await flushPromises();
+}
+
+describe("ロゴ", () => {
+  it("選ぶとそのバイト列で生成し、寸法だけ変えると同じ配列を渡し、外すと渡さない", async () => {
+    const wrapper = await setup(false);
+    const generate = vi.mocked(core.generate as Core["generate"]);
+    await choose(wrapper, svgFile("<svg/>"));
+    expect(wrapper.text()).toContain("a.svg");
+    expect(generate).toHaveBeenCalledTimes(2);
+    const svg = generate.mock.lastCall?.[1];
+    expect(new TextDecoder().decode(svg)).toBe("<svg/>");
+
+    await wrapper.get("input[name=widthMm]").setValue("120");
+    expect(generate).toHaveBeenCalledTimes(3);
+    expect(generate.mock.lastCall?.[0].widthMm).toBe(120);
+    expect(generate.mock.lastCall?.[1]).toBe(svg);
+
+    wrapper.getComponent({ name: "LogoPicker" }).vm.$emit("clear");
+    await nextTick();
+    expect(generate).toHaveBeenCalledTimes(4);
+    expect(generate.mock.lastCall?.[1]).toBeUndefined();
+  });
+
+  it("中身が同じファイルを選び直しても、新しい配列で生成し直す", async () => {
+    const wrapper = await setup(false);
+    const generate = vi.mocked(core.generate as Core["generate"]);
+    const file = svgFile("<svg/>");
+    await choose(wrapper, file);
+    const first = generate.mock.lastCall?.[1];
+    await choose(wrapper, file);
+    expect(generate).toHaveBeenCalledTimes(3);
+    expect(generate.mock.lastCall?.[1]).toStrictEqual(first);
+    expect(generate.mock.lastCall?.[1]).not.toBe(first);
+  });
+
+  it("読めないファイルは理由を出し、生成し直さない", async () => {
+    const wrapper = await setup(false);
+    await choose(wrapper, svgFile("", "empty.svg"));
+    expect(wrapper.get("[role=alert]").text()).toContain("empty.svg は空のファイルです");
+    expect(core.generate).toHaveBeenCalledTimes(1);
+  });
+});
+
+test("配信しているソフトウェアの著作権表示へのリンクを、別のタブで開く", async () => {
+  const wrapper = await setup(false);
+  const link = wrapper.get("a");
+  expect(link.attributes()).toMatchObject({
+    href: "/THIRD_PARTY_LICENSES.txt",
+    target: "_blank",
+  });
+  expect(link.text()).toBe("使っているソフトウェアのライセンス");
 });

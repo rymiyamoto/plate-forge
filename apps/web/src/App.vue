@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { reactive, watch } from "vue";
+import { coreErrorMessage } from "./components/coreErrorMessage";
+import LogoPicker from "./components/LogoPicker.vue";
 import PlatePreview from "./components/PlatePreview.vue";
 import { warningMessages } from "./components/warningMessages";
 import { useCore } from "./composables/useCore";
+import { useLogo } from "./composables/useLogo";
 import { defaultParams } from "./model/plate";
 import type { PlateParams } from "./model/plate";
 
@@ -21,7 +24,9 @@ const {
   retry,
 } = useCore();
 
-watch(params, (p) => generate(p), { immediate: true });
+const { logo, reading, error: logoError, select, clear } = useLogo();
+
+watch([params, logo], () => generate(params, logo.value?.bytes), { immediate: true });
 
 // 範囲の検査はコアに任せる（min や max では入力を止められない）
 const fields: { key: keyof PlateParams; label: string; step: number }[] = [
@@ -40,12 +45,19 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
         {{ f.label }}
         <input v-model.number="params[f.key]" type="number" :step="f.step" :name="f.key" />
       </label>
+      <LogoPicker
+        :name="logo?.name"
+        :reading="reading"
+        :error="logoError"
+        @select="select"
+        @clear="clear"
+      />
       <div v-if="fatal" class="error" role="alert">
         <p>{{ fatal }}</p>
         <button type="button" @click="retry">再試行</button>
       </div>
       <div v-if="error" class="error" role="alert">
-        <p>{{ error }}</p>
+        <p>{{ coreErrorMessage(error) }}</p>
         <button v-if="retryable && !fatal" type="button" @click="retry">再試行</button>
       </div>
       <ul v-if="!stale && result?.warnings.length" class="warnings">
@@ -56,6 +68,8 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
           v-if="version === undefined && loadedBytes !== undefined"
         >（{{ Math.round(loadedBytes / 1024) }} KiB）</span><span v-if="retrying"
         >・再試行しています…</span><span v-else-if="busy">・生成中…</span>
+        <br />
+        <a href="/THIRD_PARTY_LICENSES.txt" target="_blank">使っているソフトウェアのライセンス</a>
       </p>
     </aside>
     <main class="view">
@@ -109,6 +123,9 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
   margin-top: auto;
   color: #656d76;
   font-size: 0.75rem;
+}
+.meta a {
+  color: inherit;
 }
 .view {
   min-width: 0;

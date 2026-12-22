@@ -54,4 +54,7 @@ model/           寸法と部品の型、寸法の既定値。どの層からも
 
 - `vue` を使うのは画面と `composables`、`three` を使うのは `preview` だけにする
 - `worker/` はクラシックな Worker なので import 文を書けない。型は `import()` で `core/protocol.ts` と `model/plate.ts` から読む（この向きは lint で見ていない）
-- SVG の選択と、STL・3MF のダウンロードは画面に置き、形式の変換はコアでする
+- SVG の選択は画面に置き、ファイルの読み込みは `composables/useLogo.ts`、形式の変換はコアでする。10 MiB を超えるファイルと空のファイルは読む前に断る
+- コアに渡す入力は寸法の JSON と SVG のバイト列の組（`CoreInput`）。同じ入力かは、寸法は文字列で、SVG は配列の参照で見分ける（ファイルを選ぶたびに新しい配列になり、中身は比べない）。寸法だけの変更や再試行でも送り直すので、SVG は Worker に転送せず、写しを渡す
+- コアの警告と SVG のエラーを日本語の文にするのは画面（`components/warningMessages.ts`・`coreErrorMessage.ts`）
+- STL・3MF のダウンロードも画面に置く（これから足す）
