@@ -67,6 +67,9 @@ export function useCore(): Core {
     sent() {
       busy.value = true;
     },
+    waiting() {
+      busy.value = true;
+    },
     result(input, r) {
       busy.value = false;
       lastError.value = undefined;

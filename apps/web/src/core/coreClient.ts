@@ -11,6 +11,10 @@ const initTotalTimeoutMs = 5 * 60_000;
 const startTimeoutMs = 5000;
 // started から数える（Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）
 const generateTimeoutMs = 10_000;
+// TinyGo の GC は数 MiB の確保を回収し損ねることがあり、WASM のメモリは縮まないので、超えたら Worker ごと捨てる。
+// TinyGo 0.42.0 で測ると、点が 20,000 個の SVG は 200 回で 512 MiB に収まり、59,000 個だと 5 回目で 1 GiB になり、
+// 78 回目に 4 GiB で落ちた。ふつうの入力では作り直さず、重い入力でも落ちる手前に余裕がある大きさにする
+const maxMemoryBytes = 512 * 1024 * 1024;
 // ハッシュ付きの Worker のスクリプトは新しい版の公開で消え、古いページには SPA のフォールバックの index.html が返る
 const reloadHint =
   "新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください";
@@ -32,6 +36,8 @@ export interface CoreEvents {
   progress: (loaded: number) => void;
   ready: (version: string) => void;
   sent: () => void;
+  // メモリを空けるための作り直しのあいだ、要求を待たせている。作り直しは知らせないので、生成中として見せる
+  waiting: () => void;
   result: (input: CoreInput, result: GenerateResult) => void;
   inputError: (input: CoreInput, message: string) => void;
   // 生成中に止まった。このあと自動で作り直す
@@ -53,6 +59,8 @@ export interface CoreClient {
 export function createCoreClient(events: CoreEvents): CoreClient {
   let worker: Worker | undefined;
   let ready = false;
+  // いまの Worker は、メモリを空けるために作り直したもの
+  let recycled = false;
   let initTimer: Deadline | undefined;
   let initTotalTimer: Deadline | undefined;
   let running: Running | undefined;
@@ -116,6 +124,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     worker?.terminate();
     worker = undefined;
     ready = false;
+    recycled = false;
     clearInitTimers();
     running?.timer?.cancel();
     running = undefined;
@@ -125,6 +134,20 @@ export function createCoreClient(events: CoreEvents): CoreClient {
   function fail(message: string) {
     stop();
     events.fatal(message);
+  }
+
+  // 要求を終えたあとに呼ぶ
+  function proceed(memoryBytes: number) {
+    if (memoryBytes <= maxMemoryBytes) {
+      sendNext();
+      return;
+    }
+    stop();
+    start();
+    recycled = true;
+    if (pending) {
+      events.waiting();
+    }
   }
 
   // 生成していないときに落ちたら、作り直しても同じように落ちて際限なく繰り返しうるので retry を待つ
@@ -181,7 +204,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
           return;
         }
         events.result(input, msg.result);
-        sendNext();
+        proceed(msg.memoryBytes);
         return;
       }
       case "input-error": {
@@ -190,7 +213,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
           return;
         }
         events.inputError(input, msg.message);
-        sendNext();
+        proceed(msg.memoryBytes);
         return;
       }
       case "panic": {
@@ -245,6 +268,9 @@ export function createCoreClient(events: CoreEvents): CoreClient {
 
   function send(input: CoreInput) {
     pending = input;
+    if (recycled) {
+      events.waiting();
+    }
     sendNext();
   }
 

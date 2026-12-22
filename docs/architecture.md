@@ -56,5 +56,6 @@ model/           寸法と部品の型、寸法の既定値。どの層からも
 - `worker/` はクラシックな Worker なので import 文を書けない。型は `import()` で `core/protocol.ts` と `model/plate.ts` から読む（この向きは lint で見ていない）
 - SVG の選択は画面に置き、ファイルの読み込みは `composables/useLogo.ts`、形式の変換はコアでする。10 MiB を超えるファイルと空のファイルは読む前に断る
 - コアに渡す入力は寸法の JSON と SVG のバイト列の組（`CoreInput`）。同じ入力かは、寸法は文字列で、SVG は配列の参照で見分ける（ファイルを選ぶたびに新しい配列になり、中身は比べない）。寸法だけの変更や再試行でも送り直すので、SVG は Worker に転送せず、写しを渡す
+- TinyGo の GC は大きい確保を回収し損ねることがあり、WASM のメモリは縮まない。要求を終えるたびに Worker がメモリの大きさを知らせ、`core/coreClient.ts` の上限を超えていたら Worker ごと作り直す。落ちたときの作り直しと違い、結果は残し、画面には知らせない（起動に失敗したときは、ほかの起動の失敗と同じく知らせて再試行を待つ）
 - コアの警告と SVG のエラーを日本語の文にするのは画面（`components/warningMessages.ts`・`coreErrorMessage.ts`）
 - STL・3MF のダウンロードも画面に置く（これから足す）

@@ -193,6 +193,10 @@ async function start() {
 
 start();
 
+function memoryBytes(): number {
+  return memory?.buffer.byteLength ?? 0;
+}
+
 function toResult(raw: unknown): GenerateResult {
   // null のままだと parts を読むところで落ち、形が違うときと同じ文にならない
   const r = (raw ?? {}) as { parts?: unknown; warnings?: unknown };
@@ -233,12 +237,12 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
       if (message.startsWith(internalErrorPrefix)) {
         throw new Error(message);
       }
-      post({ kind: "input-error", id, message });
+      post({ kind: "input-error", id, message, memoryBytes: memoryBytes() });
       return;
     }
     const result = toResult(raw);
     post(
-      { kind: "result", id, result },
+      { kind: "result", id, result, memoryBytes: memoryBytes() },
       result.parts.map((p) => p.positions.buffer),
     );
   } catch (error) {

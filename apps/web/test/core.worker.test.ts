@@ -66,7 +66,7 @@ beforeEach(() => {
           return env.exited;
         }
         run(instance: WebAssembly.Instance) {
-          const mem = instance.exports.memory;
+          const mem = instance.exports.memory ?? instance.exports.mem;
           if (mem instanceof WebAssembly.Memory) {
             env.memory = mem;
           }
@@ -625,4 +625,37 @@ describe("生成", () => {
     expect(positions?.buffer).not.toBe(memoryBuffer());
     expect(env.posted[1]?.transfer).not.toContain(memoryBuffer());
   });
+
+  // 書き出す名前は TinyGo が memory、標準 Go が mem
+  // oxfmt-ignore
+  const withMem = new Uint8Array([
+    ...magic,
+    0x05, 0x03, 0x01, 0x00, 0x01,
+    0x07, 0x07, 0x01, 0x03, 0x6d, 0x65, 0x6d, 0x02, 0x00,
+  ]);
+  const page = 64 * 1024;
+
+  it.each(
+    [
+      { name: "memory", wasm: withMemory, before: page, after: 3 * page },
+      { name: "mem", wasm: withMem, before: page, after: 3 * page },
+      { name: "なし", wasm: new Uint8Array(magic), before: 0, after: 0 },
+    ].flatMap((c) => [
+      { ...c, kind: "result", ret: plate(new Float32Array(3)) },
+      { ...c, kind: "input-error", ret: { error: "generate: x" } },
+    ]),
+  )(
+    "書き出したメモリの名前が $name のとき、$kind に生成のあとのメモリの大きさを付ける",
+    async ({ wasm, before, after, kind, ret }) => {
+      env.fetch = async () => new Response(wasm);
+      await load();
+      env.generate = () => ret;
+      expect(send()[1]).toMatchObject({ kind, memoryBytes: before });
+      env.generate = () => {
+        env.memory?.grow(2);
+        return ret;
+      };
+      expect(send()[1]).toMatchObject({ kind, memoryBytes: after });
+    },
+  );
 });
