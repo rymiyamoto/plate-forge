@@ -30,7 +30,8 @@ func main() {
 		getenv:   os.Getenv,
 		home:     home,
 		lookPath: exec.LookPath,
-		// gomu の中の git も含め、hook から渡る GIT_DIR などで別のリポジトリを読まないよう、子にはすべて渡さない
+		// gomu の中の git も含め、hook から渡る GIT_DIR などで別のリポジトリを読まないよう、子にはすべて渡さない。
+		// gomu の go install にも効くので、GOPROXY=direct で GIT_SSH_COMMAND などに頼る取得はできない
 		command:   command.New(command.WithoutGitEnv(os.Environ()), os.Stdout, os.Stderr),
 		mkdirTemp: os.MkdirTemp,
 	})
