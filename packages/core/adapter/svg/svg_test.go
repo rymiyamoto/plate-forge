@@ -88,6 +88,16 @@ func TestParseRings(t *testing.T) {
 			ring(0, 0, 100, 0, 100, .001, 0, .001), ring(0, 5, 50, 5.0001, 100, 5),
 		}},
 		{"figure eight is kept", path("M0 0L10 10V0L0 10Z"), []outline.Ring{ring(0, 0, 10, 10, 10, 0, 0, 10)}},
+		{
+			"nonsquare rect",
+			wrap(`<rect x="1" y="2" width="30" height="10"/>`),
+			[]outline.Ring{ring(1, 2, 31, 2, 31, 12, 1, 12)},
+		},
+		{
+			"percent of a nonsquare viewBox",
+			`<svg viewBox="0 0 200 100"><rect x="10%" y="10%" width="50%" height="50%"/></svg>`,
+			[]outline.Ring{ring(20, 10, 120, 10, 120, 60, 20, 60)},
+		},
 		{"rect", wrap(`<rect x="1" y="2" width="10" height="10"/>`), []outline.Ring{square}},
 		{
 			"rect with one zero radius",
@@ -175,6 +185,15 @@ func TestParseTransform(t *testing.T) {
 	}
 }
 
+func TestParseNestedSVGTransform(t *testing.T) {
+	t.Parallel()
+	got, err := svg.Parse([]byte(wrap(`<svg transform="translate(3 4)"><path d="M0 0H2V1Z"/></svg>`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkRings(t, rings(got), []outline.Ring{ring(3, 4, 5, 4, 5, 5)})
+}
+
 // 面積のない図形は、線だけの図形として扱う
 func TestParseStraight(t *testing.T) {
 	t.Parallel()
@@ -260,7 +279,31 @@ func TestParseCurves(t *testing.T) {
 	half := math.Pi * 40 * 40 / 2
 	// 半径 50、弦 50 の弓形
 	segment := 50 * 50 * (math.Pi/3 - math.Sin(math.Pi/3)) / 2
+	// 30 度に傾けた、半径 40 と 20 の楕円
+	tiltedOff := func(p outline.Point) float64 {
+		sin, cos := math.Sincos(math.Pi / 6)
+		x, y := p.X-50, -p.Y-50
+		return math.Abs(math.Hypot((x*cos+y*sin)/40, (y*cos-x*sin)/20)-1) * 20
+	}
+	// 半径 30 と 10 の角、100×60
+	roundedOff := func(p outline.Point) float64 {
+		dx, dy := max(math.Abs(p.X-50)-20, 0), max(math.Abs(-p.Y-30)-20, 0)
+		return math.Abs(math.Hypot(dx/30, dy/10)-1) * 10
+	}
 	tests := []curve{
+		{
+			"arc tilted by 30 degrees",
+			path("M15.35898384862245 30A40 20 30 0 1 84.64101615137756 70A40 20 30 0 1 15.35898384862245 30"),
+			tiltedOff, half,
+		},
+		{
+			"rounded nonsquare rect",
+			wrap(`<rect width="100" height="60" rx="30" ry="10"/>`), roundedOff, 6000 - (4-math.Pi)*300,
+		},
+		{
+			"circle in percent of a nonsquare viewBox",
+			`<svg viewBox="0 0 100 700"><circle cx="50%" cy="10%" r="8%"/></svg>`, circleOff(70, 40), 2 * half,
+		},
 		{"circle", wrap(`<circle cx="50" cy="50" r="40"/>`), circleOff(50, 40), 2 * half},
 		{"circle in percent", wrap(`<circle cx="50%" cy="50%" r="40%"/>`), circleOff(50, 40), 2 * half},
 		{"ellipse", wrap(`<ellipse cx="50" cy="50" rx="40" ry="20"/>`), ellipseOff, half},
