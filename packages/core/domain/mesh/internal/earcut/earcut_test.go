@@ -247,6 +247,15 @@ func TestTriangulate(t *testing.T) {
 				ring(12, 13, 11, 13, 12, 14),
 			},
 		},
+		// 1 点だけが遠いので、残りの点は z 順の曲線の上で同じ位置に固まる
+		{
+			name:  "blocked by a point before it at the same z",
+			outer: ring(279, 391, 134, 56, 336, 234, 236, 0, 8_000_000, 101),
+		},
+		{
+			name:  "blocked by a point after it at the same z",
+			outer: ring(386, 259, 141, 371, 316, 288, 26, 268, 244, 19, 8_000_000, 80),
+		},
 	}
 	for _, tt := range tests {
 		// 穴を左端でつなぐので、向きと穴の順を変えると別の道を通る
