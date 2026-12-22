@@ -1,6 +1,12 @@
 package svg
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
+
+// 要素と属性の両方の名前
+const styleName = "style"
 
 type property int
 
@@ -129,10 +135,18 @@ func (s *style) child(rules *[propCount]propertyRule, attrs []attribute) style {
 		apply(a.name, a.value)
 	}
 	// style 属性は、書かれた順によらず個別の属性に勝つ
-	if css, ok := findAttribute(attrs, "style"); ok {
+	if css, ok := findAttribute(attrs, styleName); ok {
 		eachDeclaration(css, apply)
 	}
 	return out
+}
+
+// 実体で書かれた見た目は読めず、書かれていないのと同じになる
+func unresolvedStyle(rules *[propCount]propertyRule, attrs []attribute) bool {
+	return slices.ContainsFunc(attrs, func(a attribute) bool {
+		return a.unresolved && (a.name == styleName ||
+			slices.ContainsFunc(rules[:], func(r propertyRule) bool { return r.name == a.name }))
+	})
 }
 
 func (s *style) set(p property, r propertyRule, inherited, value string) {

@@ -19,6 +19,7 @@ const (
 	WarnImage          = "svg_image"
 	WarnPaintServer    = "svg_paint_server"
 	WarnNestedSVG      = "svg_nested_svg"
+	WarnEntity         = "svg_entity"
 )
 
 const (

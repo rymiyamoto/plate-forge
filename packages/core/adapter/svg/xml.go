@@ -16,7 +16,11 @@ const (
 
 const commentStart = "<!--"
 
-type attribute struct{ name, value string }
+type attribute struct {
+	name, value string
+	// DOCTYPE で決めた実体の参照が、展開されずに残っている
+	unresolved bool
+}
 
 type event int
 
@@ -41,6 +45,8 @@ type xmlReader struct {
 	tagPos int
 	name   string
 	attrs  []attribute
+	// 読んでいる属性の値に、展開しない参照があった
+	unresolved bool
 }
 
 func (r *xmlReader) errorAt(pos int, msg string) error {
@@ -223,7 +229,8 @@ func (r *xmlReader) attribute() error {
 	if !ok {
 		return r.tagError(fmt.Sprintf("malformed value of %.32s", name))
 	}
-	value, ok := unescape(raw)
+	r.unresolved = false
+	value, ok := r.unescape(raw)
 	if !ok {
 		return r.tagError(fmt.Sprintf("malformed & reference in %.32s", name))
 	}
@@ -233,7 +240,7 @@ func (r *xmlReader) attribute() error {
 	if len(r.attrs) == maxAttributes {
 		return r.tagError(fmt.Sprintf("more than %d attributes", maxAttributes))
 	}
-	r.attrs = append(r.attrs, attribute{name: name, value: value})
+	r.attrs = append(r.attrs, attribute{name: name, value: value, unresolved: r.unresolved})
 	return nil
 }
 
@@ -291,7 +298,7 @@ func isNameByte(c byte, first bool) bool {
 	return !first && (isDigit(c) || c == '-' || c == '.')
 }
 
-func unescape(raw string) (string, bool) {
+func (r *xmlReader) unescape(raw string) (string, bool) {
 	if !strings.Contains(raw, "&") {
 		return raw, true
 	}
@@ -306,7 +313,7 @@ func unescape(raw string) (string, bool) {
 		if !closed {
 			return "", false
 		}
-		text, ok := reference(name)
+		text, ok := r.reference(name)
 		if !ok {
 			return "", false
 		}
@@ -316,7 +323,7 @@ func unescape(raw string) (string, bool) {
 }
 
 // DOCTYPE で決めた実体は展開しないので、参照のまま残す（Illustrator の xmlns="&ns_svg;" など）
-func reference(name string) (string, bool) {
+func (r *xmlReader) reference(name string) (string, bool) {
 	if digits, ok := strings.CutPrefix(name, "#"); ok {
 		return characterReference(digits)
 	}
@@ -332,8 +339,9 @@ func reference(name string) (string, bool) {
 	case "apos":
 		return "'", true
 	default:
-		r := xmlReader{s: name}
-		return "&" + name + ";", name != "" && r.readName() == name
+		r.unresolved = true
+		n := xmlReader{s: name}
+		return "&" + name + ";", name != "" && n.readName() == name
 	}
 }
 

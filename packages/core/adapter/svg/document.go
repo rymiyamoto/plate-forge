@@ -26,6 +26,8 @@ type frame struct {
 	skip bool
 	// 自身か親に clip-path か mask がある
 	clipped bool
+	// 自身か親の見た目に、読めない実体がある
+	entity bool
 	// この要素の宣言を足す前の namespaces の数
 	namespaces int
 }
@@ -156,7 +158,7 @@ func (d *document) startRoot(f *frame, local string) error {
 	initial := initialStyle(&d.rules)
 	// SVG は下が正なので、ここで Y を逆にする。最上位の transform は viewBox ごと動かすものなので使わない
 	f.ctm = scaling(1, -1)
-	f.applyStyle(initial.child(&d.rules, d.xml.attrs))
+	d.applyStyle(f, &initial)
 	return nil
 }
 
@@ -197,22 +199,24 @@ func (d *document) viewportFromSize() {
 	}
 }
 
-func (f *frame) applyStyle(s style) {
+func (d *document) applyStyle(f *frame, parent *style) {
+	s := parent.child(&d.rules, d.xml.attrs)
 	f.style = s
+	f.entity = f.entity || unresolvedStyle(&d.rules, d.xml.attrs)
 	f.skip = f.skip || s[propDisplay] == paintNone || s[propOpacity] == valueZero
 	f.clipped = f.clipped || s[propClipPath] != paintNone || s[propMask] != paintNone
 }
 
 func (d *document) startChild(f *frame, parent frame, local string) error {
-	f.skip, f.clipped = parent.skip, parent.clipped
+	f.skip, f.clipped, f.entity = parent.skip, parent.clipped, parent.entity
 	// Illustrator は defs の中に置く
-	if local == "style" {
+	if local == styleName {
 		d.warn(WarnStyleElement)
 	}
 	if f.skip {
 		return nil
 	}
-	f.applyStyle(parent.style.child(&d.rules, d.xml.attrs))
+	d.applyStyle(f, &parent.style)
 	if f.skip {
 		return nil
 	}
@@ -261,6 +265,10 @@ func (d *document) transform(f *frame) error {
 }
 
 func (d *document) addShape(f *frame, local string) error {
+	// 塗りの有無も実体しだいなので、色を見る前に警告する
+	if f.entity && f.style[propVisibility] != valueHidden {
+		d.warn(WarnEntity)
+	}
 	color, stroked := f.style.fillColor(), f.style.stroked()
 	if color == paintNone {
 		if stroked {

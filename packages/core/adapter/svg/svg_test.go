@@ -208,6 +208,15 @@ func TestParseStraight(t *testing.T) {
 	}
 }
 
+func TestParseRootEntity(t *testing.T) {
+	t.Parallel()
+	in := `<!DOCTYPE svg [<!ENTITY st0 "fill:none;stroke:#000;">]><svg style="&st0;"><path d="M0 0H2V1Z"/></svg>`
+	got, err := svg.Parse([]byte(in))
+	if want := []string{svg.WarnEntity}; err != nil || !slices.Equal(got.Warnings, want) {
+		t.Errorf("Warnings = %v, err = %v, want %v", got.Warnings, err, want)
+	}
+}
+
 func TestParseNestedTransform(t *testing.T) {
 	t.Parallel()
 	in := wrap(`<g transform="translate(10 0)"><a transform="scale(2)">` +
@@ -671,6 +680,15 @@ func TestParseWarnings(t *testing.T) {
 		{"gradient", fills("URL(#a)"), []string{svg.WarnPaintServer}},
 		{"unused gradient", `<defs><linearGradient id="a"><stop/></linearGradient></defs>` + shape, nil},
 		{"nested svg", `<svg x="1">` + shape + `</svg>`, []string{svg.WarnNestedSVG}},
+		{"entity in style", `<path style="&amp;a;&st0;" d="M0 0H1V1Z"/>`, []string{svg.WarnEntity}},
+		{"entity in fill", `<path fill="&c;" d="M0 0H1V1Z"/>`, []string{svg.WarnEntity}},
+		{"entity of a group", `<g style="&st0;">` + shape + `</g>` + shape, []string{svg.WarnEntity}},
+		{"entity of an unfilled shape", `<path fill="none" style="&st0;" d="M0 0H1V1Z"/>` + shape, []string{svg.WarnEntity}},
+		{"entity in other attributes", `<path id="&c;" class="&st0;" d="M0 0H1V1Z"/>`, nil},
+		{"entity of an empty group", `<g style="&st0;"/>` + shape, nil},
+		{"entity in defs", `<defs style="&st0;"><path style="&st0;" d="M0 0H1V1Z"/></defs>` + shape, nil},
+		{"entity of hidden shapes", `<g style="&st0;"><path visibility="hidden"/><path display="none"/></g>` + shape, nil},
+		{"escaped ampersand is not an entity", `<path style="&amp;st0;" d="M0 0H1V1Z"/>`, nil},
 		{"unknown elements", `<sodipodi:namedview xmlns:sodipodi="urn:x"/><filter/>` + shape, nil},
 		{
 			"in order of appearance",
