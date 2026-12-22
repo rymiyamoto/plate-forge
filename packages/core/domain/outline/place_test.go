@@ -335,6 +335,81 @@ func TestPlaceKeepsThinRings(t *testing.T) {
 	}
 }
 
+// 最大の大きさに置いても、途中の格子に丸めたずれは目盛りの 1/32 に収まる
+func TestPlaceFineness(t *testing.T) {
+	t.Parallel()
+	const n, radius, sizeMM = 4000, 8388500, 16777
+	region, err := outline.Place(one(outline.NonZero, circle(n, 1)), nil, sizeMM, sizeMM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(region) != 1 || len(region[0].Outer) != n {
+		t.Fatalf("polygons = %d, want one ring of %d points", len(region), n)
+	}
+	const step = 2 * math.Pi / n
+	for _, p := range region[0].Outer {
+		x, y := float64(p.X), float64(p.Y)
+		sin, cos := math.Sincos(math.Round(math.Atan2(y, x)/step) * step)
+		if off := max(math.Abs(x-radius*cos), math.Abs(y-radius*sin)); off > 0.5+1.0/32 {
+			t.Errorf("%v is off by %g", p, off)
+		}
+	}
+}
+
+// 線を 1 回曲げるたびに次の点が線にのるよう並べた形。steps 回曲げ終わるまで決まらない
+func cascade(steps int) []outline.Fill {
+	// 途中の格子の端と同じ大きさなので、点はどれも丸めずにのる
+	const far = 1 << 28
+	from, to := grid{X: -far, Y: 0}, grid{X: far, Y: 100_000_007}
+	rings := []outline.Ring{{
+		{X: float64(from.X), Y: float64(from.Y)}, {X: -far, Y: -far}, {X: far, Y: -far}, {X: float64(to.X), Y: float64(to.Y)},
+	}}
+	// p が線の上側にあり、1 目盛りの半分までの近さにあるか
+	near := func(from, p grid) bool {
+		dx, dy := to.X-from.X, to.Y-from.Y
+		off := 2 * (dx*(p.Y-from.Y) - dy*(p.X-from.X))
+		return off > 0 && off < dx+dy
+	}
+	before := from
+	for x := from.X; len(rings) <= steps; x++ {
+		y := from.Y + ((x-from.X)*(to.Y-from.Y))/(to.X-from.X) + 1
+		p := grid{X: x, Y: y}
+		if x < from.X+10 || !near(from, p) || (from != before && near(before, p)) {
+			continue
+		}
+		fx, fy := float64(p.X), float64(p.Y)
+		rings = append(rings, outline.Ring{{X: fx, Y: fy}, {X: fx + 1, Y: fy + 90}, {X: fx - 1, Y: fy + 90}})
+		before, from = from, p
+	}
+	return one(outline.NonZero, rings...)
+}
+
+// 決まるまで 64 回までやり直す。最後の 1 回は、もう曲がらないことを確かめるのに使う
+func TestPlaceSettles(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		steps   int
+		settles bool
+	}{
+		{name: "one step", steps: 1, settles: true},
+		{name: "most steps", steps: 63, settles: true},
+		{name: "one step too many", steps: 64},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			region, err := outline.Place(cascade(tt.steps), nil, 100, 100)
+			if (err == nil) != tt.settles {
+				t.Errorf("err = %v, want none: %t", err, tt.settles)
+			}
+			if errors.Is(err, outline.ErrNoArea) || (err != nil && region != nil) {
+				t.Errorf("region = %v, err = %v", region, err)
+			}
+		})
+	}
+}
+
 func TestPlaceError(t *testing.T) {
 	t.Parallel()
 	nan, inf := math.NaN(), math.Inf(1)
