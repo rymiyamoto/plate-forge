@@ -1,12 +1,17 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rymiyamoto/plate-forge/tools/internal/repo/repotest"
 )
+
+func okSize(wasm string, size int) string {
+	return fmt.Sprintf("OK %s は %d バイト（上限 %d バイト）\n", wasm, size, sizeLimit)
+}
 
 func TestSize(t *testing.T) {
 	t.Parallel()
@@ -34,26 +39,28 @@ func TestSize(t *testing.T) {
 		},
 		{
 			name: "1 バイト", size: 1,
-			wantOut: passed + ok3(3, stageSize) + "OK bin/wasm/core.wasm は 1 バイト（上限 300000 バイト）\n",
+			wantOut: passed + ok3(3, stageSize) + okSize("bin/wasm/core.wasm", 1),
 		},
 		{
-			name: "上限の 1 バイト下", size: 299_999,
-			wantOut: passed + ok3(3, stageSize) + "OK bin/wasm/core.wasm は 299999 バイト（上限 300000 バイト）\n",
+			name: "上限の 1 バイト下", size: sizeLimit - 1,
+			wantOut: passed + ok3(3, stageSize) + okSize("bin/wasm/core.wasm", sizeLimit-1),
 		},
 		{
-			name: "上限ちょうど", size: 300_000,
-			wantOut: passed + ok3(3, stageSize) + "OK bin/wasm/core.wasm は 300000 バイト（上限 300000 バイト）\n",
+			name: "上限ちょうど", size: sizeLimit,
+			wantOut: passed + ok3(3, stageSize) + okSize("bin/wasm/core.wasm", sizeLimit),
 		},
 		{
-			name: "上限の 1 バイト上", size: 300_001, wantOut: passed + ng3(3, stageSize),
-			wantErr: "bin/wasm/core.wasm が上限を超えた: 300001 バイト（上限 300000 バイト、超えた量 1 バイト）\n" +
+			name: "上限の 1 バイト上", size: sizeLimit + 1, wantOut: passed + ng3(3, stageSize),
+			wantErr: fmt.Sprintf("bin/wasm/core.wasm が上限を超えた: %d バイト（上限 %d バイト、超えた量 1 バイト）\n",
+				sizeLimit+1, sizeLimit) +
 				"      意図した増加なら tools/cmd/wasmtool/size.go の sizeLimit を上げる\n" +
 				"      意図していなければ、packages/core の import の順（cmd/wasm/main.go の _ \"bytes\" など）と増えた依存を疑う\n",
 			wantCode: 1,
 		},
 		{
-			name: "大きく超える", size: 378_450, wantOut: passed + ng3(3, stageSize),
-			wantErr: "bin/wasm/core.wasm が上限を超えた: 378450 バイト（上限 300000 バイト、超えた量 78450 バイト）\n" +
+			name: "大きく超える", size: sizeLimit + 78_450, wantOut: passed + ng3(3, stageSize),
+			wantErr: fmt.Sprintf("bin/wasm/core.wasm が上限を超えた: %d バイト（上限 %d バイト、超えた量 78450 バイト）\n",
+				sizeLimit+78_450, sizeLimit) +
 				"      意図した増加なら tools/cmd/wasmtool/size.go の sizeLimit を上げる\n" +
 				"      意図していなければ、packages/core の import の順（cmd/wasm/main.go の _ \"bytes\" など）と増えた依存を疑う\n",
 			wantCode: 1,
@@ -61,7 +68,7 @@ func TestSize(t *testing.T) {
 		{
 			name: "web の置き場所", dir: "apps/web/public/wasm", size: 1,
 			wantOut: ok3(1, "成果物がある（apps/web/public/wasm/core.wasm）") + ok3(2, stageFresh) + ok3(3, stageSize) +
-				"OK apps/web/public/wasm/core.wasm は 1 バイト（上限 300000 バイト）\n",
+				okSize("apps/web/public/wasm/core.wasm", 1),
 		},
 		{
 			name: "成果物が無い", size: -1, wantOut: ng3(1, stageBuilt),
