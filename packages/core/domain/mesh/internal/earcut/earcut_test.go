@@ -309,8 +309,33 @@ func TestTriangulateCounting(t *testing.T) {
 	}
 }
 
-// 決めた形の輪でなくても、止まらなくなったり三角形が増え続けたりしない
-func TestTriangulateBroken(t *testing.T) {
+// 上限は Triangulate からは届かないので、小さくして clip を直に呼ぶ
+func TestClipStopsAtLimit(t *testing.T) {
+	t.Parallel()
+	// 三角形 4 つになる
+	hexagon := ring(1, 0, 3, 0, 4, 2, 3, 4, 1, 4, 0, 2)
+	tests := []struct {
+		name        string
+		limit, want int
+	}{
+		{name: "zero", limit: 0, want: 0},
+		{name: "one", limit: 1, want: 1},
+		{name: "one short", limit: 3, want: 3},
+		{name: "exact", limit: 4, want: 4},
+		{name: "one to spare", limit: 5, want: 4},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := earcut.ClipWithLimit(hexagon, tt.limit); len(got) != tt.want {
+				t.Errorf("triangles = %v, want %d of them", got, tt.want)
+			}
+		})
+	}
+}
+
+// Triangulate の前提を外れた輪のうち、ここに並べた形では戻ってきて、三角形は点の数を超えない
+func TestTriangulateInvalidRings(t *testing.T) {
 	t.Parallel()
 	square := ring(0, 0, 9, 0, 9, 9, 0, 9)
 	tests := []struct {

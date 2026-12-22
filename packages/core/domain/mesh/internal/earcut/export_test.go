@@ -8,6 +8,13 @@ func TriangulateCounting(points []outline.GridPoint, holes []int) ([][3]int, int
 	return c.triangles, c.checked
 }
 
+// 三角形の数の上限を limit にして、穴のない輪を切る
+func ClipWithLimit(points []outline.GridPoint, limit int) [][3]int {
+	c := &clipper{triangles: make([][3]int, 0, limit), curve: newCurve(points)}
+	c.clip(newRing(points, 0, len(points)))
+	return c.triangles
+}
+
 func nodes(points ...outline.GridPoint) []*node {
 	out := make([]*node, len(points))
 	for i := range points {

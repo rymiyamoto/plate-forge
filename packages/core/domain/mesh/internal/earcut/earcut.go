@@ -60,7 +60,8 @@ func clipAll(points []outline.GridPoint, holes []int) *clipper {
 }
 
 type clipper struct {
-	// 容量は三角形の数の上限。輪のつなぎ方が壊れて切り終わらないときも、ここで止まる
+	// 容量は三角形の数の上限。Triangulate からは届かず、輪のつなぎ方を壊す変更をしたときに
+	// メモリを使い切らないための守り
 	triangles [][3]int
 	// 分けた輪のうち、まだ三角形にしていないもの。再帰にすると TinyGo のスタックが溢れうる
 	pending []*node
