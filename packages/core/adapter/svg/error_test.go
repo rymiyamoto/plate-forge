@@ -326,8 +326,8 @@ func TestParseReferenceValues(t *testing.T) {
 func TestParseLimits(t *testing.T) {
 	t.Parallel()
 	const shape = `<path d="M0 0H1V1Z"/>`
-	const maxBytes, maxPoints = 10 << 20, 200_000
-	const complexError = "svg is too complex: more than 200000 points"
+	const maxBytes, maxPoints = 10 << 20, 60_000
+	const complexError = "svg is too complex: more than 60000 points"
 	pad := func(n int) string {
 		s := wrap(shape + "<!---->")
 		return strings.Replace(s, "<!---->", "<!--"+strings.Repeat(" ", n-len(s))+"-->", 1)
@@ -372,12 +372,12 @@ func TestParseLimits(t *testing.T) {
 		{"namespaces over the limit", namespaces(129), "line 1: <g>: more than 128 namespaces"},
 		{"points below the limit", zigzag(maxPoints - 1), ""},
 		{"points at the limit", zigzag(maxPoints), ""},
-		{"points over the limit", zigzag(maxPoints + 1), "svg is too complex: more than 200000 points"},
+		{"points over the limit", zigzag(maxPoints + 1), complexError},
 		{"huge curve across the viewBox is not made coarse", path("M1e9 1e9C-1e9-1e9 1e9-1e9-1e9 1e9Z"), complexError},
 		{"few curves", curves(100), ""},
-		{"curves over the limit", curves(10_000), "svg is too complex: more than 200000 points"},
+		{"curves over the limit", curves(10_000), complexError},
 		{"lines at the limit have no area", subpaths(maxPoints), svg.ErrNoShapes.Error()},
-		{"lines over the limit", subpaths(maxPoints + 2), "svg is too complex: more than 200000 points"},
+		{"lines over the limit", subpaths(maxPoints + 2), complexError},
 		{"coordinate at the limit", path("M0 0H1e9V-1000000000Z"), ""},
 		{"coordinate over the limit", path("M0 0H1000000001"), "number out of range"},
 		{"coordinate below the limit", path("M0 0H1V-1000000001"), "number out of range"},
@@ -403,7 +403,7 @@ func TestParseExtremeNumbers(t *testing.T) {
 	for _, d := range []string{
 		"M0 0A1e9 1e9 0 1 1 1e-300 0V1",
 		"M0 0A1e-300 1e-300 0 1 1 1 0V1",
-		"M0 0A1e-3 1e6 45 1 0 1e-3 1V1",
+		"M0 0A1e-6 1e3 45 1 0 1e-6 1e-3V1",
 		"M0 0A1 1 1e9 0 1 5e-324 5e-324V1H1",
 		"M0 0C1e-320 1e-320 0 1e-320 1e-320 0V1e-320",
 		"M0 0C0 0 0 0 0 0C0 0 0 0 0 0Z",
