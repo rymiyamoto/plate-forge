@@ -731,6 +731,98 @@ describe("panic やタイムアウトのあとの再試行", () => {
   });
 });
 
+const sent = () => last().posted.map((m) => [JSON.parse(m.paramsJSON).widthMm, m.svg]);
+
+function ready() {
+  const s = setup();
+  last().emit({ kind: "ready", version: "v" });
+  return s.core;
+}
+
+describe("SVG を含む入力", () => {
+  const svgA = new Uint8Array([1]);
+  // 中身が同じでも、選び直したファイルは別の入力
+  const svgA2 = new Uint8Array([1]);
+
+  it("渡した配列をそのまま送り、転送しない", () => {
+    const post = vi.spyOn(FakeWorker.prototype, "postMessage");
+    const core = ready();
+    core.generate(params(1), svgA);
+    expect(lastSent().svg).toBe(svgA);
+    // 2 つ目の引数（transfer）を渡すと、元の配列が空になる
+    expect(post.mock.lastCall).toHaveLength(1);
+  });
+
+  it.each([
+    { name: "SVG を足した", from: undefined, to: svgA, width: 1, same: false },
+    { name: "SVG を外した", from: svgA, to: undefined, width: 1, same: false },
+    { name: "SVG を選び直した", from: svgA, to: svgA2, width: 1, same: false },
+    { name: "寸法だけ変えた", from: svgA, to: svgA, width: 2, same: false },
+    { name: "何も変えない", from: svgA, to: svgA, width: 1, same: true },
+  ])("落ちたあと、作り直しの ready の前に$name なら、同じ入力とみなすのは $same", (c) => {
+    const core = ready();
+    core.generate(params(1), c.from);
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    expect(core.retryable.value).toBe(true);
+    core.generate(params(c.width), c.to);
+    expect(core.stale.value).toBe(c.same);
+    expect(core.retryable.value).toBe(c.same);
+    last().emit({ kind: "ready", version: "v" });
+    expect(sent()).toStrictEqual(c.same ? [] : [[c.width, c.to]]);
+  });
+
+  it("SVG の入力エラーのあと、SVG だけ替えると古い結果の印が消える", () => {
+    const core = ready();
+    core.generate(params(1));
+    last().emit({ kind: "result", id: lastSent().id, result });
+    core.generate(params(1), svgA);
+    inputError();
+    expect(core.stale.value).toBe(true);
+    core.generate(params(1), svgA2);
+    expect(core.stale.value).toBe(false);
+    expect(lastSent().svg).toBe(svgA2);
+    last().emit({ kind: "result", id: lastSent().id, result });
+    expect(core.error.value).toBeUndefined();
+  });
+
+  it("fatal のあいだに SVG だけ替えると古い結果になり、結果の SVG に戻すと消える", () => {
+    const core = ready();
+    core.generate(params(1), svgA);
+    last().emit({ kind: "result", id: lastSent().id, result });
+    last().onmessageerror?.();
+    expect(core.stale.value).toBe(false);
+    core.generate(params(1), svgA2);
+    expect(core.stale.value).toBe(true);
+    core.generate(params(1), svgA);
+    expect(core.stale.value).toBe(false);
+  });
+
+  it("待たせるのは 1 件だけで、SVG ごと新しい要求で上書きする", () => {
+    const core = ready();
+    core.generate(params(1));
+    core.generate(params(1), svgA);
+    core.generate(params(1), svgA2);
+    core.generate(params(2), svgA2);
+    last().emit({ kind: "result", id: lastSent().id, result });
+    expect(sent()).toStrictEqual([
+      [1, undefined],
+      [2, svgA2],
+    ]);
+    expect(lastSent().svg).toBe(svgA2);
+  });
+
+  it("Worker を作り直したあとの再試行でも、同じ SVG を送る", () => {
+    const core = ready();
+    core.generate(params(1), svgA);
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    last().emit({ kind: "ready", version: "v" });
+    expect(last().posted).toHaveLength(0);
+    core.retry();
+    expect(workers()).toHaveLength(2);
+    expect(lastSent().svg).toBe(svgA);
+  });
+});
+
 describe("送る要求と捨てる応答", () => {
   it("Worker は core.worker.ts から作り、generate の要求を送る", () => {
     const { core } = setup();

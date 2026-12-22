@@ -1,10 +1,13 @@
 import type { GenerateResult } from "../model/plate";
 
-export interface WorkerRequest {
-  kind: "generate";
-  id: number;
+export interface CoreInput {
   paramsJSON: string;
   svg?: Uint8Array;
+}
+
+export interface WorkerRequest extends CoreInput {
+  kind: "generate";
+  id: number;
 }
 
 export type WorkerResponse =

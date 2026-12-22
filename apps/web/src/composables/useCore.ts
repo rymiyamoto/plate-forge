@@ -1,7 +1,8 @@
 import { computed, onScopeDispose, ref, shallowRef } from "vue";
 import type { ComputedRef, Ref, ShallowRef } from "vue";
 
-import { createCoreClient } from "../core/coreClient";
+import { createCoreClient, sameInput } from "../core/coreClient";
+import type { CoreInput } from "../core/protocol";
 import type { GenerateResult, PlateParams } from "../model/plate";
 
 export interface Core {
@@ -14,7 +15,7 @@ export interface Core {
   retryable: ComputedRef<boolean>;
   retrying: Ref<boolean>;
   loadedBytes: Ref<number | undefined>;
-  generate: (params: PlateParams) => void;
+  generate: (params: PlateParams, svg?: Uint8Array) => void;
   retry: () => void;
 }
 
@@ -26,32 +27,30 @@ export function useCore(): Core {
   const fatal = ref<string>();
   const busy = ref(false);
   const loadedBytes = ref<number>();
-  const resultJSON = ref<string>();
-  const latestJSON = ref<string>();
-  const failedJSON = ref<string>();
+  const resultInput = shallowRef<CoreInput>();
+  const latestInput = shallowRef<CoreInput>();
+  const failedInput = shallowRef<CoreInput>();
+  const failedLatest = computed(() => sameInput(failedInput.value, latestInput.value));
   // panic やタイムアウトによる失敗。同じ入力でも次は通りうるので、再試行を出す
   const crashed = ref(false);
   // 再試行を押してから、その結果か失敗が届くまで。別の入力を送るか fatal になったら下ろす
   const retrying = ref(false);
   // fatal のあいだは要求が送られず失敗の文が消えないので、別の入力に変えたら出さない
   const error = computed(() => {
-    if (retrying.value || (fatal.value && failedJSON.value !== latestJSON.value)) {
+    if (retrying.value || (fatal.value && !failedLatest.value)) {
       return;
     }
     return lastError.value;
   });
   const stale = computed(
     () =>
-      (Boolean(lastError.value) && failedJSON.value === latestJSON.value) ||
-      (Boolean(fatal.value) && resultJSON.value !== latestJSON.value),
+      (Boolean(lastError.value) && failedLatest.value) ||
+      (Boolean(fatal.value) && !sameInput(resultInput.value, latestInput.value)),
   );
   const retryable = computed(
     () =>
       Boolean(fatal.value) ||
-      (crashed.value &&
-        !busy.value &&
-        Boolean(lastError.value) &&
-        failedJSON.value === latestJSON.value),
+      (crashed.value && !busy.value && Boolean(lastError.value) && failedLatest.value),
   );
 
   const client = createCoreClient({
@@ -68,22 +67,22 @@ export function useCore(): Core {
     sent() {
       busy.value = true;
     },
-    result(paramsJSON, r) {
+    result(input, r) {
       busy.value = false;
       lastError.value = undefined;
       retrying.value = false;
       result.value = r;
-      resultJSON.value = paramsJSON;
+      resultInput.value = input;
     },
-    inputError(paramsJSON, message) {
+    inputError(input, message) {
       busy.value = false;
-      failedJSON.value = paramsJSON;
+      failedInput.value = input;
       lastError.value = message;
       crashed.value = false;
       retrying.value = false;
     },
-    crashed(paramsJSON, message) {
-      failedJSON.value = paramsJSON;
+    crashed(input, message) {
+      failedInput.value = input;
       lastError.value = message;
       crashed.value = true;
       retrying.value = false;
@@ -98,11 +97,12 @@ export function useCore(): Core {
     },
   });
 
-  function generate(params: PlateParams) {
+  function generate(params: PlateParams, svg?: Uint8Array) {
     const paramsJSON = JSON.stringify(params);
-    latestJSON.value = paramsJSON;
+    const input = svg ? { paramsJSON, svg } : { paramsJSON };
+    latestInput.value = input;
     retrying.value = false;
-    client.send(paramsJSON);
+    client.send(input);
   }
 
   function retry() {
@@ -110,12 +110,12 @@ export function useCore(): Core {
       client.start();
       return;
     }
-    if (!retryable.value || latestJSON.value === undefined) {
+    if (!retryable.value || !latestInput.value) {
       return;
     }
     crashed.value = false;
     retrying.value = true;
-    client.resend(latestJSON.value);
+    client.resend(latestInput.value);
   }
 
   client.start();

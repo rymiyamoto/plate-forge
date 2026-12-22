@@ -1,7 +1,7 @@
 import type { GenerateResult } from "../model/plate";
 import { setDeadline } from "./deadline";
 import type { Deadline } from "./deadline";
-import type { WorkerRequest, WorkerResponse } from "./protocol";
+import type { CoreInput, WorkerRequest, WorkerResponse } from "./protocol";
 
 // Worker から何も届かない時間で数え、progress が届くたびに数え直す
 const initIdleTimeoutMs = 15_000;
@@ -17,8 +17,13 @@ const reloadHint =
 
 interface Running {
   id: number;
-  paramsJSON: string;
+  input: CoreInput;
   timer?: Deadline;
+}
+
+// SVG は 10 MiB になりうるので中身を比べない。選ぶたびに新しい配列になる
+export function sameInput(a: CoreInput | undefined, b: CoreInput | undefined): boolean {
+  return a?.paramsJSON === b?.paramsJSON && a?.svg === b?.svg;
 }
 
 export interface CoreEvents {
@@ -27,10 +32,10 @@ export interface CoreEvents {
   progress: (loaded: number) => void;
   ready: (version: string) => void;
   sent: () => void;
-  result: (paramsJSON: string, result: GenerateResult) => void;
-  inputError: (paramsJSON: string, message: string) => void;
+  result: (input: CoreInput, result: GenerateResult) => void;
+  inputError: (input: CoreInput, message: string) => void;
   // 生成中に止まった。このあと自動で作り直す
-  crashed: (paramsJSON: string, message: string) => void;
+  crashed: (input: CoreInput, message: string) => void;
   // 止めてある。自動では作り直さず、start を待つ
   fatal: (message: string) => void;
   stopped: () => void;
@@ -39,9 +44,9 @@ export interface CoreEvents {
 export interface CoreClient {
   start: () => void;
   stop: () => void;
-  send: (paramsJSON: string) => void;
+  send: (input: CoreInput) => void;
   // 落ちる原因になった入力でも送り直す
-  resend: (paramsJSON: string) => void;
+  resend: (input: CoreInput) => void;
 }
 
 // 送る要求は同時に 1 件、未着手は最新の 1 件だけ持つ。実行中の要求はタイムアウトのときだけ止める
@@ -51,9 +56,9 @@ export function createCoreClient(events: CoreEvents): CoreClient {
   let initTimer: Deadline | undefined;
   let initTotalTimer: Deadline | undefined;
   let running: Running | undefined;
-  let pending: string | undefined;
+  let pending: CoreInput | undefined;
   // 同じ panic やタイムアウトを繰り返さないよう、作り直しの原因になった入力は送り直さない
-  let crashedJSON: string | undefined;
+  let crashedInput: CoreInput | undefined;
   let lastId = 0;
 
   function start() {
@@ -128,13 +133,10 @@ export function createCoreClient(events: CoreEvents): CoreClient {
       fail(`${message}（生成していないときにコアが止まったため、自動では作り直しません）`);
       return;
     }
-    const { paramsJSON } = running;
-    crashedJSON = paramsJSON;
+    const { input } = running;
+    crashedInput = input;
     stop();
-    events.crashed(
-      paramsJSON,
-      `${message.replace(/[。.]$/u, "")}。入力を変えるか、再試行してください`,
-    );
+    events.crashed(input, `${message.replace(/[。.]$/u, "")}。入力を変えるか、再試行してください`);
     start();
   }
 
@@ -152,10 +154,10 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         clearInitTimers();
         ready = true;
         events.ready(msg.version);
-        if (pending === crashedJSON) {
+        if (sameInput(pending, crashedInput)) {
           pending = undefined;
         }
-        crashedJSON = undefined;
+        crashedInput = undefined;
         sendNext();
         return;
       }
@@ -174,20 +176,20 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         return;
       }
       case "result": {
-        const paramsJSON = finish(msg.id);
-        if (paramsJSON === undefined) {
+        const input = finish(msg.id);
+        if (!input) {
           return;
         }
-        events.result(paramsJSON, msg.result);
+        events.result(input, msg.result);
         sendNext();
         return;
       }
       case "input-error": {
-        const paramsJSON = finish(msg.id);
-        if (paramsJSON === undefined) {
+        const input = finish(msg.id);
+        if (!input) {
           return;
         }
-        events.inputError(paramsJSON, msg.message);
+        events.inputError(input, msg.message);
         sendNext();
         return;
       }
@@ -210,38 +212,39 @@ export function createCoreClient(events: CoreEvents): CoreClient {
   }
 
   // 終えた要求の入力を返す。実行中のものでなければ undefined
-  function finish(id: number): string | undefined {
+  function finish(id: number): CoreInput | undefined {
     if (!running || id !== running.id) {
       return undefined;
     }
-    const { paramsJSON, timer } = running;
+    const { input, timer } = running;
     timer?.cancel();
     running = undefined;
-    return paramsJSON;
+    return input;
   }
 
   function sendNext() {
     if (!worker || !ready || running || pending === undefined) {
       return;
     }
-    running = { id: ++lastId, paramsJSON: pending };
+    running = { id: ++lastId, input: pending };
     pending = undefined;
     events.sent();
-    const msg: WorkerRequest = { kind: "generate", id: running.id, paramsJSON: running.paramsJSON };
+    const msg: WorkerRequest = { kind: "generate", id: running.id, ...running.input };
+    // 寸法だけの変更や再試行でまた送るので、SVG は転送（transfer）せずに写しを渡す
     worker.postMessage(msg);
     running.timer = setDeadline(startTimeoutMs, () =>
       crash(`コアが ${startTimeoutMs / 1000} 秒たっても生成を始めなかったため作り直しました`),
     );
   }
 
-  function send(paramsJSON: string) {
-    pending = paramsJSON;
+  function send(input: CoreInput) {
+    pending = input;
     sendNext();
   }
 
-  function resend(paramsJSON: string) {
-    crashedJSON = undefined;
-    send(paramsJSON);
+  function resend(input: CoreInput) {
+    crashedInput = undefined;
+    send(input);
   }
 
   return { start, stop, send, resend };
