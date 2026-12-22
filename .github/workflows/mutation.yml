@@ -40,7 +40,7 @@ jobs:
       github.event.label.name == 'mutation-ignore-reviewed')
     runs-on: ubuntu-latest
     # .gomuignore を変えると packages/core と tools/ の全体を流すので、full と同じだけ取る
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -74,7 +74,7 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     # packages/core と tools/ の 2 つのモジュールの全体を流すので余裕を取る（diff も .gomuignore を変えると同じだけ流す）
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
         with:
