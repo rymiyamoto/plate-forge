@@ -26,10 +26,13 @@ const (
 	gomuBin    = "{root}/tmp/bin/gomu"
 	installKey = "> : GOENV=off GOSUMDB=sum.golang.org GONOSUMDB= GOPRIVATE= GOINSECURE= GOFLAGS= " +
 		"GOBIN={root}/tmp/bin " + tmpEnv + " /p/go install " + gomuPackage
+	goFlagsKey   = ": /p/go env GOFLAGS"
 	testCoreKey  = "> packages/core: " + gomuEnvKey + " /p/go test ./..."
 	testToolsKey = "> tools: " + gomuEnvKey + " /p/go test ./..."
-	gomuEnvKey   = tmpEnv + " GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false"
-	gomuRunArgs  = " run . --ci-mode --threshold 85 --workers 4 --output text"
+	testFlags    = `-timeout=20s "-exec=sh '{root}/tmp/limit'"`
+	gomuEnvKey   = tmpEnv + " GOFLAGS=" + testFlags +
+		" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false"
+	gomuRunArgs = " run . --ci-mode --threshold 85 --workers 4 --output text"
 )
 
 // rel で gomu をかけるときの呼び出し
@@ -159,6 +162,7 @@ func (f *fixture) runner() (*runner, *bytes.Buffer) {
 	}
 	r.tmp = filepath.Join(f.root, "tmp")
 	r.gomu = filepath.Join(r.tmp, "bin", "gomu")
+	r.goFlags = strings.ReplaceAll(testFlags, "{root}", f.root)
 	if err := os.MkdirAll(r.tmpDir(r.tmp), 0o700); err != nil {
 		f.t.Fatal(err)
 	}

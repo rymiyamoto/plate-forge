@@ -4,19 +4,13 @@ import (
 	"cmp"
 	"math"
 	"slices"
-
-	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
 // 穴を左から順に外周へつなぎ、穴のない 1 つの輪にする。先に左の穴をつなぐので、つないだ線が残りの穴を横切らない
-func eliminateHoles(points []outline.GridPoint, holes []int, outer *node) {
+func eliminateHoles(holes []*node, outer *node) {
 	queue := make([]*node, len(holes))
-	for i, start := range holes {
-		end := len(points)
-		if i+1 < len(holes) {
-			end = holes[i+1]
-		}
-		queue[i] = leftmost(newRing(points, start, end))
+	for i, h := range holes {
+		queue[i] = leftmost(h)
 	}
 	slices.SortFunc(queue, func(p, q *node) int { return cmp.Compare(p.x, q.x) })
 	for _, h := range queue {
@@ -41,7 +35,7 @@ func leftmost(start *node) *node {
 // 穴の左端から見える外周の点を探す（David Eberly の方法）。なければ nil
 func findBridge(hole, outer *node) *node {
 	// 左へ伸ばした線が最初に当たる辺の、左の端を候補にする
-	hitX := math.Inf(-1)
+	hitX := -math.MaxFloat64
 	var found *node
 	for p := range outer.ring() {
 		q := p.next
@@ -78,7 +72,7 @@ func nearestVisible(hole, outer, found *node, hitX float64) *node {
 		first, last = hole, hit
 	}
 	middle := found
-	best := math.Inf(1)
+	best := math.MaxFloat64
 	for p := range outer.ring() {
 		if p.x >= hole.x || !inTriangle(first, middle, last, p) {
 			continue

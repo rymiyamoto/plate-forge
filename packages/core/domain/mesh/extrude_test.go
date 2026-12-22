@@ -275,7 +275,8 @@ func holed(rng *rand.Rand) []outline.Fill {
 
 func TestExtrudeManyPoints(t *testing.T) {
 	t.Parallel()
-	const n = 3000
+	// 辺に点がのると取り違える変異で三角形が点の数の 2 乗に増えるので、メモリに収まる数にする
+	const n = 1000
 	circle := func(radius float64) outline.Ring {
 		out := make(outline.Ring, n)
 		for i := range out {
