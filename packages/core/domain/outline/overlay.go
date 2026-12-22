@@ -1,0 +1,160 @@
+package outline
+
+import (
+	"cmp"
+	"slices"
+	"sort"
+)
+
+// 線分の両側のうち、rule で塗られる側と塗られない側の境になるものをつないで領域にする
+func overlay(segs []segment, rule FillRule) (Region, error) {
+	segs, err := node(segs)
+	if err != nil {
+		return nil, err
+	}
+	return trace(sweep(segs, rule)), nil
+}
+
+func (r FillRule) filled(winding int) bool {
+	if r == EvenOdd {
+		return winding%2 != 0
+	}
+	return winding != 0
+}
+
+type edge struct {
+	segment
+
+	// すぐ上の巻き数
+	above int
+	// 塗られる側と塗られない側の境か。塗られるのが上なら from から to へ、下なら逆へ進む
+	boundary, fillsAbove bool
+	// from のすぐ下にある境の辺の番号。なければ -1
+	under int
+}
+
+func (e edge) start() GridPoint {
+	if e.fillsAbove {
+		return e.from
+	}
+	return e.to
+}
+
+func (e edge) end() GridPoint {
+	if e.fillsAbove {
+		return e.to
+	}
+	return e.from
+}
+
+// 左から右へ頂点を見ていき、縦に並ぶ線分を下から順に持って巻き数を数える。segs は node を通したもの
+func sweep(segs []segment, rule FillRule) []edge {
+	edges := make([]edge, len(segs))
+	points := make([]GridPoint, 0, len(segs)+len(segs))
+	for i, s := range segs {
+		edges[i] = edge{segment: s}
+		points = append(points, s.from, s.to)
+	}
+	slices.SortFunc(points, GridPoint.compare)
+	points = slices.Compact(points)
+	slices.SortFunc(edges, func(e, f edge) int {
+		return cmp.Or(e.from.compare(f.from), cmp.Compare(0, e.to.sub(e.from).cross(f.to.sub(f.from))))
+	})
+
+	var active, starts []int
+	next := 0
+	for _, p := range points {
+		side := func(i int) int64 {
+			e := edges[active[i]]
+			return e.to.sub(e.from).cross(p.sub(e.from))
+		}
+		// ここで終わる線分は active の中で隣り合う
+		lo := sort.Search(len(active), func(i int) bool { return side(i) <= 0 })
+		hi := sort.Search(len(active), func(i int) bool { return side(i) < 0 })
+		winding, under := 0, -1
+		if lo > 0 {
+			winding, under = edges[active[lo-1]].above, nearestBoundary(edges, active[:lo])
+		}
+		starts = starts[:0]
+		for ; next < len(edges) && edges[next].from == p; next++ {
+			e := &edges[next]
+			e.above, e.under = winding+e.weight, under
+			e.fillsAbove = rule.filled(e.above)
+			e.boundary = e.fillsAbove != rule.filled(winding)
+			winding = e.above
+			starts = append(starts, next)
+		}
+		active = slices.Replace(active, lo, hi, starts...)
+	}
+	return edges
+}
+
+func nearestBoundary(edges []edge, active []int) int {
+	for _, i := range slices.Backward(active) {
+		if edges[i].boundary {
+			return i
+		}
+	}
+	return -1
+}
+
+// edges は from の順に並んでいるので、輪は左端の点から、外側のものほど先に見つかる
+func trace(edges []edge) Region {
+	leaving := map[GridPoint][]int{}
+	for i, e := range edges {
+		if e.boundary {
+			leaving[e.start()] = append(leaving[e.start()], i)
+		}
+	}
+	var region Region
+	polygonOf := map[int]int{}
+	for i, e := range edges {
+		if _, seen := polygonOf[i]; seen || !e.boundary {
+			continue
+		}
+		members := loop(edges, leaving, i)
+		ring := make([]GridPoint, len(members))
+		for k, j := range members {
+			ring[k] = edges[j].start()
+		}
+		polygon := len(region)
+		if doubleArea(ring) > 0 {
+			region = append(region, Polygon{Outer: ring})
+		} else {
+			// 穴の左端のすぐ下にある境は、同じ多角形の外周か、先に見つけた穴
+			polygon = polygonOf[e.under]
+			region[polygon].Holes = append(region[polygon].Holes, ring)
+		}
+		for _, j := range members {
+			polygonOf[j] = polygon
+		}
+	}
+	return region
+}
+
+func loop(edges []edge, leaving map[GridPoint][]int, first int) []int {
+	members := []int{first}
+	for {
+		last := members[len(members)-1]
+		next := follow(edges, last, leaving[edges[last].end()])
+		if next == first {
+			return members
+		}
+		members = append(members, next)
+	}
+}
+
+// 点で触れるところでは、内側がつながっているほうへ進む（来た向きから時計回りに見て最初の辺を選ぶ）
+func follow(edges []edge, i int, candidates []int) int {
+	at := edges[i].end()
+	back := edges[i].start().sub(at)
+	return slices.MinFunc(candidates, func(j, k int) int {
+		p, q := edges[j].end().sub(at), edges[k].end().sub(at)
+		return cmp.Or(
+			cmp.Compare(sign(back.cross(p)), sign(back.cross(q))),
+			cmp.Compare(p.cross(q), 0),
+		)
+	})
+}
+
+func sign(v int64) int { return cmp.Compare(v, 0) }
