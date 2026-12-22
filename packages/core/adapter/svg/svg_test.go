@@ -236,6 +236,32 @@ func TestParseRootEntity(t *testing.T) {
 	}
 }
 
+func TestParseRootTransform(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		attrs string
+		want  []string
+	}{
+		{"rotate", `transform="rotate(90)"`, []string{svg.WarnRootTransform}},
+		{"identity", `transform="translate(0) scale(1)"`, nil},
+		{"none", `transform="none"`, nil},
+		{"hidden", `transform="rotate(90)" display="none"`, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(`<svg ` + tt.attrs + `><path d="M0 0H2V1Z"/></svg>`))
+			if err != nil && !errors.Is(err, svg.ErrNoShapes) {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got.Warnings, tt.want) {
+				t.Errorf("Warnings = %v, want %v", got.Warnings, tt.want)
+			}
+		})
+	}
+}
+
 func TestParseNestedTransform(t *testing.T) {
 	t.Parallel()
 	in := wrap(`<g transform="translate(10 0)"><a transform="scale(2)">` +

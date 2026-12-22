@@ -156,10 +156,10 @@ func (d *document) startRoot(f *frame, local string) error {
 		return attributeError("viewBox", err)
 	}
 	initial := initialStyle(&d.rules)
-	// SVG は下が正なので、ここで Y を逆にする。最上位の transform は viewBox ごと動かすものなので使わない
+	// SVG は下が正なので、ここで Y を逆にする。最上位の transform は checkRootTransform で見る
 	f.ctm = scaling(1, -1)
 	d.applyStyle(f, &initial)
-	return nil
+	return d.checkRootTransform(f)
 }
 
 func (d *document) readViewBox() error {
@@ -197,6 +197,18 @@ func (d *document) viewportFromSize() {
 	if err == nil && v.width > 0 && v.height > 0 {
 		d.view = v
 	}
+}
+
+// 仕様では viewBox で切り取った後の絵ごと回すので、軸に沿った ViewBox では表せない
+func (d *document) checkRootTransform(f *frame) error {
+	root := frame{ctm: scaling(1, 1)}
+	if err := d.transform(&root); err != nil {
+		return err
+	}
+	if !f.skip && root.ctm != scaling(1, 1) {
+		d.warn(WarnRootTransform)
+	}
+	return nil
 }
 
 func (d *document) applyStyle(f *frame, parent *style) {

@@ -215,6 +215,11 @@ func TestParseErrors(t *testing.T) {
 			`<path>: d: offset 5: coordinate out of range, found "1V1Z"`,
 		},
 		{
+			"root with a bad transform",
+			`<svg transform="a"/>`,
+			`<svg>: transform: offset 1: expected (, found end of data`,
+		},
+		{
 			"nested svg with a bad transform",
 			wrap(`<svg transform="a"/>`),
 			`<svg>: transform: offset 1: expected (, found end of data`,
