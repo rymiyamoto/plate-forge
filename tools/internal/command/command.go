@@ -59,7 +59,8 @@ const waitDelay = 10 * time.Second
 // ただし go は SIGINT を test バイナリや compile に伝えず終わるのを待つので、それらが waitDelay の
 // うちに終わらなければ go は SIGKILL され、作業場所（go-build*・test バイナリ）は残る。
 // gomu はシグナルを扱わず自分の子へ伝えないので、SIGINT で gomu が終わると、
-// gomu の中の go test は孤児になって走り切るまで残りうる
+// gomu の中の go test は孤児になって走り切るまで残りうる。孤児は一時の場所の下の TMPDIR を使い続けるので、
+// 後片付けが「一時の場所を消せない」で落ちたり、消したあとにファイルが残ったりしうる
 func New(environ []string, stdout, stderr io.Writer) Func {
 	return newFunc(environ, stdout, stderr, waitDelay)
 }
