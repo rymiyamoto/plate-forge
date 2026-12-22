@@ -478,6 +478,7 @@ func TestLockVersion(t *testing.T) {
 		{tool: "node", version: "25.9.9", want: mismatch},
 		{tool: "node", version: "27.0.0", want: mismatch},
 		{tool: "node", version: "260.1.0", want: mismatch},
+		{tool: "node", version: "126.0.0", want: mismatch},
 		{tool: "tinygo", version: "0.42", want: mismatch},
 		{tool: "tinygo", version: "0.41.9", want: mismatch},
 		{tool: "tinygo", version: "0.42.1", want: mismatch},
