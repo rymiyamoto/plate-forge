@@ -396,9 +396,9 @@ func TestWithTemp(t *testing.T) {
 	})
 }
 
-// 手順の外の判定で落ちたとき、止められていれば理由の行でなく止められたことだけを出す。
-// 手順の中の理由（Report の行）は残す
-func TestCanceledOutsideSteps(t *testing.T) {
+// 落ちたところごとに、落ちた理由を出す。止められていれば理由の行でなく止められたことを出し、
+// 手順の中で Report が出した行は残す
+func TestFailedOrCanceled(t *testing.T) {
 	t.Parallel()
 	fail := reply{Err: commandtest.ErrExit}
 	prepared := "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\n"
