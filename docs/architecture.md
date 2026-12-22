@@ -20,15 +20,17 @@ domain/    寸法の決まり、部品、三角形
 | --- | --- |
 | `domain/params` | 寸法、既定値、範囲の検査と警告 |
 | `domain/mesh` | 三角形の組み立て |
+| `domain/outline` | 塗りの輪郭（点・輪・塗りの規則）。SVG や文字の読み取りと、押し出しの間で受け渡す |
 | `domain/plate` | フィラメントの番号を付けた部品 |
 | `usecase/generate` | 寸法から部品を作る |
 | `adapter/paramsjson` | 寸法の JSON の読み取り |
+| `adapter/svg` | SVG の塗りの図形を `domain/outline` にする。曲線は折れ線にし、読めないものは警告のコードで返す（`cmd/wasm` にはまだつないでいない） |
 | `adapter/wasmapi` | WASM の入口のうち JS に触れない部分 |
 | `cmd/wasm` | `globalThis.plateForge` と Node での確認（smoke.mjs） |
 
 ### これから足すもの
 
-- SVG と文字の読み取りは `adapter/svg`・`adapter/font` に置き、どちらも `domain/outline` の輪郭にする。`usecase` は SVG を知らず、入口が変換した輪郭を受け取る
+- 文字の読み取りは `adapter/font` に置き、SVG と同じ `domain/outline` の輪郭にする。`usecase` は SVG を知らず、入口が変換した輪郭を受け取る
 - STL・3MF・色替えの G-code の書き出しは `adapter/stl`・`adapter/threemf`・`adapter/gcode` に置き、`domain/plate` の部品を受け取る
 - 共有リンクなどの API は `apps/api` に置き、`domain` と `adapter/paramsjson` で画面と同じ決まりの検査をする
 
