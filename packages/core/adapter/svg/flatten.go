@@ -158,10 +158,6 @@ func (s segment) divisions(from outline.Point, tolerance float64) int {
 	second := func(p, q, r outline.Point) float64 { return math.Hypot(p.X-2*q.X+r.X, p.Y-2*q.Y+r.Y) }
 	const ratio = 6.0 / 8
 	bend := ratio * max(second(from, s.c1, s.c2), second(s.c1, s.c2, s.end))
-	// 等間隔に並ぶ制御点は直線。tolerance も 0 だと 0/0 になる
-	if bend == 0 {
-		return 1
-	}
 	// 図形が viewBox に収まっていれば 200 に届かない。大きくはみ出す曲線では増えるので、粗くせずに
 	// points の上限でエラーにする
 	n := math.Ceil(math.Sqrt(bend / tolerance))
