@@ -19,7 +19,14 @@ beforeEach(() => {
   cwd = mkdtempSync(path.join(tmpdir(), "script-entry-"));
 });
 
+function restore() {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+}
+
 afterEach(() => {
+  // 読み込みが返らずに時間切れになると、load の後始末まで進まない
+  restore();
   rmSync(cwd, { recursive: true, force: true });
 });
 
@@ -102,8 +109,7 @@ async function load(name: Name, argv: string[], extraEnv: Env = {}) {
   try {
     await modules[name]();
   } finally {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
+    restore();
   }
   return { status: fake.exitCode, out, err };
 }
