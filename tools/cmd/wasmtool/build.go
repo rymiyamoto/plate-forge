@@ -35,6 +35,15 @@ type stage struct {
 }
 
 func (b *builder) stages(ctx context.Context, all []stage, success string) int {
+	if code := b.runStages(ctx, all); code != 0 {
+		return code
+	}
+	b.p.Succeed(success)
+
+	return 0
+}
+
+func (b *builder) runStages(ctx context.Context, all []stage) int {
 	progress := b.p.Steps(len(all))
 	for _, s := range all {
 		if ctx.Err() != nil {
@@ -56,7 +65,6 @@ func (b *builder) stages(ctx context.Context, all []stage, success string) int {
 
 		return 1
 	}
-	b.p.Succeed(success)
 
 	return 0
 }

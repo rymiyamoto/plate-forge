@@ -1,5 +1,5 @@
-// make wasm・wasm-std・smoke・smoke-std・clean の中身。
-// packages/core を WASM にし、入口を Node で確かめる。
+// make wasm・wasm-std・smoke・smoke-std・wasm-size・clean の中身。
+// packages/core を WASM にし、入口を Node で、大きさを上限と比べて確かめる。
 // make でも手で流す go -C tools run でも tools/ で動くので、
 // tools/ の親をリポジトリの最上位として扱う
 package main
@@ -52,7 +52,7 @@ func cli(ctx context.Context, args []string, stdout, stderr *os.File, getenv fun
 // flag と同じく、使い方の誤りは 2 で終わる
 const exitUsage = 2
 
-const usageLine = "使い方: go -C tools run ./cmd/wasmtool <build|build-std|smoke|smoke-std|clean> [フラグ]" +
+const usageLine = "使い方: go -C tools run ./cmd/wasmtool <build|build-std|smoke|smoke-std|size|clean> [フラグ]" +
 	"（ふだんは make wasm などから呼ぶ）\n"
 
 const subBuild = "build"
@@ -80,6 +80,7 @@ func actions() map[string]action {
 		"build-std": {do: (*builder).buildStd, toolFlag: "go", toolVar: "GO", probe: command.GoVersion()},
 		"smoke":     {do: (*builder).smoke, toolFlag: "node", toolVar: "NODE", probe: command.NodeVersion(), needDir: true},
 		"smoke-std": {do: (*builder).smokeStd, toolFlag: "node", toolVar: "NODE", probe: command.NodeVersion()},
+		"size":      {do: (*builder).size, needDir: true},
 		"clean":     {do: (*builder).clean, needDir: true},
 	}
 }

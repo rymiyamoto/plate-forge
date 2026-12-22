@@ -51,10 +51,10 @@ override no_link = p= && for c in $(subst /, ,$(1)); do p="$${p:+$$p/}$$c"; \
 override SHELL := /bin/sh
 override .SHELLFLAGS := -c
 unexport CDPATH
-# smoke は成果物を読むので、-j でも書いた順に動かす
+# smoke・wasm-size は成果物を読むので、-j でも書いた順に動かす
 .NOTPARALLEL:
 
-.PHONY: lint fmt vet golangci go-build test wasm wasm-std smoke smoke-std clean \
+.PHONY: lint fmt vet golangci go-build test wasm wasm-std smoke smoke-std wasm-size clean \
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
 	web-e2e-install web-e2e web-clean mutation mutation-diff
 
@@ -139,7 +139,7 @@ wasm-std:
 	$(call require,GO)
 	@$(WASM_TOOL) build-std -go $(call sq,$(GO))
 
-# smoke・smoke-std はビルドしない（make wasm smoke のように並べる）
+# smoke・smoke-std・wasm-size はビルドしない（make wasm smoke wasm-size のように並べる）
 smoke:
 	$(call require,NODE)
 	$(require_wasm_dir)
@@ -148,6 +148,10 @@ smoke:
 smoke-std:
 	$(call require,NODE)
 	@$(WASM_TOOL) smoke-std -node $(call sq,$(NODE))
+
+wasm-size:
+	$(require_wasm_dir)
+	@$(WASM_TOOL) size -dir $(call sq,$(WASM_OUT))
 
 clean:
 	$(require_wasm_dir)
