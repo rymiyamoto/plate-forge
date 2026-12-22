@@ -116,7 +116,7 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, out, usage i
 }
 
 // 手順の途中で止められると、どこで止まっても落ちたことにする。
-// 門を通ったと出したあと、後片付けの間に止められたときは、相反する「止められた」は出さずに 1 にする
+// 門を通ったと出したあと後片付けの間に止められたときは、門の結果と食い違わないよう、後片付けの間だと書く
 // （後片付けで落ちたならその理由は withTemp が出し、門を通っても落ちたことにしている）
 func (r *runner) runSteps(ctx context.Context, do func(*runner, context.Context) bool) int {
 	var gate bool
@@ -126,9 +126,11 @@ func (r *runner) runSteps(ctx context.Context, do func(*runner, context.Context)
 		return gate
 	})
 	if ctx.Err() != nil {
-		if !gate {
-			r.p.Fail("止められた")
+		msg := "止められた"
+		if gate {
+			msg = "後片付けの間に止められた"
 		}
+		r.p.Fail(msg)
 
 		return 1
 	}

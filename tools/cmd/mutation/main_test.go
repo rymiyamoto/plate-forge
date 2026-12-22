@@ -495,7 +495,10 @@ func TestRunSteps(t *testing.T) {
 		{name: "通った", passed: true},
 		{name: "落ちた", wantCode: 1},
 		{name: "手順の途中で止められた", canceledInStep: true, wantCode: 1, wantOut: "NG 止められた\n"},
-		{name: "門を通ったあと後片付けの間に止められた", passed: true, canceledInCleanup: true, wantCode: 1},
+		{
+			name: "門を通ったあと後片付けの間に止められた", passed: true, canceledInCleanup: true, wantCode: 1,
+			wantOut: "NG 後片付けの間に止められた\n",
+		},
 		{name: "通ったが消せない", passed: true, removeFails: true, wantCode: 1, wantOut: cannotRemove},
 		{name: "落ちて消せない", removeFails: true, wantCode: 1, wantOut: cannotRemove},
 		{
@@ -504,7 +507,7 @@ func TestRunSteps(t *testing.T) {
 		},
 		{
 			name: "門を通ったあと後片付けの間に止められて消せない", passed: true, canceledInCleanup: true, removeFails: true,
-			wantCode: 1, wantOut: cannotRemove,
+			wantCode: 1, wantOut: cannotRemove + "NG 後片付けの間に止められた\n",
 		},
 	}
 	for _, tt := range tests {
