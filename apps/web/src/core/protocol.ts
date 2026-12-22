@@ -1,0 +1,20 @@
+import type { GenerateResult } from "../model/plate";
+
+export interface WorkerRequest {
+  kind: "generate";
+  id: number;
+  paramsJSON: string;
+  svg?: Uint8Array;
+}
+
+export type WorkerResponse =
+  | { kind: "ready"; version: string }
+  // core.wasm の読み込んだバイト数（展開後）
+  | { kind: "progress"; loaded: number }
+  | { kind: "init-error"; message: string }
+  // Worker の中のタイマーは同期の WASM 呼び出しの間は発火しないので、メインスレッドはこれを受けてからタイマーを張る
+  | { kind: "started"; id: number }
+  | { kind: "result"; id: number; result: GenerateResult }
+  | { kind: "input-error"; id: number; message: string }
+  // 入力エラー以外の失敗。WASM の状態が壊れているかもしれないので Worker を作り直す
+  | { kind: "panic"; id: number; message: string };

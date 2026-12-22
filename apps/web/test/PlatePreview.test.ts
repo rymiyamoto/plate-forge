@@ -5,8 +5,8 @@ import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PlatePreview from "../src/components/PlatePreview.vue";
-import { aspect, framing, partColor } from "../src/components/plateView";
-import type { PlatePart } from "../src/core/types";
+import type { PlatePart } from "../src/model/plate";
+import { aspect, framing, partColor } from "../src/preview/plateView";
 
 const gl = vi.hoisted(() => ({
   // 投げる値。undefined なら作れる

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { WorkerResponse } from "../src/core/types";
+import type { WorkerResponse } from "../src/core/protocol";
 
 // import も export もないスクリプトなので、Worker のグローバルを偽物にしてから core.worker.ts を読み込んで動かす。
 // 型の検査は tsconfig.worker.json でするので、ここでは文字列で import する

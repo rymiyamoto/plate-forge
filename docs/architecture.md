@@ -1,4 +1,6 @@
-# コアの構成
+# 構成と依存の向き
+
+## コア（packages/core）
 
 `packages/core` は、依存が上から下への一方向になるように層を分ける。逆向きの import と、`cmd/` の外からの `syscall/js` は golangci-lint の depguard（`.golangci.yml`）が落とす。
 
@@ -24,8 +26,29 @@ domain/    寸法の決まり、部品、三角形
 | `adapter/wasmapi` | WASM の入口のうち JS に触れない部分 |
 | `cmd/wasm` | `globalThis.plateForge` と Node での確認（smoke.mjs） |
 
-## これから足すもの
+### これから足すもの
 
 - SVG と文字の読み取りは `adapter/svg`・`adapter/font` に置き、どちらも `domain/outline` の輪郭にする。`usecase` は SVG を知らず、入口が変換した輪郭を受け取る
 - STL・3MF・色替えの G-code の書き出しは `adapter/stl`・`adapter/threemf`・`adapter/gcode` に置き、`domain/plate` の部品を受け取る
 - 共有リンクなどの API は `apps/api` に置き、`domain` と `adapter/paramsjson` で画面と同じ決まりの検査をする
+
+## 画面（apps/web/src）
+
+ここでも依存を一方向にする。逆向きの import と、層の外での `vue`・`three` は oxlint の `no-restricted-imports`（`.oxlintrc.json`）が落とす。
+
+```
+App.vue・components/   画面と文言
+  ↓              ↓
+composables/     preview/
+画面の状態と操作   three.js の描画
+  ↓
+core/            Worker とのメッセージ
+  ↓ メッセージ
+worker/          WASM を呼ぶ
+
+model/           寸法と部品の型、寸法の既定値。どの層からも使う
+```
+
+- `vue` を使うのは画面と `composables`、`three` を使うのは `preview` だけにする
+- `worker/` はクラシックな Worker なので import 文を書けない。型は `import()` で `core/protocol.ts` と `model/plate.ts` から読む（この向きは lint で見ていない）
+- SVG の選択と、STL・3MF のダウンロードは画面に置き、形式の変換はコアでする

@@ -76,6 +76,102 @@
     "unicorn/require-post-message-target-origin": "off" // Worker の postMessage は targetOrigin を取らない
   },
   "overrides": [
+    // 層の依存の向き（docs/architecture.md）。同じ規則は後の override が置き換えるので、層ごとにすべて書く
+    {
+      // どの層からも使う型と既定値
+      "files": ["src/model/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
+              { "group": ["vue"], "message": "Vue に触れるのは画面と composables だけにする" },
+              { "group": ["../*", "../**"], "message": "model はほかの層に依存させない" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Worker との通信
+      "files": ["src/core/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
+              { "group": ["vue"], "message": "Vue に触れるのは画面と composables だけにする" },
+              {
+                "group": ["**/App.vue", "**/components/**", "**/composables/**", "**/preview/**"],
+                "message": "依存は docs/architecture.md の向きにそろえる"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // three.js の描画
+      "files": ["src/preview/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "group": ["vue"], "message": "Vue に触れるのは画面と composables だけにする" },
+              {
+                "group": [
+                  "**/App.vue",
+                  "**/components/**",
+                  "**/composables/**",
+                  "**/core/**",
+                  "**/worker/**"
+                ],
+                "message": "依存は docs/architecture.md の向きにそろえる"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // 画面の状態と操作
+      "files": ["src/composables/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
+              {
+                "group": ["**/App.vue", "**/components/**", "**/preview/**"],
+                "message": "依存は docs/architecture.md の向きにそろえる"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // 画面
+      "files": ["src/App.vue", "src/main.ts", "src/components/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
+              {
+                "group": ["**/core/**", "**/worker/**"],
+                "message": "コアとの通信は composables を通す"
+              }
+            ]
+          }
+        ]
+      }
+    },
     {
       // Node で動かす検査のスクリプトとそのテスト。CLI として同期で順に流す
       "files": [

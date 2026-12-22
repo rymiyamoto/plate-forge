@@ -1,7 +1,8 @@
 import { computed, onScopeDispose, ref, shallowRef } from "vue";
 import type { ComputedRef, Ref, ShallowRef } from "vue";
 
-import type { GenerateResult, PlateParams, WorkerRequest, WorkerResponse } from "../core/types";
+import type { WorkerRequest, WorkerResponse } from "../core/protocol";
+import type { GenerateResult, PlateParams } from "../model/plate";
 
 // Worker から何も届かない時間で数え、progress が届くたびに数え直す
 const initIdleTimeoutMs = 15_000;
