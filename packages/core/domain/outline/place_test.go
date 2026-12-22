@@ -3,6 +3,7 @@ package outline_test
 import (
 	"errors"
 	"math"
+	"reflect"
 	"testing"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
@@ -275,6 +276,62 @@ func TestPlaceFit(t *testing.T) {
 				t.Errorf("bounds = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// 面積のない輪がどれだけ離れていても、残りの形の細かさは変わらない
+func TestPlaceIgnoresFlatRings(t *testing.T) {
+	t.Parallel()
+	const far = 1e9
+	shape := circle(64, 1)
+	want, err := outline.Place(one(outline.NonZero, shape), nil, 80, 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		ring outline.Ring
+		clip *outline.Rect
+	}{
+		{name: "empty"},
+		{name: "one point", ring: outline.Ring{{X: far}}},
+		{name: "two points", ring: outline.Ring{{}, {X: far, Y: far}}},
+		{name: "same point three times", ring: outline.Ring{{X: far}, {X: far}, {X: far}}},
+		{name: "horizontal line", ring: outline.Ring{{Y: 3}, {X: far, Y: 3}, {X: 5, Y: 3}}},
+		{name: "vertical line", ring: outline.Ring{{X: 3}, {X: 3, Y: far}, {X: 3, Y: 5}, {X: 3, Y: 7}}},
+		{name: "slanted line", ring: outline.Ring{{X: 0.1, Y: 0.3}, {X: far / 10, Y: far / 10 * 3}, {X: 0.7, Y: 2.1}}},
+		{name: "largest line", ring: outline.Ring{{X: -math.MaxFloat64}, {X: math.MaxFloat64}, {}}},
+		{
+			// 切り取りの左の辺にのる線だけが残る
+			name: "flattened by the clip",
+			ring: outline.Ring{{X: -9, Y: 0}, {X: -8, Y: 0}, {X: -8, Y: far}, {X: -9, Y: far}},
+			clip: &outline.Rect{MinX: -8, MinY: -far, MaxX: far, MaxY: far},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := outline.Place(one(outline.NonZero, tt.ring, shape), tt.clip, 80, 80)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("region = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// 薄くても、置いたときにつぶれない輪は残す
+func TestPlaceKeepsThinRings(t *testing.T) {
+	t.Parallel()
+	const thin = 1e-6
+	region, err := outline.Place(one(outline.NonZero, rect(0, 0, 1, thin)), nil, 16777, 16777)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := bounds(region), [4]int64{-8388500, -8, 8388500, 8}; got != want {
+		t.Errorf("bounds = %v, want %v", got, want)
 	}
 }
 

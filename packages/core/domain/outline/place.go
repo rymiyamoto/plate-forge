@@ -26,7 +26,7 @@ func Place(fills []Fill, clip *Rect, widthMM, heightMM float64) (Region, error) 
 	if !finite(fills, clip) {
 		return nil, errNotFinite
 	}
-	merged, err := merge(clipFills(fills, clip))
+	merged, err := merge(dropFlat(clipFills(fills, clip)))
 	if err != nil {
 		return nil, err
 	}
@@ -84,6 +84,42 @@ func clipFills(fills []Fill, clip *Rect) []Fill {
 		}
 	}
 	return out
+}
+
+// 面積のない輪を外す。残すと、離れたところにある線や点まで格子に収めることになり、ほかの形が粗くなる
+func dropFlat(fills []Fill) []Fill {
+	out := make([]Fill, len(fills))
+	for i, f := range fills {
+		out[i].Rule = f.Rule
+		for _, r := range f.Rings {
+			if !r.flat() {
+				out[i].Rings = append(out[i].Rings, r)
+			}
+		}
+	}
+	return out
+}
+
+// どの点も 1 本の直線の上にあるか
+func (r Ring) flat() bool {
+	// 差が float64 の範囲を超えないよう、半分にしてから引く
+	const half = 0.5
+	offset := func(p Point) Point { return Point{X: p.X*half - r[0].X*half, Y: p.Y*half - r[0].Y*half} }
+	reach := func(p Point) float64 { return max(math.Abs(p.X), math.Abs(p.Y)) }
+	var far Point
+	for _, p := range r {
+		if d := offset(p); reach(d) > reach(far) {
+			far = d
+		}
+	}
+	size := reach(far)
+	// 計算の誤差を見込む。点がすべて重なるときは 0/0 が NaN になり、比べても偽なので平らになる。
+	// 長さの 1e-12 倍より薄い輪は、最大の大きさ（2^24 目盛り）に置いてもつぶれる
+	const thin = 1e-12
+	return !slices.ContainsFunc(r, func(p Point) bool {
+		d := offset(p)
+		return math.Abs(d.X/size*(far.Y/size)-d.Y/size*(far.X/size)) > thin
+	})
 }
 
 // 元の座標の大きさによらず同じ細かさになるよう、全体がちょうど収まる整数の格子にのせてから重ねる
