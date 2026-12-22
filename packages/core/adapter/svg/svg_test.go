@@ -87,6 +87,7 @@ func TestParseRings(t *testing.T) {
 		{"thin shapes are kept", path("M0 0H100V.001H0ZM0 5L50 5.0001 100 5"), []outline.Ring{
 			ring(0, 0, 100, 0, 100, .001, 0, .001), ring(0, 5, 50, 5.0001, 100, 5),
 		}},
+		{"just thick enough to keep", path("M0 0H100V2e-7Z"), []outline.Ring{ring(0, 0, 100, 0, 100, 2e-7)}},
 		{"figure eight is kept", path("M0 0L10 10V0L0 10Z"), []outline.Ring{ring(0, 0, 10, 10, 10, 0, 0, 10)}},
 		{
 			"nonsquare rect",
