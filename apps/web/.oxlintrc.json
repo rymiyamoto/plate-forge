@@ -78,6 +78,21 @@
   "overrides": [
     // 層の依存の向き（docs/architecture.md）。同じ規則は後の override が置き換えるので、層ごとにすべて書く
     {
+      // 層の外に置いたファイル
+      "files": ["src/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
+              { "group": ["vue"], "message": "Vue に触れるのは画面と composables だけにする" }
+            ]
+          }
+        ]
+      }
+    },
+    {
       // どの層からも使う型と既定値
       "files": ["src/model/**"],
       "rules": {
