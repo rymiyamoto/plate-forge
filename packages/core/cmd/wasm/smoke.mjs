@@ -192,6 +192,23 @@ check("positions を転送できる", () => {
   assert.deepEqual(Array.from(moved.slice(0, 3)), [-85, -50, 0]);
 });
 
+// どの SVG も、JS から写す置き場所とその読み取りで、長さの分のメモリを使う。回収されずに残っていくと数回で上限を超える
+check("上限の大きさの SVG を繰り返してもメモリが増え続けない", () => {
+  const maxBytes = 10 * 2 ** 20;
+  const limit = 128 * 2 ** 20;
+  const head = '<svg viewBox="0 0 100 100"><image href="data:image/png;base64,';
+  const tail = `"/>${square}</svg>`;
+  const large = new TextEncoder().encode(head + "A".repeat(maxBytes - head.length - tail.length) + tail);
+  assert.equal(large.length, maxBytes);
+  for (let i = 0; i < 20; i++) {
+    expectParts(pf.generate("{}", large), ["svg_image"], [-85, -50, 0], squareLogo);
+    // 短い SVG が、前の長い SVG の残りを読まない
+    expectParts(pf.generate("{}", svgOf(square)), [], [-85, -50, 0], squareLogo);
+    expectError(pf.generate("{}", new Uint8Array(maxBytes + 1)), /^generate: invalid svg: svg must be at most 10485760 bytes$/);
+    assert.ok(memory.buffer.byteLength <= limit, `${i + 1} 回目で ${memory.buffer.byteLength / 2 ** 20} MiB`);
+  }
+});
+
 const errorCases = [
   { name: "引数なし", args: [], pattern: /paramsJSON/ },
   { name: "文字列でない", args: [{}], pattern: /paramsJSON/ },

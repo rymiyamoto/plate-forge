@@ -28,24 +28,36 @@ const version = "0.0.0"
 
 func main() {
 	api := newObject()
-	api.Set("generate", js.FuncOf(generateFunc))
+	var g generator
+	api.Set("generate", js.FuncOf(g.generate))
 	api.Set("version", js.FuncOf(func(js.Value, []js.Value) any { return version }))
 	js.Global().Set("plateForge", api)
 	select {}
 }
 
-func generateFunc(_ js.Value, args []js.Value) any {
-	// TinyGo 0.42 は wasm で recover できず、panic はそのまま例外になる
-	return wasmapi.Recover(func() any { return generateJS(args) }, generateError)
+type generator struct {
+	svg wasmapi.SVGBuffer
 }
 
-func generateJS(args []js.Value) any {
+func (g *generator) generate(_ js.Value, args []js.Value) any {
+	// TinyGo 0.42 は wasm で recover できず、panic はそのまま例外になる
+	return wasmapi.Recover(func() any { return g.generateJS(args) }, generateError)
+}
+
+func (g *generator) generateJS(args []js.Value) any {
 	if len(args) < 1 || args[0].Type() != js.TypeString {
 		return generateError("paramsJSON (string) is required")
 	}
-	svg, err := svgArg(args[1:])
+	array, n, err := svgArg(args[1:])
 	if err != nil {
 		return generateError(err.Error())
+	}
+	svg, err := g.svg.Take(n)
+	if err != nil {
+		return generateError(err.Error())
+	}
+	if n > 0 {
+		js.CopyBytesToGo(svg, array)
 	}
 
 	res, err := wasmapi.Generate(args[0].String(), svg)
@@ -55,24 +67,18 @@ func generateJS(args []js.Value) any {
 	return resultJS(res)
 }
 
-// 省略・undefined・null は SVG なし
-func svgArg(rest []js.Value) ([]byte, error) {
+// 配列と長さ。省略・undefined・null は SVG なしで、長さ 0
+func svgArg(rest []js.Value) (js.Value, int, error) {
 	if len(rest) == 0 || rest[0].IsUndefined() || rest[0].IsNull() {
-		return nil, nil
+		return js.Undefined(), 0, nil
 	}
 	v := rest[0]
 	// Uint8Array 以外を CopyBytesToGo に渡すと panic する
 	if !v.InstanceOf(js.Global().Get("Uint8Array")) {
-		return nil, errors.New("svg must be a Uint8Array")
+		return js.Undefined(), 0, errors.New("svg must be a Uint8Array")
 	}
 	// 送り出し済み（detached）の配列は長さ 0 で、CopyBytesToGo に渡すと例外になる
-	n := v.Get("length").Int()
-	if n <= 0 {
-		return nil, nil
-	}
-	svg := make([]byte, n)
-	js.CopyBytesToGo(svg, v)
-	return svg, nil
+	return v, v.Get("length").Int(), nil
 }
 
 func resultJS(res generate.Result) js.Value {

@@ -4,6 +4,7 @@ package svg
 import (
 	"errors"
 	"fmt"
+	"unsafe"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
@@ -26,7 +27,7 @@ const (
 
 const (
 	// Illustrator は編集用のデータを、ほかの道具は写真を base64 で埋め込み、数 MiB になることがある
-	maxBytes = 10 << 20
+	MaxBytes = 10 << 20
 	// ふつうのロゴは数百〜数千点。数バイトで 1 点を書けるので、バイト数だけでは後段の量を抑えられない。
 	// 合成と押し出しまで通すと、TinyGo の WASM のメモリは 6 万点で最大 512 MiB、20 万点では 1〜2 GiB になり、
 	// モバイルで落ちうる。時間も 6 万点なら、測った形のほとんどが画面側の期限 10 秒に収まる
@@ -48,11 +49,17 @@ type Drawing struct {
 }
 
 // ErrNoShapes のときだけ、エラーでも Drawing の ViewBox と Warnings を使える
+//
+// 読み終えるまで data を書き換えないこと。返した後は、結果もエラーの文も data を指さないので書き換えてよい
 func Parse(data []byte) (Drawing, error) {
-	if len(data) > maxBytes {
-		return Drawing{}, fmt.Errorf("svg must be at most %d bytes", maxBytes)
+	if err := CheckSize(len(data)); err != nil {
+		return Drawing{}, err
 	}
-	d := newDocument(string(data))
+	// 写すと、入力と同じ大きさのメモリを呼び出しごとに使う。TinyGo の WASM では、その大きさのものは回収されない
+	// （理由は wasmapi.SVGBuffer）
+	//nolint:gosec // 写さずに文字列として読む手段はほかにない。data を書き換えない間だけ使う
+	text := unsafe.String(unsafe.SliceData(data), len(data))
+	d := newDocument(text)
 	if err := d.read(); err != nil {
 		return Drawing{}, err
 	}
@@ -65,4 +72,12 @@ func Parse(data []byte) (Drawing, error) {
 		return out, ErrNoShapes
 	}
 	return out, nil
+}
+
+// 大きな入力は、読み込む前に長さだけで断れる
+func CheckSize(n int) error {
+	if n > MaxBytes {
+		return fmt.Errorf("svg must be at most %d bytes", MaxBytes)
+	}
+	return nil
 }
