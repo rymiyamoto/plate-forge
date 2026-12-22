@@ -151,7 +151,7 @@ func fail(ctx context.Context, p *ui.Printer, msg string) int {
 	return 1
 }
 
-// 手順の中で落ちたときの理由を出す。止められたのなら run が止められたことを出すので、理由は出さない
+// 手順の中で落ちたときの理由を出す。止められたのなら runSteps が止められたことを出すので、理由は出さない
 func (r *runner) stop(ctx context.Context, msg string) bool {
 	if ctx.Err() == nil {
 		r.p.Fail(msg)
