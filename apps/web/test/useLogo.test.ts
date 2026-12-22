@@ -65,6 +65,18 @@ describe("大きさの検査", () => {
 });
 
 describe("読み込み", () => {
+  it.each([{ size: 0 }, { size: maxSvgBytes + 1 }])(
+    "$size バイトのファイルを断っても、前のロゴを残す",
+    async ({ size }) => {
+      const { select, logo, error } = await withLogo("old.svg");
+      const before = logo.value;
+      await select(fakeFile("new.svg", size).file);
+      expect(error.value).toContain("new.svg");
+      expect(before?.name).toBe("old.svg");
+      expect(logo.value).toBe(before);
+    },
+  );
+
   it("読んでいるあいだは名前を出し、前のロゴを使い続ける", async () => {
     const { select, logo, reading } = await withLogo("old.svg");
     const f = fakeFile("new.svg");

@@ -231,6 +231,16 @@ describe("ロゴ", () => {
     expect(generate.mock.lastCall?.[1]).not.toBe(first);
   });
 
+  it("読み終わるまでは、読んでいるファイルの名前を出す", async () => {
+    const wrapper = await setup(false);
+    const { promise, resolve } = Promise.withResolvers<ArrayBuffer>();
+    await choose(wrapper, { name: "slow.svg", size: 1, arrayBuffer: () => promise } as File);
+    expect(wrapper.get("[role=status]").text()).toBe("slow.svg を読み込んでいます…");
+    resolve(new ArrayBuffer(1));
+    await flushPromises();
+    expect(wrapper.get("[role=status]").text()).toBe("slow.svg");
+  });
+
   it("読めないファイルは理由を出し、生成し直さない", async () => {
     const wrapper = await setup(false);
     await choose(wrapper, svgFile("", "empty.svg"));
