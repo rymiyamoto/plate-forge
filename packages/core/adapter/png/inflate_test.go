@@ -174,25 +174,27 @@ func TestInflateMalformed(t *testing.T) {
 	tests := []struct {
 		name string
 		in   []byte
+		// 標準ライブラリも受け付けるか
+		valid bool
 	}{
-		{"good", good},
-		{"one byte", good[:1]},
-		{"header only", good[:2]},
-		{"other method", with(0, 0x77)},
-		{"broken header check", with(1, good[1]^1)},
-		{"preset dictionary", []byte{0x78, 0xbb, 3, 0, 0, 0, 0, 1}},
-		{"broken checksum", with(len(good)-1, good[len(good)-1]^1)},
-		{"broken upper checksum", with(len(good)-4, good[len(good)-4]^1)},
-		{"trailing bytes", append(bytes.Clone(good), 1, 2, 3)},
-		{"reserved block", stream("", func(w *bitWriter) { w.bits(0b111, 3) })},
+		{"good", good, true},
+		{"one byte", good[:1], false},
+		{"header only", good[:2], false},
+		{"other method", with(0, 0x77), false},
+		{"broken header check", with(1, good[1]^1), false},
+		{"preset dictionary", []byte{0x78, 0xbb, 3, 0, 0, 0, 0, 1}, false},
+		{"broken checksum", with(len(good)-1, good[len(good)-1]^1), false},
+		{"broken upper checksum", with(len(good)-4, good[len(good)-4]^1), false},
+		{"trailing bytes", append(bytes.Clone(good), 1, 2, 3), true},
+		{"reserved block", stream("", func(w *bitWriter) { w.bits(0b111, 3) }), false},
 		{
 			"stored",
-			stream("ab", func(w *bitWriter) { w.bits(1, 8); w.bits(2, 16); w.bits(0xfffd, 16); w.bits('a'|'b'<<8, 16) }),
+			stream("ab", func(w *bitWriter) { w.bits(1, 8); w.bits(2, 16); w.bits(0xfffd, 16); w.bits('a'|'b'<<8, 16) }), true,
 		},
-		{"stored without data", stream("", func(w *bitWriter) { w.bits(1, 8); w.bits(0xffff0000, 32) })},
+		{"stored without data", stream("", func(w *bitWriter) { w.bits(1, 8); w.bits(0xffff0000, 32) }), true},
 		{
 			"stored with a wrong size",
-			stream("ab", func(w *bitWriter) { w.bits(1, 8); w.bits(2, 16); w.bits(0xfffc, 16); w.bits('a'|'b'<<8, 16) }),
+			stream("ab", func(w *bitWriter) { w.bits(1, 8); w.bits(2, 16); w.bits(0xfffc, 16); w.bits('a'|'b'<<8, 16) }), false,
 		},
 		{"two blocks", stream("a", func(w *bitWriter) {
 			w.bits(0b010, 3)
@@ -200,42 +202,42 @@ func TestInflateMalformed(t *testing.T) {
 			w.code(0, 7)
 			w.bits(0b011, 3)
 			w.code(0, 7)
-		})},
-		{"copy", fixed("aaaa", func(w *bitWriter) { w.code(1, 7); w.code(0, repeat) })},
-		{"copy too far", fixed("aaaa", func(w *bitWriter) { w.code(1, 7); w.code(1, repeat) })},
+		}), true},
+		{"copy", fixed("aaaa", func(w *bitWriter) { w.code(1, 7); w.code(0, repeat) }), true},
+		{"copy too far", fixed("a\x00\x00\x00", func(w *bitWriter) { w.code(1, 7); w.code(1, repeat) }), false},
 		{
 			"longest copy",
-			fixed(string(bytes.Repeat([]byte("a"), 259)), func(w *bitWriter) { w.code(0xc5, 8); w.code(0, repeat) }),
+			fixed(string(bytes.Repeat([]byte("a"), 259)), func(w *bitWriter) { w.code(0xc5, 8); w.code(0, repeat) }), true,
 		},
-		{"length over the limit", fixed("a", func(w *bitWriter) { w.code(0xc6, 8); w.code(0, repeat) })},
-		{"distance over the limit", fixed("a", func(w *bitWriter) { w.code(1, 7); w.code(30, repeat) })},
+		{"length over the limit", fixed("a", func(w *bitWriter) { w.code(0xc6, 8); w.code(0, repeat) }), false},
+		{"distance over the limit", fixed("a", func(w *bitWriter) { w.code(1, 7); w.code(30, repeat) }), false},
 		{
 			"only the end",
-			dynamic(257, 1, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zero(w); w.bits(0, 1) }),
+			dynamic(257, 1, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zero(w); w.bits(0, 1) }), true,
 		},
 		{
 			"unused code",
-			dynamic(257, 1, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zero(w); w.bits(1, 1) }),
+			dynamic(257, 1, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zero(w); w.bits(1, 1) }), false,
 		},
 		{
 			"no end",
-			dynamic(257, 1, order, func(w *bitWriter) { one(w); zeros(w, 138); zeros(w, 118); zero(w); w.bits(0, 1) }),
+			dynamic(257, 1, order, func(w *bitWriter) { one(w); zeros(w, 138); zeros(w, 118); zero(w); w.bits(0, 1) }), false,
 		},
 		{
 			"most codes",
-			dynamic(286, 30, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zeros(w, 59); w.bits(0, 1) }),
+			dynamic(286, 30, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zeros(w, 59); w.bits(0, 1) }), true,
 		},
 		{
 			"too many literals",
-			dynamic(287, 1, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zeros(w, 31); w.bits(0, 1) }),
+			dynamic(287, 1, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zeros(w, 31); w.bits(0, 1) }), false,
 		},
 		{
 			"too many distances",
-			dynamic(257, 31, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zeros(w, 31); w.bits(0, 1) }),
+			dynamic(257, 31, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zeros(w, 31); w.bits(0, 1) }), false,
 		},
 		{
 			"too many lengths",
-			dynamic(257, 1, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zeros(w, 11) }),
+			dynamic(257, 1, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zeros(w, 11) }), false,
 		},
 		{
 			"three codes of one bit",
@@ -246,16 +248,19 @@ func TestInflateMalformed(t *testing.T) {
 				one(w)
 				one(w)
 				zero(w)
-			}),
+			}), false,
 		},
-		{"no codes for the lengths", dynamic(257, 1, make([]int, 4), func(*bitWriter) {})},
-		{"too many codes for the lengths", dynamic(257, 1, []int{1, 1, 1, 0}, func(*bitWriter) {})},
-		{"missing codes for the lengths", dynamic(257, 1, []int{2, 2, 2, 0}, func(*bitWriter) {})},
-		{"repeat without a length", dynamic(257, 1, []int{1, 0, 1, 0}, func(w *bitWriter) { w.code(0, 1); w.bits(0, 2) })},
+		{"no codes for the lengths", dynamic(257, 1, make([]int, 4), func(*bitWriter) {}), false},
+		{"too many codes for the lengths", dynamic(257, 1, []int{1, 1, 1, 0}, func(*bitWriter) {}), false},
+		{"missing codes for the lengths", dynamic(257, 1, []int{2, 2, 2, 0}, func(*bitWriter) {}), false},
+		{"repeat without a length", dynamic(257, 1, []int{1, 0, 1, 0}, func(w *bitWriter) { w.code(0, 1); w.bits(0, 2) }), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			if _, err := standard(tt.in); (err == nil) != tt.valid {
+				t.Errorf("standard library: err = %v, want valid %t", err, tt.valid)
+			}
 			checkInflate(t, tt.in)
 		})
 	}

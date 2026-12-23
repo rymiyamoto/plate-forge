@@ -431,6 +431,11 @@ func TestTraceToned(t *testing.T) {
 		{"steps below the limit", shadeBy(size, size, func(x, _ int) int { return 100 + x%2*31 }), true},
 		{"steps at the limit", shadeBy(size, size, func(x, _ int) int { return 100 + x%2*32 }), false},
 		{"steps down the rows", shadeBy(size, size, func(_, y int) int { return 100 + y%2*32 }), false},
+		// 左右か上下の隣の片方だけが違う
+		{"two flat columns", shadeBy(size, size, func(x, _ int) int { return 100 + max(x%3-1, 0)*50 }), false},
+		{"three flat columns", shadeBy(size, size, func(x, _ int) int { return 100 + max(x%4-2, 0)*50 }), true},
+		{"two flat rows", shadeBy(size, size, func(_, y int) int { return 100 + max(y%3-1, 0)*50 }), false},
+		{"three flat rows", shadeBy(size, size, func(_, y int) int { return 100 + max(y%4-2, 0)*50 }), true},
 		{"small tone on white", shadeBy(size, size, func(x, y int) int {
 			if x < 5 && y < 5 {
 				return 150

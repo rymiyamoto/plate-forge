@@ -267,6 +267,33 @@ func TestOpenFormats(t *testing.T) {
 	}
 }
 
+// 縞の並びが 2 度めに回る大きさまで
+func TestDecodeInterlaced(t *testing.T) {
+	t.Parallel()
+	for _, size := range []uint32{2, 3, 4, 8, 9, 17} {
+		var rows []byte
+		for _, p := range [][4]uint32{ // 仕様の、始まりの x と y、x と y の間隔
+			{0, 0, 8, 8}, {4, 0, 8, 8}, {0, 4, 4, 8}, {2, 0, 4, 4}, {0, 2, 2, 4}, {1, 0, 2, 2}, {0, 1, 1, 2},
+		} {
+			for y := p[1]; y < size && p[0] < size; y += p[3] {
+				rows = append(rows, 0)
+				for x := p[0]; x < size; x += p[2] {
+					rows = append(rows, byte((y*size+x)&0xff))
+				}
+			}
+		}
+		img, err := decode(file(size, size, 8, 0, 1, "", rows...))
+		if err != nil {
+			t.Fatalf("size %d: %v", size, err)
+		}
+		for i, v := range img.Luma {
+			if int(v) != i&0xff {
+				t.Fatalf("size %d: pixel %d = %d", size, i, v)
+			}
+		}
+	}
+}
+
 type canvas interface {
 	image.Image
 	Set(x, y int, c color.Color)
