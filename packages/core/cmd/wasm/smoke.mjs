@@ -34,15 +34,58 @@ function check(name, fn) {
   }
 }
 
-function expectParts(r, wantWarnings, wantFirstVertex) {
+// 閉じたメッシュの範囲と体積。どの辺も、逆向きの辺が同じ数だけあれば閉じている
+function measure(positions) {
+  const vertices = [];
+  for (let i = 0; i < positions.length; i += 3) {
+    vertices.push(Array.from(positions.slice(i, i + 3)));
+  }
+  const edges = new Map();
+  let volume = 0;
+  for (let i = 0; i < vertices.length; i += 3) {
+    const [a, b, c] = vertices.slice(i, i + 3);
+    for (const [from, to] of [[a, b], [b, c], [c, a]]) {
+      const [key, step] = `${from}` < `${to}` ? [`${from} ${to}`, 1] : [`${to} ${from}`, -1];
+      edges.set(key, (edges.get(key) ?? 0) + step);
+    }
+    volume +=
+      (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+  }
+  const axes = [0, 1, 2].map((k) => vertices.map((v) => v[k]));
+  return {
+    closed: [...edges.values()].every((n) => n === 0),
+    min: axes.map((v) => v.reduce((x, y) => Math.min(x, y))),
+    max: axes.map((v) => v.reduce((x, y) => Math.max(x, y))),
+    volume,
+  };
+}
+
+// minTriangles は、点の多い形が粗くならずに通ったことを見るため
+function expectLogo(part, { min, max, volume, tolerance = 1e-5, minTriangles = 0 }) {
+  assert.equal(part.name, "logo");
+  assert.equal(part.filament, 2);
+  assert.ok(part.positions instanceof Float32Array);
+  assert.equal(part.positions.length % 9, 0);
+  assert.ok(part.positions.length / 9 >= minTriangles, `三角形が ${part.positions.length / 9} 枚しかない`);
+  const got = measure(part.positions);
+  assert.ok(got.closed, "メッシュが閉じていない");
+  assert.deepEqual([got.min, got.max], [min.map(Math.fround), max.map(Math.fround)]);
+  assert.ok(Math.abs(got.volume - volume) < volume * tolerance, `体積が ${got.volume}（期待は ${volume}）`);
+}
+
+// logo を渡さなければ、土台だけのはず
+function expectParts(r, wantWarnings, wantFirstVertex, logo) {
   assert.equal(r.error, undefined, `error: ${r.error}`);
-  assert.equal(r.parts.length, 1);
+  assert.equal(r.parts.length, logo ? 2 : 1);
   assert.equal(r.parts[0].name, "base");
   assert.equal(r.parts[0].filament, 1);
   assert.ok(r.parts[0].positions instanceof Float32Array);
   assert.equal(r.parts[0].positions.length, 12 * 9);
   assert.deepEqual(Array.from(r.parts[0].positions.slice(0, 3)), wantFirstVertex);
   assert.deepEqual(Array.from(r.warnings), wantWarnings);
+  if (logo) {
+    expectLogo(r.parts[1], logo);
+  }
 }
 
 function expectError(r, pattern) {
@@ -60,6 +103,15 @@ const transferred = () => {
   structuredClone(svg, { transfer: [svg.buffer] });
   return svg;
 };
+const svgOf = (body) => new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${body}</svg>`);
+const square = '<rect x="10" y="10" width="20" height="20"/>';
+// 既定のプレートは 170×100×2.6 mm、盛り上げは 1.6 mm。余白は四方に 10 mm なので、正方形は 1 辺 80 mm になる
+const squareLogo = { min: [-40, -40, 2.6], max: [40, 40, 4.2], volume: 80 * 80 * 1.6 };
+// 1 辺 100 の四角に、半径 2 の丸い穴を 20×20 個あける
+const holes = Array.from(
+  { length: 400 },
+  (_, i) => `M${(i % 20) * 5 + 0.5} ${Math.floor(i / 20) * 5 + 2.5}a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z`,
+);
 const okCases = [
   { name: "既定値", args: ["{}"], warnings: [], first: [-85, -50, 0] },
   { name: "一部の項目だけ", args: ['{"widthMm":120}'], warnings: [], first: [-60, -50, 0] },
@@ -67,15 +119,64 @@ const okCases = [
   { name: "幅が中ほど", args: ['{"widthMm":500}'], warnings: ["exceeds_bed"], first: [-250, -50, 0] },
   { name: "幅が最大", args: ['{"widthMm":1000}'], warnings: ["exceeds_bed"], first: [-500, -50, 0] },
   { name: "警告", args: ['{"widthMm":200,"baseMm":2}'], warnings: ["exceeds_bed", "base_too_thin"], first: [-100, -50, 0] },
-  { name: "svg に Uint8Array", args: ["{}", new Uint8Array([60, 115])], warnings: ["svg_not_supported"], first: [-85, -50, 0] },
-  { name: "svg に 1 バイトの Uint8Array", args: ["{}", new Uint8Array([60])], warnings: ["svg_not_supported"], first: [-85, -50, 0] },
   { name: "svg に null", args: ["{}", null], warnings: [], first: [-85, -50, 0] },
   { name: "svg に長さ 0 の Uint8Array", args: ["{}", new Uint8Array(0)], warnings: [], first: [-85, -50, 0] },
   { name: "svg に送り出し済みの Uint8Array", args: ["{}", transferred()], warnings: [], first: [-85, -50, 0] },
   { name: "svg に undefined", args: ["{}", undefined], warnings: [], first: [-85, -50, 0] },
+  { name: "塗りの四角", args: ["{}", svgOf(square)], warnings: [], first: [-85, -50, 0], logo: squareLogo },
+  {
+    name: "幅いっぱいになる横長の四角",
+    args: ["{}", svgOf('<rect width="100" height="10"/>')],
+    warnings: [],
+    first: [-85, -50, 0],
+    logo: { min: [-75, -7.5, 2.6], max: [75, 7.5, 4.2], volume: 150 * 15 * 1.6 },
+  },
+  {
+    name: "穴あき",
+    args: ["{}", svgOf('<path fill-rule="evenodd" d="M0 0H80V80H0ZM20 20H60V60H20Z"/>')],
+    warnings: [],
+    first: [-85, -50, 0],
+    logo: { ...squareLogo, volume: (80 * 80 - 40 * 40) * 1.6 },
+  },
+  {
+    name: "丸い穴が 400 個",
+    args: ["{}", svgOf(`<path fill-rule="evenodd" d="M0 0H100V100H0Z${holes.join("")}"/>`)],
+    warnings: [],
+    first: [-85, -50, 0],
+    // 円は折れ線になるので、体積は少しずれる
+    logo: { ...squareLogo, volume: (80 * 80 - 400 * Math.PI * 1.6 ** 2) * 1.6, tolerance: 0.005, minTriangles: 20_000 },
+  },
+  {
+    name: "viewBox からはみ出した分は切り取る",
+    args: ["{}", svgOf('<rect x="50" y="0" width="500" height="50"/>')],
+    warnings: [],
+    first: [-85, -50, 0],
+    logo: squareLogo,
+  },
+  {
+    name: "読めないものがある SVG",
+    args: ['{"widthMm":200}', svgOf(`${square}<text>a</text>`)],
+    warnings: ["exceeds_bed", "svg_text"],
+    first: [-100, -50, 0],
+    logo: squareLogo,
+  },
+  { name: "盛り上げが 0", args: ['{"raiseMm":0}', svgOf(square)], warnings: [], first: [-85, -50, 0] },
+  { name: "図形のない SVG", args: ["{}", svgOf("")], warnings: ["svg_no_shapes"], first: [-85, -50, 0] },
+  {
+    name: "文字だけの SVG",
+    args: ["{}", svgOf("<text>a</text>")],
+    warnings: ["svg_text", "svg_no_shapes"],
+    first: [-85, -50, 0],
+  },
+  {
+    name: "図形が viewBox の外にしかない SVG",
+    args: ["{}", svgOf('<rect x="100" width="20" height="20"/>')],
+    warnings: ["svg_no_shapes"],
+    first: [-85, -50, 0],
+  },
 ];
-for (const { name, args, warnings, first } of okCases) {
-  check(name, () => expectParts(pf.generate(...args), warnings, first.map(Math.fround)));
+for (const { name, args, warnings, first, logo } of okCases) {
+  check(name, () => expectParts(pf.generate(...args), warnings, first.map(Math.fround), logo));
 }
 
 check("positions は WASM のメモリのビューではない", () => {
@@ -114,6 +215,9 @@ const errorCases = [
   { name: "float64 にも入らない値", args: ['{"widthMm":1e400}'], pattern: /invalid params/ },
   { name: "小さすぎる値", args: ['{"widthMm":1e-50}'], pattern: /^generate: invalid params: widthMm must be between/ },
   { name: "svg に文字列", args: ["{}", "<svg/>"], pattern: /must be a Uint8Array/ },
+  { name: "svg に 1 バイトの Uint8Array", args: ["{}", new Uint8Array([60])], pattern: /^generate: invalid svg: / },
+  { name: "閉じていない SVG", args: ["{}", new TextEncoder().encode("<svg>")], pattern: /^generate: invalid svg: / },
+  { name: "SVG でない XML", args: ["{}", new TextEncoder().encode("<html/>")], pattern: /^generate: invalid svg: / },
   { name: "svg に配列", args: ["{}", [60, 115]], pattern: /must be a Uint8Array/ },
 ];
 for (const { name, args, pattern } of errorCases) {
