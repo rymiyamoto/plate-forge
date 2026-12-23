@@ -21,22 +21,6 @@ func (p GridPoint) compare(q GridPoint) int {
 	return cmp.Or(cmp.Compare(p.X, q.X), cmp.Compare(p.Y, q.Y))
 }
 
-// 軸に沿った四角
-type box struct{ lo, hi GridPoint }
-
-func (b box) add(p GridPoint) box {
-	return box{
-		lo: GridPoint{X: min(b.lo.X, p.X), Y: min(b.lo.Y, p.Y)},
-		hi: GridPoint{X: max(b.hi.X, p.X), Y: max(b.hi.Y, p.Y)},
-	}
-}
-
-func (b box) size() GridPoint { return b.hi.sub(b.lo) }
-
-func (b box) apart(c box) bool {
-	return b.hi.X < c.lo.X || c.hi.X < b.lo.X || b.hi.Y < c.lo.Y || c.hi.Y < b.lo.Y
-}
-
 // 内側がひと続きの領域。外周は反時計回り、穴は時計回りで、どちらも内側を左に見て進む。
 // 辺は頂点でだけ触れ合う。外周に点で触れる穴は外周の輪に、点で触れ合う穴どうしは 1 つの輪にまとまるので、
 // 1 つの輪が同じ点を 2 度通ることがある

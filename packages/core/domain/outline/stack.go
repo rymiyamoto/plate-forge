@@ -4,46 +4,20 @@ import "slices"
 
 // 続けて描いた、切り抜くかどうかが同じ塗り。その中では描く順によらず和になる
 type layer struct {
-	parts  []part
+	segs []segment
+	// 別の層の辺に寄せる近さ。単位は目盛り。直線だけなら 0
+	reach  float64
 	cutout bool
 }
 
-// 1 つの図形の塗り
-type part struct {
-	segs []segment
-	box  box
-}
-
-// 線分の数
-func count(layers []layer) int {
-	n := 0
-	for _, l := range layers {
-		for _, p := range l.parts {
-			n += len(p.segs)
-		}
-	}
-	return n
-}
-
-func (l layer) segs() []segment {
-	out := make([]segment, 0, count([]layer{l}))
-	for _, p := range l.parts {
-		out = append(out, p.segs...)
-	}
-	return out
-}
-
-func (l layer) each(change func(part) []segment) layer {
-	out := layer{parts: make([]part, len(l.parts)), cutout: l.cutout}
-	for i, p := range l.parts {
-		out.parts[i] = part{segs: change(p), box: p.box}
-	}
-	return out
-}
-
 func appendLayer(layers []layer, l layer) []layer {
+	// 面積のない塗りは、切り抜く相手にも数えない
+	if len(l.segs) == 0 {
+		return layers
+	}
 	if last := len(layers) - 1; last >= 0 && layers[last].cutout == l.cutout {
-		layers[last].parts = append(layers[last].parts, l.parts...)
+		layers[last].segs = append(layers[last].segs, l.segs...)
+		layers[last].reach = max(layers[last].reach, l.reach)
 		return layers
 	}
 	return append(layers, l)
@@ -56,8 +30,8 @@ const (
 	states
 )
 
-// layers を下から順に重ね、いちばん上が切り抜く塗りでないところを返す。limit は settle と同じ
-func stack(layers []layer, on plate, limit float64) (Region, error) {
+// layers を下から順に重ね、いちばん上が切り抜く塗りでないところを返す
+func stack(layers []layer) (Region, error) {
 	// いちばん下の切り抜く塗りには、切り抜く相手がない
 	if len(layers) > 1 && layers[0].cutout {
 		layers = layers[1:]
@@ -66,18 +40,10 @@ func stack(layers []layer, on plate, limit float64) (Region, error) {
 	case 0:
 		return nil, nil
 	case 1:
-		return overlay(layers[0].segs(), NonZero.label)
+		return overlay(layers[0].segs, NonZero.label)
 	default:
 	}
-	// 直線だけの絵
-	if limit == 0 {
-		return pile(layers)
-	}
-	return settle(layers, on, limit)
-}
-
-func pile(layers []layer) (Region, error) {
-	painted, err := paint(layers)
+	painted, err := paint(join(layers))
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +82,7 @@ func (l layer) mark() ([]segment, error) {
 	if l.cutout {
 		state = cut
 	}
-	return relabel(l.segs(), func(winding int) int { return NonZero.label(winding) * state })
+	return relabel(l.segs, func(winding int) int { return NonZero.label(winding) * state })
 }
 
 func halve(painted [][]segment) ([][]segment, error) {
