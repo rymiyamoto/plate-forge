@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +19,12 @@ const (
 		"bin/wasm_exec-std.js bin/core-std.wasm"
 	allocLines = "\n\t// Acquire a range of free blocks.\n"
 	freeLines  = "\t\t\tblock--\n\t\t\tblock.free()\n"
+	// allocLines + freeLines を差し替えたもの
+	editedGC = "\n\tstressBlocks += neededBlocks\n\tif stressBlocks > 512 {\n\t\tstressBlocks = 0\n\t\trunGC()\n\t}\n" +
+		"\t// Acquire a range of free blocks.\n" +
+		"\t\t\tblock--\n\t\t\tif block.state() != blockStateFree {\n\t\t\t\t*(*[4]uint32)(block.pointer()) = " +
+		"[4]uint32{0x01010101, 0x01010101, 0x01010101, 0x01010101}\n\t\t\t}\n\t\t\tblock.free()\n" +
+		"\nvar stressBlocks uintptr\n\n//export gcRuns\nfunc gcRuns() uint32 { return gcNumGC }\n"
 )
 
 // 通った手順を並べ、止まる手順があれば最後に足す
@@ -39,7 +47,8 @@ func TestBuildGC(t *testing.T) {
 		"GC の実装だけを差し替えた TinyGo を組み立てる（bin/tinygo-gc）",
 		"TinyGo でビルドする（bin/core-gc.wasm）", "wasm_exec.js を写す（bin/wasm_exec-gc.js）",
 	}
-	const changed = "TinyGo の src/runtime/gc_blocks.go が変わっていて書き換えられない。"
+	const changed = "TinyGo の src/runtime/gc_blocks.go が変わっていて書き換えられない。" +
+		"tools/cmd/wasmtool/gc.go の editGC を今の版に合わせる: "
 	tests := []struct {
 		name string
 		// 空なら gc_blocks.go を置かない
@@ -49,6 +58,9 @@ func TestBuildGC(t *testing.T) {
 		passed   int
 		wantErr  string
 		buildErr error
+		// 権限を locked にするディレクトリ
+		lockedDir string
+		locked    os.FileMode
 	}{
 		{name: "前に組み立てたものを消して作る", source: allocLines + freeLines, passed: len(stages)},
 		{name: "置き場所がリンク", source: allocLines + freeLines, tree: map[string]string{"bin/tinygo-gc": "link:../tg"},
@@ -57,13 +69,17 @@ func TestBuildGC(t *testing.T) {
 		{name: "確保のところが無い", source: freeLines, passed: 2, wantErr: changed},
 		{name: "解放のところが無い", source: allocLines, passed: 2, wantErr: changed},
 		{name: "解放のところが 2 つ", source: allocLines + freeLines + freeLines, passed: 2, wantErr: changed},
+		{name: "前に組み立てたものを消せない", source: allocLines + freeLines, passed: 2, lockedDir: "bin", locked: 0o500,
+			wantErr: "組み立てた TinyGo を消せない: "},
+		{name: "TinyGo に読めないところがある", source: allocLines + freeLines, passed: 2, lockedDir: "tg/lib",
+			wantErr: "TinyGo を組み立てられない: "},
 		{name: "ビルドが落ちる", source: allocLines + freeLines, passed: 3, wantErr: "exit status 1", buildErr: commandtest.ErrExit},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			root := repotest.NewRoot(t)
-			writeTree(t, root, map[string]string{"tg/targets/wasm_exec.js": "js", "tg/src/runtime/a.go": "a"})
+			writeTree(t, root, map[string]string{"tg/targets/wasm_exec.js": "js", "tg/src/runtime/a.go": "a", "tg/lib": "dir"})
 			if tt.source != "" {
 				writeTree(t, root, map[string]string{"tg/src/runtime/gc_blocks.go": tt.source})
 			}
@@ -72,9 +88,14 @@ func TestBuildGC(t *testing.T) {
 			}
 			writeTree(t, root, tt.tree)
 			before := toolchain(t, root)
+			unlock := func() {}
+			if tt.lockedDir != "" {
+				unlock = lock(t, filepath.Join(root, tt.lockedDir), tt.locked)
+			}
 			got := runIn(t, root, []string{"build-gc"}, map[string]reply{
 				tinygoEnv: {Out: root + "/tg\n"}, gcBuild: {Err: tt.buildErr},
 			})
+			unlock()
 			wantCode, failed, last := 0, "", "OK bin に core-gc.wasm と wasm_exec-gc.js を作った\n"
 			if tt.wantErr != "" {
 				wantCode, failed, last = 1, stages[tt.passed], ""
@@ -87,17 +108,30 @@ func TestBuildGC(t *testing.T) {
 			if tt.wantErr != "" {
 				return
 			}
-			edited, err := editGC(tt.source)
-			if err != nil || strings.Count(edited, "runGC()") != 1 || strings.Count(edited, "0x01010101") != 4 {
-				t.Errorf("editGC() = %q, %v", edited, err)
-			}
 			checkList(t, "成果物", outputs(t, root), []string{
-				"bin/", "bin/tinygo-gc/", "bin/tinygo-gc/src/", "bin/tinygo-gc/src/runtime/", "bin/tinygo-gc/src/runtime/a.go@",
-				"bin/tinygo-gc/src/runtime/gc_blocks.go=" + edited, "bin/tinygo-gc/targets/",
+				"bin/", "bin/tinygo-gc/", "bin/tinygo-gc/lib/", "bin/tinygo-gc/src/",
+				"bin/tinygo-gc/src/runtime/", "bin/tinygo-gc/src/runtime/a.go@",
+				"bin/tinygo-gc/src/runtime/gc_blocks.go=" + editedGC, "bin/tinygo-gc/targets/",
 				"bin/tinygo-gc/targets/wasm_exec.js@", "bin/wasm_exec-gc.js=js",
 			})
 		})
 	}
+}
+
+// 戻す関数を返す。戻さないと一時の場所を消せない
+func lock(t *testing.T, dir string, mode os.FileMode) func() {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root には権限が効かない")
+	}
+	chmod := func(m os.FileMode) {
+		if err := os.Chmod(dir, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	chmod(mode)
+
+	return func() { chmod(0o700) }
 }
 
 func toolchain(t *testing.T, root string) []string {
