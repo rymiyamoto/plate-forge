@@ -32,6 +32,8 @@ class FakeWorker {
 const params = (widthMm: number | string): PlateParams =>
   ({ widthMm, heightMm: 100, baseMm: 2.6, raiseMm: 1.6 }) as PlateParams;
 const result = { parts: [], warnings: ["exceeds_bed"] };
+// 作り直さない大きさ
+const memoryBytes = 32 * 1024 * 1024;
 const workers = () => FakeWorker.instances;
 
 function must<T>(v: T | undefined, what: string): T {
@@ -57,9 +59,9 @@ function failThenFatal() {
   const s = setup();
   last().emit({ kind: "ready", version: "v" });
   s.core.generate(params(200));
-  last().emit({ kind: "result", id: lastSent().id, result });
+  last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
   s.core.generate(params(""));
-  last().emit({ kind: "input-error", id: lastSent().id, message: "bad" });
+  last().emit({ kind: "input-error", id: lastSent().id, message: "bad", memoryBytes });
   last().onerror?.({ message: "boom", preventDefault() {} });
   return s.core;
 }
@@ -79,6 +81,7 @@ const inputError = () =>
     kind: "input-error",
     id: lastSent().id,
     message: "generate: invalid params: widthMm is out of range",
+    memoryBytes,
   });
 const panicThenReady = () => {
   last().emit({ kind: "panic", id: lastSent().id, message: "x" });
@@ -92,6 +95,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -107,7 +111,7 @@ describe("要求の送り方", () => {
     core.generate(params(3));
     expect(last().posted).toHaveLength(1);
     last().emit({ kind: "started", id: lastSent().id });
-    last().emit({ kind: "result", id: lastSent().id, result });
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toStrictEqual([1, 3]);
     expect(core.busy.value).toBe(true);
   });
@@ -125,8 +129,8 @@ describe("要求の送り方", () => {
     const id = lastSent().id + offset;
     const msgs: Record<typeof kind, WorkerResponse> = {
       started: { kind: "started", id },
-      result: { kind: "result", id, result },
-      "input-error": { kind: "input-error", id, message: "入力エラー" },
+      result: { kind: "result", id, result, memoryBytes },
+      "input-error": { kind: "input-error", id, message: "入力エラー", memoryBytes },
       panic: { kind: "panic", id, message: "panic" },
     };
     last().emit(msgs[kind]);
@@ -149,8 +153,8 @@ describe("要求の送り方", () => {
       const id = -1;
       const msgs: Record<typeof kind, WorkerResponse> = {
         started: { kind: "started", id },
-        result: { kind: "result", id, result },
-        "input-error": { kind: "input-error", id, message: "入力エラー" },
+        result: { kind: "result", id, result, memoryBytes },
+        "input-error": { kind: "input-error", id, message: "入力エラー", memoryBytes },
         panic: { kind: "panic", id, message: "要求を読めない" },
       };
       last().emit(msgs[kind]);
@@ -186,9 +190,9 @@ describe("入力エラー", () => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(200));
-    last().emit({ kind: "result", id: lastSent().id, result });
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     core.generate(params(""));
-    last().emit({ kind: "input-error", id: lastSent().id, message: "bad" });
+    last().emit({ kind: "input-error", id: lastSent().id, message: "bad", memoryBytes });
     expect(core.error.value).toBe("bad");
     expect(core.stale.value).toBe(true);
     expect(workers()).toHaveLength(1);
@@ -196,7 +200,7 @@ describe("入力エラー", () => {
     core.generate(params(120));
     expect(core.stale.value).toBe(false);
     expect(core.error.value).toBe("bad");
-    last().emit({ kind: "result", id: lastSent().id, result });
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     expect(core.error.value).toBeUndefined();
   });
 });
@@ -443,7 +447,7 @@ describe("fatal のあいだの表示", () => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(200));
-    last().emit({ kind: "result", id: lastSent().id, result });
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     last().onerror?.({ message: "boom", preventDefault() {} });
     expect(core.fatal.value).toBeDefined();
     expect(core.stale.value).toBe(false);
@@ -456,7 +460,7 @@ describe("済んだタイマー", () => {
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(1));
     last().emit({ kind: "started", id: lastSent().id });
-    last().emit({ kind: "result", id: lastSent().id, result });
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     vi.advanceTimersByTime(60_000);
     expect(core.fatal.value).toBeUndefined();
     expect(core.error.value).toBeUndefined();
@@ -612,7 +616,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     last().emit({ kind: "ready", version: "v" });
     expect(last().posted).toHaveLength(1);
     expect(core.retrying.value).toBe(true);
-    last().emit({ kind: "result", id: lastSent().id, result });
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     expect(core.retrying.value).toBe(false);
   });
 
@@ -651,6 +655,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
       kind: "input-error",
       id: lastSent().id,
       message: "generate: invalid params: widthMm is out of range",
+      memoryBytes,
     });
     expect(core.retrying.value).toBe(false);
     expect(core.error.value).toContain("out of range");
@@ -676,7 +681,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     last().emit({ kind: "panic", id: lastSent().id, message: "x" });
     last().emit({ kind: "ready", version: "v" });
     core.retry();
-    last().emit({ kind: "result", id: lastSent().id, result });
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     expect(core.error.value).toBeUndefined();
     expect(core.retryable.value).toBe(false);
   });
@@ -731,6 +736,175 @@ describe("panic やタイムアウトのあとの再試行", () => {
   });
 });
 
+const sent = () => last().posted.map((m) => [JSON.parse(m.paramsJSON).widthMm, m.svg]);
+
+function ready() {
+  const s = setup();
+  last().emit({ kind: "ready", version: "v" });
+  return s.core;
+}
+
+describe("SVG を含む入力", () => {
+  const svgA = new Uint8Array([1]);
+  // 中身が同じでも、選び直したファイルは別の入力
+  const svgA2 = new Uint8Array([1]);
+
+  it("渡した配列をそのまま送り、転送しない", () => {
+    const post = vi.spyOn(FakeWorker.prototype, "postMessage");
+    const core = ready();
+    core.generate(params(1), svgA);
+    expect(lastSent().svg).toBe(svgA);
+    // 2 つ目の引数（transfer）を渡すと、元の配列が空になる
+    expect(post.mock.lastCall).toHaveLength(1);
+  });
+
+  it.each([
+    { name: "SVG を足した", from: undefined, to: svgA, width: 1, same: false },
+    { name: "SVG を外した", from: svgA, to: undefined, width: 1, same: false },
+    { name: "SVG を選び直した", from: svgA, to: svgA2, width: 1, same: false },
+    { name: "寸法だけ変えた", from: svgA, to: svgA, width: 2, same: false },
+    { name: "何も変えない", from: svgA, to: svgA, width: 1, same: true },
+  ])("落ちたあと、作り直しの ready の前に$name なら、同じ入力とみなすのは $same", (c) => {
+    const core = ready();
+    core.generate(params(1), c.from);
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    expect(core.retryable.value).toBe(true);
+    core.generate(params(c.width), c.to);
+    expect(core.stale.value).toBe(c.same);
+    expect(core.retryable.value).toBe(c.same);
+    last().emit({ kind: "ready", version: "v" });
+    expect(sent()).toStrictEqual(c.same ? [] : [[c.width, c.to]]);
+  });
+
+  it("SVG の入力エラーのあと、SVG だけ替えると古い結果の印が消える", () => {
+    const core = ready();
+    core.generate(params(1));
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
+    core.generate(params(1), svgA);
+    inputError();
+    expect(core.stale.value).toBe(true);
+    core.generate(params(1), svgA2);
+    expect(core.stale.value).toBe(false);
+    expect(lastSent().svg).toBe(svgA2);
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
+    expect(core.error.value).toBeUndefined();
+  });
+
+  it("fatal のあいだに SVG だけ替えると古い結果になり、結果の SVG に戻すと消える", () => {
+    const core = ready();
+    core.generate(params(1), svgA);
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
+    last().onmessageerror?.();
+    expect(core.stale.value).toBe(false);
+    core.generate(params(1), svgA2);
+    expect(core.stale.value).toBe(true);
+    core.generate(params(1), svgA);
+    expect(core.stale.value).toBe(false);
+  });
+
+  it("待たせるのは 1 件だけで、SVG ごと新しい要求で上書きする", () => {
+    const core = ready();
+    core.generate(params(1));
+    core.generate(params(1), svgA);
+    core.generate(params(1), svgA2);
+    core.generate(params(2), svgA2);
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
+    expect(sent()).toStrictEqual([
+      [1, undefined],
+      [2, svgA2],
+    ]);
+    expect(lastSent().svg).toBe(svgA2);
+  });
+
+  it("Worker を作り直したあとの再試行でも、同じ SVG を送る", () => {
+    const core = ready();
+    core.generate(params(1), svgA);
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    last().emit({ kind: "ready", version: "v" });
+    expect(last().posted).toHaveLength(0);
+    core.retry();
+    expect(workers()).toHaveLength(2);
+    expect(lastSent().svg).toBe(svgA);
+  });
+});
+
+// times 回だけ投げる
+function failPost(times: number) {
+  const post = vi.spyOn(FakeWorker.prototype, "postMessage");
+  for (let i = 0; i < times; i++) {
+    post.mockImplementationOnce(() => {
+      throw new DOMException("写しを作れません", "DataCloneError");
+    });
+  }
+  return post;
+}
+
+describe("要求を渡すところで投げたとき", () => {
+  const svg = new Uint8Array([1]);
+  const failed =
+    "コアに入力を渡せませんでした: DataCloneError: 写しを作れません。入力を変えるか、再試行してください";
+
+  it("1 回だけなら、作り直してエラーと再試行を出し、再試行で同じ入力を送る", () => {
+    const core = ready();
+    failPost(1);
+    core.generate(params(1), svg);
+    expect(core.busy.value).toBe(false);
+    expect(core.error.value).toBe(failed);
+    expect(core.stale.value).toBe(true);
+    expect(core.retryable.value).toBe(true);
+    expect(workers().map((w) => w.terminated)).toStrictEqual([true, false]);
+    last().emit({ kind: "ready", version: "v" });
+    expect(sent()).toStrictEqual([]);
+
+    core.retry();
+    expect(sent()).toStrictEqual([[1, svg]]);
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
+    expect(core.error.value).toBeUndefined();
+    // 渡せなかった要求の期限が残っていない
+    vi.advanceTimersByTime(60_000);
+    expect(workers()).toHaveLength(2);
+  });
+
+  it("別の入力に変えれば、作り直しのあとで送る", () => {
+    const core = ready();
+    failPost(1);
+    core.generate(params(1), svg);
+    core.generate(params(1));
+    last().emit({ kind: "ready", version: "v" });
+    expect(sent()).toStrictEqual([[1, undefined]]);
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
+    expect(core.error.value).toBeUndefined();
+  });
+
+  it("待たせていた要求で投げても、作り直す", () => {
+    const core = ready();
+    core.generate(params(1));
+    core.generate(params(1), svg);
+    failPost(1);
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
+    expect(core.busy.value).toBe(false);
+    expect(core.error.value).toBe(failed);
+    expect(core.retryable.value).toBe(true);
+  });
+
+  it("投げ続けても、作り直すのは操作 1 回につき 1 回だけ", () => {
+    const core = ready();
+    const post = failPost(100);
+    core.generate(params(1), svg);
+    for (const count of [2, 3, 4]) {
+      last().emit({ kind: "ready", version: "v" });
+      vi.advanceTimersByTime(60_000);
+      expect(workers()).toHaveLength(count);
+      expect(post).toHaveBeenCalledTimes(count - 1);
+      expect(core.busy.value).toBe(false);
+      expect(core.retrying.value).toBe(false);
+      expect(core.error.value).toBe(failed);
+      expect(core.retryable.value).toBe(true);
+      core.retry();
+    }
+  });
+});
+
 describe("送る要求と捨てる応答", () => {
   it("Worker は core.worker.ts から作り、generate の要求を送る", () => {
     const { core } = setup();
@@ -752,7 +926,11 @@ describe("送る要求と捨てる応答", () => {
       core.generate(params(1));
       expect(core.busy.value).toBe(true);
       const { id } = lastSent();
-      last().emit(kind === "result" ? { kind, id, result } : { kind, id, message: "入力エラー" });
+      last().emit(
+        kind === "result"
+          ? { kind, id, result, memoryBytes }
+          : { kind, id, message: "入力エラー", memoryBytes },
+      );
       expect(core.busy.value).toBe(false);
     },
   );
@@ -762,7 +940,7 @@ describe("送る要求と捨てる応答", () => {
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(1));
     core.generate(params(2));
-    last().emit({ kind: "input-error", id: lastSent().id, message: "入力エラー" });
+    last().emit({ kind: "input-error", id: lastSent().id, message: "入力エラー", memoryBytes });
     expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toStrictEqual([1, 2]);
   });
 
@@ -774,11 +952,11 @@ describe("送る要求と捨てる応答", () => {
       last().emit({ kind: "ready", version: "v" });
       core.generate(params(1));
       const { id } = lastSent();
-      last().emit({ kind: "result", id, result });
+      last().emit({ kind: "result", id, result, memoryBytes });
       last().emit(
         kind === "result"
-          ? { kind, id, result: { parts: [], warnings: [] } }
-          : { kind, id, message: "入力エラー" },
+          ? { kind, id, result: { parts: [], warnings: [] }, memoryBytes }
+          : { kind, id, message: "入力エラー", memoryBytes },
       );
       expect(workers()).toHaveLength(1);
       expect(core.fatal.value).toBeUndefined();
@@ -791,10 +969,211 @@ describe("送る要求と捨てる応答", () => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(1));
-    last().emit({ kind: "result", id: lastSent().id, result });
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     core.retry();
     expect(core.retrying.value).toBe(false);
     expect(last().posted).toHaveLength(1);
     expect(workers()).toHaveLength(1);
+  });
+});
+
+const widths = () => sent().map(([widthMm]) => widthMm);
+
+describe("メモリを空けるための作り直し", () => {
+  const limit = 512 * 1024 * 1024;
+
+  // 横 1 mm の要求を memoryBytes が over の応答で終え、作り直しを始める。waiting は終わる前から待たせておく入力
+  function recycle(over: number, { kind = "result", waiting }: RecycleOptions = {}) {
+    const s = setup();
+    last().emit({ kind: "ready", version: "v" });
+    s.core.generate(params(1));
+    const { id } = lastSent();
+    last().emit({ kind: "started", id });
+    if (waiting !== undefined) {
+      s.core.generate(params(waiting));
+    }
+    last().emit(
+      kind === "result"
+        ? { kind, id, result, memoryBytes: over }
+        : { kind, id, message: "入力エラー", memoryBytes: over },
+    );
+    return s;
+  }
+
+  interface RecycleOptions {
+    kind?: "result" | "input-error";
+    waiting?: number;
+  }
+
+  it.each(
+    (["result", "input-error"] as const).flatMap((kind) =>
+      [undefined, 2].flatMap((waiting) => [
+        { kind, waiting, bytes: 0, recycled: false },
+        { kind, waiting, bytes: limit / 2, recycled: false },
+        { kind, waiting, bytes: limit - 1, recycled: false },
+        { kind, waiting, bytes: limit, recycled: false },
+        { kind, waiting, bytes: limit + 1, recycled: true },
+        { kind, waiting, bytes: limit * 2, recycled: true },
+      ]),
+    ),
+  )(
+    "$kind のメモリが $bytes バイトで、待ちが $waiting なら、作り直すのは $recycled",
+    ({ kind, waiting, bytes, recycled }) => {
+      const { core } = recycle(bytes, { kind, waiting });
+      expect(workers().map((w) => w.terminated)).toStrictEqual(recycled ? [true, false] : [false]);
+      expect(core.result.value).toBe(kind === "result" ? result : undefined);
+      expect(core.error.value).toBe(kind === "result" ? undefined : "入力エラー");
+      expect(core.fatal.value).toBeUndefined();
+      expect(core.retryable.value).toBe(false);
+      expect(core.version.value).toBe("v");
+      expect(core.busy.value).toBe(waiting !== undefined);
+
+      // 作り直していなければ、待ちはもう送ってある
+      const next = waiting === undefined ? [] : [waiting];
+      expect(widths()).toStrictEqual(recycled ? [] : [1, ...next]);
+      last().emit({ kind: "ready", version: "v" });
+      expect(widths()).toStrictEqual(recycled ? next : [1, ...next]);
+      expect(core.busy.value).toBe(waiting !== undefined);
+    },
+  );
+
+  // 作り直しの原因になった入力（横 1 mm）も、落ちた入力ではないので送る
+  it.each([
+    { name: "変えない", waiting: undefined, next: [], want: [] },
+    { name: "1 回変える", waiting: undefined, next: [2], want: [2] },
+    { name: "続けて変える", waiting: undefined, next: [2, 3, 4], want: [4] },
+    { name: "待ちを上書きする", waiting: 2, next: [3], want: [3] },
+    { name: "同じ入力をもう一度送る", waiting: undefined, next: [1], want: [1] },
+  ])("作り直し中に入力を$nameと、準備ができたら $want を送る", ({ waiting, next, want }) => {
+    const { core } = recycle(limit + 1, { waiting });
+    for (const w of next) {
+      core.generate(params(w));
+      expect(core.busy.value).toBe(true);
+    }
+    expect(widths()).toStrictEqual([]);
+    expect(core.stale.value).toBe(false);
+    last().emit({ kind: "ready", version: "v" });
+    expect(widths()).toStrictEqual(want);
+    expect(core.busy.value).toBe(want.length > 0);
+
+    for (const { id } of last().posted) {
+      last().emit({ kind: "started", id });
+      last().emit({ kind: "result", id, result, memoryBytes });
+    }
+    expect(core.busy.value).toBe(false);
+    // 前の Worker と作り直しの期限が残っていない
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(workers()).toHaveLength(2);
+    expect(core.fatal.value).toBeUndefined();
+    expect(core.error.value).toBeUndefined();
+  });
+
+  it("何回か生成したあとでも、作り直したあとでも、超えるたびに作り直し、待ちは SVG ごと送る", () => {
+    const svg = new Uint8Array([1]);
+    const finish = (bytes: number) =>
+      last().emit({ kind: "result", id: lastSent().id, result, memoryBytes: bytes });
+    const core = ready();
+    for (const w of [1, 2, 3]) {
+      core.generate(params(w));
+      finish(memoryBytes);
+    }
+    expect(workers()).toHaveLength(1);
+
+    core.generate(params(4));
+    core.generate(params(5), svg);
+    finish(limit + 1);
+    expect(workers()).toHaveLength(2);
+    last().emit({ kind: "ready", version: "v" });
+    expect(sent()).toStrictEqual([[5, svg]]);
+    expect(lastSent().svg).toBe(svg);
+
+    finish(limit + 1);
+    expect(workers()).toHaveLength(3);
+    core.generate(params(6), svg);
+    last().emit({ kind: "ready", version: "v" });
+    expect(sent()).toStrictEqual([[6, svg]]);
+    expect(core.error.value).toBeUndefined();
+    expect(core.fatal.value).toBeUndefined();
+  });
+
+  const startFailures = [
+    {
+      name: "init-error",
+      fail: () => last().emit({ kind: "init-error", message: "読めない" }),
+      want: "読めない",
+    },
+    {
+      name: "onerror",
+      fail: () => last().onerror?.({ message: "404", preventDefault() {} }),
+      want: "コアを起動できませんでした: 404",
+    },
+    {
+      name: "15 秒の無通信",
+      fail: () => vi.advanceTimersByTime(15_000),
+      want: "15 秒進まなかった",
+    },
+  ];
+
+  it.each(
+    startFailures.flatMap((f) => [
+      { ...f, waiting: undefined },
+      { ...f, waiting: 2 },
+    ]),
+  )(
+    "作り直しの起動が $name で失敗したら（待ちは $waiting）、結果を残して fatal にし、再試行で戻る",
+    ({ fail, want, waiting }) => {
+      const { core } = recycle(limit + 1, { waiting });
+      fail();
+      expect(core.fatal.value).toContain(want);
+      expect(core.busy.value).toBe(false);
+      expect(core.result.value).toBe(result);
+      expect(core.error.value).toBeUndefined();
+      expect(core.stale.value).toBe(waiting !== undefined);
+      expect(workers().map((w) => w.terminated)).toStrictEqual([true, true]);
+      // 止まっているあいだは生成中にしない
+      core.generate(params(3));
+      expect(core.busy.value).toBe(false);
+
+      core.retry();
+      last().emit({ kind: "ready", version: "v" });
+      expect(core.fatal.value).toBeUndefined();
+      expect(widths()).toStrictEqual([3]);
+    },
+  );
+
+  it("作り直したあとの panic は、いつもどおり失敗を出して作り直す", () => {
+    const { core } = recycle(limit + 1, { waiting: 2 });
+    last().emit({ kind: "ready", version: "v" });
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    expect(workers()).toHaveLength(3);
+    expect(core.error.value).toContain("作り直しました: x");
+    expect(core.busy.value).toBe(false);
+    // 落ちたあとの作り直しでは、待たせても生成中にしない
+    core.generate(params(3));
+    expect(core.busy.value).toBe(false);
+  });
+
+  it("作り直しのあいだにスコープを閉じたら、新しい Worker も止める", () => {
+    const { core, scope } = recycle(limit + 1);
+    scope.stop();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(2));
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(workers().map((w) => [w.terminated, w.posted.length])).toStrictEqual([
+      [true, 1],
+      [true, 0],
+    ]);
+    expect(core.busy.value).toBe(false);
+    expect(core.fatal.value).toBeUndefined();
+  });
+
+  it("スコープを閉じたあとに大きいメモリの結果が届いても作り直さない", () => {
+    const { core, scope } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    scope.stop();
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes: limit + 1 });
+    expect(workers()).toHaveLength(1);
+    expect(core.result.value).toBeUndefined();
   });
 });

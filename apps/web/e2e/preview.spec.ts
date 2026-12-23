@@ -214,7 +214,7 @@ const rows: Row[] = [
     value: "1000.1",
     want: { error: "baseMm must be between 0.1 and 1000 mm: 1000.1" },
   },
-  // 盛り上げ（0 か寸法の範囲。今は形に出ない）
+  // 盛り上げ（0 か寸法の範囲。ロゴがないと形に出ない）
   { name: "盛り上げなし", key: "raiseMm", value: "0", want: { plate: {}, warnings: [] } },
   {
     name: "盛り上げが 0 と下限のあいだ",
