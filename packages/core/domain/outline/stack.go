@@ -48,7 +48,7 @@ func stack(layers []layer) (Region, error) {
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(region, Polygon.sliver), nil
+	return region.trim(), nil
 }
 
 const pair = 2
@@ -115,17 +115,57 @@ func topmost(winding int) int {
 	return winding % states
 }
 
-// 切り抜く形と切り抜かれる形の辺が同じ線の上にあっても、格子に丸めるとずれて、間に細いかけらが残る。
-// 残すと、離れたかけらまで収めるためにほかの形が縮み、かけらしかなければ全体に広がる
-func (p Polygon) sliver() bool {
-	const width = 2 // 目盛り。両側の辺が 1 目盛りずつずれる分
-	var length int64
-	for ring := range (Region{p}).rings() {
-		for i, q := range ring {
-			d := ring[(i+1)%len(ring)].sub(q)
-			length += max(d.X, -d.X) + max(d.Y, -d.Y)
+// 切り抜く形と切り抜かれる形の辺が同じ線の上にあっても、格子に丸めるとずれて、間に細いかけらやトゲが残る。
+// 残すと、その先まで収めるためにほかの形が縮むので、行って戻るだけの頂点を外す
+func (r Region) trim() Region {
+	var out Region
+	for _, p := range r {
+		outer := trimRing(p.Outer)
+		if outer == nil {
+			continue
+		}
+		var holes [][]GridPoint
+		for _, h := range p.Holes {
+			if h = trimRing(h); h != nil {
+				holes = append(holes, h)
+			}
+		}
+		out = append(out, Polygon{Outer: outer, Holes: holes})
+	}
+	return out
+}
+
+// 面積が残らなければ nil
+func trimRing(ring []GridPoint) []GridPoint {
+	const corners = 3
+	var out []GridPoint
+	for _, p := range ring {
+		for len(out) > 1 && turnsBack(out[len(out)-2], out[len(out)-1], p) {
+			out = out[:len(out)-1]
+		}
+		out = append(out, p)
+	}
+	// 輪の終わりと始まりのつなぎ目
+	for len(out) >= corners {
+		last := len(out) - 1
+		switch {
+		case turnsBack(out[last-1], out[last], out[0]):
+			out = out[:last]
+		case turnsBack(out[last], out[0], out[1]):
+			out = out[1:]
+		default:
+			return out
 		}
 	}
-	// 細長い形では、面積の 2 倍が周の長さと幅の積になる
-	return p.DoubleArea() <= length*width
+	return nil
 }
+
+// from から at へ進み、ほとんど同じ線の上を to へ戻るか
+func turnsBack(from, at, to GridPoint) bool {
+	// 目盛り。丸めは重ねるたびに 1 目盛りほどずつずれるので、余裕を見る。元の座標の全体が 2^29 目盛りなので、刷れる太さには遠い
+	const width = 4
+	a, b := from.sub(at), to.sub(at)
+	return a.dot(b) >= 0 && max(a.cross(b), b.cross(a)) <= width*max(a.reach(), b.reach())
+}
+
+func (p GridPoint) reach() int64 { return max(p.X, -p.X, p.Y, -p.Y) }

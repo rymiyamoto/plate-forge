@@ -406,36 +406,149 @@ func TestPlaceCutoutSettles(t *testing.T) {
 	}
 }
 
-func TestSliver(t *testing.T) {
+// 輪の始まりをいちばん小さい点にそろえる
+func fromLowest(ring []grid) []grid {
+	first := 0
+	for i, p := range ring {
+		if p.X < ring[first].X || (p.X == ring[first].X && p.Y < ring[first].Y) {
+			first = i
+		}
+	}
+	return slices.Concat(ring[first:], ring[:first])
+}
+
+func TestTrim(t *testing.T) {
 	t.Parallel()
 	box := func(x0, y0, x1, y1 int64) []grid {
 		return []grid{{X: x0, Y: y0}, {X: x1, Y: y0}, {X: x1, Y: y1}, {X: x0, Y: y1}}
 	}
-	hole := box(2, 2, 98, 98)
-	slices.Reverse(hole)
+	hole := func(ring []grid) []grid {
+		slices.Reverse(ring)
+		return ring
+	}
+	// 1 辺 100 の四角の右上から、右へ長さ 1000、太さ width のトゲを出す
+	spiked := func(width int64) []grid {
+		return []grid{
+			{X: 0, Y: 0}, {X: 100, Y: 0}, {X: 100, Y: 100 - width}, {X: 1100, Y: 100 - width}, {X: 1100, Y: 100}, {X: 0, Y: 100},
+		}
+	}
+	// 右上へ 45 度に出て、縦に測って width だけ離れた線の上を戻る
+	slanted := func(width int64) []grid {
+		return []grid{{}, {X: 1000, Y: 1000}, {X: 500, Y: 500 + width}, {X: -1000, Y: 1000}}
+	}
 	tests := []struct {
-		name string
-		p    outline.Polygon
-		want bool
+		name       string
+		outer      []grid
+		holes      [][]grid
+		want       []grid
+		wantHoles  int
+		holePoints int
 	}{
-		{name: "one step wide", p: outline.Polygon{Outer: box(0, 0, 1000, 1)}, want: true},
-		{name: "two steps wide", p: outline.Polygon{Outer: box(0, 0, 1000, 2)}, want: true},
-		{name: "three steps wide", p: outline.Polygon{Outer: box(0, 0, 1000, 3)}},
-		{name: "three steps high", p: outline.Polygon{Outer: box(-3, -1000, 0, 0)}},
-		// 面積の 2 倍が 36、周の長さが 18
-		{name: "short", p: outline.Polygon{Outer: box(5, 5, 8, 11)}, want: true},
-		// 面積の 2 倍が 42、周の長さが 20
-		{name: "slightly longer", p: outline.Polygon{Outer: box(5, 5, 8, 12)}},
-		{name: "slanted", p: outline.Polygon{Outer: []grid{{}, {X: 1000, Y: 999}, {X: 1000, Y: 1001}}}, want: true},
-		{name: "slanted and wide", p: outline.Polygon{Outer: []grid{{}, {X: 1000, Y: 990}, {X: 1000, Y: 1010}}}},
-		{name: "frame", p: outline.Polygon{Outer: box(0, 0, 100, 100), Holes: [][]grid{hole}}, want: true},
-		{name: "without the hole", p: outline.Polygon{Outer: box(0, 0, 100, 100)}},
+		{name: "square", outer: box(0, 0, 100, 100), want: box(0, 0, 100, 100)},
+		{name: "four steps wide", outer: box(0, 0, 1000, 4)},
+		{name: "five steps wide", outer: box(0, 0, 1000, 5), want: box(0, 0, 1000, 5)},
+		{name: "four steps high", outer: box(-4, -1000, 0, 0)},
+		{name: "five steps high", outer: box(-5, -1000, 0, 0), want: box(-5, -1000, 0, 0)},
+		{
+			name: "thin spike", outer: spiked(4),
+			want: []grid{{X: 0, Y: 0}, {X: 100, Y: 0}, {X: 100, Y: 96}, {X: 0, Y: 100}},
+		},
+		{
+			name: "thin spike with points on both sides",
+			outer: []grid{
+				{X: 0, Y: 0}, {X: 100, Y: 0}, {X: 100, Y: 98}, {X: 800, Y: 98}, {X: 1100, Y: 99}, {X: 600, Y: 100}, {X: 0, Y: 100},
+			},
+			want: []grid{{X: 0, Y: 0}, {X: 100, Y: 0}, {X: 100, Y: 98}, {X: 0, Y: 100}},
+		},
+		{name: "thick spike", outer: spiked(5), want: spiked(5)},
+		{
+			name: "thin slanted spike", outer: slanted(4),
+			want: []grid{{}, {X: 500, Y: 504}, {X: -1000, Y: 1000}},
+		},
+		{name: "thick slanted spike", outer: slanted(5), want: slanted(5)},
+		{
+			name:  "sharp corner",
+			outer: []grid{{}, {X: 1000, Y: 0}, {X: 1000, Y: 5}}, want: []grid{{}, {X: 1000, Y: 0}, {X: 1000, Y: 5}},
+		},
+		// 向きが変わらない頂点は、隣と近くても残す
+		{
+			name:  "point on a side",
+			outer: []grid{{}, {X: 50, Y: 0}, {X: 51, Y: 0}, {X: 100, Y: 0}, {X: 100, Y: 100}},
+			want:  []grid{{}, {X: 50, Y: 0}, {X: 51, Y: 0}, {X: 100, Y: 0}, {X: 100, Y: 100}},
+		},
+		{
+			name: "holes", outer: box(-10, -10, 2000, 2000),
+			holes: [][]grid{hole(box(0, 200, 1000, 204)), hole(spiked(4)), hole(box(0, 300, 1000, 305))},
+			want:  box(-10, -10, 2000, 2000), wantHoles: 2, holePoints: 4 + 4,
+		},
+		{name: "hole of a thin shape", outer: box(0, 0, 1000, 4), holes: [][]grid{hole(box(1, 1, 999, 3))}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := outline.IsSliver(tt.p); got != tt.want {
-				t.Errorf("sliver = %t, want %t", got, tt.want)
+			// 輪がどの頂点から始まっていても同じになる
+			for i := range tt.outer {
+				got := outline.Trim(outline.Region{{Outer: slices.Concat(tt.outer[i:], tt.outer[:i]), Holes: tt.holes}})
+				if tt.want == nil {
+					if len(got) > 0 {
+						t.Errorf("from %d: region = %v, want none", i, got)
+					}
+					continue
+				}
+				if len(got) != 1 || !slices.Equal(fromLowest(got[0].Outer), fromLowest(tt.want)) {
+					t.Fatalf("from %d: region = %v, want %v", i, got, tt.want)
+				}
+				if h := got[0].Holes; len(h) != tt.wantHoles || len(slices.Concat(h...)) != tt.holePoints {
+					t.Errorf("from %d: holes = %v, want %d with %d points", i, h, tt.wantHoles, tt.holePoints)
+				}
+			}
+		})
+	}
+}
+
+// 下の塗りと切り抜く塗りが斜めの辺の線を共有しても、残った形がいっぱいに広がる
+func TestPlaceCutoutSharedEdge(t *testing.T) {
+	t.Parallel()
+	view := &outline.Rect{MinX: 0, MinY: 0, MaxX: 120, MaxY: 120}
+	triangle := func(width, height float64) outline.Fill {
+		return plain(outline.Ring{{X: 0, Y: 0}, {X: width, Y: 0}, {X: width, Y: height}})
+	}
+	// 斜めの辺は (x0, y0) から (x1, y1) まで
+	under := func(x0, y0, x1, y1 float64) outline.Fill {
+		return cutout(outline.Ring{{X: x0, Y: -5}, {X: x1, Y: -5}, {X: x1, Y: y1}, {X: x0, Y: y0}})
+	}
+	tests := []struct {
+		name  string
+		fills []outline.Fill
+		clip  *outline.Rect
+		// 100×100 に置いたときの高さ
+		height float64
+	}{
+		{name: "4 %", fills: []outline.Fill{triangle(100, 4), under(20, 0.8, 110, 4.4)}, clip: view, height: 4},
+		{name: "3 %", fills: []outline.Fill{triangle(100, 3), under(70, 2.1, 100, 3)}, clip: view, height: 3},
+		{name: "55 %", fills: []outline.Fill{triangle(100, 55), under(80, 44, 100, 55)}, clip: view, height: 55},
+		{name: "10 %", fills: []outline.Fill{triangle(10, 1), under(3, 0.3, 13, 1.3)}, height: 10},
+		{
+			name: "cut twice", height: 4,
+			fills: []outline.Fill{triangle(100, 4), under(50, 2, 110, 4.4), triangle(100, 4), under(20, 0.8, 110, 4.4)},
+		},
+		// 幅 100 のうち 0.02 は、100 mm に置くと 0.02 mm
+		{
+			name: "fine line", height: 0.02,
+			fills: []outline.Fill{plain(rect(0, 0, 100, 0.02)), cutout(rect(40, -1, 60, 1))},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			region, err := outline.Place(tt.fills, tt.clip, 100, 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkClean(t, region)
+			h := int64(math.Round(tt.height * perMM / 2))
+			if got, want := bounds(region), [4]int64{-50 * perMM, -h, 50 * perMM, h}; got != want {
+				t.Errorf("bounds = %v, want %v: %v", got, want, region)
 			}
 		})
 	}
