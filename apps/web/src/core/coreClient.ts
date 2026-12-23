@@ -1,7 +1,7 @@
 import type { GenerateResult } from "../model/plate";
 import { setDeadline } from "./deadline";
 import type { Deadline } from "./deadline";
-import type { WorkerRequest, WorkerResponse } from "./protocol";
+import type { CoreInput, WorkerRequest, WorkerResponse } from "./protocol";
 
 // Worker から何も届かない時間で数え、progress が届くたびに数え直す
 const initIdleTimeoutMs = 15_000;
@@ -11,14 +11,23 @@ const initTotalTimeoutMs = 5 * 60_000;
 const startTimeoutMs = 5000;
 // started から数える（Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）
 const generateTimeoutMs = 10_000;
+// TinyGo の GC は数 MiB の確保を回収し損ねることがあり、WASM のメモリは縮まないので、超えたら Worker ごと捨てる。
+// メモリは倍々に増えるので、作り直すのは 1 GiB になったとき。TinyGo 0.42.0 で測ると、点が 20,000 個の SVG は 200 回でも
+// 512 MiB に収まって作り直さず、59,000 個だと 5 回目で 1 GiB になり、放っておくと 78 回目に 4 GiB で落ちた
+const maxMemoryBytes = 512 * 1024 * 1024;
 // ハッシュ付きの Worker のスクリプトは新しい版の公開で消え、古いページには SPA のフォールバックの index.html が返る
 const reloadHint =
   "新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください";
 
 interface Running {
   id: number;
-  paramsJSON: string;
+  input: CoreInput;
   timer?: Deadline;
+}
+
+// SVG は 10 MiB になりうるので中身を比べない。選ぶたびに新しい配列になる
+export function sameInput(a: CoreInput | undefined, b: CoreInput | undefined): boolean {
+  return a?.paramsJSON === b?.paramsJSON && a?.svg === b?.svg;
 }
 
 export interface CoreEvents {
@@ -27,10 +36,12 @@ export interface CoreEvents {
   progress: (loaded: number) => void;
   ready: (version: string) => void;
   sent: () => void;
-  result: (paramsJSON: string, result: GenerateResult) => void;
-  inputError: (paramsJSON: string, message: string) => void;
+  // メモリを空けるための作り直しのあいだ、要求を待たせている。作り直しは知らせないので、生成中として見せる
+  waiting: () => void;
+  result: (input: CoreInput, result: GenerateResult) => void;
+  inputError: (input: CoreInput, message: string) => void;
   // 生成中に止まった。このあと自動で作り直す
-  crashed: (paramsJSON: string, message: string) => void;
+  crashed: (input: CoreInput, message: string) => void;
   // 止めてある。自動では作り直さず、start を待つ
   fatal: (message: string) => void;
   stopped: () => void;
@@ -39,21 +50,23 @@ export interface CoreEvents {
 export interface CoreClient {
   start: () => void;
   stop: () => void;
-  send: (paramsJSON: string) => void;
+  send: (input: CoreInput) => void;
   // 落ちる原因になった入力でも送り直す
-  resend: (paramsJSON: string) => void;
+  resend: (input: CoreInput) => void;
 }
 
 // 送る要求は同時に 1 件、未着手は最新の 1 件だけ持つ。実行中の要求はタイムアウトのときだけ止める
 export function createCoreClient(events: CoreEvents): CoreClient {
   let worker: Worker | undefined;
   let ready = false;
+  // いまの Worker は、メモリを空けるために作り直したもの
+  let recycled = false;
   let initTimer: Deadline | undefined;
   let initTotalTimer: Deadline | undefined;
   let running: Running | undefined;
-  let pending: string | undefined;
+  let pending: CoreInput | undefined;
   // 同じ panic やタイムアウトを繰り返さないよう、作り直しの原因になった入力は送り直さない
-  let crashedJSON: string | undefined;
+  let crashedInput: CoreInput | undefined;
   let lastId = 0;
 
   function start() {
@@ -111,6 +124,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     worker?.terminate();
     worker = undefined;
     ready = false;
+    recycled = false;
     clearInitTimers();
     running?.timer?.cancel();
     running = undefined;
@@ -122,19 +136,30 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     events.fatal(message);
   }
 
+  // 要求を終えたあとに呼ぶ
+  function proceed(memoryBytes: number) {
+    if (memoryBytes <= maxMemoryBytes) {
+      sendNext();
+      return;
+    }
+    stop();
+    start();
+    recycled = true;
+    if (pending) {
+      events.waiting();
+    }
+  }
+
   // 生成していないときに落ちたら、作り直しても同じように落ちて際限なく繰り返しうるので retry を待つ
   function crash(message: string) {
     if (!running) {
       fail(`${message}（生成していないときにコアが止まったため、自動では作り直しません）`);
       return;
     }
-    const { paramsJSON } = running;
-    crashedJSON = paramsJSON;
+    const { input } = running;
+    crashedInput = input;
     stop();
-    events.crashed(
-      paramsJSON,
-      `${message.replace(/[。.]$/u, "")}。入力を変えるか、再試行してください`,
-    );
+    events.crashed(input, `${message.replace(/[。.]$/u, "")}。入力を変えるか、再試行してください`);
     start();
   }
 
@@ -152,10 +177,10 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         clearInitTimers();
         ready = true;
         events.ready(msg.version);
-        if (pending === crashedJSON) {
+        if (sameInput(pending, crashedInput)) {
           pending = undefined;
         }
-        crashedJSON = undefined;
+        crashedInput = undefined;
         sendNext();
         return;
       }
@@ -174,21 +199,21 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         return;
       }
       case "result": {
-        const paramsJSON = finish(msg.id);
-        if (paramsJSON === undefined) {
+        const input = finish(msg.id);
+        if (!input) {
           return;
         }
-        events.result(paramsJSON, msg.result);
-        sendNext();
+        events.result(input, msg.result);
+        proceed(msg.memoryBytes);
         return;
       }
       case "input-error": {
-        const paramsJSON = finish(msg.id);
-        if (paramsJSON === undefined) {
+        const input = finish(msg.id);
+        if (!input) {
           return;
         }
-        events.inputError(paramsJSON, msg.message);
-        sendNext();
+        events.inputError(input, msg.message);
+        proceed(msg.memoryBytes);
         return;
       }
       case "panic": {
@@ -210,38 +235,48 @@ export function createCoreClient(events: CoreEvents): CoreClient {
   }
 
   // 終えた要求の入力を返す。実行中のものでなければ undefined
-  function finish(id: number): string | undefined {
+  function finish(id: number): CoreInput | undefined {
     if (!running || id !== running.id) {
       return undefined;
     }
-    const { paramsJSON, timer } = running;
+    const { input, timer } = running;
     timer?.cancel();
     running = undefined;
-    return paramsJSON;
+    return input;
   }
 
   function sendNext() {
     if (!worker || !ready || running || pending === undefined) {
       return;
     }
-    running = { id: ++lastId, paramsJSON: pending };
+    running = { id: ++lastId, input: pending };
     pending = undefined;
     events.sent();
-    const msg: WorkerRequest = { kind: "generate", id: running.id, paramsJSON: running.paramsJSON };
-    worker.postMessage(msg);
+    const msg: WorkerRequest = { kind: "generate", id: running.id, ...running.input };
+    // 寸法だけの変更や再試行でまた送るので、SVG は転送（transfer）せずに写しを渡す
+    try {
+      worker.postMessage(msg);
+    } catch (error_) {
+      // 大きい SVG の写しを確保できないなど
+      crash(`コアに入力を渡せませんでした: ${String(error_)}`);
+      return;
+    }
     running.timer = setDeadline(startTimeoutMs, () =>
       crash(`コアが ${startTimeoutMs / 1000} 秒たっても生成を始めなかったため作り直しました`),
     );
   }
 
-  function send(paramsJSON: string) {
-    pending = paramsJSON;
+  function send(input: CoreInput) {
+    pending = input;
+    if (recycled) {
+      events.waiting();
+    }
     sendNext();
   }
 
-  function resend(paramsJSON: string) {
-    crashedJSON = undefined;
-    send(paramsJSON);
+  function resend(input: CoreInput) {
+    crashedInput = undefined;
+    send(input);
   }
 
   return { start, stop, send, resend };

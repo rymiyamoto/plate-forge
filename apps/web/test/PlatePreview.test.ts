@@ -224,15 +224,23 @@ describe("描画", () => {
   });
 
   it("部品が変わったら前のメッシュを捨てて作り直し、描き直す", async () => {
-    const { wrapper } = setup([part("base", 1)]);
-    const [old] = meshes();
+    const { wrapper } = setup([part("base", 1), part("logo", 2)]);
     const disposed: string[] = [];
-    old.geometry.addEventListener("dispose", () => disposed.push("geometry"));
-    (old.material as THREE.Material).addEventListener("dispose", () => disposed.push("material"));
+    for (const old of meshes()) {
+      old.geometry.addEventListener("dispose", () => disposed.push(`${old.name} geometry`));
+      (old.material as THREE.Material).addEventListener("dispose", () =>
+        disposed.push(`${old.name} material`),
+      );
+    }
     gl.render.mockClear();
-    await wrapper.setProps({ parts: [part("raise", 2)] });
-    expect(disposed).toStrictEqual(["geometry", "material"]);
-    expect(meshes().map((m) => m.name)).toStrictEqual(["raise"]);
+    await wrapper.setProps({ parts: [part("base", 1)] });
+    expect(disposed).toStrictEqual([
+      "base geometry",
+      "base material",
+      "logo geometry",
+      "logo material",
+    ]);
+    expect(meshes().map((m) => m.name)).toStrictEqual(["base"]);
     expect(gl.render).toHaveBeenCalledWith();
   });
 
@@ -254,6 +262,16 @@ describe("描画", () => {
     expect(camera().position.distanceTo(want.position)).toBeCloseTo(0);
     await wrapper.setProps({ parts: [part("base", 1, 100)] });
     expect(camera().position.distanceTo(want.position)).toBeCloseTo(0);
+  });
+
+  it("ロゴを付け外ししても、動かした視点を戻さない", async () => {
+    const { wrapper } = setup([part("base", 1)]);
+    const moved = new THREE.Vector3(12, 34, 56);
+    camera().position.copy(moved);
+    await wrapper.setProps({ parts: [part("base", 1), part("logo", 2, 50)] });
+    expect(camera().position.toArray()).toStrictEqual(moved.toArray());
+    await wrapper.setProps({ parts: [part("base", 1)] });
+    expect(camera().position.toArray()).toStrictEqual(moved.toArray());
   });
 
   it("視点を動かしたら描き直す", () => {
@@ -410,13 +428,17 @@ describe("WebGL のコンテキスト", () => {
 });
 
 // 2 つの角を結ぶ線分だけを並べても、包む箱は直方体と同じになる
-function partOf(filament: number, size: [number, number, number]): PlatePart {
+function partOf(
+  filament: number,
+  size: [number, number, number],
+  name = filament === 1 ? "base" : "logo",
+): PlatePart {
   const [x, y, z] = size;
-  return { name: "p", filament, positions: new Float32Array([-x / 2, -y / 2, 0, x / 2, y / 2, z]) };
+  return { name, filament, positions: new Float32Array([-x / 2, -y / 2, 0, x / 2, y / 2, z]) };
 }
 
 describe("プレビューの読み上げ名", () => {
-  const plate = "フィラメント 1: 170 × 100 × 2.6 mm";
+  const plate = "土台・フィラメント 1: 170 × 100 × 2.6 mm";
 
   it.each([
     {
@@ -449,13 +471,20 @@ describe("プレビューの読み上げ名", () => {
       parts: [partOf(1, [0.1, 1000, 0.1])],
       stale: false,
       result: "最新の結果",
-      label: "プレートのプレビュー（フィラメント 1: 0.1 × 1000 × 0.1 mm）",
+      label: "プレートのプレビュー（土台・フィラメント 1: 0.1 × 1000 × 0.1 mm）",
     },
     {
       parts: [partOf(1, [170, 100, 2.6]), partOf(2, [20, 10, 1.6])],
       stale: false,
       result: "最新の結果",
-      label: `プレートのプレビュー（${plate}、フィラメント 2: 20 × 10 × 1.6 mm）`,
+      label: `プレートのプレビュー（${plate}、ロゴ・フィラメント 2: 20 × 10 × 1.6 mm）`,
+    },
+    {
+      // 日本語の名前を決めていない部品
+      parts: [partOf(3, [1, 1, 1], "text")],
+      stale: false,
+      result: "最新の結果",
+      label: "プレートのプレビュー（text・フィラメント 3: 1 × 1 × 1 mm）",
     },
   ])("形 $parts.length 個の$result は「$label」", async ({ parts, stale, label }) => {
     const wrapper = mount(PlatePreview, { props: { parts: [partOf(1, [1, 1, 1])] } });
