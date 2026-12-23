@@ -27,7 +27,7 @@ func Place(fills []Fill, clip *Rect, widthMM, heightMM float64) (Region, error) 
 	if !finite(fills, clip) {
 		return nil, errNotFinite
 	}
-	merged, err := merge(dropFlat(clipFills(fills, clip)), halfW, halfH)
+	merged, err := merge(dropFlat(clipFills(fills, clip)))
 	if err != nil {
 		return nil, err
 	}
@@ -126,18 +126,11 @@ func (r Ring) flat() bool {
 const extent = 1 << 28
 
 // 元の座標の大きさによらず同じ細かさになるよう、全体がちょうど収まる整数の格子にのせてから重ねる
-func merge(fills []Fill, halfW, halfH int64) (Region, error) {
-	toFine, size, ok := fineGrid(fills)
+func merge(fills []Fill) (Region, error) {
+	toFine, radius, ok := fineGrid(fills)
 	if !ok {
 		return nil, nil
 	}
-	const (
-		// 頂点は元の曲線の上にあるので、折れ線からは Tolerance の 1 倍までしか離れない。残りは、書き出しで座標の桁が落ちる分
-		slack = 8
-		// 広げるほど、重ねた塗りの間の細い線や隙間がつぶれるので、fills の全体を置いた大きさで 0.08 mm までにする
-		maxReach = 0.08 * GridPerMM
-	)
-	widest := maxReach * max(size.X/float64(halfW), size.Y/float64(halfH))
 	var layers []layer
 	for _, f := range fills {
 		var segs []segment
@@ -152,14 +145,13 @@ func merge(fills []Fill, halfW, halfH int64) (Region, error) {
 		if err != nil {
 			return nil, err
 		}
-		reach := min(f.Tolerance*slack, widest) / max(size.X, size.Y) * extent
-		layers = appendLayer(layers, layer{segs: segs, reach: reach, cutout: f.Cutout})
+		layers = appendLayer(layers, layer{segs: segs, tolerance: f.Tolerance / radius * extent, cutout: f.Cutout})
 	}
 	return stack(layers)
 }
 
-// 元の座標での幅と高さの半分も返す。大きいほうが extent 目盛りになる
-func fineGrid(fills []Fill) (func(Point) GridPoint, Point, bool) {
+// 元の座標で extent 目盛りになる長さも返す
+func fineGrid(fills []Fill) (func(Point) GridPoint, float64, bool) {
 	box := Rect{MinX: math.Inf(1), MinY: math.Inf(1), MaxX: math.Inf(-1), MaxY: math.Inf(-1)}
 	for _, f := range fills {
 		for _, r := range f.Rings {
@@ -172,17 +164,16 @@ func fineGrid(fills []Fill) (func(Point) GridPoint, Point, bool) {
 	// 和や差が float64 の範囲を超えないよう、半分にしてから足し引きする
 	const half = 0.5
 	centerX, centerY := box.MinX*half+box.MaxX*half, box.MinY*half+box.MaxY*half
-	size := Point{X: box.MaxX*half - box.MinX*half, Y: box.MaxY*half - box.MinY*half}
-	radius := max(size.X, size.Y)
+	radius := max(box.MaxX*half-box.MinX*half, box.MaxY*half-box.MinY*half)
 	if !(radius > 0) {
-		return nil, Point{}, false
+		return nil, 0, false
 	}
 	return func(p Point) GridPoint {
 		return GridPoint{
 			X: int64(math.Round((p.X - centerX) / radius * extent)),
 			Y: int64(math.Round((p.Y - centerY) / radius * extent)),
 		}
-	}, size, true
+	}, radius, true
 }
 
 // 外接矩形の中心を原点に移し、±halfW・±halfH に収まる最大の大きさにした輪を返す。

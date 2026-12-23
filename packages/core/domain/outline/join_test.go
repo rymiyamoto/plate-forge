@@ -106,6 +106,16 @@ func TestPlaceCutoutJoin(t *testing.T) {
 			fills: []outline.Fill{curved(plain(all), tolerance), plain(rect(10, 10, 20, 20)), above(0.0399), logo},
 			size:  20, want: middle, polygons: 1,
 		},
+		{
+			name:  "larger tolerance in the lower layer",
+			fills: []outline.Fill{curved(plain(all), tolerance), curved(above(0.0399), tolerance/2), logo},
+			size:  20, want: middle, polygons: 1,
+		},
+		{
+			name:  "larger tolerance in the upper layer",
+			fills: []outline.Fill{curved(plain(all), tolerance/2), curved(above(0.0399), tolerance), logo},
+			size:  20, want: middle, polygons: 1,
+		},
 		// 頂点を重ねると左右の順が入れ替わる
 		{
 			name: "vertices that change order",
@@ -141,44 +151,6 @@ func TestPlaceCutoutJoin(t *testing.T) {
 			checkClean(t, region)
 			if got := bounds(region); got != tt.want || len(region) != tt.polygons {
 				t.Errorf("bounds = %v, polygons = %d, want %v and %d", got, len(region), tt.want, tt.polygons)
-			}
-		})
-	}
-}
-
-// 1 を 2 mm にして置く。寄せる近さは、全体を置いた大きさで 0.08 mm まで
-func TestPlaceCutoutJoinLimit(t *testing.T) {
-	t.Parallel()
-	const tolerance = 0.05
-	all := curved(plain(rect(0, 0, 100, 50)), tolerance)
-	inner := func(inset float64) outline.Ring { return rect(40+inset, 20+inset, 60-inset, 40-inset) }
-	gap := func(width float64) []outline.Fill { return []outline.Fill{all, cutout(inner(0)), plain(inner(width))} }
-	line := func(width float64) []outline.Fill {
-		return []outline.Fill{all, cutout(inner(0)), plain(inner(1)), cutout(inner(1 + width))}
-	}
-	tests := []struct {
-		name            string
-		fills           []outline.Fill
-		width, height   float64
-		polygons, holes int
-	}{
-		{name: "gap above the limit, fit to the width", fills: gap(0.0401), width: 200, height: 400, polygons: 2, holes: 1},
-		{name: "gap below the limit, fit to the width", fills: gap(0.0399), width: 200, height: 400, polygons: 1},
-		{name: "gap above the limit, fit to the height", fills: gap(0.0401), width: 400, height: 100, polygons: 2, holes: 1},
-		{name: "gap below the limit, fit to the height", fills: gap(0.0399), width: 400, height: 100, polygons: 1},
-		{name: "line above the limit", fills: line(0.0401), width: 200, height: 100, polygons: 2, holes: 2},
-		{name: "line below the limit", fills: line(0.0399), width: 200, height: 100, polygons: 1, holes: 1},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			region, err := outline.Place(tt.fills, nil, tt.width, tt.height)
-			if err != nil {
-				t.Fatal(err)
-			}
-			checkClean(t, region)
-			if holes := len(ringsOf(region)) - len(region); len(region) != tt.polygons || holes != tt.holes {
-				t.Errorf("polygons = %d, holes = %d, want %d and %d", len(region), holes, tt.polygons, tt.holes)
 			}
 		})
 	}

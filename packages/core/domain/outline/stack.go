@@ -5,9 +5,9 @@ import "slices"
 // 続けて描いた、切り抜くかどうかが同じ塗り。その中では描く順によらず和になる
 type layer struct {
 	segs []segment
-	// 別の層の辺に寄せる近さ。単位は目盛り。直線だけなら 0
-	reach  float64
-	cutout bool
+	// 折れ線と元の曲線のずれの上限。単位は目盛り
+	tolerance float64
+	cutout    bool
 }
 
 func appendLayer(layers []layer, l layer) []layer {
@@ -17,7 +17,7 @@ func appendLayer(layers []layer, l layer) []layer {
 	}
 	if last := len(layers) - 1; last >= 0 && layers[last].cutout == l.cutout {
 		layers[last].segs = append(layers[last].segs, l.segs...)
-		layers[last].reach = max(layers[last].reach, l.reach)
+		layers[last].tolerance = max(layers[last].tolerance, l.tolerance)
 		return layers
 	}
 	return append(layers, l)
@@ -43,12 +43,16 @@ func stack(layers []layer) (Region, error) {
 		return overlay(layers[0].segs, NonZero.label)
 	default:
 	}
-	reach := 0.0
+	tolerance := 0.0
 	for _, l := range layers {
-		reach = max(reach, l.reach)
+		tolerance = max(tolerance, l.tolerance)
 	}
-	if reach > 0 {
-		layers = join(layers, reach)
+	// 直線だけの絵では 0
+	if tolerance > 0 {
+		// 頂点は元の曲線の上にあるので、折れ線からは 1 倍までしか離れない。残りは、書き出しで座標の桁が落ちる分。
+		// 広げるほど、重ねた塗りの間の細い線や隙間がつぶれる
+		const slack = 8
+		layers = join(layers, tolerance*slack)
 	}
 	painted, err := paint(layers)
 	if err != nil {

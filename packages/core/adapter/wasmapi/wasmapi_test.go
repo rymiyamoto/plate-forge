@@ -3,6 +3,7 @@ package wasmapi_test
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/svg"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/wasmapi"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/plate"
 	"github.com/rymiyamoto/plate-forge/packages/core/usecase/generate"
@@ -258,6 +260,60 @@ func TestGenerateSharedCurve(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// 置く大きさを変えても、かけらの有無で形が変わらない
+func TestPlaceSharedCurveSizes(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		svg      string
+		polygons int
+		// 幅に対する高さ
+		ratio float64
+	}{
+		// 小数 2 桁で書き出した、区切りの違う同じ楕円
+		{
+			name: "two decimals", polygons: 1, ratio: 0.8296,
+			svg: `<path d="M50.43 63.72A18.65 8.18 94.77 0 1 43.84 44.45A18.65 8.18 94.77 0 1 53.54 26.54` +
+				`A18.65 8.18 94.77 0 1 60.13 45.81A18.65 8.18 94.77 0 1 50.43 63.72Z"/>` +
+				`<path fill="#fff" d="M45.37 36.28A18.65 8.18 94.77 0 1 56.99 28.78A18.65 8.18 94.77 0 1 58.60 53.99` +
+				`A18.65 8.18 94.77 0 1 46.98 61.49A18.65 8.18 94.77 0 1 45.37 36.28Z"/>` +
+				`<rect x="55.61" y="48.49" width="6.16" height="5.11"/>`,
+		},
+		{
+			name: "turned circle", polygons: 1, ratio: 0.5,
+			svg: `<circle cx="50" cy="50" r="40"/><circle cx="50" cy="50" r="40" fill="#fff" transform="rotate(10 50 50)"/>` +
+				`<rect x="45" y="45" width="10" height="5"/>`,
+		},
+	}
+	for _, tt := range tests {
+		for _, size := range []float64{100, 170, 256, 1000} {
+			t.Run(fmt.Sprintf("%s, %g mm", tt.name, size), func(t *testing.T) {
+				t.Parallel()
+				doc, err := svg.Parse([]byte(`<svg viewBox="0 0 100 100">` + tt.svg + `</svg>`))
+				if err != nil {
+					t.Fatal(err)
+				}
+				region, err := outline.Place(doc.Fills, doc.ViewBox, size, size)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(region) != tt.polygons {
+					t.Errorf("polygons = %d, want %d", len(region), tt.polygons)
+				}
+				var right, top int64
+				for _, p := range region {
+					for _, q := range p.Outer {
+						right, top = max(right, q.X), max(top, q.Y)
+					}
+				}
+				if got := float64(top) / float64(right); math.Abs(got-tt.ratio) > 1e-4 {
+					t.Errorf("height / width = %g, want %g", got, tt.ratio)
+				}
+			})
+		}
 	}
 }
 
