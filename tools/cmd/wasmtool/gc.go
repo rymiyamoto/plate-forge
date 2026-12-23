@@ -25,7 +25,7 @@ var errGCSource = errors.New("TinyGo の " + gcSource + " が変わっていて�
 	"tools/cmd/wasmtool/gc.go の editGC を今の版に合わせる")
 
 // 使用中のメモリを回収する誤りは、その瞬間に GC が走り、空いた場所が書き換わったときだけ形に出る。
-// GC を 8 KiB の確保ごとに走らせ、解放した塊をすぐ潰して、誤りがあれば毎回出るようにする。
+// GC を 8 KiB の確保ごとに走らせ、解放した塊をすぐ潰して、誤りがあれば出やすくする。
 // gcRuns は、この実装が使われたことを gc.mjs が確かめるための入口
 func editGC(src string) (string, error) {
 	for _, e := range []struct{ before, add, after string }{

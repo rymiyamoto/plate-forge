@@ -92,7 +92,8 @@ func (b *builder) build(ctx context.Context, o options) int {
 
 // TinyGo は GC に見せる参照の置き場所をリンクの前に決めるので、リンク時のインライン化で変数がスタックから消えると、
 // 使用中のメモリを GC が回収し、誤った形が黙って返る（tinygo-org/tinygo#7260）。
-// リンカーのキャッシュの鍵に -mllvm は入らず、前のビルドの中身が使われる。鍵を変えるために、鍵に入る --lto-CGO3 も渡す
+// リンカーのキャッシュの鍵に -mllvm は入らず、-mllvm だけを変えても前のビルドの中身が使われる。鍵に入る --lto-CGO3 を
+// 一緒に渡して、-mllvm のないビルドと鍵を分ける。-mllvm の中身を変えたら、TinyGo のキャッシュを消してから試す
 const linkFlags = "-ldflags=-extldflags '--lto-CGO3 -mllvm -opt-disable=inline'"
 
 func (b *builder) findTinygo(ctx context.Context, tinygoroot, js *string) stage {
