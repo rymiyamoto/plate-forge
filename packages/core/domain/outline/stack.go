@@ -43,7 +43,14 @@ func stack(layers []layer) (Region, error) {
 		return overlay(layers[0].segs, NonZero.label)
 	default:
 	}
-	painted, err := paint(join(layers))
+	reach := 0.0
+	for _, l := range layers {
+		reach = max(reach, l.reach)
+	}
+	if reach > 0 {
+		layers = join(layers, reach)
+	}
+	painted, err := paint(layers)
 	if err != nil {
 		return nil, err
 	}

@@ -9,14 +9,7 @@ import (
 // 同じ曲線でも、区切る位置が違うと折れ線どうしがずれ、間に細いかけらが残る。残すと、その先まで収めるために
 // ほかの形が縮むので、近くにある別の層の頂点を通るように曲げて、同じ折れ線にする。
 // 同じ層の中の細い形をつぶさないよう、同じ層の頂点には寄せない
-func join(layers []layer) []layer {
-	reach := 0.0
-	for _, l := range layers {
-		reach = max(reach, l.reach)
-	}
-	if reach == 0 {
-		return layers
-	}
+func join(layers []layer, reach float64) []layer {
 	ends := endsOf(layers)
 	moveNear(ends, reach)
 	moved := make([][]segment, len(layers))
