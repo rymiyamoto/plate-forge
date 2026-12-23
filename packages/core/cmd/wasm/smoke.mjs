@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
+import { pngOf } from "./png.mjs";
+
 const [execJs, wasmPath] = process.argv.slice(2);
 if (!execJs || !wasmPath) {
   console.error("usage: node smoke.mjs <wasm_exec.js> <core.wasm>");
@@ -112,6 +114,8 @@ const holes = Array.from(
   { length: 400 },
   (_, i) => `M${(i % 20) * 5 + 0.5} ${Math.floor(i / 20) * 5 + 2.5}a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z`,
 );
+// square と同じ所が黒い、1 辺 20 画素の絵
+const squareImage = pngOf(20, 20, (x, y) => (x >= 2 && x < 6 && y >= 2 && y < 6 ? 0 : 255));
 const okCases = [
   { name: "既定値", args: ["{}"], warnings: [], first: [-85, -50, 0] },
   { name: "一部の項目だけ", args: ['{"widthMm":120}'], warnings: [], first: [-60, -50, 0] },
@@ -124,6 +128,20 @@ const okCases = [
   { name: "svg に送り出し済みの Uint8Array", args: ["{}", transferred()], warnings: [], first: [-85, -50, 0] },
   { name: "svg に undefined", args: ["{}", undefined], warnings: [], first: [-85, -50, 0] },
   { name: "塗りの四角", args: ["{}", svgOf(square)], warnings: [], first: [-85, -50, 0], logo: squareLogo },
+  {
+    name: "画像の黒い所",
+    args: ["{}", svgOf(`<image width="100" height="100" href="${squareImage}"/>`)],
+    warnings: [],
+    first: [-85, -50, 0],
+    logo: squareLogo,
+  },
+  {
+    name: "読めない画像",
+    args: ["{}", svgOf(`<image width="100" height="100" href="a.png"/>${square}`)],
+    warnings: ["svg_image"],
+    first: [-85, -50, 0],
+    logo: squareLogo,
+  },
   {
     name: "幅いっぱいになる横長の四角",
     args: ["{}", svgOf('<rect width="100" height="10"/>')],

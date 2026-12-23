@@ -6,6 +6,8 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
+import { pngOf } from "./png.mjs";
+
 async function load(execJs, wasmPath) {
   globalThis.plateForge = undefined;
   createRequire(import.meta.url)(resolve(execJs));
@@ -34,11 +36,20 @@ const shapes = [
   (at) => `<g transform="rotate(${at(90)})" style="fill:white"><ellipse cx="${at(1000)}" cy="${at(1000)}" rx="60" ry="30"/></g>`,
   circle,
 ];
+// 縁に階調のある、太さ 6 画素の輪
+const ripple = pngOf(200, 200, (x, y) => {
+  const off = Math.abs((Math.hypot(x - 99.5, y - 99.5) % 20) - 10);
+  return Math.min(Math.max((off - 2.5) * 255, 0), 255);
+});
+const image = () =>
+  `<defs><pattern id="p" width=".5" height=".5" viewBox="0 0 200 200"><image href="${ripple}"/></pattern></defs>` +
+  `<circle cx="500" cy="500" r="480" fill="url(#p)"/>`;
 const cases = [
   { name: "円が 1 個", svg: svgOf(1, circle) },
   { name: "円が 100 個", svg: svgOf(100, circle) },
   { name: "円が 300 個", svg: svgOf(300, circle) },
   { name: "曲線・穴・白い塗り・円が 40 個ずつ", svg: svgOf(160, (at, points, i) => shapes[i % 4](at, points)) },
+  { name: "画像を 4 枚並べた模様", svg: svgOf(1, image) },
 ];
 
 const [execJs, wasm, stdExecJs, stdWasm] = process.argv.slice(2);

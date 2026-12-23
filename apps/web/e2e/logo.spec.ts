@@ -104,6 +104,33 @@ test("白い背景は盛り上げず、警告も出さずに、残りの形で�
   await expect(page.getByRole("listitem")).toHaveCount(0);
 });
 
+// 白い紙に、縁から 10 画素あけて黒い四角を描いた PNG
+const framedPng = (page: Page) =>
+  page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 60;
+    canvas.height = 40;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("no 2d context");
+    }
+    context.fillStyle = "white";
+    context.fillRect(0, 0, 60, 40);
+    context.fillStyle = "black";
+    context.fillRect(10, 10, 40, 20);
+    return canvas.toDataURL("image/png");
+  });
+
+test("埋め込んだ PNG を模様にした図形は、黒い所だけでロゴを作る", async ({ page }) => {
+  await page.goto("/");
+  const image = `<rect width="180" height="100" fill="url(#p)"/><defs>
+    <pattern id="p" width="1" height="1" viewBox="0 0 60 40"><use href="#i"/></pattern>
+    <image id="i" width="60" height="40" href="${await framedPng(page)}"/></defs>`;
+  await chooseLogo(page, "image.svg", wrap(image));
+  await expectReady(page, defaultPlate, logoSize);
+  await expect(page.getByRole("listitem")).toHaveCount(0);
+});
+
 // 上限は packages/core/adapter/svg の 10 MiB。上限ちょうどはコアも受け付ける
 const maxBytes = 10 * 1024 * 1024;
 
