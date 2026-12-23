@@ -40,6 +40,7 @@ type shape struct {
 	subpaths []subpath
 	rule     outline.FillRule
 	color    string
+	cutout   bool
 	stroked  bool
 	clipped  bool
 }
@@ -321,25 +322,39 @@ func (d *document) addShape(f *frame, local string) error {
 		rule = outline.EvenOdd
 	}
 	d.shapes = append(d.shapes, shape{
-		subpaths: b.subpaths, rule: rule, color: color, stroked: stroked, clipped: f.clipped,
+		subpaths: b.subpaths, rule: rule, color: color, cutout: white(color), stroked: stroked, clipped: f.clipped,
 	})
 	return nil
 }
 
 func (d *document) precision() precision {
-	var whole, visible bounds
+	var whole, visible, raised bounds
 	for _, s := range d.shapes {
 		for _, sub := range s.subpaths {
 			var box bounds
 			box.addSubpath(sub)
 			whole.addRect(box.Rect)
 			// 離れた図形をまとめた矩形で重なりを取ると、間の何もない所まで残る範囲に入る
-			if d.viewBox != nil && !apart(box.Rect, *d.viewBox) {
-				visible.addRect(intersect(box.Rect, *d.viewBox))
+			if d.viewBox != nil {
+				if apart(box.Rect, *d.viewBox) {
+					continue
+				}
+				box.Rect = intersect(box.Rect, *d.viewBox)
+			}
+			visible.addRect(box.Rect)
+			if !s.cutout {
+				raised.addRect(box.Rect)
 			}
 		}
 	}
-	return newPrecision(whole.Rect, visible.Rect, d.viewBox)
+	// 切り抜く塗りは大きさを決めないが、切り抜く塗りしかなければ、それが残る
+	shown := whole.Rect
+	for _, b := range [...]bounds{visible, raised} {
+		if longSide(b.Rect) > 0 {
+			shown = b.Rect
+		}
+	}
+	return newPrecision(whole.Rect, shown)
 }
 
 // 折れ線の細かさは図形の全体と viewBox で決まるので、読み終えてから折れ線にする
@@ -360,15 +375,18 @@ func (d *document) fills() ([]outline.Fill, error) {
 			}
 			continue
 		}
-		fills = append(fills, outline.Fill{Rings: rings, Rule: s.rule})
+		fills = append(fills, outline.Fill{Rings: rings, Rule: s.rule, Cutout: s.cutout})
 		d.warnFill(s, color)
-		color = s.color
+		if !s.cutout {
+			color = s.color
+		}
 	}
 	return fills, nil
 }
 
+// previous は、切り抜かない塗りのうち、前に描いたものの色。なければ空
 func (d *document) warnFill(s shape, previous string) {
-	if previous != "" && previous != s.color {
+	if !s.cutout && previous != "" && previous != s.color {
 		d.warn(WarnMultipleColors)
 	}
 	if s.color == paintURL {

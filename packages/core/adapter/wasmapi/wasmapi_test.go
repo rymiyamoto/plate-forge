@@ -82,6 +82,7 @@ func TestGenerate(t *testing.T) {
 		square  = `<rect x="10" y="10" width="20" height="20"/>`
 		text    = `<text>a</text>`
 		outside = `<rect x="200" y="0" width="20" height="20"/>`
+		white   = `<rect width="100" height="100" fill="#fff"/>`
 	)
 	doc := func(body string) string { return `<svg viewBox="0 0 100 100">` + body + `</svg>` }
 	const def, wide, flat = `{}`, `{"widthMm":200}`, `{"raiseMm":0}`
@@ -114,6 +115,12 @@ func TestGenerate(t *testing.T) {
 		{
 			name: "outside the viewBox", params: def, svg: doc(outside + text),
 			wantParts: base, wantWarn: []string{svg.WarnText, wasmapi.WarnSVGNoShapes},
+		},
+		{name: "white background", params: def, svg: doc(white + square), wantParts: both, wantWarn: []string{}},
+		{name: "white only", params: def, svg: doc(white), wantParts: both, wantWarn: []string{}},
+		{
+			name: "white covers everything", params: def, svg: doc(square + white),
+			wantParts: base, wantWarn: []string{wasmapi.WarnSVGNoShapes},
 		},
 		{name: "not closed", params: def, svg: "<svg>", wantErr: "invalid svg: line 1: <svg> is not closed"},
 		{

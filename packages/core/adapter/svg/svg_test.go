@@ -587,6 +587,13 @@ func TestParseFlatness(t *testing.T) {
 		{"scaled up", wrap(`<g transform="scale(1000)">` + small + `</g>`), true},
 		{"moves without lines do not count", wrap(small + `<path d="M900 900M5 5h.1v.1M900 900"/>`), true},
 		{"invisible shapes do not count", wrap(small + `<rect width="900" height="900" fill="none"/>`), true},
+		{"white neighbor does not count", wrap(small + `<rect width="900" height="900" fill="#fff"/>`), true},
+		{"white neighbor without a viewBox", `<svg>` + small + `<rect width="900" height="900" fill="#fff"/></svg>`, true},
+		{"white neighbor of white", wrap(`<g fill="#fff">` + small + `<rect width="900" height="900"/></g>`), false},
+		{
+			"white neighbor of shapes outside the viewBox",
+			wrap(`<g fill="#fff">` + small + `<rect width="90" height="90"/></g><rect x="200" width="1" height="1"/>`), false,
+		},
 		{"larger neighbor", wrap(small + `<rect width="900" height="900"/>`), false},
 		{"taller neighbor", wrap(small + `<rect y="-900" width="1" height="900"/>`), false},
 		{"neighbor with a far first control point", wrap(small + `<path d="M5 5C900 5 5 5.5 5 5.5"/>`), false},
@@ -841,7 +848,12 @@ func TestParseWarnings(t *testing.T) {
 		{"same unknown color in upper case", fills("azure", "AZURE"), nil},
 		{"same opaque hex", fills("#fff", "#ffffffff"), nil},
 		{"same function color", fills("hsl(1, 2%, 3%)", "HSL(1 2% 3%)"), nil},
-		{"two colors", fills("#000", "#fff"), []string{svg.WarnMultipleColors}},
+		{"two colors", fills("#000", "#0f0"), []string{svg.WarnMultipleColors}},
+		{"white and a color", fills("#fff", "#000", "#fff", "#000"), nil},
+		{"white only", fills("#fff", "#fefefe"), nil},
+		{"white and two colors", fills("#fff", "#000", "#fff", "red"), []string{svg.WarnMultipleColors}},
+		{"white and a gradient", fills("#fff", "url(#a)"), []string{svg.WarnPaintServer}},
+		{"clipped white", `<g clip-path="url(#a)">` + fills("#fff") + `</g>`, []string{svg.WarnClip}},
 		{"two colors, once", fills("#000", "#fff", "#000", "red"), []string{svg.WarnMultipleColors}},
 		{"last digit differs", fills("#000000", "#000001"), []string{svg.WarnMultipleColors}},
 		{"channels split differently", fills("lab(1 23 4)", "lab(12 3 4)"), []string{svg.WarnMultipleColors}},
@@ -984,6 +996,86 @@ func TestParseWarningCodes(t *testing.T) {
 			}
 			if want := []string{tt.want}; !slices.Equal(got.Warnings, want) {
 				t.Errorf("Warnings = %v, want %v", got.Warnings, want)
+			}
+		})
+	}
+}
+
+// 切り抜く塗り（白）になる色。境目は RGB の最小の成分が 240
+func TestParseCutout(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		color string
+		want  bool
+	}{
+		{"#fff", true},
+		{"white", true},
+		{"#fefefe", true},
+		{"#f8f8f8", true},
+		{"#f1f1f1", true},
+		{"#f0f0f0", true},
+		{"#efefef", false},
+		{"#dddddd", false},
+		{"#808080", false},
+		{"#000", false},
+		{"#efffff", false},
+		{"#ffefff", false},
+		{"#ffffef", false},
+		{"#ff0", false},
+		{"#ffffff01", true},
+		{"rgb(240 240 240)", true},
+		{"rgb(239 240 240)", false},
+		{"rgba(255, 255, 255, .1)", true},
+		{"currentColor", false},
+		{"url(#a)", false},
+		{"tomato", false},
+		{"gainsboro", false},
+		{"snow", true},
+		{"ghostwhite", true},
+		{"whitesmoke", true},
+		{"mintcream", true},
+		{"ivory", true},
+		{"floralwhite", true},
+		{"lavenderblush", true},
+		{"honeydew", true},
+		{"azure", true},
+		{"aliceblue", true},
+		{"color(display-p3 1 1 1)", true},
+		{"color(display-p3 1 1 1 / 0.5)", true},
+		{"color(srgb 100% 100% 94%)", true},
+		// 0.9392 × 255 = 239.496、0.9393 × 255 = 239.52
+		{"color(srgb 1 1 0.9393)", true},
+		{"color(srgb 1 0.9392 1)", false},
+		{"color(srgb 0.9392 1 1)", false},
+		{"color(srgb 2 2 2)", true},
+		{"color(srgb 1 1)", false},
+		{"color(srgb none 1 1)", false},
+		{"color(xyz 1 1 1)", false},
+		{"color()", false},
+		{"lab(100 0 0)", false},
+		{"hsl(0, 0%, 100%)", true},
+		{"hsla(0, 0%, 100%, 0.5)", true},
+		{"hsl(120deg 0 100)", true},
+		{"hsl(0 0% 94%)", true},
+		{"hsl(0 0% 93%)", false},
+		// 最小の成分は 0.97 - s × 0.03
+		{"hsl(0 100% 97%)", true},
+		{"hsl(0 100% 96%)", false},
+		{"hsl(0 0% 96%)", true},
+		{"hsl(0 100% 50%)", false},
+		{"hsl(0 100% 10%)", false},
+		{"hsl(0 none 100%)", false},
+		{"hsl(0 0% none)", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.color, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(wrap(`<path d="M0 0H1V1Z" fill="` + tt.color + `"/>`)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Fills) != 1 || got.Fills[0].Cutout != tt.want {
+				t.Errorf("fills = %v, want one with Cutout %t", got.Fills, tt.want)
 			}
 		})
 	}
