@@ -97,7 +97,10 @@ func (b *builder) build(ctx context.Context, o options) int {
 			}
 			_, err := b.command(ctx, command.Call{
 				Dir: b.abs(coreDir), Env: []string{"GOTOOLCHAIN=local"}, Name: b.tool, Stream: true,
-				Args: []string{subBuild, "-target", "wasm", "-opt=2", "-no-debug", "-o", b.abs(o.dir + "/core.wasm"), "./cmd/wasm"},
+				Args: []string{
+					subBuild, "-target", "wasm", "-opt=2", "-no-debug", linkFlags,
+					"-o", b.abs(o.dir + "/core.wasm"), "./cmd/wasm",
+				},
 			})
 
 			return err
@@ -107,6 +110,11 @@ func (b *builder) build(ctx context.Context, o options) int {
 		}},
 	}, o.dir+" に core.wasm と wasm_exec.js を作った")
 }
+
+// TinyGo は GC に見せる参照の置き場所をリンクの前に決めるので、リンク時のインライン化で変数がスタックから消えると、
+// 使用中のメモリを GC が回収し、誤った形が黙って返る（tinygo-org/tinygo#7260）。
+// リンカーのキャッシュの鍵に -mllvm は入らず、前のビルドの中身が使われる。鍵を変えるために、鍵に入る --lto-CGO3 も渡す
+const linkFlags = "-ldflags=-extldflags '--lto-CGO3 -mllvm -opt-disable=inline'"
 
 func (b *builder) buildStd(ctx context.Context, _ options) int {
 	var js string
