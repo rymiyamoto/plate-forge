@@ -57,7 +57,7 @@ func (b *builder) buildGC(ctx context.Context, _ options) int {
 			return linkTinygo(tinygoroot, b.abs(gcRoot))
 		}},
 		{title: "TinyGo でビルドする（" + gcWasm + "）", do: func() error {
-			return b.tinygoBuild(ctx, gcWasm, "TINYGOROOT="+b.abs(gcRoot))
+			return b.tinygoBuild(ctx, gcWasm, []string{"TINYGOROOT=" + b.abs(gcRoot)}, "-tags", "gccheck")
 		}},
 		{title: "wasm_exec.js を写す（" + gcJS + "）", do: func() error { return putJS(js, b.abs(gcJS)) }},
 	}, binDir+" に core-gc.wasm と wasm_exec-gc.js を作った")

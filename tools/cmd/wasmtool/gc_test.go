@@ -14,7 +14,8 @@ import (
 
 const (
 	gcBuild = "> packages/core: GOTOOLCHAIN=local TINYGOROOT={root}/bin/tinygo-gc /p/tinygo build -target wasm -opt=2 " +
-		"-no-debug -ldflags=-extldflags '--lto-CGO3 -mllvm -opt-disable=inline' -o {root}/bin/core-gc.wasm ./cmd/wasm"
+		"-no-debug -ldflags=-extldflags '--lto-CGO3 -mllvm -opt-disable=inline' -tags gccheck " +
+		"-o {root}/bin/core-gc.wasm ./cmd/wasm"
 	nodeGC = "> : /p/node packages/core/cmd/wasm/gc.mjs bin/wasm_exec-gc.js bin/core-gc.wasm " +
 		"bin/wasm_exec-std.js bin/core-std.wasm"
 	allocLines = "\n\t// Acquire a range of free blocks.\n"

@@ -54,8 +54,17 @@ for (const { name, svg } of cases) {
   failed += same ? 0 : 1;
   console.log(`${same ? "ok  " : "FAIL"} ${name}: ${summary(got)}（標準の Go は ${summary(want)}）`);
 }
+const { gcRuns, gcProbe } = checked.exports;
+assert.ok(gcRuns && gcProbe, `${wasm}: gcRuns か gcProbe が無い。make wasm-gc で作ったものか確かめる`);
 // 差し替えた GC の実装が使われていないと、誤りがあっても通る
-const runs = checked.exports.gcRuns?.() ?? 0;
+const runs = gcRuns();
 assert.ok(runs >= 1000, `GC が頻繁に走っていない（${runs} 回）。差し替えた GC の実装が使われているか確かめる`);
+
+const rounds = 1000;
+const broken = gcProbe(rounds);
+const probeRuns = gcRuns() - runs;
+console.log(`${broken === 0 ? "ok  " : "FAIL"} 見張り: ${rounds} 回のうち ${broken} 回壊れた（GC は ${probeRuns} 回）`);
+assert.ok(probeRuns >= 100, `見張りの間に GC が頻繁に走っていない（${probeRuns} 回）`);
 assert.equal(failed, 0, `${failed} 件が標準の Go と違う`);
+assert.equal(broken, 0, "見張りが壊れた。リンク時のインライン化を止めるフラグ（tools/cmd/wasmtool/build.go の linkFlags）が効いていない");
 process.exit(0);

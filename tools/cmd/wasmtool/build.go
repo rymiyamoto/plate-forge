@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
@@ -82,7 +83,7 @@ func (b *builder) build(ctx context.Context, o options) int {
 				return err
 			}
 
-			return b.tinygoBuild(ctx, o.dir+"/core.wasm")
+			return b.tinygoBuild(ctx, o.dir+"/core.wasm", nil)
 		}},
 		{title: "wasm_exec.js を写す（" + o.dir + "/wasm_exec.js）", do: func() error {
 			return putJS(js, b.abs(o.dir+"/wasm_exec.js"))
@@ -114,13 +115,14 @@ func (b *builder) findTinygo(ctx context.Context, tinygoroot, js *string) stage 
 
 // TinyGo には GO でなく PATH の go が使われる。
 // GOTOOLCHAIN=local で go.mod による toolchain の取得をさせない
-func (b *builder) tinygoBuild(ctx context.Context, wasm string, env ...string) error {
+func (b *builder) tinygoBuild(ctx context.Context, wasm string, env []string, flags ...string) error {
 	base := []string{"GOTOOLCHAIN=local"}
 	_, err := b.command(ctx, command.Call{
 		Dir: b.abs(coreDir), Env: append(base, env...), Name: b.tool, Stream: true,
-		Args: []string{
-			subBuild, "-target", "wasm", "-opt=2", "-no-debug", linkFlags, "-o", b.abs(wasm), "./cmd/wasm",
-		},
+		Args: slices.Concat(
+			[]string{subBuild, "-target", "wasm", "-opt=2", "-no-debug", linkFlags},
+			flags, []string{"-o", b.abs(wasm), "./cmd/wasm"},
+		),
 	})
 
 	return err
