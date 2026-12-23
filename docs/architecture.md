@@ -19,13 +19,13 @@ domain/    寸法の決まり、輪郭、部品、三角形
 | 場所 | 役目 |
 | --- | --- |
 | `domain/params` | 寸法、既定値、範囲の検査と警告 |
-| `domain/outline` | 塗りの集まりを 1 つの領域にまとめ、切り取り、mm の格子（0.001 mm）に置く |
+| `domain/outline` | 塗りを描く順に重ねて 1 つの領域にまとめ（切り抜く塗りは、下にある塗りを除く）、切り取り、mm の格子（0.001 mm）に置く |
 | `domain/mesh` | 三角形の組み立て。箱と、`domain/outline` の領域の押し出し |
 | `domain/mesh/internal/earcut` | 多角形の三角形分割。mapbox/earcut（ISC）を Go に書き直して取り込んだもの |
 | `domain/plate` | フィラメントの番号を付けた部品 |
 | `usecase/generate` | 寸法から土台を作り、ロゴの塗りを余白を残して中央に置き、土台の上に押し出す |
 | `adapter/paramsjson` | 寸法の JSON の読み取り |
-| `adapter/svg` | SVG の塗りの図形を `domain/outline` にする。曲線は折れ線にし、読めないものは警告のコードで返す |
+| `adapter/svg` | SVG の塗りの図形を `domain/outline` にする。白い塗り（RGB の最小の成分が 240 以上）は盛り上げず、切り抜く塗りにする（白しかなければ `domain/outline` がそれを残す）。曲線は折れ線にし、読めないものは警告のコードで返す |
 | `adapter/wasmapi` | WASM の入口のうち JS に触れない部分。SVG を読んで生成に渡し、警告をまとめる |
 | `cmd/wasm` | `globalThis.plateForge` と Node での確認（smoke.mjs） |
 
