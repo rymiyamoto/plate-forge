@@ -64,13 +64,14 @@ describe("操作", () => {
   it.each([
     { name: "選んだら渡す", files: [new File(["<svg/>"], "a.svg")], count: 1 },
     { name: "選ばなければ渡さない", files: [], count: 0 },
+    { name: "ファイルの一覧が無くても落ちずに、渡さない", files: null, count: 0 },
   ])("$name。欄は空に戻し、同じファイルを選び直せるようにする", async ({ files, count }) => {
     const wrapper = setup();
     const input = wrapper.get("input");
     Object.defineProperty(input.element, "files", { value: files });
     const setValue = vi.spyOn(input.element, "value", "set");
     await input.trigger("change");
-    expect(wrapper.emitted("select") ?? []).toStrictEqual(count ? [[files[0]]] : []);
+    expect(wrapper.emitted("select") ?? []).toStrictEqual(count ? [[files?.[0]]] : []);
     expect(setValue).toHaveBeenCalledWith("");
     wrapper.unmount();
   });
