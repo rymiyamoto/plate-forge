@@ -1068,6 +1068,13 @@ func TestParseCutout(t *testing.T) {
 		{"hsl(0 0% 96%)", true},
 		{"hsl(0 100% 50%)", false},
 		{"hsl(0 100% 10%)", false},
+		// 彩度と明度は 0〜100% に丸める
+		{"hsl(0 -50% 90%)", false},
+		{"hsl(0 -50% 95%)", true},
+		{"hsl(0 200% 97%)", true},
+		{"hsl(0 200% 96%)", false},
+		{"hsl(0 100% 150%)", true},
+		{"hsl(0 -100% -100%)", false},
 		{"hsl(0 none 100%)", false},
 		{"hsl(0 0% none)", false},
 	}

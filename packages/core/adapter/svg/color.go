@@ -251,15 +251,17 @@ func lowestHSL(saturation, lightness string) (float64, bool) {
 	return l - s*min(l, 1-l), okS && okL
 }
 
-// % は省ける
+// % は省ける。CSS の決まりどおり、範囲の外は 0〜100% に丸める
 func parsePercent(v string) (float64, bool) {
 	const hundred = 100
 	s, ok := parseScalar(v)
 	if !s.percent {
 		s.value /= hundred
 	}
-	return s.value, ok
+	return clampUnit(s.value), ok
 }
+
+func clampUnit(v float64) float64 { return min(max(v, 0), 1) }
 
 // 100% は 1 にする
 type scalar struct {
