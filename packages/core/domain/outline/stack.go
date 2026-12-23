@@ -33,15 +33,31 @@ func stack(layers []layer) (Region, error) {
 	if len(layers) > 1 && layers[0].cutout {
 		layers = layers[1:]
 	}
-	if len(layers) == 0 {
+	switch len(layers) {
+	case 0:
 		return nil, nil
-	}
-	if len(layers) == 1 {
+	case 1:
 		return overlay(layers[0].segs, NonZero.label)
+	default:
 	}
+	painted, err := paint(layers)
+	if err != nil {
+		return nil, err
+	}
+	region, err := overlay(cover(painted), func(winding int) int { return topmost(winding) / kept })
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(region, Polygon.sliver), nil
+}
+
+const pair = 2
+
+// layers を下から順に重ね、1 枚か 2 枚にまとめる
+func paint(layers []layer) ([][]segment, error) {
 	painted := make([][]segment, len(layers))
 	for i, l := range layers {
-		segs, err := l.paint()
+		segs, err := l.mark()
 		if err != nil {
 			return nil, err
 		}
@@ -55,22 +71,16 @@ func stack(layers []layer) (Region, error) {
 		}
 		painted = halved
 	}
-	region, err := overlay(cover(painted), func(winding int) int { return topmost(winding) / kept })
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(region, Polygon.sliver), nil
+	return painted, nil
 }
 
-func (l layer) paint() ([]segment, error) {
+func (l layer) mark() ([]segment, error) {
 	state := kept
 	if l.cutout {
 		state = cut
 	}
 	return relabel(l.segs, func(winding int) int { return NonZero.label(winding) * state })
 }
-
-const pair = 2
 
 func halve(painted [][]segment) ([][]segment, error) {
 	var halved [][]segment

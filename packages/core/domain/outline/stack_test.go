@@ -369,3 +369,74 @@ func edgeNear(fills []outline.Fill, p outline.Point, reach float64) bool {
 	}
 	return false
 }
+
+// 組にして重ねる途中のどこで決まらなくても、エラーを返す
+func TestPlaceCutoutSettles(t *testing.T) {
+	t.Parallel()
+	// 途中の格子の大きさを変えないよう、線の下の空いたところに置く
+	patch := rect(1e8, -2e8, 2e8, -1e8)
+	tests := []struct {
+		name string
+		// 線にのる点のほうを切り抜く塗りにする
+		cut   bool
+		above []outline.Fill
+	}{
+		{name: "in one run", above: []outline.Fill{cutout(patch)}},
+		{name: "in the last pair", cut: true},
+		{name: "in an earlier pair", cut: true, above: []outline.Fill{plain(patch)}},
+	}
+	for _, tt := range tests {
+		for _, steps := range []int{63, 64} {
+			t.Run(fmt.Sprintf("%s, %d steps", tt.name, steps), func(t *testing.T) {
+				t.Parallel()
+				rings := cascade(steps)[0].Rings
+				fills := []outline.Fill{plain(rings[0])}
+				for _, r := range rings[1:] {
+					fills = append(fills, outline.Fill{Rings: []outline.Ring{r}, Cutout: tt.cut})
+				}
+				region, err := outline.Place(append(fills, tt.above...), nil, 100, 100)
+				if settles := steps < 64; (err == nil) != settles || (err != nil && region != nil) {
+					t.Errorf("region = %v, err = %v, want an error: %t", region, err, !settles)
+				}
+				if errors.Is(err, outline.ErrNoArea) {
+					t.Error("err is ErrNoArea")
+				}
+			})
+		}
+	}
+}
+
+func TestSliver(t *testing.T) {
+	t.Parallel()
+	box := func(x0, y0, x1, y1 int64) []grid {
+		return []grid{{X: x0, Y: y0}, {X: x1, Y: y0}, {X: x1, Y: y1}, {X: x0, Y: y1}}
+	}
+	hole := box(2, 2, 98, 98)
+	slices.Reverse(hole)
+	tests := []struct {
+		name string
+		p    outline.Polygon
+		want bool
+	}{
+		{name: "one step wide", p: outline.Polygon{Outer: box(0, 0, 1000, 1)}, want: true},
+		{name: "two steps wide", p: outline.Polygon{Outer: box(0, 0, 1000, 2)}, want: true},
+		{name: "three steps wide", p: outline.Polygon{Outer: box(0, 0, 1000, 3)}},
+		{name: "three steps high", p: outline.Polygon{Outer: box(-3, -1000, 0, 0)}},
+		// 面積の 2 倍が 36、周の長さが 18
+		{name: "short", p: outline.Polygon{Outer: box(5, 5, 8, 11)}, want: true},
+		// 面積の 2 倍が 42、周の長さが 20
+		{name: "slightly longer", p: outline.Polygon{Outer: box(5, 5, 8, 12)}},
+		{name: "slanted", p: outline.Polygon{Outer: []grid{{}, {X: 1000, Y: 999}, {X: 1000, Y: 1001}}}, want: true},
+		{name: "slanted and wide", p: outline.Polygon{Outer: []grid{{}, {X: 1000, Y: 990}, {X: 1000, Y: 1010}}}},
+		{name: "frame", p: outline.Polygon{Outer: box(0, 0, 100, 100), Holes: [][]grid{hole}}, want: true},
+		{name: "without the hole", p: outline.Polygon{Outer: box(0, 0, 100, 100)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := outline.IsSliver(tt.p); got != tt.want {
+				t.Errorf("sliver = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}

@@ -9,3 +9,5 @@ func OverlayRings(rings [][]GridPoint, rule FillRule) (Region, error) {
 }
 
 func RoundScaled(v, num, den int64) int64 { return scaleRound(v, num, den) }
+
+func IsSliver(p Polygon) bool { return p.sliver() }
