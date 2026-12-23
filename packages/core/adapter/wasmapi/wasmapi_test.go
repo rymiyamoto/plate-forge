@@ -235,6 +235,17 @@ func TestGenerateSharedCurve(t *testing.T) {
 			name: "thin rim", width: 100, height: 100,
 			svg: circle + `<circle cx="50" cy="50" r="39.9" fill="#fff"/>` + square,
 		},
+		// 大きい円が隠れて、小さい円の縁だけが 0.1 mm の太さで残る
+		{
+			name: "thin rim after a hidden circle", width: 100, height: 100,
+			svg: circle + `<circle cx="50" cy="50" r="41" fill="#fff"/><circle cx="50" cy="50" r="4"/>` +
+				`<circle cx="50" cy="50" r="3.992" fill="#fff" transform="rotate(0.3 50 50)"/>`,
+		},
+		{
+			name: "small square after a hidden circle of the same size", width: 100, height: 100,
+			svg: circle + `<circle cx="50" cy="50" r="40" fill="#fff" transform="rotate(10 50 50)"/>` +
+				`<rect x="49" y="49" width="2" height="2"/>`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

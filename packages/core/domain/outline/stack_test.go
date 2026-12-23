@@ -351,7 +351,7 @@ func TestPlaceCutoutPolygons(t *testing.T) {
 		for range 200 {
 			p := outline.Point{X: rng.Float64() * size, Y: rng.Float64() * size}
 			// 辺のすぐそばは、格子の丸めと寄せる分でどちらにもなる
-			if edgeNear(fills, p, 2.0/perMM+5*tolerance) {
+			if edgeNear(fills, p, 2.0/perMM+8*tolerance) {
 				continue
 			}
 			placed := outline.Point{X: (p.X - size/2) * perMM, Y: (p.Y - size/2) * perMM}
