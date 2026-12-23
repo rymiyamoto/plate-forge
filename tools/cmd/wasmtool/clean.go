@@ -20,7 +20,7 @@ func (b *builder) clean(ctx context.Context, o options) int {
 		}},
 		{title: "成果物を消す", do: func() error {
 			files := []string{
-				stdWasm, stdJS, stdJS + tmpSuffix,
+				stdWasm, stdJS, stdJS + tmpSuffix, gcWasm, gcJS, gcJS + tmpSuffix,
 				o.dir + "/core.wasm", o.dir + "/wasm_exec.js", o.dir + "/wasm_exec.js" + tmpSuffix,
 			}
 			errs := make([]error, len(files))
@@ -28,7 +28,7 @@ func (b *builder) clean(ctx context.Context, o options) int {
 				errs[i] = removeFile(b.abs(f))
 			}
 
-			return errors.Join(errs...)
+			return errors.Join(b.removeGCRoot(), errors.Join(errs...))
 		}},
 		{title: "空になった置き場所を消す（" + o.dir + "・" + binDir + "）", do: func() error {
 			return errors.Join(b.removeEmptyDir(o.dir), b.removeEmptyDir(binDir))

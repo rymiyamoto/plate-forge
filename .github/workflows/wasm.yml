@@ -95,3 +95,5 @@ jobs:
       - run: make wasm
       - run: make smoke
       - run: make wasm-size
+      - name: Check that GC keeps live memory
+        run: make wasm-std wasm-gc check-gc

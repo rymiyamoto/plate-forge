@@ -21,6 +21,8 @@ func TestClean(t *testing.T) {
 	all := map[string]string{
 		"bin/core-std.wasm": "w", "bin/wasm_exec-std.js": "js", "bin/wasm_exec-std.js.tmp": "t",
 		"bin/wasm/core.wasm": "w", "bin/wasm/wasm_exec.js": "js", "bin/wasm/wasm_exec.js.tmp": "t",
+		"bin/core-gc.wasm": "w", "bin/wasm_exec-gc.js": "js", "bin/wasm_exec-gc.js.tmp": "t",
+		"bin/tinygo-gc/src/a.go": "link:../../../packages/core/go.mod",
 	}
 	tests := []struct {
 		name string

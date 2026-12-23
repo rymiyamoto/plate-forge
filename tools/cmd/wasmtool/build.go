@@ -71,39 +71,18 @@ func (b *builder) runStages(ctx context.Context, all []stage) int {
 
 func (b *builder) abs(rel string) string { return filepath.Join(b.root, filepath.FromSlash(rel)) }
 
-// TinyGo には GO でなく PATH の go が使われる。
-// GOTOOLCHAIN=local で go.mod による toolchain の取得をさせない
 func (b *builder) build(ctx context.Context, o options) int {
-	var js string
+	var tinygoroot, js string
 
 	return b.stages(ctx, []stage{
 		{title: "置き場所にシンボリックリンクが無い（" + o.dir + "）", do: func() error { return b.noLink(o.dir) }},
-		{title: "TinyGo の wasm_exec.js を探す", do: func() error {
-			out, err := b.command(ctx, command.Call{Dir: b.root, Name: b.tool, Args: []string{"env", "TINYGOROOT"}})
-			if err != nil {
-				return err
-			}
-			tinygoroot := command.TrimOutput(out)
-			if tinygoroot == "" {
-				return errNoTinygoroot
-			}
-			js, err = findJS(filepath.Join(tinygoroot, "targets", "wasm_exec.js"), "TinyGo")
-
-			return err
-		}},
+		b.findTinygo(ctx, &tinygoroot, &js),
 		{title: "TinyGo でビルドする（" + o.dir + "/core.wasm）", do: func() error {
 			if err := b.mkdir(o.dir); err != nil {
 				return err
 			}
-			_, err := b.command(ctx, command.Call{
-				Dir: b.abs(coreDir), Env: []string{"GOTOOLCHAIN=local"}, Name: b.tool, Stream: true,
-				Args: []string{
-					subBuild, "-target", "wasm", "-opt=2", "-no-debug", linkFlags,
-					"-o", b.abs(o.dir + "/core.wasm"), "./cmd/wasm",
-				},
-			})
 
-			return err
+			return b.tinygoBuild(ctx, o.dir+"/core.wasm")
 		}},
 		{title: "wasm_exec.js を写す（" + o.dir + "/wasm_exec.js）", do: func() error {
 			return putJS(js, b.abs(o.dir+"/wasm_exec.js"))
@@ -115,6 +94,36 @@ func (b *builder) build(ctx context.Context, o options) int {
 // 使用中のメモリを GC が回収し、誤った形が黙って返る（tinygo-org/tinygo#7260）。
 // リンカーのキャッシュの鍵に -mllvm は入らず、前のビルドの中身が使われる。鍵を変えるために、鍵に入る --lto-CGO3 も渡す
 const linkFlags = "-ldflags=-extldflags '--lto-CGO3 -mllvm -opt-disable=inline'"
+
+func (b *builder) findTinygo(ctx context.Context, tinygoroot, js *string) stage {
+	return stage{title: "TinyGo の wasm_exec.js を探す", do: func() error {
+		out, err := b.command(ctx, command.Call{Dir: b.root, Name: b.tool, Args: []string{"env", "TINYGOROOT"}})
+		if err != nil {
+			return err
+		}
+		*tinygoroot = command.TrimOutput(out)
+		if *tinygoroot == "" {
+			return errNoTinygoroot
+		}
+		*js, err = findJS(filepath.Join(*tinygoroot, "targets", "wasm_exec.js"), "TinyGo")
+
+		return err
+	}}
+}
+
+// TinyGo には GO でなく PATH の go が使われる。
+// GOTOOLCHAIN=local で go.mod による toolchain の取得をさせない
+func (b *builder) tinygoBuild(ctx context.Context, wasm string, env ...string) error {
+	base := []string{"GOTOOLCHAIN=local"}
+	_, err := b.command(ctx, command.Call{
+		Dir: b.abs(coreDir), Env: append(base, env...), Name: b.tool, Stream: true,
+		Args: []string{
+			subBuild, "-target", "wasm", "-opt=2", "-no-debug", linkFlags, "-o", b.abs(wasm), "./cmd/wasm",
+		},
+	})
+
+	return err
+}
 
 func (b *builder) buildStd(ctx context.Context, _ options) int {
 	var js string

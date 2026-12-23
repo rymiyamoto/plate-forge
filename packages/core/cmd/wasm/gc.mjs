@@ -1,0 +1,61 @@
+// node gc.mjs <調べる側の wasm_exec.js> <wasm> <標準の Go の wasm_exec.js> <wasm>
+// 使用中のメモリを GC が回収すると形が黙って変わるので、同じコードを標準の Go で動かした結果と比べる
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+
+async function load(execJs, wasmPath) {
+  globalThis.plateForge = undefined;
+  createRequire(import.meta.url)(resolve(execJs));
+  const go = new globalThis.Go();
+  const { instance } = await WebAssembly.instantiate(readFileSync(wasmPath), go.importObject);
+  go.run(instance);
+  for (let i = 0; i < 100 && !globalThis.plateForge; i++) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  assert.ok(globalThis.plateForge, `${wasmPath}: plateForge が置かれていない`);
+  return { generate: globalThis.plateForge.generate, exports: instance.exports };
+}
+
+// 流すたびに同じ形になるよう、種を決めた乱数を使う
+function svgOf(n, shape) {
+  let seed = n;
+  const at = (max) => (((seed = (seed * 48271) % 2147483647) / 2147483647) * max).toFixed(1);
+  const points = (count) => Array.from({ length: count * 2 }, () => at(1000)).join(" ");
+  const body = Array.from({ length: n }, (_, i) => shape(at, points, i)).join("");
+  return new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">${body}</svg>`);
+}
+const circle = (at) => `<circle cx="${at(1000)}" cy="${at(1000)}" r="${at(9)}"/>`;
+const shapes = [
+  (_, points) => `<path d="M${points(1)}C${points(3)}Q${points(2)}A30 50 20 0 1 ${points(1)}Z"/>`,
+  (at) => `<path fill-rule="evenodd" d="M${at(900)} ${at(900)}h90v90h-90Zm20 45a20 20 0 1 0 40 0a20 20 0 1 0 -40 0Z"/>`,
+  (at) => `<g transform="rotate(${at(90)})" style="fill:white"><ellipse cx="${at(1000)}" cy="${at(1000)}" rx="60" ry="30"/></g>`,
+  circle,
+];
+const cases = [
+  { name: "円が 1 個", svg: svgOf(1, circle) },
+  { name: "円が 100 個", svg: svgOf(100, circle) },
+  { name: "円が 300 個", svg: svgOf(300, circle) },
+  { name: "曲線・穴・白い塗り・円が 40 個ずつ", svg: svgOf(160, (at, points, i) => shapes[i % 4](at, points)) },
+];
+
+const [execJs, wasm, stdExecJs, stdWasm] = process.argv.slice(2);
+const checked = await load(execJs, wasm);
+const std = await load(stdExecJs, stdWasm);
+const summary = (r) => r.error ?? `三角形 ${r.parts.map((p) => p.positions.length / 9).join("・")} 枚`;
+let failed = 0;
+for (const { name, svg } of cases) {
+  const want = std.generate("{}", svg);
+  assert.equal(want.parts?.length, 2, `${name}: 標準の Go でロゴができない`);
+  const got = checked.generate("{}", svg);
+  const same = isDeepStrictEqual(got, want);
+  failed += same ? 0 : 1;
+  console.log(`${same ? "ok  " : "FAIL"} ${name}: ${summary(got)}（標準の Go は ${summary(want)}）`);
+}
+// 差し替えた GC の実装が使われていないと、誤りがあっても通る
+const runs = checked.exports.gcRuns?.() ?? 0;
+assert.ok(runs >= 1000, `GC が頻繁に走っていない（${runs} 回）。差し替えた GC の実装が使われているか確かめる`);
+assert.equal(failed, 0, `${failed} 件が標準の Go と違う`);
+process.exit(0);

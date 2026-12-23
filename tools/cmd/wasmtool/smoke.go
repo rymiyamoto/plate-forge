@@ -13,7 +13,10 @@ import (
 )
 
 // 古いときに流させる make のターゲット
-const makeWasm = "wasm"
+const (
+	makeWasm    = "wasm"
+	makeWasmStd = "wasm-std"
+)
 
 // smoke・smoke-std はビルドしない（make wasm smoke のように並べる）
 func (b *builder) smoke(ctx context.Context, o options) int {
@@ -21,7 +24,7 @@ func (b *builder) smoke(ctx context.Context, o options) int {
 }
 
 func (b *builder) smokeStd(ctx context.Context, _ options) int {
-	return b.smokeFiles(ctx, stdJS, stdWasm, "wasm-std")
+	return b.smokeFiles(ctx, stdJS, stdWasm, makeWasmStd)
 }
 
 var (
