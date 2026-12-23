@@ -589,6 +589,10 @@ func TestParseFlatness(t *testing.T) {
 		{"invisible shapes do not count", wrap(small + `<rect width="900" height="900" fill="none"/>`), true},
 		{"white neighbor does not count", wrap(small + `<rect width="900" height="900" fill="#fff"/>`), true},
 		{"white neighbor without a viewBox", `<svg>` + small + `<rect width="900" height="900" fill="#fff"/></svg>`, true},
+		{
+			"white neighbor of white outside the viewBox",
+			wrap(`<g fill="#fff">` + small + `<rect x="200" width="900" height="900"/></g>`), true,
+		},
 		{"white neighbor of white", wrap(`<g fill="#fff">` + small + `<rect width="900" height="900"/></g>`), false},
 		{
 			"white neighbor of shapes outside the viewBox",
