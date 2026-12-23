@@ -569,13 +569,21 @@ func chordOff(r outline.Ring, off func(outline.Point) float64) float64 {
 // 細かさは viewBox でなく、図形全体の大きさに合わせる
 func TestParseFlatness(t *testing.T) {
 	t.Parallel()
-	const small = `<circle cx="5" cy="5" r="1"/>`
+	const (
+		small       = `<circle cx="5" cy="5" r="1"/>`
+		square      = `<rect width="90" height="90"/>`
+		whiteSquare = `<rect width="90" height="90" fill="#fff"/>`
+	)
 	count := func(in string) int {
 		got, err := svg.Parse([]byte(in))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return len(rings(got)[0])
+		most := 0
+		for _, r := range rings(got) {
+			most = max(most, len(r))
+		}
+		return most
 	}
 	want := count(wrap(`<circle cx="50" cy="50" r="40"/>`))
 	tests := []struct {
@@ -587,8 +595,37 @@ func TestParseFlatness(t *testing.T) {
 		{"scaled up", wrap(`<g transform="scale(1000)">` + small + `</g>`), true},
 		{"moves without lines do not count", wrap(small + `<path d="M900 900M5 5h.1v.1M900 900"/>`), true},
 		{"invisible shapes do not count", wrap(small + `<rect width="900" height="900" fill="none"/>`), true},
-		{"white neighbor does not count", wrap(small + `<rect width="900" height="900" fill="#fff"/>`), true},
-		{"white neighbor without a viewBox", `<svg>` + small + `<rect width="900" height="900" fill="#fff"/></svg>`, true},
+		{"white neighbor does not count", wrap(whiteSquare + small), true},
+		{"white neighbor without a viewBox", `<svg>` + whiteSquare + small + `</svg>`, true},
+		{"shape under a white background", wrap(square + whiteSquare + small), true},
+		{"shape under a white path", wrap(square + `<path fill="#fff" d="M0 0H9H90V90H0Z"/>` + small), true},
+		{"shape under a counterclockwise white path", wrap(square + `<path fill="#fff" d="M0 0V90H90V0Z"/>` + small), true},
+		{
+			"shape under white in the viewBox",
+			wrap(`<rect width="900" height="900"/><rect width="100" height="100" fill="#fff"/>` + small), true,
+		},
+		{"shape above a white background", wrap(whiteSquare + square + small), false},
+		{"shape larger than white", wrap(square + `<rect width="89" height="90" fill="#fff"/>` + small), false},
+		{"shape under a color", wrap(square + `<rect width="90" height="90" fill="red"/>` + small), false},
+		{"shape under a white triangle", wrap(square + `<path fill="#fff" d="M0 0H90V90Z"/>` + small), false},
+		{
+			"shape under white with a hole",
+			wrap(square + `<path fill="#fff" d="M0 0H90V90H0ZM20 20V80H80V20Z"/>` + small), false,
+		},
+		{"shape under a white curve", wrap(square + `<path fill="#fff" d="M0 0H90V90C80 80 10 80 0 90Z"/>` + small), false},
+		{"line and white", wrap(`<path d="M0 9H90"/><g fill="#fff">` + small + `</g>`), true},
+		{"slanted line and white", wrap(`<path d="M0 0L90 90"/><g fill="#fff">` + small + `</g>`), true},
+		{"straight curve and white", wrap(`<path d="M0 0C10 10 20 20 90 90"/><g fill="#fff">` + small + `</g>`), true},
+		{"white line and white", wrap(`<g fill="#fff"><path d="M0 0L90 90"/>` + small + `</g>`), true},
+		{
+			"shape touching the viewBox and white",
+			wrap(`<rect x="100" width="9" height="90"/><g fill="#fff">` + small + `</g>`), true,
+		},
+		{
+			"shape touching below the viewBox and white",
+			wrap(`<rect y="100" width="90" height="9"/><g fill="#fff">` + small + `</g>`), true,
+		},
+		{"line without white", wrap(`<path d="M0 9H90"/>` + small), false},
 		{
 			"white neighbor of white outside the viewBox",
 			wrap(`<g fill="#fff">` + small + `<rect x="200" width="900" height="900"/></g>`), true,

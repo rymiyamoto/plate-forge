@@ -60,6 +60,41 @@ func apart(a, b outline.Rect) bool {
 	return r.MaxX < r.MinX || r.MaxY < r.MinY
 }
 
+func flat(r outline.Rect) bool { return r.MaxX <= r.MinX || r.MaxY <= r.MinY }
+
+// 曲線は制御点の凸包から出ない
+func (s subpath) points() outline.Ring {
+	points := outline.Ring{s.start}
+	for _, seg := range s.segs {
+		if seg.curve {
+			points = append(points, seg.c1, seg.c2)
+		}
+		points = append(points, seg.end)
+	}
+	return points
+}
+
+// 軸に沿った四角なら、その範囲
+func (s subpath) box() (outline.Rect, bool) {
+	var box bounds
+	box.addSubpath(s)
+	double, from := 0.0, s.start
+	for _, seg := range s.segs {
+		if seg.curve {
+			return outline.Rect{}, false
+		}
+		// 桁落ちしないよう、始点からの差で測る
+		double += (from.X-s.start.X)*(seg.end.Y-s.start.Y) - (seg.end.X-s.start.X)*(from.Y-s.start.Y)
+		from = seg.end
+	}
+	const (
+		sides    = 2
+		rounding = 1e-9
+	)
+	full := (box.MaxX - box.MinX) * (box.MaxY - box.MinY) * sides
+	return box.Rect, math.Abs(double) >= full*(1-rounding)
+}
+
 type precision struct {
 	// 折れ線と曲線のずれの上限
 	tolerance float64
