@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"math"
 	"slices"
-	"sort"
 )
 
 // 同じ曲線でも、区切る位置が違うと折れ線どうしがずれ、間に細いかけらが残る。残すと、その先まで収めるために
@@ -47,11 +46,10 @@ type end struct {
 
 func (e end) compare(f end) int { return cmp.Or(e.at.compare(f.at), cmp.Compare(e.layer, f.layer)) }
 
+// relabel を通した線分の weight は 1 か -1
 func (s segment) heading() GridPoint {
-	if s.weight < 0 {
-		return s.from.sub(s.to)
-	}
-	return s.to.sub(s.from)
+	d, w := s.to.sub(s.from), int64(s.weight)
+	return GridPoint{X: d.X * w, Y: d.Y * w}
 }
 
 func endsOf(layers []layer) []end {
@@ -66,6 +64,14 @@ func endsOf(layers []layer) []end {
 	return out
 }
 
+// 左右の位置が minX 以上 maxX 未満のもの
+func between(ends []end, minX, maxX float64) []end {
+	compare := func(e end, x float64) int { return cmp.Compare(float64(e.at.X), x) }
+	first, _ := slices.BinarySearchFunc(ends, minX, compare)
+	last, _ := slices.BinarySearchFunc(ends, maxX, compare)
+	return ends[first:last]
+}
+
 // 下の層の頂点が reach までの近さにあれば、いちばん近いものに重ねる。重ねる先は、ほかへ重ねなかった頂点だけにする
 func moveNear(ends []end, reach float64) {
 	order := make([]int, len(ends))
@@ -76,11 +82,7 @@ func moveNear(ends []end, reach float64) {
 	for _, i := range order {
 		e := &ends[i]
 		best := reach
-		first := sort.Search(len(ends), func(k int) bool { return float64(e.at.X-ends[k].at.X) <= reach })
-		for _, f := range ends[first:] {
-			if float64(f.at.X-e.at.X) > reach {
-				break
-			}
+		for _, f := range between(ends, float64(e.at.X)-reach, float64(e.at.X)+reach) {
 			if f.layer >= e.layer || f.to != f.at {
 				continue
 			}
@@ -111,11 +113,7 @@ func bend(segs []segment, ends []end, layer int, reach float64) []segment {
 	var on []GridPoint
 	for _, s := range segs {
 		on = on[:0]
-		first := sort.Search(len(ends), func(i int) bool { return float64(s.from.X-ends[i].at.X) <= reach })
-		for _, e := range ends[first:] {
-			if float64(e.at.X-s.to.X) > reach {
-				break
-			}
+		for _, e := range between(ends, float64(s.from.X)-reach, float64(s.to.X)+reach) {
 			if !s.near(e.at, reach) || s.heading().dot(e.heading) <= 0 {
 				continue
 			}
@@ -136,9 +134,6 @@ func bend(segs []segment, ends []end, layer int, reach float64) []segment {
 
 // 線分の途中から reach までの近さにあるか
 func (s segment) near(p GridPoint, reach float64) bool {
-	if float64(min(s.from.Y, s.to.Y)-p.Y) > reach || float64(p.Y-max(s.from.Y, s.to.Y)) > reach {
-		return false
-	}
 	d, q := s.to.sub(s.from), p.sub(s.from)
 	along := q.dot(d)
 	return along > 0 && along < d.dot(d) && math.Abs(float64(d.cross(q))) <= reach*d.length()
