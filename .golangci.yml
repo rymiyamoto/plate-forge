@@ -1,5 +1,10 @@
 version: "2"
 
+run:
+  # GC の検査だけに入る packages/core/cmd/wasm/gcprobe.go も見る
+  build-tags:
+    - gccheck
+
 linters:
   # 基本は全部有効にして、合わないものだけ理由付きで外す。golangci-lint の版を上げて増えた
   # linter も黙って有効になるので、新しい指摘に気づける（版は Makefile と CI で止めている）

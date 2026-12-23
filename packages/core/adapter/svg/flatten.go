@@ -153,11 +153,6 @@ func (p precision) at(from outline.Point, s segment) float64 {
 // 面積を持たないものは nil
 func (s subpath) ring(limits precision, points *budget) (outline.Ring, error) {
 	ring := outline.Ring{s.start}
-	push := func(p outline.Point) {
-		if p != ring[len(ring)-1] {
-			ring = append(ring, p)
-		}
-	}
 	from := s.start
 	for _, seg := range s.segs {
 		n := seg.divisions(from, limits.at(from, seg))
@@ -165,9 +160,9 @@ func (s subpath) ring(limits precision, points *budget) (outline.Ring, error) {
 			return nil, err
 		}
 		for i := 1; i < n; i++ {
-			push(seg.at(from, float64(i)/float64(n)))
+			ring = appendDistinct(ring, seg.at(from, float64(i)/float64(n)))
 		}
-		push(seg.end)
+		ring = appendDistinct(ring, seg.end)
 		from = seg.end
 	}
 	for len(ring) > 1 && ring[len(ring)-1] == ring[0] {
@@ -177,6 +172,13 @@ func (s subpath) ring(limits precision, points *budget) (outline.Ring, error) {
 		return nil, nil
 	}
 	return ring, nil
+}
+
+func appendDistinct(ring outline.Ring, p outline.Point) outline.Ring {
+	if p == ring[len(ring)-1] {
+		return ring
+	}
+	return append(ring, p)
 }
 
 // n 等分した折れ線のずれは、2 階微分の大きさの最大を m として m/(8n²) 以下。3 次ベジェの m は

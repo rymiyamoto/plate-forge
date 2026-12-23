@@ -1,4 +1,4 @@
-// make wasm・wasm-std・smoke・smoke-std・wasm-size・clean の中身。
+// make wasm・wasm-std・wasm-gc・smoke・smoke-std・check-gc・wasm-size・clean の中身。
 // packages/core を WASM にし、入口を Node で、大きさを上限と比べて確かめる。
 // make でも手で流す go -C tools run でも tools/ で動くので、
 // tools/ の親をリポジトリの最上位として扱う
@@ -52,10 +52,14 @@ func cli(ctx context.Context, args []string, stdout, stderr *os.File, getenv fun
 // flag と同じく、使い方の誤りは 2 で終わる
 const exitUsage = 2
 
-const usageLine = "使い方: go -C tools run ./cmd/wasmtool <build|build-std|smoke|smoke-std|size|clean> [フラグ]" +
-	"（ふだんは make wasm などから呼ぶ）\n"
+const usageLine = "使い方: go -C tools run ./cmd/wasmtool " +
+	"<build|build-std|build-gc|smoke|smoke-std|check-gc|size|clean> [フラグ]（ふだんは make wasm などから呼ぶ）\n"
 
-const subBuild = "build"
+const (
+	subBuild = "build"
+	nodeFlag = "node"
+	nodeVar  = "NODE"
+)
 
 // 消す場所を決めるので、置き場所はこの 2 つに限る（Makefile の WASM_DIR_BIN・WASM_DIR_WEB）
 func wasmDirs() []string { return []string{"bin/wasm", "apps/web/public/wasm"} }
@@ -78,8 +82,12 @@ func actions() map[string]action {
 			do: (*builder).build, toolFlag: "tinygo", toolVar: "TINYGO", probe: command.TinyGoVersion(), needDir: true,
 		},
 		"build-std": {do: (*builder).buildStd, toolFlag: "go", toolVar: "GO", probe: command.GoVersion()},
-		"smoke":     {do: (*builder).smoke, toolFlag: "node", toolVar: "NODE", probe: command.NodeVersion(), needDir: true},
-		"smoke-std": {do: (*builder).smokeStd, toolFlag: "node", toolVar: "NODE", probe: command.NodeVersion()},
+		"build-gc":  {do: (*builder).buildGC, toolFlag: "tinygo", toolVar: "TINYGO", probe: command.TinyGoVersion()},
+		"smoke": {
+			do: (*builder).smoke, toolFlag: nodeFlag, toolVar: nodeVar, probe: command.NodeVersion(), needDir: true,
+		},
+		"smoke-std": {do: (*builder).smokeStd, toolFlag: nodeFlag, toolVar: nodeVar, probe: command.NodeVersion()},
+		"check-gc":  {do: (*builder).checkGC, toolFlag: nodeFlag, toolVar: nodeVar, probe: command.NodeVersion()},
 		"size":      {do: (*builder).size, needDir: true},
 		"clean":     {do: (*builder).clean, needDir: true},
 	}

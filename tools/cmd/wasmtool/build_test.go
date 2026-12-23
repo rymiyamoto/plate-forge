@@ -18,6 +18,7 @@ import (
 const (
 	tinygoEnv   = ": /p/tinygo env TINYGOROOT"
 	tinygoBuild = "> packages/core: GOTOOLCHAIN=local /p/tinygo build -target wasm -opt=2 -no-debug " +
+		"-ldflags=-extldflags '--lto-CGO3 -mllvm -opt-disable=inline' " +
 		"-o {root}/bin/wasm/core.wasm ./cmd/wasm"
 	goEnv   = "packages/core: /p/go env GOROOT"
 	goBuild = "> packages/core: GOOS=js GOARCH=wasm /p/go build -o {root}/bin/core-std.wasm ./cmd/wasm"
@@ -84,6 +85,7 @@ func TestBuild(t *testing.T) {
 			wantCalls: []string{
 				tinygoEnv,
 				"> packages/core: GOTOOLCHAIN=local /p/tinygo build -target wasm -opt=2 -no-debug " +
+					"-ldflags=-extldflags '--lto-CGO3 -mllvm -opt-disable=inline' " +
 					"-o {root}/apps/web/public/wasm/core.wasm ./cmd/wasm",
 			},
 			wantOut: ok(1, "置き場所にシンボリックリンクが無い（apps/web/public/wasm）") + ok(2, stageFindTG) +
