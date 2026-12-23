@@ -19,4 +19,6 @@ const (
 type Fill struct {
 	Rings []Ring
 	Rule  FillRule
+	// 自身は残らず、先に描いた塗りをこの形に切り抜く。後に描いた塗りは切り抜かない
+	Cutout bool
 }

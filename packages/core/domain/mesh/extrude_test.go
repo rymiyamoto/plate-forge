@@ -255,22 +255,30 @@ func TestExtrudeRandom(t *testing.T) {
 	}
 }
 
-// 20×20 の四角に、重なったり触れ合ったりする三角と四角の穴をあける
+// 20×20 の四角に、重なったり触れ合ったりする三角と四角の穴をあけ、同じような形で切り抜いたり足したりする
 func holed(rng *rand.Rand) []outline.Fill {
 	const size = 20
-	rings := []outline.Ring{{{X: 0, Y: 0}, {X: size, Y: 0}, {X: size, Y: size}, {X: 0, Y: size}}}
 	point := func() outline.Point {
 		return outline.Point{X: float64(rng.IntN(size + 1)), Y: float64(rng.IntN(size + 1))}
 	}
-	for range 1 + rng.IntN(10) {
+	random := func() outline.Ring {
 		a, b, c := point(), point(), point()
 		if rng.IntN(2) == 0 {
-			rings = append(rings, outline.Ring{a, b, c})
-			continue
+			return outline.Ring{a, b, c}
 		}
-		rings = append(rings, outline.Ring{a, {X: b.X, Y: a.Y}, b, {X: a.X, Y: b.Y}})
+		return outline.Ring{a, {X: b.X, Y: a.Y}, b, {X: a.X, Y: b.Y}}
 	}
-	return []outline.Fill{{Rings: rings, Rule: outline.EvenOdd}}
+	rings := make([]outline.Ring, 2+rng.IntN(10))
+	rings[0] = outline.Ring{{X: 0, Y: 0}, {X: size, Y: 0}, {X: size, Y: size}, {X: 0, Y: size}}
+	for i := range rings[1:] {
+		rings[1+i] = random()
+	}
+	fills := make([]outline.Fill, 1+rng.IntN(6))
+	fills[0] = outline.Fill{Rings: rings, Rule: outline.EvenOdd}
+	for i := range fills[1:] {
+		fills[1+i] = outline.Fill{Rings: []outline.Ring{random()}, Cutout: i%2 == 0}
+	}
+	return fills
 }
 
 func TestExtrudeManyPoints(t *testing.T) {

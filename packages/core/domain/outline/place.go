@@ -7,7 +7,7 @@ import (
 	"slices"
 )
 
-// 塗りがない、切り取りの外にある、格子に丸めるとつぶれる、のどれか
+// 塗りがない、切り取りの外にある、すべて切り抜かれる、格子に丸めるとつぶれる、のどれか
 var ErrNoArea = errors.New("outline has no area")
 
 var (
@@ -15,8 +15,8 @@ var (
 	errPlateSize = errors.New("size to fit must be positive and at most twice the grid limit")
 )
 
-// fills を塗りごとの fill-rule で塗って 1 つにまとめ、clip の外を捨て（nil なら切り取らない）、
-// 縦横比を保って widthMM×heightMM に収まる最大の大きさで、外接矩形の中心を原点に置く。
+// fills を塗りごとの fill-rule で描く順に重ねて 1 つにまとめ（切り抜く塗りしかなければ、それを残す）、
+// clip の外を捨て（nil なら切り取らない）、縦横比を保って widthMM×heightMM に収まる最大の大きさで、外接矩形の中心を原点に置く。
 // 置いたあとの大きさで格子（0.001 mm）より細かい部分は、つぶれて落ちる
 func Place(fills []Fill, clip *Rect, widthMM, heightMM float64) (Region, error) {
 	halfW, okW := halfGrid(widthMM)
@@ -34,7 +34,7 @@ func Place(fills []Fill, clip *Rect, widthMM, heightMM float64) (Region, error) 
 	if len(merged) == 0 {
 		return nil, ErrNoArea
 	}
-	region, err := overlay(merged.fit(halfW, halfH), NonZero)
+	region, err := overlay(merged.fit(halfW, halfH), NonZero.label)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func clipFills(fills []Fill, clip *Rect) []Fill {
 	}
 	out := make([]Fill, len(fills))
 	for i, f := range fills {
-		out[i].Rule = f.Rule
+		out[i] = Fill{Rule: f.Rule, Cutout: f.Cutout}
 		for _, r := range f.Rings {
 			out[i].Rings = append(out[i].Rings, clip.clip(r))
 		}
@@ -91,7 +91,7 @@ func clipFills(fills []Fill, clip *Rect) []Fill {
 func dropFlat(fills []Fill) []Fill {
 	out := make([]Fill, len(fills))
 	for i, f := range fills {
-		out[i].Rule = f.Rule
+		out[i] = Fill{Rule: f.Rule, Cutout: f.Cutout}
 		for _, r := range f.Rings {
 			if !r.flat() {
 				out[i].Rings = append(out[i].Rings, r)
@@ -129,7 +129,7 @@ func merge(fills []Fill) (Region, error) {
 	if !ok {
 		return nil, nil
 	}
-	var all []segment
+	var layers []layer
 	for _, f := range fills {
 		var segs []segment
 		for _, r := range f.Rings {
@@ -139,15 +139,13 @@ func merge(fills []Fill) (Region, error) {
 			}
 			segs = appendRing(segs, ring)
 		}
-		region, err := overlay(segs, f.Rule)
+		segs, err := relabel(segs, f.Rule.label)
 		if err != nil {
 			return nil, err
 		}
-		for r := range region.rings() {
-			all = appendRing(all, r)
-		}
+		layers = appendLayer(layers, layer{segs: segs, cutout: f.Cutout})
 	}
-	return overlay(all, NonZero)
+	return stack(layers)
 }
 
 func fineGrid(fills []Fill) (func(Point) GridPoint, bool) {
