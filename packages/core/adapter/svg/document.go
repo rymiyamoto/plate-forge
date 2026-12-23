@@ -57,12 +57,14 @@ type document struct {
 	frames     []frame
 	namespaces []namespace
 	// 最上位の要素の名前空間。実体の参照のまま（&ns_svg;）でも SVG とみなす
-	rootURI  string
-	view     viewport
-	viewBox  *outline.Rect
-	points   budget
-	shapes   []shape
-	warnings []string
+	rootURI string
+	view    viewport
+	viewBox *outline.Rect
+	points  budget
+	shapes  []shape
+	// 白でない塗りが見えていて、白を盛り上げない。measure で決まる
+	baseWhite bool
+	warnings  []string
 }
 
 func newDocument(s string) *document {
@@ -374,7 +376,8 @@ func (d *document) whole() outline.Rect {
 	return whole.Rect
 }
 
-func (d *document) precision() precision {
+// 折れ線の細かさを返し、白を盛り上げるかを決める
+func (d *document) measure() precision {
 	whole := d.whole()
 	coarse := newPrecision(whole, whole)
 	whites := slices.ContainsFunc(d.shapes, func(s shape) bool { return s.cutout })
@@ -389,6 +392,7 @@ func (d *document) precision() precision {
 			e.visible.addRect(box)
 			if !s.cutout {
 				e.raised = append(e.raised, box)
+				d.baseWhite = true
 			}
 		}
 		if cover, ok := s.cover(); ok {
@@ -418,7 +422,7 @@ func (s shape) cover() (outline.Rect, bool) {
 
 // 折れ線の細かさは図形の全体と viewBox で決まるので、読み終えてから折れ線にする
 func (d *document) fills() ([]outline.Fill, error) {
-	limits := d.precision()
+	limits := d.measure()
 	points := budget(maxPoints)
 	var fills, faint []outline.Fill
 	color := ""
@@ -459,6 +463,10 @@ func (d *document) warnFill(s shape, previous string) {
 	}
 	if s.clipped {
 		d.warn(WarnClip)
+	}
+	// 塗りを盛り上げないと、縁の線は形に残らない。白い線は見えないので数えない
+	if s.cutout && d.baseWhite && s.stroke != paintNone && !white(s.stroke) {
+		d.warn(WarnStrokeOnly)
 	}
 }
 
