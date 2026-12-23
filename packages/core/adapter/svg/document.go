@@ -32,6 +32,8 @@ type frame struct {
 	entity bool
 	// 自身か親に、読まない変換・位置・寸法がある
 	displaced bool
+	// 自身と親の opacity の積
+	opacity float64
 	// この要素の宣言を足す前の namespaces の数
 	namespaces int
 }
@@ -40,9 +42,13 @@ type shape struct {
 	subpaths []subpath
 	rule     outline.FillRule
 	color    string
-	cutout   bool
-	stroked  bool
-	clipped  bool
+	// 白い塗り。ほかに盛り上げる塗りがあれば、盛り上げない
+	cutout bool
+	// 下が透けて見えるので、下を切り抜かない
+	faint bool
+	// 線の色。見える線がなければ none
+	stroke  string
+	clipped bool
 }
 
 type document struct {
@@ -167,6 +173,7 @@ func (d *document) startRoot(f *frame, local string) error {
 	initial := initialStyle(&d.rules)
 	// SVG は下が正なので、ここで Y を逆にする。最上位の transform は checkRootTransform で見る
 	f.ctm = scaling(1, -1)
+	f.opacity = 1
 	d.applyStyle(f, local, &initial)
 	return d.checkRootTransform(f)
 }
@@ -223,6 +230,7 @@ func (d *document) checkRootTransform(f *frame) error {
 func (d *document) applyStyle(f *frame, local string, parent *style) {
 	s := parent.child(&d.rules, d.xml.attrs)
 	f.style = s
+	f.opacity *= parseOpacity(s[propOpacity])
 	f.entity = f.entity || unresolvedStyle(&d.rules, d.xml.attrs)
 	f.displaced = f.displaced || ignoredGeometry(local, d.xml.attrs)
 	f.skip = f.skip || s[propDisplay] == paintNone || s[propOpacity] == valueZero
@@ -231,6 +239,7 @@ func (d *document) applyStyle(f *frame, local string, parent *style) {
 
 func (d *document) startChild(f *frame, parent frame, local string) error {
 	f.skip, f.clipped, f.entity, f.displaced = parent.skip, parent.clipped, parent.entity, parent.displaced
+	f.opacity = parent.opacity
 	// Illustrator は defs の中に置く
 	if local == styleName {
 		d.warn(WarnStyleElement)
@@ -295,9 +304,10 @@ func (d *document) addShape(f *frame, local string) error {
 	if f.entity && f.style[propVisibility] != valueHidden {
 		d.warn(WarnEntity)
 	}
-	color, stroked := f.style.fillColor(), f.style.stroked()
+	color, opacity := f.style.fill()
+	stroke := f.style.strokeColor()
 	if color == paintNone {
-		if stroked {
+		if stroke != paintNone {
 			d.warn(WarnStrokeOnly)
 		}
 		return nil
@@ -321,8 +331,10 @@ func (d *document) addShape(f *frame, local string) error {
 	if f.style[propFillRule] == ruleEvenOdd {
 		rule = outline.EvenOdd
 	}
+	const seeThrough = 0.5
 	d.shapes = append(d.shapes, shape{
-		subpaths: b.subpaths, rule: rule, color: color, cutout: white(color), stroked: stroked, clipped: f.clipped,
+		subpaths: b.subpaths, rule: rule, color: color, cutout: white(color), faint: opacity*f.opacity < seeThrough,
+		stroke: stroke, clipped: f.clipped,
 	})
 	return nil
 }
@@ -398,7 +410,7 @@ func (d *document) visibleBox(s subpath) (outline.Rect, bool) {
 
 // 下を切り抜く塗りが軸に沿った四角なら、その範囲。背景や下地はたいてい四角なので、ほかの形は見ない
 func (s shape) cover() (outline.Rect, bool) {
-	if !s.cutout || len(s.subpaths) != 1 {
+	if !s.cutout || s.faint || len(s.subpaths) != 1 {
 		return outline.Rect{}, false
 	}
 	return s.subpaths[0].box()
@@ -408,7 +420,7 @@ func (s shape) cover() (outline.Rect, bool) {
 func (d *document) fills() ([]outline.Fill, error) {
 	limits := d.precision()
 	points := budget(maxPoints)
-	var fills []outline.Fill
+	var fills, faint []outline.Fill
 	color := ""
 	for _, s := range d.shapes {
 		rings, err := s.rings(limits, &points)
@@ -417,18 +429,24 @@ func (d *document) fills() ([]outline.Fill, error) {
 		}
 		if len(rings) == 0 {
 			// 塗りの色があっても、直線には線しか見えるものがない
-			if s.stroked {
+			if s.stroke != paintNone {
 				d.warn(WarnStrokeOnly)
 			}
 			continue
 		}
-		fills = append(fills, outline.Fill{Rings: rings, Rule: s.rule, Cutout: s.cutout})
+		fill := outline.Fill{Rings: rings, Rule: s.rule, Cutout: s.cutout}
+		if s.cutout && s.faint {
+			faint = append(faint, fill)
+		} else {
+			fills = append(fills, fill)
+		}
 		d.warnFill(s, color)
 		if !s.cutout {
 			color = s.color
 		}
 	}
-	return fills, nil
+	// いちばん下に敷けば何も切り抜かず、白しかなければほかの白と一緒に残る
+	return append(faint, fills...), nil
 }
 
 // previous は、切り抜かない塗りのうち、前に描いたものの色。なければ空

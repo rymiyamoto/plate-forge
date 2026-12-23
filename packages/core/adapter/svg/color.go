@@ -27,7 +27,8 @@ func lower(s string) string {
 }
 
 // 同じ色かを文字列で比べられる形にする。16 進・rgb()・CSS 2 の 17 色と白に近い色の名前は #rrggbb に、
-// 透明は none に、グラデーションなどの参照は url になる。ほかの色は書き方が同じときだけ同じになる
+// 透明は none に、グラデーションなどの参照は url になる。ほかの色は書き方が同じときだけ同じになる。
+// 不透明度のある書き方では、splitPaint で分ける値を後ろに付ける
 func normalizePaint(v string) (string, bool) {
 	const reference = "url("
 	if len(v) >= len(reference) && lower(v[:len(reference)]) == reference {
@@ -122,10 +123,10 @@ func hexColor(hex string) (string, bool) {
 		hex = string(double)
 	}
 	switch {
-	case len(hex) == alpha && hex[full:] == "00":
-		return paintNone, true
-	case len(hex) == full, len(hex) == alpha:
-		return "#" + hex[:full], true
+	case len(hex) == alpha:
+		return withAlpha("#"+hex[:full], lowestHex(hex[full:])), true
+	case len(hex) == full:
+		return "#" + hex, true
 	default:
 		return "", false
 	}
@@ -143,13 +144,28 @@ func functionColor(name, args string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	if v.value <= 0 {
-		return paintNone, true
+	color := name + "(" + strings.Join(parts, " ") + ")"
+	if v.value > 0 && (name == "rgb" || name == "rgba") {
+		color, ok = rgbColor(parts)
 	}
-	if name == "rgb" || name == "rgba" {
-		return rgbColor(parts)
+	return withAlpha(color, v.value), ok
+}
+
+const alphaMark = "/"
+
+func withAlpha(color string, alpha float64) string {
+	if alpha <= 0 {
+		return paintNone
 	}
-	return name + "(" + strings.Join(parts, " ") + ")", true
+	return color + alphaMark + formatOpacity(alpha)
+}
+
+func splitPaint(paint string) (string, float64) {
+	color, alpha, found := strings.Cut(paint, alphaMark)
+	if !found {
+		return color, 1
+	}
+	return color, parseOpacity(alpha)
 }
 
 // 不透明度は / の後ろか、rgba(0, 0, 0, 0.5) のような 4 つ目。なければ 1
