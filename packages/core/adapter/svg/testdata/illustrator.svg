@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generator: Adobe Illustrator 10.0, SVG Export Plug-In . SVG Version: 3.0.0 Build 76)  -->
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.0//EN"    "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd" [
+	<!-- it's not "closed" ]> -->
+	<!ENTITY ns_flows "http://ns.adobe.com/Flows/1.0/">
+	<!ENTITY ns_extend "http://ns.adobe.com/Extensibility/1.0/">
+	<!ENTITY ns_ai "http://ns.adobe.com/AdobeIllustrator/10.0/">
+	<!ENTITY ns_svg "http://www.w3.org/2000/svg">
+	<!ENTITY ns_xlink "http://www.w3.org/1999/xlink">
+]>
+<svg xmlns:x="&ns_extend;" xmlns:i="&ns_ai;" i:viewOrigin="0 100" i:rulerOrigin="0 0" i:pageBounds="0 100 200 0"
+	 xmlns="&ns_svg;" xmlns:xlink="&ns_xlink;" width="200" height="100" viewBox="0 0 200 100"
+	 overflow="visible" enable-background="new 0 0 200 100" xml:space="preserve">
+	<metadata>
+		<sfw xmlns="http://ns.adobe.com/SaveForWeb/1.0/"><slices></slices></sfw>
+	</metadata>
+	<defs>
+		<style type="text/css">
+		<![CDATA[
+			.st0{fill:#1D1D1B;} a > b {}
+		]]>
+		</style>
+	</defs>
+	<switch>
+		<foreignObject requiredExtensions="&ns_ai;" x="0" y="0" width="1" height="1">
+			<i:pgfRef xlink:href="#adobe_illustrator_pgf"></i:pgfRef>
+		</foreignObject>
+		<g i:extraneous="self">
+			<g id="Layer_1" i:layer="yes" i:rgbTrio="#4F008000FFFF">
+				<path i:knockout="Off" fill-rule="evenodd" clip-rule="evenodd" class="st0" d="M10,10h80v80H10V10z M50,30
+					c-11.046,0-20,8.954-20,20c0,11.046,8.954,20,20,20s20-8.954,20-20C70,38.954,61.046,30,50,30z"/>
+				<rect x="120" y="30" i:knockout="Off" class="st0" width="60" height="40"/>
+			</g>
+		</g>
+	</switch>
+	<i:pgf id="adobe_illustrator_pgf">
+		eJzsvWmPHcmVJfhd
+	</i:pgf>
+</svg>
