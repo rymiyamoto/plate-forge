@@ -439,6 +439,9 @@ func (d *document) fills() ([]outline.Fill, error) {
 			continue
 		}
 		fill := outline.Fill{Rings: rings, Rule: s.rule, Cutout: s.cutout}
+		if s.curved() {
+			fill.Tolerance = limits.tolerance
+		}
 		if s.cutout && s.faint {
 			faint = append(faint, fill)
 		} else {
@@ -451,6 +454,12 @@ func (d *document) fills() ([]outline.Fill, error) {
 	}
 	// いちばん下に敷けば何も切り抜かず、白しかなければほかの白と一緒に残る
 	return append(faint, fills...), nil
+}
+
+func (s shape) curved() bool {
+	return slices.ContainsFunc(s.subpaths, func(sub subpath) bool {
+		return slices.ContainsFunc(sub.segs, func(seg segment) bool { return seg.curve })
+	})
 }
 
 // previous は、切り抜かない塗りのうち、前に描いたものの色。なければ空

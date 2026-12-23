@@ -1158,6 +1158,35 @@ func TestParseCutout(t *testing.T) {
 	}
 }
 
+func TestParseTolerance(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, body string
+		curved     bool
+	}{
+		{"lines", `<path d="M0 0H85V9Z"/>`, false},
+		{"curve in the last part", `<path d="M0 0H85V9ZM0 0H85V9C85 9 0 9 0 0"/>`, true},
+		{"circle", `<circle cx="50" cy="50" r="42.5"/>`, true},
+		{"next to a curve outside the viewBox", `<circle cx="50" cy="50" r="42.5"/><circle cx="900" cy="50" r="99"/>`, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(wrap(tt.body)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := 0.0
+			if tt.curved {
+				want = 85 * 0.01 / 170
+			}
+			if len(got.Fills) == 0 || math.Abs(got.Fills[0].Tolerance-want) > 1e-12 {
+				t.Errorf("fills = %v, want Tolerance %g for the first", got.Fills, want)
+			}
+		})
+	}
+}
+
 // 薄い白は、何も切り抜かないよう最初に描いたことにする
 func TestParseFaintWhite(t *testing.T) {
 	t.Parallel()

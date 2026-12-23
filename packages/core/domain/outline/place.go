@@ -79,7 +79,7 @@ func clipFills(fills []Fill, clip *Rect) []Fill {
 	}
 	out := make([]Fill, len(fills))
 	for i, f := range fills {
-		out[i] = Fill{Rule: f.Rule, Cutout: f.Cutout}
+		out[i] = Fill{Rule: f.Rule, Tolerance: f.Tolerance, Cutout: f.Cutout}
 		for _, r := range f.Rings {
 			out[i].Rings = append(out[i].Rings, clip.clip(r))
 		}
@@ -91,7 +91,7 @@ func clipFills(fills []Fill, clip *Rect) []Fill {
 func dropFlat(fills []Fill) []Fill {
 	out := make([]Fill, len(fills))
 	for i, f := range fills {
-		out[i] = Fill{Rule: f.Rule, Cutout: f.Cutout}
+		out[i] = Fill{Rule: f.Rule, Tolerance: f.Tolerance, Cutout: f.Cutout}
 		for _, r := range f.Rings {
 			if !r.flat() {
 				out[i].Rings = append(out[i].Rings, r)
@@ -123,9 +123,11 @@ func (r Ring) flat() bool {
 	})
 }
 
+const extent = 1 << 28
+
 // 元の座標の大きさによらず同じ細かさになるよう、全体がちょうど収まる整数の格子にのせてから重ねる
 func merge(fills []Fill) (Region, error) {
-	toFine, ok := fineGrid(fills)
+	toFine, radius, ok := fineGrid(fills)
 	if !ok {
 		return nil, nil
 	}
@@ -143,13 +145,13 @@ func merge(fills []Fill) (Region, error) {
 		if err != nil {
 			return nil, err
 		}
-		layers = appendLayer(layers, layer{segs: segs, cutout: f.Cutout})
+		layers = appendLayer(layers, layer{segs: segs, tolerance: f.Tolerance / radius * extent, cutout: f.Cutout})
 	}
 	return stack(layers)
 }
 
-func fineGrid(fills []Fill) (func(Point) GridPoint, bool) {
-	const extent = 1 << 28
+// 元の座標で extent 目盛りになる長さも返す
+func fineGrid(fills []Fill) (func(Point) GridPoint, float64, bool) {
 	box := Rect{MinX: math.Inf(1), MinY: math.Inf(1), MaxX: math.Inf(-1), MaxY: math.Inf(-1)}
 	for _, f := range fills {
 		for _, r := range f.Rings {
@@ -164,14 +166,14 @@ func fineGrid(fills []Fill) (func(Point) GridPoint, bool) {
 	centerX, centerY := box.MinX*half+box.MaxX*half, box.MinY*half+box.MaxY*half
 	radius := max(box.MaxX*half-box.MinX*half, box.MaxY*half-box.MinY*half)
 	if !(radius > 0) {
-		return nil, false
+		return nil, 0, false
 	}
 	return func(p Point) GridPoint {
 		return GridPoint{
 			X: int64(math.Round((p.X - centerX) / radius * extent)),
 			Y: int64(math.Round((p.Y - centerY) / radius * extent)),
 		}
-	}, true
+	}, radius, true
 }
 
 // 外接矩形の中心を原点に移し、±halfW・±halfH に収まる最大の大きさにした輪を返す。

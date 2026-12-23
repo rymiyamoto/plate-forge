@@ -340,6 +340,9 @@ func TestPlaceCutoutPolygons(t *testing.T) {
 			})
 		}
 		fills = append(fills, corners)
+		// 別の層の頂点に寄せる種も混ぜる
+		tolerance := float64(seed%3) * 0.2 / perMM
+		fills[0].Tolerance = tolerance
 		region, err := outline.Place(fills, nil, size, size)
 		if err != nil {
 			t.Fatalf("seed %d: %v", seed, err)
@@ -347,8 +350,8 @@ func TestPlaceCutoutPolygons(t *testing.T) {
 		checkClean(t, region)
 		for range 200 {
 			p := outline.Point{X: rng.Float64() * size, Y: rng.Float64() * size}
-			// 辺のすぐそばは、格子の丸めでどちらにもなる
-			if edgeNear(fills, p, 2.0/perMM) {
+			// 辺のすぐそばは、格子の丸めと寄せる分でどちらにもなる
+			if edgeNear(fills, p, 2.0/perMM+5*tolerance) {
 				continue
 			}
 			placed := outline.Point{X: (p.X - size/2) * perMM, Y: (p.Y - size/2) * perMM}

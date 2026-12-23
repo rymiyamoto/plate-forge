@@ -4,8 +4,10 @@ import "slices"
 
 // 続けて描いた、切り抜くかどうかが同じ塗り。その中では描く順によらず和になる
 type layer struct {
-	segs   []segment
-	cutout bool
+	segs []segment
+	// 折れ線と元の曲線のずれの上限。単位は目盛り
+	tolerance float64
+	cutout    bool
 }
 
 func appendLayer(layers []layer, l layer) []layer {
@@ -15,6 +17,7 @@ func appendLayer(layers []layer, l layer) []layer {
 	}
 	if last := len(layers) - 1; last >= 0 && layers[last].cutout == l.cutout {
 		layers[last].segs = append(layers[last].segs, l.segs...)
+		layers[last].tolerance = max(layers[last].tolerance, l.tolerance)
 		return layers
 	}
 	return append(layers, l)
@@ -40,7 +43,7 @@ func stack(layers []layer) (Region, error) {
 		return overlay(layers[0].segs, NonZero.label)
 	default:
 	}
-	painted, err := paint(layers)
+	painted, err := paint(join(layers))
 	if err != nil {
 		return nil, err
 	}

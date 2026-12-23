@@ -19,6 +19,8 @@ const (
 type Fill struct {
 	Rings []Ring
 	Rule  FillRule
+	// 曲線を折れ線にしたときのずれの上限（Rings と同じ単位）。直線だけなら 0
+	Tolerance float64
 	// 自身は残らず、先に描いた塗りをこの形に切り抜く。後に描いた塗りは切り抜かない
 	Cutout bool
 }
