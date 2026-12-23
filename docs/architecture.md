@@ -23,10 +23,10 @@ domain/    寸法の決まり、輪郭、部品、三角形
 | `domain/mesh` | 三角形の組み立て。箱と、`domain/outline` の領域の押し出し |
 | `domain/mesh/internal/earcut` | 多角形の三角形分割。mapbox/earcut（ISC）を Go に書き直して取り込んだもの |
 | `domain/plate` | フィラメントの番号を付けた部品 |
-| `usecase/generate` | 寸法から部品を作る |
+| `usecase/generate` | 寸法から土台を作り、ロゴの塗りを余白を残して中央に置き、土台の上に押し出す |
 | `adapter/paramsjson` | 寸法の JSON の読み取り |
-| `adapter/svg` | SVG の塗りの図形を `domain/outline` にする。曲線は折れ線にし、読めないものは警告のコードで返す（`cmd/wasm` にはまだつないでいない） |
-| `adapter/wasmapi` | WASM の入口のうち JS に触れない部分 |
+| `adapter/svg` | SVG の塗りの図形を `domain/outline` にする。曲線は折れ線にし、読めないものは警告のコードで返す |
+| `adapter/wasmapi` | WASM の入口のうち JS に触れない部分。SVG を読んで生成に渡し、警告をまとめる |
 | `cmd/wasm` | `globalThis.plateForge` と Node での確認（smoke.mjs） |
 
 ### これから足すもの

@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'apps/web/**'
+      # 警告のコードと画面の文言がそろっているかを、web の単体テストで見る
+      - 'packages/core/**/*.go'
       - 'Makefile'
       - '.node-version'
       - '.github/workflows/web.yml'
@@ -12,6 +14,8 @@ on:
     branches: [main]
     paths:
       - 'apps/web/**'
+      # 警告のコードと画面の文言がそろっているかを、web の単体テストで見る
+      - 'packages/core/**/*.go'
       - 'Makefile'
       - '.node-version'
       - '.github/workflows/web.yml'

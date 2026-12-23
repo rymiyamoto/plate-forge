@@ -8,6 +8,7 @@
 //	version(): string
 //
 // paramsJSON で省略した項目は既定値になり、null・知らないキーなどはエラーになる。
+// svg の塗りの図形は土台の上の部品 logo になる。図形がなければ警告を付けて土台だけを返し、読めなければエラーになる。
 // TinyGo の panic と、JS 側で投げる入力（Object.create(Uint8Array.prototype) など）は例外になる。
 // 例外のあとはメモリの状態を保証しないので、呼び出し側は Worker を作り直す
 package main
@@ -42,20 +43,15 @@ func generateJS(args []js.Value) any {
 	if len(args) < 1 || args[0].Type() != js.TypeString {
 		return generateError("paramsJSON (string) is required")
 	}
-	p, err := wasmapi.ParseParams(args[0].String())
-	if err != nil {
-		return generateError(err.Error())
-	}
 	svg, err := svgArg(args[1:])
 	if err != nil {
 		return generateError(err.Error())
 	}
 
-	res, err := generate.Plate(p)
+	res, err := wasmapi.Generate(args[0].String(), svg)
 	if err != nil {
 		return generateError(err.Error())
 	}
-	res.Warnings = wasmapi.AppendSVGWarning(res.Warnings, svg)
 	return resultJS(res)
 }
 

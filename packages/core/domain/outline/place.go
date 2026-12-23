@@ -16,7 +16,8 @@ var (
 )
 
 // fills を塗りごとの fill-rule で塗って 1 つにまとめ、clip の外を捨て（nil なら切り取らない）、
-// 縦横比を保って widthMM×heightMM に収まる最大の大きさで、外接矩形の中心を原点に置く
+// 縦横比を保って widthMM×heightMM に収まる最大の大きさで、外接矩形の中心を原点に置く。
+// 置いたあとの大きさで格子（0.001 mm）より細かい部分は、つぶれて落ちる
 func Place(fills []Fill, clip *Rect, widthMM, heightMM float64) (Region, error) {
 	halfW, okW := halfGrid(widthMM)
 	halfH, okH := halfGrid(heightMM)

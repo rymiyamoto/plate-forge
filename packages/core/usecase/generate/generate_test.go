@@ -2,10 +2,12 @@ package generate_test
 
 import (
 	"errors"
+	"math"
 	"slices"
 	"testing"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/mesh"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/plate"
 	"github.com/rymiyamoto/plate-forge/packages/core/usecase/generate"
@@ -25,12 +27,12 @@ func TestPlateBase(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := tt.p
-			res, err := generate.Plate(p)
+			res, err := generate.Plate(p, nil)
 			if err != nil {
 				t.Fatalf("Plate(%+v) error = %v, want nil", p, err)
 			}
-			if len(res.Parts) != 1 {
-				t.Fatalf("Plate(%+v) parts = %+v, want 1 part", p, res.Parts)
+			if len(res.Parts) != 1 || res.LogoEmpty {
+				t.Fatalf("Plate(%+v) = %+v, want 1 part and no empty logo", p, res)
 			}
 			base := res.Parts[0]
 			if base.Name != plate.PartBase || base.Filament != 1 {
@@ -59,7 +61,7 @@ func TestPlateWarnings(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
 			p.WidthMM = tt.width
-			res, err := generate.Plate(p)
+			res, err := generate.Plate(p, nil)
 			if err != nil {
 				t.Fatalf("Plate(%+v) error = %v, want nil", p, err)
 			}
@@ -98,7 +100,7 @@ func TestPlateInvalid(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
 			tt.mod(&p)
-			res, err := generate.Plate(p)
+			res, err := generate.Plate(p, nil)
 			if want := "invalid params: " + tt.want; err == nil || err.Error() != want {
 				t.Fatalf("Plate(%+v) error = %v, want %q", p, err, want)
 			}
@@ -109,5 +111,145 @@ func TestPlateInvalid(t *testing.T) {
 				t.Errorf("Plate(%+v) = %+v with error, want zero Result", p, res)
 			}
 		})
+	}
+}
+
+func rect(x0, y0, x1, y1 float64) outline.Fill {
+	return outline.Fill{Rings: []outline.Ring{{{X: x0, Y: y0}, {X: x1, Y: y0}, {X: x1, Y: y1}, {X: x0, Y: y1}}}}
+}
+
+type box struct{ minX, minY, minZ, maxX, maxY, maxZ float32 }
+
+func bounds(positions []float32) box {
+	const inf = math.MaxFloat32
+	b := box{minX: inf, minY: inf, minZ: inf, maxX: -inf, maxY: -inf, maxZ: -inf}
+	for v := range slices.Chunk(positions, 3) {
+		b.minX, b.maxX = min(b.minX, v[0]), max(b.maxX, v[0])
+		b.minY, b.maxY = min(b.minY, v[1]), max(b.maxY, v[1])
+		b.minZ, b.maxZ = min(b.minZ, v[2]), max(b.maxZ, v[2])
+	}
+	return b
+}
+
+func TestPlateLogo(t *testing.T) {
+	t.Parallel()
+	square := []outline.Fill{rect(3, 4, 13, 14)}
+	plateOf := func(width, height, base, raise float64) params.Params {
+		return params.Params{WidthMM: width, HeightMM: height, BaseMM: base, RaiseMM: raise}
+	}
+	tests := []struct {
+		name string
+		p    params.Params
+		logo generate.Logo
+		want box
+	}{
+		{
+			name: "square on a wide plate", p: plateOf(170, 100, 2.5, 1.5), logo: generate.Logo{Fills: square},
+			want: box{-40, -40, 2.5, 40, 40, 4},
+		},
+		{
+			name: "square on a tall plate", p: plateOf(50, 100, 2.5, 1.5), logo: generate.Logo{Fills: square},
+			want: box{-20, -20, 2.5, 20, 20, 4},
+		},
+		// 余白は長い辺の側でも短い辺の 10%
+		{
+			name: "wide logo", p: plateOf(170, 100, 2.5, 1.5), logo: generate.Logo{Fills: []outline.Fill{rect(0, 0, 60, 1)}},
+			want: box{-75, -1.25, 2.5, 75, 1.25, 4},
+		},
+		{
+			name: "same shape as the space", p: plateOf(170, 100, 2.5, 1.5),
+			logo: generate.Logo{Fills: []outline.Fill{rect(0, 0, 15, 8)}}, want: box{-75, -40, 2.5, 75, 40, 4},
+		},
+		{
+			name: "clipped", p: plateOf(170, 100, 2.5, 1.5),
+			logo: generate.Logo{Fills: square, Clip: &outline.Rect{MinX: 0, MinY: 4, MaxX: 13, MaxY: 9}},
+			want: box{-75, -37.5, 2.5, 75, 37.5, 4},
+		},
+		{
+			name: "two fills", p: plateOf(100, 100, 2.5, 1.5),
+			logo: generate.Logo{Fills: []outline.Fill{rect(0, 0, 1, 1), rect(3, 1, 4, 2)}},
+			want: box{-40, -20, 2.5, 40, 20, 4},
+		},
+		{
+			name: "smallest plate", p: plateOf(0.1, 0.1, 0.1, 0.1), logo: generate.Logo{Fills: square},
+			want: box{-0.04, -0.04, 0.1, 0.04, 0.04, 0.2},
+		},
+		{
+			name: "largest plate", p: plateOf(1000, 1000, 1000, 1000), logo: generate.Logo{Fills: square},
+			want: box{-400, -400, 1000, 400, 400, 2000},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			res, err := generate.Plate(tt.p, &tt.logo)
+			if err != nil {
+				t.Fatalf("Plate() error = %v, want nil", err)
+			}
+			if len(res.Parts) != 2 || res.LogoEmpty {
+				t.Fatalf("Plate() = %d parts, LogoEmpty %t, want 2 parts and no empty logo", len(res.Parts), res.LogoEmpty)
+			}
+			if base := res.Parts[0]; base.Name != plate.PartBase || base.Filament != 1 {
+				t.Errorf("part 0 = %q on filament %d, want %q on filament 1", base.Name, base.Filament, plate.PartBase)
+			}
+			logo := res.Parts[1]
+			if logo.Name != plate.PartLogo || logo.Filament != 2 {
+				t.Errorf("part 1 = %q on filament %d, want %q on filament 2", logo.Name, logo.Filament, plate.PartLogo)
+			}
+			if got := bounds(logo.Positions); got != tt.want {
+				t.Errorf("logo bounds = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPlateWithoutLogoPart(t *testing.T) {
+	t.Parallel()
+	outside := generate.Logo{
+		Fills: []outline.Fill{rect(0, 0, 1, 1)}, Clip: &outline.Rect{MinX: 2, MinY: 2, MaxX: 3, MaxY: 3},
+	}
+	tests := []struct {
+		name  string
+		raise float64
+		logo  generate.Logo
+		empty bool
+	}{
+		{name: "no raise", raise: 0, logo: generate.Logo{Fills: []outline.Fill{rect(0, 0, 1, 1)}}},
+		{name: "no fills", raise: 0.1, empty: true},
+		{name: "outside the clip", raise: 0.1, logo: outside, empty: true},
+		{name: "no raise and outside the clip", raise: 0, logo: outside, empty: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := params.Default()
+			// 寸法の警告は、ロゴを部品にできないときも残す
+			p.WidthMM, p.RaiseMM = 200, tt.raise
+			res, err := generate.Plate(p, &tt.logo)
+			if err != nil {
+				t.Fatalf("Plate() error = %v, want nil", err)
+			}
+			if len(res.Parts) != 1 || res.Parts[0].Name != plate.PartBase {
+				t.Errorf("Plate() parts = %+v, want only %q", res.Parts, plate.PartBase)
+			}
+			if res.LogoEmpty != tt.empty {
+				t.Errorf("Plate() LogoEmpty = %t, want %t", res.LogoEmpty, tt.empty)
+			}
+			if want := []string{params.WarnExceedsBed}; !slices.Equal(res.Warnings, want) {
+				t.Errorf("Plate() warnings = %v, want %v", res.Warnings, want)
+			}
+		})
+	}
+}
+
+func TestPlateInvalidLogo(t *testing.T) {
+	t.Parallel()
+	logo := generate.Logo{Fills: []outline.Fill{rect(0, 0, 1, math.Inf(1))}}
+	res, err := generate.Plate(params.Default(), &logo)
+	if want := "place logo: outline has a coordinate that is not finite"; err == nil || err.Error() != want {
+		t.Errorf("Plate() error = %v, want %q", err, want)
+	}
+	if res.Parts != nil || res.Warnings != nil {
+		t.Errorf("Plate() = %+v with error, want zero Result", res)
 	}
 }

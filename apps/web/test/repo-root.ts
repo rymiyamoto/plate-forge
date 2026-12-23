@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 // Stryker はテストを apps/web/.stryker-tmp/sandbox-*/ に写して流すので、相対の段数で最上位を決められない。
 // 上へたどって、Makefile と packages/core/go.mod がそろう所を最上位とする
-export function readRepoFile(name: string): string {
+function repoRoot(): string {
   let dir = import.meta.dirname;
   while (!(
     existsSync(path.join(dir, "Makefile")) && existsSync(path.join(dir, "packages/core/go.mod"))
@@ -14,5 +14,13 @@ export function readRepoFile(name: string): string {
     }
     dir = up;
   }
-  return readFileSync(path.join(dir, name), "utf8");
+  return dir;
+}
+
+export function readRepoFile(name: string): string {
+  return readFileSync(path.join(repoRoot(), name), "utf8");
+}
+
+export function findRepoFiles(pattern: string): string[] {
+  return globSync(pattern, { cwd: repoRoot() });
 }
