@@ -1047,6 +1047,8 @@ func TestParseWarningCodes(t *testing.T) {
 		{"svg_clip", wrap(`<g clip-path="url(#a)">` + shape + `</g>`)},
 		{"svg_text", wrap(`<text/>` + shape)},
 		{"svg_image", wrap(`<image/>` + shape)},
+		{"svg_image_too_large", drawImages(shape + `<image href="` + sized(1<<13, 1<<13) + `"/>`)},
+		{"svg_image_tones", drawImages(`<image href="` + uri(pixels("oo", "oo")) + `"/>` + shape)},
 		{"svg_paint_server", wrap(`<path d="M0 0H1V1Z" fill="url(#a)"/>`)},
 		{"svg_nested_svg", wrap(`<svg/>` + shape)},
 		{"svg_entity", wrap(`&a;` + shape)},

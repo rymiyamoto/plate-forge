@@ -17,6 +17,8 @@ const (
 	WarnClip           = "svg_clip"
 	WarnText           = "svg_text"
 	WarnImage          = "svg_image"
+	WarnImageTooLarge  = "svg_image_too_large"
+	WarnImageTones     = "svg_image_tones"
 	WarnPaintServer    = "svg_paint_server"
 	WarnNestedSVG      = "svg_nested_svg"
 	WarnEntity         = "svg_entity"

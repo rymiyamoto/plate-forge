@@ -7,6 +7,11 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
+const (
+	widthName  = "width"
+	heightName = "height"
+)
+
 // % の元になる大きさ
 type viewport struct{ width, height float64 }
 
@@ -221,7 +226,7 @@ func (r *shapeReader) rect() error {
 	rx, ry := unset, unset
 	err := r.lengths(
 		lengthAttribute{"x", r.view.width, &x}, lengthAttribute{"y", r.view.height, &y},
-		lengthAttribute{"width", r.view.width, &w}, lengthAttribute{"height", r.view.height, &h},
+		lengthAttribute{widthName, r.view.width, &w}, lengthAttribute{heightName, r.view.height, &h},
 		lengthAttribute{"rx", r.view.width, &rx}, lengthAttribute{"ry", r.view.height, &ry},
 	)
 	if err != nil {

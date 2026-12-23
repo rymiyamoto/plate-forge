@@ -36,6 +36,7 @@ func sizeProperties(local string) []string {
 		"rect x y width height rx ry",
 		"circle cx cy r",
 		"ellipse cx cy rx ry",
+		"image x y width height",
 	} {
 		if names := strings.Fields(line); names[0] == local {
 			return names[1:]
