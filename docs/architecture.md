@@ -27,7 +27,7 @@ domain/    寸法の決まり、輪郭、部品、三角形
 | `adapter/paramsjson` | 寸法の JSON の読み取り |
 | `adapter/svg` | SVG の塗りの図形を `domain/outline` にする。曲線は折れ線にし、読めないものは警告のコードで返す |
 | `adapter/wasmapi` | WASM の入口のうち JS に触れない部分。SVG を読んで生成に渡し、警告をまとめる |
-| `cmd/wasm` | `globalThis.plateForge` と Node での確認（smoke.mjs） |
+| `cmd/wasm` | `globalThis.plateForge` と Node での確認（smoke.mjs・gc.mjs） |
 
 ### これから足すもの
 

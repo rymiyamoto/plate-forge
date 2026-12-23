@@ -51,10 +51,10 @@ override no_link = p= && for c in $(subst /, ,$(1)); do p="$${p:+$$p/}$$c"; \
 override SHELL := /bin/sh
 override .SHELLFLAGS := -c
 unexport CDPATH
-# smoke・wasm-size は成果物を読むので、-j でも書いた順に動かす
+# smoke・check-gc・wasm-size は成果物を読むので、-j でも書いた順に動かす
 .NOTPARALLEL:
 
-.PHONY: lint fmt vet golangci go-build test wasm wasm-std smoke smoke-std wasm-size clean \
+.PHONY: lint fmt vet golangci go-build test wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
 	web-e2e-install web-e2e web-clean mutation mutation-diff
 
@@ -139,7 +139,12 @@ wasm-std:
 	$(call require,GO)
 	@$(WASM_TOOL) build-std -go $(call sq,$(GO))
 
-# smoke・smoke-std・wasm-size はビルドしない（make wasm smoke wasm-size のように並べる）
+# GC を頻繁に走らせ、解放したメモリをすぐ潰すコアを作る（check-gc 用）。TinyGo のソースは書き換えない
+wasm-gc:
+	$(call require,TINYGO)
+	@$(WASM_TOOL) build-gc -tinygo $(call sq,$(TINYGO))
+
+# smoke・smoke-std・check-gc・wasm-size はビルドしない（make wasm smoke wasm-size のように並べる）
 smoke:
 	$(call require,NODE)
 	$(require_wasm_dir)
@@ -148,6 +153,11 @@ smoke:
 smoke-std:
 	$(call require,NODE)
 	@$(WASM_TOOL) smoke-std -node $(call sq,$(NODE))
+
+# 使用中のメモリを GC に回収されていないかを、標準の Go のコアと形を比べて見る（make wasm-std wasm-gc check-gc）
+check-gc:
+	$(call require,NODE)
+	@$(WASM_TOOL) check-gc -node $(call sq,$(NODE))
 
 wasm-size:
 	$(require_wasm_dir)

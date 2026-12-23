@@ -14,7 +14,7 @@ apps/web/                 Vue＋three.js のプレビュー画面。コアは sr
 packages/core/domain/     寸法の決まり（既定値、範囲、警告）、部品、三角形の組み立て
 packages/core/usecase/    寸法からプレートの部品を作る
 packages/core/adapter/    外の形式との変換（寸法の JSON、WASM の入口の補助）
-packages/core/cmd/wasm/   JS 向けの入口（globalThis.plateForge）と Node での確認（smoke.mjs）
+packages/core/cmd/wasm/   JS 向けの入口（globalThis.plateForge）と Node での確認（smoke.mjs・gc.mjs）
 ```
 
 層の分け方と依存の向きは[構成と依存の向き](docs/architecture.md)にある。
