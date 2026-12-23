@@ -27,7 +27,7 @@ func Place(fills []Fill, clip *Rect, widthMM, heightMM float64) (Region, error) 
 	if !finite(fills, clip) {
 		return nil, errNotFinite
 	}
-	merged, err := merge(dropFlat(clipFills(fills, clip)))
+	merged, err := merge(dropFlat(narrow(clipFills(fills, clip))))
 	if err != nil {
 		return nil, err
 	}
@@ -59,14 +59,17 @@ func finite(fills []Fill, clip *Rect) bool {
 	if clip != nil && !allFinite(clip.MinX, clip.MinY, clip.MaxX, clip.MaxY) {
 		return false
 	}
-	for _, f := range fills {
-		for _, r := range f.Rings {
-			if slices.ContainsFunc(r, func(p Point) bool { return !allFinite(p.X, p.Y) }) {
-				return false
-			}
-		}
-	}
-	return true
+	return !slices.ContainsFunc(fills, func(f Fill) bool {
+		return !f.area().finite() || (f.Mask != nil && !f.Mask.finite())
+	})
+}
+
+func (f Fill) area() Area { return Area{Rings: f.Rings, Rule: f.Rule} }
+
+func (a Area) finite() bool {
+	return !slices.ContainsFunc(a.Rings, func(r Ring) bool {
+		return slices.ContainsFunc(r, func(p Point) bool { return !allFinite(p.X, p.Y) })
+	})
 }
 
 func allFinite(values ...float64) bool {
@@ -79,10 +82,29 @@ func clipFills(fills []Fill, clip *Rect) []Fill {
 	}
 	out := make([]Fill, len(fills))
 	for i, f := range fills {
-		out[i] = Fill{Rule: f.Rule, Tolerance: f.Tolerance, Cutout: f.Cutout}
-		for _, r := range f.Rings {
-			out[i].Rings = append(out[i].Rings, clip.clip(r))
+		out[i] = f
+		out[i].Rings = clip.clipAll(f.Rings)
+	}
+	return out
+}
+
+func (r Rect) clipAll(rings []Ring) []Ring {
+	out := make([]Ring, len(rings))
+	for i, ring := range rings {
+		out[i] = r.Clip(ring)
+	}
+	return out
+}
+
+// 塗りと Mask を、互いの範囲に切り詰める。残すと、見えない所まで格子に収めることになり、ほかの形が粗くなる
+func narrow(fills []Fill) []Fill {
+	out := slices.Clone(fills)
+	for i, f := range out {
+		if f.Mask == nil {
+			continue
 		}
+		out[i].Rings = boundsOf(f.Mask.Rings).clipAll(f.Rings)
+		out[i].Mask = &Area{Rings: boundsOf(out[i].Rings).clipAll(f.Mask.Rings), Rule: f.Mask.Rule}
 	}
 	return out
 }
@@ -91,7 +113,8 @@ func clipFills(fills []Fill, clip *Rect) []Fill {
 func dropFlat(fills []Fill) []Fill {
 	out := make([]Fill, len(fills))
 	for i, f := range fills {
-		out[i] = Fill{Rule: f.Rule, Tolerance: f.Tolerance, Cutout: f.Cutout}
+		out[i] = f
+		out[i].Rings = nil
 		for _, r := range f.Rings {
 			if !r.flat() {
 				out[i].Rings = append(out[i].Rings, r)
@@ -133,15 +156,7 @@ func merge(fills []Fill) (Region, error) {
 	}
 	var layers []layer
 	for _, f := range fills {
-		var segs []segment
-		for _, r := range f.Rings {
-			ring := make([]GridPoint, len(r))
-			for i, p := range r {
-				ring[i] = toFine(p)
-			}
-			segs = appendRing(segs, ring)
-		}
-		segs, err := relabel(segs, f.Rule.label)
+		segs, err := f.segments(toFine)
 		if err != nil {
 			return nil, err
 		}
@@ -150,16 +165,56 @@ func merge(fills []Fill) (Region, error) {
 	return stack(layers)
 }
 
+func (f Fill) segments(toFine func(Point) GridPoint) ([]segment, error) {
+	segs, err := f.area().segments(toFine)
+	if err != nil || f.Mask == nil {
+		return segs, err
+	}
+	mask, err := f.Mask.segments(toFine)
+	if err != nil {
+		return nil, err
+	}
+	// どちらの巻き数も 0 か 1 なので、2 倍して足せば両方の中だけが 3 になる
+	const both = 3
+	for _, s := range mask {
+		s.weight += s.weight
+		segs = append(segs, s)
+	}
+	return relabel(segs, func(winding int) int { return winding / both })
+}
+
+// 中の巻き数が 1、外が 0 になる線分
+func (a Area) segments(toFine func(Point) GridPoint) ([]segment, error) {
+	var segs []segment
+	for _, r := range a.Rings {
+		ring := make([]GridPoint, len(r))
+		for i, p := range r {
+			ring[i] = toFine(p)
+		}
+		segs = appendRing(segs, ring)
+	}
+	return relabel(segs, a.Rule.label)
+}
+
+// 点がなければ、どの点も入らない範囲
+func boundsOf(rings []Ring) Rect {
+	box := Rect{MinX: math.Inf(1), MinY: math.Inf(1), MaxX: math.Inf(-1), MaxY: math.Inf(-1)}
+	for _, r := range rings {
+		for _, p := range r {
+			box.MinX, box.MaxX = min(box.MinX, p.X), max(box.MaxX, p.X)
+			box.MinY, box.MaxY = min(box.MinY, p.Y), max(box.MaxY, p.Y)
+		}
+	}
+	return box
+}
+
 // 元の座標で extent 目盛りになる長さも返す
 func fineGrid(fills []Fill) (func(Point) GridPoint, float64, bool) {
-	box := Rect{MinX: math.Inf(1), MinY: math.Inf(1), MaxX: math.Inf(-1), MaxY: math.Inf(-1)}
+	box := boundsOf(nil)
 	for _, f := range fills {
-		for _, r := range f.Rings {
-			for _, p := range r {
-				box.MinX, box.MaxX = min(box.MinX, p.X), max(box.MaxX, p.X)
-				box.MinY, box.MaxY = min(box.MinY, p.Y), max(box.MaxY, p.Y)
-			}
-		}
+		b := boundsOf(f.Rings)
+		box.MinX, box.MaxX = min(box.MinX, b.MinX), max(box.MaxX, b.MaxX)
+		box.MinY, box.MaxY = min(box.MinY, b.MinY), max(box.MaxY, b.MaxY)
 	}
 	// 和や差が float64 の範囲を超えないよう、半分にしてから足し引きする
 	const half = 0.5
