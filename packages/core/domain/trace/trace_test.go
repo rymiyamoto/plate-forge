@@ -185,6 +185,50 @@ func TestTraceSpecks(t *testing.T) {
 	}
 }
 
+// 暗い所がすべてごみとして落ちたかは、透明な所のない絵でだけ見る
+func TestTraceOnlySpecks(t *testing.T) {
+	t.Parallel()
+	center := func(luma uint8) trace.Image {
+		img := picture("...", "...", "...")
+		img.Luma[4] = luma
+		return img
+	}
+	// アルファの付いた形式で、左上の 1 画素だけの不透明度を変えたもの
+	corner := func(alpha uint8) trace.Image {
+		img := center(0)
+		img.Alpha = slices.Repeat([]uint8{255}, 9)
+		img.Alpha[0] = alpha
+		return img
+	}
+	tests := []struct {
+		name string
+		in   trace.Image
+		want bool
+	}{
+		{"white", picture("...", "...", "..."), false},
+		{"speck", center(0), true},
+		{"lightest dark speck", center(127), true},
+		{"darkest light speck", center(128), false},
+		{"specks", picture(".......", ".#...#.", ".......", "...#..."), true},
+		{"speck in the last corner", picture("...", "...", "..#"), true},
+		{"two pixels", picture("....", ".##.", "...."), false},
+		{"speck next to a square", picture(".....", ".##..", ".##..", "....#"), false},
+		{"black", picture("##", "##"), false},
+		{"opaque alpha", corner(255), true},
+		{"faintest visible corner", corner(128), true},
+		{"hidden corner", corner(127), false},
+		{"transparent", picture("  ", "  "), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := mustTrace(t, tt.in).Specks; got != tt.want {
+				t.Errorf("Specks = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
 // 斜めにだけ触れる 2 つは、間の濃さでつながるかが決まる
 func TestTraceDiagonal(t *testing.T) {
 	t.Parallel()

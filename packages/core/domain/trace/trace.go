@@ -27,6 +27,8 @@ type Shapes struct {
 	Opaque []outline.Ring
 	// 白でも黒でもない所が多く、2 つに分けると見た目と違う形になりうる
 	Toned bool
+	// 透明な所のない絵で、暗い所がどれも 1 画素のごみなので落とした
+	Specks bool
 }
 
 // 不透明度と明るさの中間（127.5）。値は整数なので、ちょうど境目の画素はない
@@ -39,7 +41,7 @@ func Trace(img Image, maxPoints int) (Shapes, error) {
 	if err := t.trace(); err != nil {
 		return Shapes{}, err
 	}
-	out := Shapes{Dark: t.rings, Toned: img.toned()}
+	out := Shapes{Dark: t.rings, Toned: img.toned(), Specks: t.rings == nil && img.speckled(dark)}
 	if !img.hasLight(dark) {
 		return out, nil
 	}
@@ -79,6 +81,18 @@ func (img Image) hasLight(dark []uint8) bool {
 		}
 	}
 	return false
+}
+
+// 透明な所がなく、暗い画素があるか
+func (img Image) speckled(dark []uint8) bool {
+	found := false
+	for i, v := range dark {
+		if !img.visible(i) {
+			return false
+		}
+		found = found || v >= threshold
+	}
+	return found
 }
 
 func (img Image) toned() bool {
