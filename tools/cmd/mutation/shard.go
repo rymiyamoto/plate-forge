@@ -89,7 +89,7 @@ func assign(counts map[string]int, total int) [][]target {
 
 // runs の対象のうち、この台の担当だけを 1 回で流し、落ちた手順の数を返す
 func (r *runner) gomuShard(ctx context.Context, progress *ui.Steps, runs []gomuRun) int {
-	mine, err := r.shardTargets(ctx, runs)
+	d, err := r.divide(ctx, runs)
 	var problems []string
 	if err != nil {
 		problems = []string{err.Error()}
@@ -100,19 +100,29 @@ func (r *runner) gomuShard(ctx context.Context, progress *ui.Steps, runs []gomuR
 	if ctx.Err() != nil {
 		return 0
 	}
-	if !progress.Report("gomu（"+r.shard.String()+" 台目の担当）", r.gomuTargets(ctx, mine)) {
+	problems = r.gomuTargets(ctx, d.mine)
+	if err := r.writeShard(d); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if !progress.Report("gomu（"+r.shard.String()+" 台目の担当）", problems) {
 		return 1
 	}
 
 	return 0
 }
 
-func (r *runner) shardTargets(ctx context.Context, runs []gomuRun) ([]target, error) {
+type division struct {
+	// 分ける前の対象のすべてと、その変異の数
+	counts map[string]int
+	mine   []target
+}
+
+func (r *runner) divide(ctx context.Context, runs []gomuRun) (division, error) {
 	counts := map[string]int{}
 	for _, g := range runs {
 		found, err := r.mutantCounts(ctx, g)
 		if err != nil {
-			return nil, err
+			return division{}, err
 		}
 		maps.Copy(counts, found)
 	}
@@ -128,7 +138,7 @@ func (r *runner) shardTargets(ctx context.Context, runs []gomuRun) ([]target, er
 		_, _ = fmt.Fprintf(r.out, "  %s (%d)\n", t.name, t.mutants)
 	}
 
-	return mine, nil
+	return division{counts: counts, mine: mine}, nil
 }
 
 var (
@@ -225,21 +235,16 @@ func (r *runner) checkRan(mine []target) error {
 	if err != nil {
 		return fmt.Errorf("流したファイルを確かめられない: %w", err)
 	}
-	want, ran, names := map[string]int{}, map[string]int{}, map[string]bool{}
+	want, ran := map[string]int{}, map[string]int{}
 	for _, t := range mine {
 		want[t.name] = t.mutants
-		names[t.name] = true
 	}
 	for _, f := range files {
-		name := r.relToRoot(f.FilePath)
-		ran[name] = *f.TotalMutants
-		names[name] = true
+		ran[r.relToRoot(f.FilePath)] = *f.TotalMutants
 	}
-	var wrong []string
-	for _, name := range slices.Sorted(maps.Keys(names)) {
-		if want[name] != ran[name] {
-			wrong = append(wrong, fmt.Sprintf("  %s: 担当 %d 件・流した %d 件", name, want[name], ran[name]))
-		}
+	wrong := differing(want, ran)
+	for i, name := range wrong {
+		wrong[i] = fmt.Sprintf("  %s: 担当 %d 件・流した %d 件", name, want[name], ran[name])
 	}
 	if len(wrong) > 0 {
 		return fmt.Errorf("%w（gomu が変異を作れずに飛ばしたか、コミットしていない変更がある）:\n%s", errRan, strings.Join(wrong, "\n"))

@@ -55,14 +55,18 @@ func cli(ctx context.Context, args []string, stdout, stderr *os.File, d deps) in
 	return run(ctx, args[1:], d, ui.New(stdout, stderr, decorated), stdout, stderr)
 }
 
-const subDiff = "diff"
+const (
+	subDiff  = "diff"
+	subMerge = "merge"
+)
 
 // flag と同じく、使い方の誤りは 2 で終わる
 const exitUsage = 2
 
-const usageLine = "使い方: go -C tools run ./cmd/mutation <all|diff> [-go go]" +
-	"（ふだんは make mutation・make mutation-diff から呼ぶ。diff は環境変数 MUTATION_BASE で比べるコミットを渡す。" +
-	"複数台で分けて流すときは環境変数 MUTATION_SHARD に 1/4 のように渡す）\n"
+const usageLine = "使い方: go -C tools run ./cmd/mutation <all|diff|merge> [-go go]" +
+	"（ふだんは make mutation・make mutation-diff・make mutation-merge から呼ぶ。diff は環境変数 MUTATION_BASE で比べるコミットを渡す。" +
+	"複数台で分けて流すときは環境変数 MUTATION_SHARD に 1/4 のように渡し、" +
+	"MUTATION_OUT に台ごとの結果を書かせると、merge が突き合わせる）\n"
 
 func parse(sub string, args []string, usage io.Writer) (string, int, bool) {
 	var goName string
@@ -97,8 +101,9 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, out, usage i
 	}
 	sub := args[0]
 	do, ok := map[string]func(*runner, context.Context) bool{
-		"all":   (*runner).all,
-		subDiff: (*runner).diff,
+		"all":    (*runner).all,
+		subDiff:  (*runner).diff,
+		subMerge: (*runner).merge,
 	}[sub]
 	if !ok {
 		_, _ = fmt.Fprintf(usage, "知らない処理: %s\n%s", sub, usageLine)
@@ -178,6 +183,8 @@ type runner struct {
 	// gomu とその前のテストに渡す GOFLAGS（limitTests で決める）
 	goFlags string
 	shard   shard
+	// 分けて流したときに台ごとの結果を書き、merge が読むディレクトリ。空なら書かない
+	outDir string
 }
 
 func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName string) (*runner, error) {
@@ -193,6 +200,10 @@ func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName
 	if err != nil {
 		return nil, err
 	}
+	outDir, err := absEnv(d.getenv, "MUTATION_OUT")
+	if err != nil {
+		return nil, err
+	}
 	goBin, err := command.Resolve(goName, d.home, d.lookPath)
 	if err != nil {
 		return nil, fmt.Errorf("GO: %w", err)
@@ -203,8 +214,19 @@ func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName
 
 	return &runner{
 		root: root, goBin: goBin, getenv: d.getenv, command: d.command, mkdir: d.mkdirTemp, removeAll: os.RemoveAll,
-		p: p, out: out, shard: part,
+		p: p, out: out, shard: part, outDir: outDir,
 	}, nil
+}
+
+var errRelativePath = errors.New("道具は tools/ で動くので絶対パスで渡す")
+
+func absEnv(getenv func(string) string, name string) (string, error) {
+	v := getenv(name)
+	if v != "" && !filepath.IsAbs(v) {
+		return "", fmt.Errorf("%s: %w: %s", name, errRelativePath, v)
+	}
+
+	return v, nil
 }
 
 // gomu（gomu_overlay_*）と go（go-build*）は TMPDIR に作業場所を作り、止められると残すので、

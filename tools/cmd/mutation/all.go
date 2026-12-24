@@ -91,11 +91,11 @@ func (r *runner) finish(ctx context.Context, failed int) bool {
 
 		return false
 	}
-	passed := "ミューテーションテストの門を通った"
+	msg := "ミューテーションテストの門を通った"
 	if r.shard.split() {
-		passed += "（" + r.shard.String() + " 台目の担当だけ）"
+		msg += "（" + r.shard.String() + " 台目の担当だけ）"
 	}
-	r.p.Succeed(passed)
+	r.p.Succeed(msg)
 
 	return true
 }

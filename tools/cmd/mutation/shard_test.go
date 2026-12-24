@@ -417,7 +417,7 @@ func TestShardsCoverAll(t *testing.T) {
 				}
 			}
 			r, out := f.runner()
-			r.command = g.mixed(f)
+			r.command, r.outDir = g.mixed(f), filepath.Join(t.TempDir(), "out")
 			runs := moduleRuns()
 			if tt.head != nil {
 				f.env["MUTATION_BASE"] = base
@@ -437,6 +437,9 @@ func TestShardsCoverAll(t *testing.T) {
 			}
 			if !maps.Equal(g.ran, tt.want) {
 				t.Errorf("流したもの = %v, want %v", g.ran, tt.want)
+			}
+			if !r.merge(t.Context()) {
+				t.Errorf("突き合わせで落ちた: %s", out)
 			}
 		})
 	}
