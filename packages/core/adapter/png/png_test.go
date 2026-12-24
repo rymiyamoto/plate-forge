@@ -65,6 +65,29 @@ func decode(data string) (trace.Image, error) {
 	return img, nil
 }
 
+func TestIs(t *testing.T) {
+	t.Parallel()
+	const signature = "\x89PNG\r\n\x1a\n"
+	tests := []struct {
+		name, in string
+		want     bool
+	}{
+		{"signature", signature, true},
+		{"longer", signature + "a", true},
+		{"cut", signature[:len(signature)-1], false},
+		{"after a byte", " " + signature, false},
+		{"empty", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := png.Is([]byte(tt.in)); got != tt.want {
+				t.Errorf("Is(%q) = %t, want %t", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestDecode(t *testing.T) {
 	t.Parallel()
 	const (
