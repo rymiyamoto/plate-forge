@@ -96,7 +96,7 @@ describe("警告", () => {
     },
     {
       code: "svg_image_tones",
-      want: "中間の色が多い画像は、明るさで 2 つに分けて、暗い所だけを盛り上げます。形が違うときは、白と黒だけの画像にしてください",
+      want: "2 色以上か濃淡のある画像は、濃い所をどれも同じ 1 色で盛り上げ、薄い所は土台のまま残します。形が違うときは、盛り上げる所を黒、残す所を白にした画像を埋め込んでください",
     },
     {
       code: "svg_paint_server",
@@ -120,7 +120,15 @@ describe("警告", () => {
     },
     {
       code: "svg_no_shapes",
-      want: "ロゴにできる塗りの図形がないか、画像の黒い所が細かい点や薄い線だけか、白い塗りですべて隠れているか、プレートが小さすぎてつぶれるため、土台だけを作りました。塗りのパスを SVG の表示範囲（viewBox）の中で白い塗りより手前に置くか、画像の黒い所を太く濃くするか、プレートを大きくしてください",
+      want: "ロゴにできる塗りの図形がないか、画像の濃い所が細かい点や薄い線だけか、白い塗りですべて隠れているか、プレートが小さすぎてつぶれるため、土台だけを作りました。塗りのパスを SVG の表示範囲（viewBox）の中で白い塗りより手前に置くか、画像の濃い所を太くするか、プレートを大きくしてください",
+    },
+    {
+      code: "image_tones",
+      want: "2 色以上か濃淡のある画像なので、濃い所をどれも同じ 1 色で盛り上げ、薄い所は土台のまま残しました。形が違うときは、盛り上げる所を黒、残す所を白にした画像にしてください",
+    },
+    {
+      code: "image_no_shapes",
+      want: "画像がすべて透明か、濃い所が細かい点や薄い線だけか、プレートが小さすぎてつぶれるため、土台だけを作りました。濃い所を太くするか、プレートを大きくしてください",
     },
     {
       code: "base_off_layers",
@@ -152,7 +160,7 @@ describe("警告", () => {
 describe("入力欄", () => {
   // 初期値は packages/core/domain/params の Default、平面の大きさは横と縦、厚みは土台と盛り上げで書く
   it.each([
-    { name: "widthMm", label: "横 (mm)", step: "1", value: 170 },
+    { name: "widthMm", label: "横 (mm)", step: "1", value: 100 },
     { name: "heightMm", label: "縦 (mm)", step: "1", value: 100 },
     { name: "baseMm", label: "土台の厚さ (mm)", step: "0.1", value: 2.6 },
     { name: "raiseMm", label: "盛り上げ (mm)", step: "0.1", value: 1.6 },
@@ -182,7 +190,7 @@ describe("入力欄", () => {
     const wrapper = await setup(false);
     const generate = core.generate as ReturnType<typeof vi.fn>;
     const initial = {
-      widthMm: 170,
+      widthMm: 100,
       baseMm: 2.6,
       raiseMm: 1.6,
       layerMm: 0.2,

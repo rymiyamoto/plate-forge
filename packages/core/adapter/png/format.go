@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
+
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/trace"
 )
 
 const (
@@ -25,8 +27,9 @@ type format struct {
 	color      byte
 	interlaced bool
 	// 色の表。表にない番号は黒にする
-	entries            int
-	luma, paletteAlpha [256]uint8
+	entries             int
+	light, paletteAlpha [256]uint8
+	paletteColors       [256]trace.Color
 	// 透明とみなす 1 色。hasKey が偽なら使わない
 	key    [rgb]uint16
 	hasKey bool
@@ -64,6 +67,8 @@ func (f *format) bits() int { return f.depth * f.channels() }
 
 func (f *format) hasAlpha() bool { return f.color == colorGrayAlpha || f.color == colorRGBA }
 
+func (f *format) colored() bool { return f.color == colorPalette || f.channels() >= rgb }
+
 func (f *format) transparent() bool { return f.hasKey || f.hasAlpha() }
 
 func (f *format) passes() []pass {
@@ -85,7 +90,8 @@ func (f *format) readPalette(data []byte) error {
 		f.paletteAlpha[i] = opaque
 	}
 	for i := range f.entries {
-		f.luma[i] = luma(data[i*rgb], data[i*rgb+1], data[i*rgb+2])
+		r, g, b := data[i*rgb], data[i*rgb+1], data[i*rgb+2]
+		f.light[i], f.paletteColors[i] = min(r, g, b), trace.NewColor(r, g, b)
 	}
 	return nil
 }
@@ -115,14 +121,17 @@ func (f *format) readTransparency(data []byte) error {
 	return nil
 }
 
-type pixel struct{ luma, alpha uint8 }
+type pixel struct {
+	light, alpha uint8
+	color        trace.Color
+}
 
 // 行の x 番目の画素
 func (f *format) pixel(row []byte, x int) pixel {
 	n := f.channels()
 	if f.color == colorPalette {
 		i := f.sample(row, x)
-		return pixel{luma: f.luma[i], alpha: f.paletteAlpha[i]}
+		return pixel{light: f.light[i], alpha: f.paletteAlpha[i], color: f.paletteColors[i]}
 	}
 	// 灰色なら先頭だけを使う
 	var c [rgb]uint16
@@ -133,14 +142,15 @@ func (f *format) pixel(row []byte, x int) pixel {
 	for i := range colors {
 		c[i] = f.sample(row, x*n+i)
 	}
-	p := pixel{luma: f.scale(c[0]), alpha: opaque}
+	p := pixel{light: f.scale(c[0]), alpha: opaque}
 	if n > colors {
 		p.alpha = f.scale(f.sample(row, x*n+colors))
 	} else if f.hasKey && c == f.key {
 		p.alpha = 0
 	}
 	if colors > 1 {
-		p.luma = luma(p.luma, f.scale(c[1]), f.scale(c[2]))
+		r, g, b := p.light, f.scale(c[1]), f.scale(c[2])
+		p.light, p.color = min(r, g, b), trace.NewColor(r, g, b)
 	}
 	return p
 }
@@ -164,13 +174,4 @@ func (f *format) most() uint16 { return uint16(1<<f.depth - 1) }
 // 0〜255 にする
 func (f *format) scale(v uint16) uint8 {
 	return uint8(uint32(v) * math.MaxUint8 / uint32(f.most()) & math.MaxUint8)
-}
-
-// 色の明るさ（ITU-R BT.601）
-func luma(r, g, b uint8) uint8 {
-	const (
-		red, green, blue = 299, 587, 114
-		total            = red + green + blue
-	)
-	return uint8((red*uint32(r) + green*uint32(g) + blue*uint32(b) + total/2) / total & math.MaxUint8)
 }

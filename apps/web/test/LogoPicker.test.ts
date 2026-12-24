@@ -27,7 +27,7 @@ describe("表示", () => {
     },
   ])("$props なら「$status」、外すボタンは $clear", ({ props, status, clear }) => {
     const wrapper = setup(props);
-    expect(wrapper.get("legend").text()).toBe("ロゴ（SVG）");
+    expect(wrapper.get("legend").text()).toBe("ロゴ（SVG・PNG・JPG）");
     expect(wrapper.get("[role=status]").text()).toBe(status);
     expect(wrapper.findAll("button").map((b) => b.text())).toStrictEqual(
       clear ? ["ファイルを選ぶ", "ロゴを外す"] : ["ファイルを選ぶ"],
@@ -51,10 +51,12 @@ describe("表示", () => {
 });
 
 describe("操作", () => {
-  it("ボタンで SVG のファイルの選択を開く", async () => {
+  it("ボタンで、読める形式のファイルの選択を開く", async () => {
     const wrapper = setup();
     const input = wrapper.get("input");
-    expect(input.attributes("accept")).toBe(".svg,image/svg+xml");
+    expect(input.attributes("accept")).toBe(
+      ".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg",
+    );
     const open = vi.spyOn(input.element, "click").mockImplementation(() => {});
     await wrapper.get("button").trigger("click");
     expect(open).toHaveBeenCalledTimes(1);

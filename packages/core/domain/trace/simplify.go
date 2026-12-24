@@ -169,23 +169,30 @@ func meet(a, b, c, d outline.Point) (outline.Point, bool) {
 	return outline.Point{X: b.X + ux/u*ahead, Y: b.Y + uy/u*ahead}, true
 }
 
-// 同じ向きに続く、階調のない縁の点。ほかの点は 1 つずつ
-type run []vertex
+// 同じ向きに続く、階調のない縁の点の範囲。ほかの点は 1 つずつ。
+// 点のスライスで持つと、TinyGo の GC が 1 つごとに点の配列の終わりまでたどり、点が 10 万を超えると何秒もかかる
+type run struct{ from, to int }
 
-func runsOf(points []vertex) []run {
+func (r run) len() int { return r.to - r.from }
+
+type steps struct {
+	points []vertex
+	runs   []run
+}
+
+func stepsOf(points []vertex) steps {
 	// 1 つの段が、輪の終わりと始まりに分かれないようにする
 	last := points[len(points)-1]
 	first := max(slices.IndexFunc(points, func(p vertex) bool { return p.out != last.out }), 0)
-	points = slices.Concat(points[first:], points[:first])
-	var runs []run
+	out := steps{points: slices.Concat(points[first:], points[:first])}
 	from := 0
-	for i, p := range points {
-		if i+1 == len(points) || !p.sameEdge(points[i+1]) {
-			runs = append(runs, points[from:i+1])
+	for i, p := range out.points {
+		if i+1 == len(out.points) || !p.sameEdge(out.points[i+1]) {
+			out.runs = append(out.runs, run{from: from, to: i + 1})
 			from = i + 1
 		}
 	}
-	return runs
+	return out
 }
 
 func (v vertex) sameEdge(w vertex) bool { return v.hard && w.hard && v.out == w.out }
@@ -193,18 +200,18 @@ func (v vertex) sameEdge(w vertex) bool { return v.hard && w.hard && v.out == w.
 // 階調のない斜めの縁は、画素の段になる。元の線は段の真ん中あたりを通るので、段の途中の点だけにする
 func level(points []vertex) []vertex {
 	const half = 0.5
-	runs := runsOf(points)
-	n := len(runs)
+	s := stepsOf(points)
+	n := len(s.runs)
 	var out []vertex
-	for i, r := range runs {
-		if len(r) == 1 {
-			out = append(out, r...)
+	for i, r := range s.runs {
+		p, q := s.points[r.from], s.points[r.to-1]
+		if r.len() == 1 {
+			out = append(out, p)
 			continue
 		}
-		size := float64(len(r))
-		start := r.inset(runs[(i+n-1)%n], runs[(i+n+n-1-1)%n])
-		end := size - r.inset(runs[(i+1)%n], runs[(i+1+1)%n])
-		p, q := r[0], r[len(r)-1]
+		size := float64(r.len())
+		start := s.inset(r, s.runs[(i+n-1)%n], s.runs[(i+n+n-1-1)%n])
+		end := size - s.inset(r, s.runs[(i+1)%n], s.runs[(i+1+1)%n])
 		for _, along := range [...]float64{start, end} {
 			// 点は画素の真ん中にあるので、端から半画素入ったところが最初の点になる
 			t := (along - half) / (size - 1)
@@ -217,10 +224,10 @@ func level(points []vertex) []vertex {
 }
 
 // 段の端から、どれだけ離れた点を残すか。1 画素の段差の先にある隣の段が短ければ、元の線はそこで曲がっている
-func (r run) inset(step, beyond run) float64 {
+func (s steps) inset(r, step, beyond run) float64 {
 	const half = 0.5
-	if len(step) == 1 && step[0].hard && r[0].sameEdge(beyond[0]) {
-		return half * float64(min(len(r), len(beyond)))
+	if step.len() == 1 && s.points[step.from].hard && s.points[r.from].sameEdge(s.points[beyond.from]) {
+		return half * float64(min(r.len(), beyond.len()))
 	}
 	return half
 }

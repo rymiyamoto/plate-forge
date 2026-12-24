@@ -7,8 +7,8 @@ type WorkerRequest = import("../core/protocol").WorkerRequest;
 type WorkerResponse = import("../core/protocol").WorkerResponse;
 
 interface CoreApi {
-  generate: (paramsJSON: string, svg?: Uint8Array) => unknown;
-  export: (format: string, paramsJSON: string, svg?: Uint8Array) => unknown;
+  generate: (paramsJSON: string, logo?: Uint8Array) => unknown;
+  export: (format: string, paramsJSON: string, logo?: Uint8Array) => unknown;
   version: () => string;
 }
 
@@ -247,8 +247,8 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     post({ kind: "started", id });
     const raw =
       req.kind === "export"
-        ? core.export(req.format, req.paramsJSON, req.svg)
-        : core.generate(req.paramsJSON, req.svg);
+        ? core.export(req.format, req.paramsJSON, req.logo)
+        : core.generate(req.paramsJSON, req.logo);
     // 標準 Go では recover されなかった panic は投げずに戻り、go.exited が true になる
     if (go.exited) {
       throw new Error("Go のプログラムが終了しました（panic）");

@@ -30,11 +30,11 @@ function onClear() {
 
 <template>
   <fieldset class="logo">
-    <legend>ロゴ（SVG）</legend>
+    <legend>ロゴ（SVG・PNG・JPG）</legend>
     <!-- 標準の表示は、値を消すと選んだ後でも「選択されていません」になるので、ボタンと名前を自前で出す -->
     <input
       ref="input"
-      accept=".svg,image/svg+xml"
+      accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg"
       aria-label="ロゴのファイル"
       hidden
       name="logo"

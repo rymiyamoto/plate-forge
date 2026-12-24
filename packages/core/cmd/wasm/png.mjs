@@ -9,7 +9,7 @@ function chunk(kind, data) {
   return out;
 }
 
-// 灰色の PNG の data: URI。luma は画素の明るさ（0〜255）を返す
+// 灰色の PNG。luma は画素の明るさ（0〜255）を返す
 export function pngOf(width, height, luma) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width);
@@ -21,11 +21,13 @@ export function pngOf(width, height, luma) {
       rows[y * (width + 1) + 1 + x] = luma(x, y);
     }
   }
-  const png = Buffer.concat([
+  const chunks = [
     Buffer.from("\x89PNG\r\n\x1a\n", "latin1"),
     chunk("IHDR", header),
     chunk("IDAT", deflateSync(rows)),
     chunk("IEND", Buffer.alloc(0)),
-  ]);
-  return `data:image/png;base64,${png.toString("base64")}`;
+  ];
+  return new Uint8Array(Buffer.concat(chunks));
 }
+
+export const dataURI = (png) => `data:image/png;base64,${Buffer.from(png).toString("base64")}`;

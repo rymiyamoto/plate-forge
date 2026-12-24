@@ -16,7 +16,7 @@ test("開くとコアが読み込まれ、既定の寸法の土台を描く", as
   await page.goto("/");
   await expectReady(page);
   for (const [key, value] of [
-    ["widthMm", "170"],
+    ["widthMm", "100"],
     ["heightMm", "100"],
     ["baseMm", "2.6"],
     ["raiseMm", "1.6"],
@@ -72,8 +72,8 @@ const rows: Row[] = [
   {
     name: "横が範囲の中",
     key: "widthMm",
-    value: "100",
-    want: { plate: { widthMm: 100 }, warnings: [] },
+    value: "120",
+    want: { plate: { widthMm: 120 }, warnings: [] },
   },
   {
     name: "横がベッドちょうど",

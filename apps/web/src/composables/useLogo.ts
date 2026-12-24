@@ -1,10 +1,12 @@
 import { ref, shallowRef } from "vue";
 import type { Ref, ShallowRef } from "vue";
 
+import { logoFormat } from "./logoFormat";
+import { convertToPng, maxPixels, pngPixels } from "./logoImage";
 import { svgToUtf8 } from "./svgEncoding";
 
-// packages/core/adapter/svg の maxBytes と合わせる
-export const maxSvgBytes = 10 * 1024 * 1024;
+// packages/core/adapter/svg の maxBytes と合わせる。コアは PNG を画素の数だけで断るので、変換した PNG は超えてよい
+export const maxFileBytes = 10 * 1024 * 1024;
 
 export interface LogoFile {
   name: string;
@@ -25,10 +27,42 @@ function sizeError(name: string, size: number): string | undefined {
   if (size === 0) {
     return `${name} は空のファイルです。書き出し直してから選んでください`;
   }
-  if (size > maxSvgBytes) {
-    return `${name} は大きすぎます（上限は ${maxSvgBytes / 1024 / 1024} MiB）。埋め込んだ画像を小さくするか、編集用のデータを除いて書き出してください`;
+  if (size > maxFileBytes) {
+    return `${name} は大きすぎます（上限は ${maxFileBytes / 1024 / 1024} MiB）。画像（SVG に埋め込んだものも）を縮めるか、編集用のデータを除いて書き出してください`;
   }
   return undefined;
+}
+
+type Loaded = { bytes: Uint8Array } | { error: string };
+
+function loadSvg(name: string, raw: Uint8Array): Loaded {
+  const bytes = svgToUtf8(raw);
+  if (!bytes) {
+    return {
+      error: `${name} の文字（UTF-16）を読めません。ファイルが壊れているか、途中で切れています。書き出し直してから選んでください`,
+    };
+  }
+  // UTF-8 に直すと、BOM だけなら空になり、日本語が多ければ大きくなる
+  const error = sizeError(name, bytes.byteLength);
+  return error ? { error } : { bytes };
+}
+
+async function loadImage(
+  name: string,
+  raw: Uint8Array<ArrayBuffer>,
+  format: "png" | "jpeg",
+): Promise<Loaded> {
+  // canvas を通すと、読み出しに雑音を足すブラウザがあるので、小さい PNG はそのまま渡す
+  if (format === "png" && pngPixels(raw) <= maxPixels) {
+    return { bytes: raw };
+  }
+  try {
+    return { bytes: await convertToPng(new Blob([raw], { type: `image/${format}` })) };
+  } catch (error) {
+    return {
+      error: `${name} の画像を読めませんでした。ファイルが壊れているか、画像が大きすぎます。書き出し直すか、縮めてから選んでください（${String(error)}）`,
+    };
+  }
 }
 
 // 読めなかったときは、前に選んだロゴをそのまま使う
@@ -38,7 +72,7 @@ export function useLogo(): Logo {
   const error = ref<string>();
   let lastAction = 0;
 
-  // 読み込みは追い越しうるので、返した関数で、ほかの操作が後から来ていないかを確かめる
+  // 読み込みと変換は追い越しうるので、返した関数で、ほかの操作が後から来ていないかを確かめる
   function begin(): () => boolean {
     const action = ++lastAction;
     reading.value = undefined;
@@ -46,35 +80,48 @@ export function useLogo(): Logo {
     return () => action === lastAction;
   }
 
-  function use(name: string, bytes: Uint8Array | undefined) {
-    if (!bytes) {
-      error.value = `${name} の文字（UTF-16）を読めません。ファイルが壊れているか、途中で切れています。書き出し直してから選んでください`;
-      return;
-    }
-    // UTF-8 に直すと、BOM だけなら空になり、日本語が多ければ大きくなる
-    error.value = sizeError(name, bytes.byteLength);
-    if (!error.value) {
-      logo.value = { name, bytes };
+  function finish(name: string, loaded: Loaded) {
+    reading.value = undefined;
+    if ("error" in loaded) {
+      error.value = loaded.error;
+    } else {
+      logo.value = { name, bytes: loaded.bytes };
     }
   }
 
   async function select(file: File) {
+    const { name } = file;
     const isLatest = begin();
-    error.value = sizeError(file.name, file.size);
+    error.value = sizeError(name, file.size);
     if (error.value) {
       return;
     }
-    reading.value = file.name;
+    reading.value = name;
+    let raw: Uint8Array<ArrayBuffer>;
     try {
-      const raw = new Uint8Array(await file.arrayBuffer());
-      if (isLatest()) {
-        reading.value = undefined;
-        use(file.name, svgToUtf8(raw));
-      }
+      raw = new Uint8Array(await file.arrayBuffer());
     } catch (error_) {
       if (isLatest()) {
-        error.value = `${file.name} を読み込めませんでした。移動や削除をしていないかを確かめて、選び直してください（${String(error_)}）`;
-        reading.value = undefined;
+        finish(name, {
+          error: `${name} を読み込めませんでした。移動や削除をしていないかを確かめて、選び直してください（${String(error_)}）`,
+        });
+      }
+      return;
+    }
+    if (!isLatest()) {
+      return;
+    }
+    const format = logoFormat(raw);
+    if (format === undefined) {
+      finish(name, {
+        error: `${name} は読めない形式です。SVG・PNG・JPG のどれかで書き出したファイルを選んでください`,
+      });
+    } else if (format === "svg") {
+      finish(name, loadSvg(name, raw));
+    } else {
+      const loaded = await loadImage(name, raw, format);
+      if (isLatest()) {
+        finish(name, loaded);
       }
     }
   }

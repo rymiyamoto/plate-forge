@@ -8,6 +8,8 @@ import (
 	"math"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/paramsjson"
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/png"
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/raster"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/stl"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/svg"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/threemf"
@@ -28,29 +30,34 @@ func ParseParams(paramsJSON string) (params.Params, error) {
 	return p, nil
 }
 
-// 塗りの図形がない、画像の暗い所が細かすぎる、viewBox の外にしかない、白い塗りがすべて覆っている、
-// プレートが小さすぎてつぶれる、のどれかで、土台だけを作った。
-// 画面が文言に置き換える
-const WarnSVGNoShapes = "svg_no_shapes"
+// 土台だけを作った。画面が文言に置き換える
+const (
+	// 塗りの図形がない、埋め込んだ画像の暗い所が細かすぎる、viewBox の外にしかない、白い塗りがすべて覆っている、
+	// プレートが小さすぎてつぶれる、のどれか
+	WarnSVGNoShapes = "svg_no_shapes"
+	// すべて透明、暗い所が細かすぎる、プレートが小さすぎてつぶれる、のどれか
+	WarnImageNoShapes = "image_no_shapes"
+)
 
-// svgData が空ならロゴなし
-func Generate(paramsJSON string, svgData []byte) (generate.Result, error) {
+// logoData は SVG か PNG。空ならロゴなし
+func Generate(paramsJSON string, logoData []byte) (generate.Result, error) {
 	p, err := ParseParams(paramsJSON)
 	if err != nil {
 		return generate.Result{}, err
 	}
-	logo, warnings, err := parseLogo(svgData)
+	source := sourceOf(logoData)
+	logo, warnings, err := source.parse(logoData)
 	if err != nil {
-		return generate.Result{}, err
+		return generate.Result{}, source.invalid(err)
 	}
 	res, err := generate.Plate(p, logo)
 	if err != nil {
 		// 寸法は確かめてあるので、ロゴの誤りしか残っていない
-		return generate.Result{}, invalidSVG(err)
+		return generate.Result{}, source.invalid(err)
 	}
 	res.Warnings = append(res.Warnings, warnings...)
 	if res.LogoEmpty {
-		res.Warnings = append(res.Warnings, WarnSVGNoShapes)
+		res.Warnings = append(res.Warnings, source.noShapes)
 	}
 	return res, nil
 }
@@ -58,12 +65,12 @@ func Generate(paramsJSON string, svgData []byte) (generate.Result, error) {
 const (
 	FormatSTL = "stl"
 	Format3MF = "3mf"
-	// タブを差す台座だけの STL。寸法と SVG に左右されない
+	// タブを差す台座だけの STL。寸法とロゴに左右されない
 	FormatStand = "stand"
 )
 
 // 画面の表示と食い違わないよう、部品を受け取らずに同じ入力から作り直す
-func Export(format, paramsJSON string, svgData []byte) ([]byte, error) {
+func Export(format, paramsJSON string, logoData []byte) ([]byte, error) {
 	var write func([]plate.Part) []byte
 	switch format {
 	case FormatSTL:
@@ -75,7 +82,7 @@ func Export(format, paramsJSON string, svgData []byte) ([]byte, error) {
 	default:
 		return nil, fmt.Errorf("unknown format %.32q", format)
 	}
-	res, err := Generate(paramsJSON, svgData)
+	res, err := Generate(paramsJSON, logoData)
 	if err != nil {
 		return nil, err
 	}
@@ -94,19 +101,39 @@ func exportStand(paramsJSON string) ([]byte, error) {
 	return stl.Write([]plate.Part{{Positions: positions}}), nil
 }
 
-func parseLogo(svgData []byte) (*generate.Logo, []string, error) {
-	if len(svgData) == 0 {
+// ロゴの形式ごとの違い
+type source struct {
+	name     string
+	noShapes string
+	parse    func(data []byte) (*generate.Logo, []string, error)
+}
+
+func sourceOf(data []byte) source {
+	if png.Is(data) {
+		return source{name: "image", noShapes: WarnImageNoShapes, parse: parseImage}
+	}
+	return source{name: "svg", noShapes: WarnSVGNoShapes, parse: parseSVG}
+}
+
+// 画面はこの接頭辞で、寸法の誤りと見分ける
+func (s source) invalid(err error) error { return fmt.Errorf("invalid %s: %w", s.name, err) }
+
+func parseImage(data []byte) (*generate.Logo, []string, error) {
+	drawing, err := raster.Parse(data)
+	return &generate.Logo{Fills: drawing.Fills}, drawing.Warnings, err //nolint:wrapcheck // 呼び出し側が invalid で包む
+}
+
+func parseSVG(data []byte) (*generate.Logo, []string, error) {
+	if len(data) == 0 {
 		return nil, nil, nil
 	}
-	drawing, err := svg.Parse(svgData)
+	drawing, err := svg.Parse(data)
 	// 図形がないときも土台は作れて、読めなかったものの警告も残っている
 	if err != nil && !errors.Is(err, svg.ErrNoShapes) {
-		return nil, nil, invalidSVG(err)
+		return nil, nil, err //nolint:wrapcheck // 呼び出し側が invalid で包む
 	}
 	return &generate.Logo{Fills: drawing.Fills, Clip: drawing.ViewBox}, drawing.Warnings, nil
 }
-
-func invalidSVG(err error) error { return fmt.Errorf("invalid svg: %w", err) }
 
 // Float32Array は実行環境のバイト順で読むので、対象はリトルエンディアンの環境（ブラウザと主な Node）に限る
 func Float32Bytes(v []float32) []byte {

@@ -6,7 +6,7 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
-// 折れ線と曲線のずれの上限を、刷る範囲の長辺に対する比で表したもの。A1 mini に載る最大の既定の幅 170 mm に
+// 折れ線と曲線のずれの上限を、刷る範囲の長辺に対する比で表したもの。A1 mini で刷ったプレートの幅 170 mm に
 // 広げて 0.01 mm（ノズル 0.4 mm・層 0.2 mm より十分小さい）
 const flatness = 0.01 / 170
 

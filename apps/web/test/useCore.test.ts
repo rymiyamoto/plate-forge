@@ -347,26 +347,26 @@ describe("時間切れの文", () => {
   it.each([
     {
       name: "ロゴがない生成",
-      svg: undefined,
+      logo: undefined,
       arrange: started,
       want: `生成が 10 秒で終わらなかったため止めました。${crashHint}`,
     },
     {
       name: "ロゴがある生成",
-      svg: new Uint8Array([1]),
+      logo: new Uint8Array([1]),
       arrange: started,
-      want: "生成が 10 秒で終わらなかったため止めました。SVG が複雑すぎるかもしれません。図形を減らすか単純にして選び直すか、ロゴを外してください",
+      want: "生成が 10 秒で終わらなかったため止めました。ロゴが複雑すぎるかもしれません。形を減らすか単純にして選び直すか、ロゴを外してください",
     },
     {
       name: "ロゴがあっても、生成が始まらないとき",
-      svg: new Uint8Array([1]),
+      logo: new Uint8Array([1]),
       arrange: () => {},
       want: `コアが 5 秒たっても生成を始めなかったため作り直しました。${crashHint}`,
     },
-  ])("$name", ({ svg, arrange, want }) => {
+  ])("$name", ({ logo, arrange, want }) => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
-    core.generate(params(1), svg);
+    core.generate(params(1), logo);
     arrange();
     vi.advanceTimersByTime(10_000);
     expect(core.error.value).toBe(want);
@@ -794,7 +794,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
   });
 });
 
-const sent = () => last().posted.map((m) => [JSON.parse(m.paramsJSON).widthMm, m.svg]);
+const sent = () => last().posted.map((m) => [JSON.parse(m.paramsJSON).widthMm, m.logo]);
 
 function ready() {
   const s = setup();
@@ -802,26 +802,26 @@ function ready() {
   return s.core;
 }
 
-describe("SVG を含む入力", () => {
-  const svgA = new Uint8Array([1]);
+describe("ロゴを含む入力", () => {
+  const logoA = new Uint8Array([1]);
   // 中身が同じでも、選び直したファイルは別の入力
-  const svgA2 = new Uint8Array([1]);
+  const logoA2 = new Uint8Array([1]);
 
   it("渡した配列をそのまま送り、転送しない", () => {
     const post = vi.spyOn(FakeWorker.prototype, "postMessage");
     const core = ready();
-    core.generate(params(1), svgA);
-    expect(lastSent().svg).toBe(svgA);
+    core.generate(params(1), logoA);
+    expect(lastSent().logo).toBe(logoA);
     // 2 つ目の引数（transfer）を渡すと、元の配列が空になる
     expect(post.mock.lastCall).toHaveLength(1);
   });
 
   it.each([
-    { name: "SVG を足した", from: undefined, to: svgA, width: 1, same: false },
-    { name: "SVG を外した", from: svgA, to: undefined, width: 1, same: false },
-    { name: "SVG を選び直した", from: svgA, to: svgA2, width: 1, same: false },
-    { name: "寸法だけ変えた", from: svgA, to: svgA, width: 2, same: false },
-    { name: "何も変えない", from: svgA, to: svgA, width: 1, same: true },
+    { name: "ロゴを足した", from: undefined, to: logoA, width: 1, same: false },
+    { name: "ロゴを外した", from: logoA, to: undefined, width: 1, same: false },
+    { name: "ロゴを選び直した", from: logoA, to: logoA2, width: 1, same: false },
+    { name: "寸法だけ変えた", from: logoA, to: logoA, width: 2, same: false },
+    { name: "何も変えない", from: logoA, to: logoA, width: 1, same: true },
   ])("落ちたあと、作り直しの ready の前に$name なら、同じ入力とみなすのは $same", (c) => {
     const core = ready();
     core.generate(params(1), c.from);
@@ -834,55 +834,55 @@ describe("SVG を含む入力", () => {
     expect(sent()).toStrictEqual(c.same ? [] : [[c.width, c.to]]);
   });
 
-  it("SVG の入力エラーのあと、SVG だけ替えると古い結果の印が消える", () => {
+  it("ロゴの入力エラーのあと、ロゴだけ替えると古い結果の印が消える", () => {
     const core = ready();
     core.generate(params(1));
     last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
-    core.generate(params(1), svgA);
+    core.generate(params(1), logoA);
     inputError();
     expect(core.stale.value).toBe(true);
-    core.generate(params(1), svgA2);
+    core.generate(params(1), logoA2);
     expect(core.stale.value).toBe(false);
-    expect(lastSent().svg).toBe(svgA2);
+    expect(lastSent().logo).toBe(logoA2);
     last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     expect(core.error.value).toBeUndefined();
   });
 
-  it("fatal のあいだに SVG だけ替えると古い結果になり、結果の SVG に戻すと消える", () => {
+  it("fatal のあいだにロゴだけ替えると古い結果になり、結果のロゴに戻すと消える", () => {
     const core = ready();
-    core.generate(params(1), svgA);
+    core.generate(params(1), logoA);
     last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     last().onmessageerror?.();
     expect(core.stale.value).toBe(false);
-    core.generate(params(1), svgA2);
+    core.generate(params(1), logoA2);
     expect(core.stale.value).toBe(true);
-    core.generate(params(1), svgA);
+    core.generate(params(1), logoA);
     expect(core.stale.value).toBe(false);
   });
 
-  it("待たせるのは 1 件だけで、SVG ごと新しい要求で上書きする", () => {
+  it("待たせるのは 1 件だけで、ロゴごと新しい要求で上書きする", () => {
     const core = ready();
     core.generate(params(1));
-    core.generate(params(1), svgA);
-    core.generate(params(1), svgA2);
-    core.generate(params(2), svgA2);
+    core.generate(params(1), logoA);
+    core.generate(params(1), logoA2);
+    core.generate(params(2), logoA2);
     last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     expect(sent()).toStrictEqual([
       [1, undefined],
-      [2, svgA2],
+      [2, logoA2],
     ]);
-    expect(lastSent().svg).toBe(svgA2);
+    expect(lastSent().logo).toBe(logoA2);
   });
 
-  it("Worker を作り直したあとの再試行でも、同じ SVG を送る", () => {
+  it("Worker を作り直したあとの再試行でも、同じロゴを送る", () => {
     const core = ready();
-    core.generate(params(1), svgA);
+    core.generate(params(1), logoA);
     last().emit({ kind: "panic", id: lastSent().id, message: "x" });
     last().emit({ kind: "ready", version: "v" });
     expect(last().posted).toHaveLength(0);
     core.retry();
     expect(workers()).toHaveLength(2);
-    expect(lastSent().svg).toBe(svgA);
+    expect(lastSent().logo).toBe(logoA);
   });
 });
 
@@ -898,14 +898,14 @@ function failPost(times: number) {
 }
 
 describe("要求を渡すところで投げたとき", () => {
-  const svg = new Uint8Array([1]);
+  const logo = new Uint8Array([1]);
   const failed =
     "コアに入力を渡せませんでした: DataCloneError: 写しを作れません。入力を変えるか、再試行してください";
 
   it("1 回だけなら、作り直してエラーと再試行を出し、再試行で同じ入力を送る", () => {
     const core = ready();
     failPost(1);
-    core.generate(params(1), svg);
+    core.generate(params(1), logo);
     expect(core.busy.value).toBe(false);
     expect(core.error.value).toBe(failed);
     expect(core.stale.value).toBe(true);
@@ -915,7 +915,7 @@ describe("要求を渡すところで投げたとき", () => {
     expect(sent()).toStrictEqual([]);
 
     core.retry();
-    expect(sent()).toStrictEqual([[1, svg]]);
+    expect(sent()).toStrictEqual([[1, logo]]);
     last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     expect(core.error.value).toBeUndefined();
     // 渡せなかった要求の期限が残っていない
@@ -926,7 +926,7 @@ describe("要求を渡すところで投げたとき", () => {
   it("別の入力に変えれば、作り直しのあとで送る", () => {
     const core = ready();
     failPost(1);
-    core.generate(params(1), svg);
+    core.generate(params(1), logo);
     core.generate(params(1));
     last().emit({ kind: "ready", version: "v" });
     expect(sent()).toStrictEqual([[1, undefined]]);
@@ -937,7 +937,7 @@ describe("要求を渡すところで投げたとき", () => {
   it("待たせていた要求で投げても、作り直す", () => {
     const core = ready();
     core.generate(params(1));
-    core.generate(params(1), svg);
+    core.generate(params(1), logo);
     failPost(1);
     last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     expect(core.busy.value).toBe(false);
@@ -948,7 +948,7 @@ describe("要求を渡すところで投げたとき", () => {
   it("投げ続けても、作り直すのは操作 1 回につき 1 回だけ", () => {
     const core = ready();
     const post = failPost(100);
-    core.generate(params(1), svg);
+    core.generate(params(1), logo);
     for (const count of [2, 3, 4]) {
       last().emit({ kind: "ready", version: "v" });
       vi.advanceTimersByTime(60_000);
@@ -1126,8 +1126,8 @@ describe("メモリを空けるための作り直し", () => {
     expect(core.error.value).toBeUndefined();
   });
 
-  it("何回か生成したあとでも、作り直したあとでも、超えるたびに作り直し、待ちは SVG ごと送る", () => {
-    const svg = new Uint8Array([1]);
+  it("何回か生成したあとでも、作り直したあとでも、超えるたびに作り直し、待ちはロゴごと送る", () => {
+    const logo = new Uint8Array([1]);
     const finish = (bytes: number) =>
       last().emit({ kind: "result", id: lastSent().id, result, memoryBytes: bytes });
     const core = ready();
@@ -1138,18 +1138,18 @@ describe("メモリを空けるための作り直し", () => {
     expect(workers()).toHaveLength(1);
 
     core.generate(params(4));
-    core.generate(params(5), svg);
+    core.generate(params(5), logo);
     finish(limit + 1);
     expect(workers()).toHaveLength(2);
     last().emit({ kind: "ready", version: "v" });
-    expect(sent()).toStrictEqual([[5, svg]]);
-    expect(lastSent().svg).toBe(svg);
+    expect(sent()).toStrictEqual([[5, logo]]);
+    expect(lastSent().logo).toBe(logo);
 
     finish(limit + 1);
     expect(workers()).toHaveLength(3);
-    core.generate(params(6), svg);
+    core.generate(params(6), logo);
     last().emit({ kind: "ready", version: "v" });
-    expect(sent()).toStrictEqual([[6, svg]]);
+    expect(sent()).toStrictEqual([[6, logo]]);
     expect(core.error.value).toBeUndefined();
     expect(core.fatal.value).toBeUndefined();
   });
@@ -1242,7 +1242,7 @@ const finish = (bytes = memoryBytes) =>
   last().emit({ kind: "result", id: lastSent().id, result, memoryBytes: bytes });
 
 describe("書き出し", () => {
-  const svg = new Uint8Array([1]);
+  const ring = new Uint8Array([1]);
   const data = new Uint8Array([7, 8, 9]);
   const limit = 512 * 1024 * 1024;
   const exportHint = "もう一度ダウンロードするか、入力を変えてください";
@@ -1265,7 +1265,7 @@ describe("書き出し", () => {
   }
 
   it.each([
-    { format: "stl", logo: svg, name: "ring.svg", want: "ring.stl" },
+    { format: "stl", logo: ring, name: "ring.svg", want: "ring.stl" },
     { format: "3mf", logo: undefined, name: undefined, want: "plate.3mf" },
   ] as const)("$format を頼み、届いたバイト列を $want に保存する", (c) => {
     const { core } = shown(c.logo);
@@ -1276,7 +1276,7 @@ describe("書き出し", () => {
       id: lastSent().id,
       format: c.format,
       paramsJSON: JSON.stringify(params(1)),
-      ...(c.logo && { svg: c.logo }),
+      ...(c.logo && { logo: c.logo }),
     });
     expect(core.exporting.value).toBe(c.want);
     expect(core.exportable.value).toBe(false);
@@ -1363,8 +1363,8 @@ describe("書き出し", () => {
   });
 
   it("書き出し中に入力を変えても、押した時点の入力で書き出し、後で最新の入力だけを生成する", () => {
-    const { core } = exporting(svg);
-    core.generate(params(2), svg);
+    const { core } = exporting(ring);
+    core.generate(params(2), ring);
     core.generate(params(3));
     expect(core.busy.value).toBe(true);
     expect(core.current.value).toBe(false);
@@ -1373,8 +1373,8 @@ describe("書き出し", () => {
     exported();
     expect(vi.mocked(saveFile).mock.calls).toStrictEqual([["ring.stl", data]]);
     expect(sent()).toStrictEqual([
-      [1, svg],
-      [1, svg],
+      [1, ring],
+      [1, ring],
       [3, undefined],
     ]);
     expect(core.exportable.value).toBe(false);
@@ -1392,7 +1392,7 @@ describe("書き出し", () => {
     },
     {
       name: "始まらない",
-      logo: svg,
+      logo: ring,
       fail: () => vi.advanceTimersByTime(5000),
       want: `コアが 5 秒たっても書き出しを始めなかったため作り直しました。${exportHint}`,
     },
@@ -1407,12 +1407,12 @@ describe("書き出し", () => {
     },
     {
       name: "ロゴがあって終わらない",
-      logo: svg,
+      logo: ring,
       fail: () => {
         started();
         vi.advanceTimersByTime(20_000);
       },
-      want: "書き出しが 20 秒で終わらなかったため止めました。SVG が複雑すぎるかもしれません。図形を減らすか単純にして選び直すか、ロゴを外してください",
+      want: "書き出しが 20 秒で終わらなかったため止めました。ロゴが複雑すぎるかもしれません。形を減らすか単純にして選び直すか、ロゴを外してください",
     },
     {
       name: "Worker のエラー",
@@ -1580,7 +1580,7 @@ describe("書き出し", () => {
   });
 
   it("要求を渡すところで投げたら、失敗を出して作り直す", () => {
-    const { core } = shown(svg);
+    const { core } = shown(ring);
     failPost(1);
     core.exportFile("stl");
     expect(core.exportError.value).toBe(

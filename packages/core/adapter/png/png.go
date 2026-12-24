@@ -1,4 +1,4 @@
-// PNG から、明るさと不透明度だけを読む
+// PNG から、色と不透明度を読む
 package png
 
 import (
@@ -61,6 +61,9 @@ func (r *chunkReader) next(rest []byte) (chunk, []byte, error) {
 	return chunk{kind: string(rest[size:head]), data: rest[head:end]}, rest[end+size:], nil
 }
 
+// 先頭だけを見る。続きが読めるかは Open で分かる
+func Is(data []byte) bool { return bytes.HasPrefix(data, []byte(signature)) }
+
 func Open(data []byte) (*File, error) {
 	rest, ok := bytes.CutPrefix(data, []byte(signature))
 	if !ok {
@@ -111,9 +114,12 @@ func (f *File) Decode() (trace.Image, error) {
 	if err != nil {
 		return trace.Image{}, err
 	}
-	img := trace.Image{Width: f.Width, Height: f.Height, Luma: make([]uint8, f.Width*f.Height)}
+	img := trace.Image{Width: f.Width, Height: f.Height, Light: make([]uint8, f.Width*f.Height)}
 	if f.format.transparent() {
-		img.Alpha = make([]uint8, len(img.Luma))
+		img.Alpha = make([]uint8, len(img.Light))
+	}
+	if f.format.colored() {
+		img.Colors = make([]trace.Color, len(img.Light))
 	}
 	for _, p := range f.format.passes() {
 		if err := f.readPass(z, img, p); err != nil {
@@ -174,7 +180,10 @@ func (f *File) readPass(z *inflater, img trace.Image, p pass) error {
 		at := (p.y+y*p.stepY)*f.Width + p.x
 		for x := range w {
 			v := f.format.pixel(row[1:], x)
-			img.Luma[at] = v.luma
+			img.Light[at] = v.light
+			if img.Colors != nil {
+				img.Colors[at] = v.color
+			}
 			if img.Alpha != nil {
 				img.Alpha[at] = v.alpha
 			}

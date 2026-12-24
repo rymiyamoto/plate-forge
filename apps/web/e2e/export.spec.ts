@@ -3,9 +3,11 @@ import type { Page } from "@playwright/test";
 import {
   chooseLogo,
   defaultPlate,
+  draw,
   expect,
   expectReady,
   field,
+  framed,
   goodSvg,
   logoSize,
   preview,
@@ -116,7 +118,7 @@ test("土台だけを、STL と 3MF で保存する", async ({ page }) => {
   const { facets, ranges } = readStl(stl.data);
   expect(facets).toBe(12);
   expectRanges(ranges, [
-    [-85, 85],
+    [-50, 50],
     [-50, 50],
     [0, 2.6],
   ]);
@@ -140,7 +142,7 @@ test("穴のあるロゴを、STL では 1 つに、3MF では部品ごとに分
   // 土台の 12 枚に、曲線と穴のあるロゴが加わる
   expect(facets).toBeGreaterThan(100);
   expectRanges(ranges, [
-    [-85, 85],
+    [-50, 50],
     [-50, 50],
     [0, 4.2],
   ]);
@@ -152,11 +154,31 @@ test("穴のあるロゴを、STL では 1 つに、3MF では部品ごとに分
   await expect(preview(page)).toHaveAccessibleName(previewName(defaultPlate, logoSize));
 });
 
+for (const { file, type } of [
+  { file: "box.png", type: "image/png" },
+  { file: "box.jpg", type: "image/jpeg" },
+] as const) {
+  test(`${file} のロゴを、2 色の 3MF で保存する`, async ({ page }) => {
+    await page.goto("/");
+    await chooseLogo(page, file, await draw(page, { ...framed, type }));
+    await expectReady(page, defaultPlate, logoSize);
+    const threemf = await download(page, "3mf");
+    expect(threemf.name).toBe("box.3mf");
+    expect(read3mf(threemf.data).extruders).toStrictEqual(["1", "2"]);
+    const stl = await download(page, "stl");
+    expectRanges(readStl(stl.data).ranges, [
+      [-50, 50],
+      [-50, 50],
+      [0, 4.2],
+    ]);
+  });
+}
+
 const tabCheckbox = (page: Page) =>
   page.getByRole("checkbox", { name: "スタンド用のタブを付ける", exact: true });
 
 test("スタンド用のタブを付けたプレートと、差す台座を、別々に保存する", async ({ page }) => {
-  const base = "土台・フィラメント 1: 170 × 110 × 2.6 mm";
+  const base = "土台・フィラメント 1: 100 × 110 × 2.6 mm";
   await page.goto("/");
   await expectReady(page);
   await tabCheckbox(page).press("Space");
@@ -168,7 +190,7 @@ test("スタンド用のタブを付けたプレートと、差す台座を、�
   const tabbed = readStl(stl.data);
   expect(tabbed.facets).toBe(28 + 12);
   expectRanges(tabbed.ranges, [
-    [-85, 85],
+    [-50, 50],
     [-60, 50],
     [0, 4.2],
   ]);

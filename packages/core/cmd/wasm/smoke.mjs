@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { crc32 } from "node:zlib";
 
-import { pngOf } from "./png.mjs";
+import { dataURI, pngOf } from "./png.mjs";
 
 const [execJs, wasmPath] = process.argv.slice(2);
 if (!execJs || !wasmPath) {
@@ -121,7 +121,7 @@ const transferred = () => {
 };
 const svgOf = (body) => new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${body}</svg>`);
 const square = '<rect x="10" y="10" width="20" height="20"/>';
-// 既定のプレートは 170×100×2.6 mm、盛り上げは 1.6 mm。余白は四方に 10 mm なので、正方形は 1 辺 80 mm になる
+// 既定のプレートは 100×100×2.6 mm、盛り上げは 1.6 mm。余白は四方に 10 mm なので、正方形は 1 辺 80 mm になる
 const squareLogo = { min: [-40, -40, 2.6], max: [40, 40, 4.2], volume: 80 * 80 * 1.6 };
 // 1 辺 100 の四角に、半径 2 の丸い穴を 20×20 個あける
 const holes = Array.from(
@@ -131,34 +131,48 @@ const holes = Array.from(
 // square と同じ所が黒い、1 辺 20 画素の絵
 const squareImage = pngOf(20, 20, (x, y) => (x >= 2 && x < 6 && y >= 2 && y < 6 ? 0 : 255));
 const okCases = [
-  { name: "既定値", args: ["{}"], warnings: [], first: [-85, -50, 0] },
+  { name: "既定値", args: ["{}"], warnings: [], first: [-50, -50, 0] },
   { name: "一部の項目だけ", args: ['{"widthMm":120}'], warnings: [], first: [-60, -50, 0] },
   { name: "幅が最小", args: ['{"widthMm":0.1}'], warnings: [], first: [-0.05, -50, 0] },
   { name: "幅が中ほど", args: ['{"widthMm":500}'], warnings: ["exceeds_bed"], first: [-250, -50, 0] },
   { name: "幅が最大", args: ['{"widthMm":1000}'], warnings: ["exceeds_bed"], first: [-500, -50, 0] },
   { name: "警告", args: ['{"widthMm":200,"baseMm":2}'], warnings: ["exceeds_bed", "base_too_thin"], first: [-100, -50, 0] },
-  { name: "svg に null", args: ["{}", null], warnings: [], first: [-85, -50, 0] },
-  { name: "svg に長さ 0 の Uint8Array", args: ["{}", new Uint8Array(0)], warnings: [], first: [-85, -50, 0] },
-  { name: "svg に送り出し済みの Uint8Array", args: ["{}", transferred()], warnings: [], first: [-85, -50, 0] },
-  { name: "svg に undefined", args: ["{}", undefined], warnings: [], first: [-85, -50, 0] },
-  { name: "塗りの四角", args: ["{}", svgOf(square)], warnings: [], first: [-85, -50, 0], logo: squareLogo },
+  { name: "ロゴに null", args: ["{}", null], warnings: [], first: [-50, -50, 0] },
+  { name: "ロゴに長さ 0 の Uint8Array", args: ["{}", new Uint8Array(0)], warnings: [], first: [-50, -50, 0] },
+  { name: "ロゴに送り出し済みの Uint8Array", args: ["{}", transferred()], warnings: [], first: [-50, -50, 0] },
+  { name: "ロゴに undefined", args: ["{}", undefined], warnings: [], first: [-50, -50, 0] },
+  { name: "塗りの四角", args: ["{}", svgOf(square)], warnings: [], first: [-50, -50, 0], logo: squareLogo },
   {
     name: "画像の黒い所",
-    args: ["{}", svgOf(`<image width="100" height="100" href="${squareImage}"/>`)],
+    args: ["{}", svgOf(`<image width="100" height="100" href="${dataURI(squareImage)}"/>`)],
     warnings: [],
-    first: [-85, -50, 0],
+    first: [-50, -50, 0],
     logo: squareLogo,
+  },
+  { name: "PNG", args: ["{}", squareImage], warnings: [], first: [-50, -50, 0], logo: squareLogo },
+  {
+    name: "濃淡のある PNG",
+    args: ["{}", pngOf(20, 20, (x) => (x < 10 ? 0 : 100))],
+    warnings: ["image_tones"],
+    first: [-50, -50, 0],
+    logo: squareLogo,
+  },
+  {
+    name: "黒い所が細かすぎる PNG",
+    args: ["{}", pngOf(20, 20, (x, y) => (x === 9 && y === 9 ? 0 : 255))],
+    warnings: ["image_no_shapes"],
+    first: [-50, -50, 0],
   },
   {
     name: "読めない画像",
     args: ["{}", svgOf(`<image width="100" height="100" href="a.png"/>${square}`)],
     warnings: ["svg_image"],
-    first: [-85, -50, 0],
+    first: [-50, -50, 0],
     logo: squareLogo,
   },
   {
     name: "幅いっぱいになる横長の四角",
-    args: ["{}", svgOf('<rect width="100" height="10"/>')],
+    args: ['{"widthMm":170}', svgOf('<rect width="100" height="10"/>')],
     warnings: [],
     first: [-85, -50, 0],
     logo: { min: [-75, -7.5, 2.6], max: [75, 7.5, 4.2], volume: 150 * 15 * 1.6 },
@@ -167,7 +181,7 @@ const okCases = [
     name: "穴あき",
     args: ["{}", svgOf('<path fill-rule="evenodd" d="M0 0H80V80H0ZM20 20H60V60H20Z"/>')],
     warnings: [],
-    first: [-85, -50, 0],
+    first: [-50, -50, 0],
     logo: { ...squareLogo, volume: (80 * 80 - 40 * 40) * 1.6 },
   },
   {
@@ -180,14 +194,14 @@ const okCases = [
       ),
     ],
     warnings: [],
-    first: [-85, -50, 0],
+    first: [-50, -50, 0],
     logo: { ...squareLogo, volume: (80 * 80 - 40 * 40) * 1.6 },
   },
   {
     name: "丸い穴が 400 個",
     args: ["{}", svgOf(`<path fill-rule="evenodd" d="M0 0H100V100H0Z${holes.join("")}"/>`)],
     warnings: [],
-    first: [-85, -50, 0],
+    first: [-50, -50, 0],
     // 円は折れ線になるので、体積は少しずれる
     logo: { ...squareLogo, volume: (80 * 80 - 400 * Math.PI * 1.6 ** 2) * 1.6, tolerance: 0.005, minTriangles: 20_000 },
   },
@@ -195,7 +209,7 @@ const okCases = [
     name: "viewBox からはみ出した分は切り取る",
     args: ["{}", svgOf('<rect x="50" y="0" width="500" height="50"/>')],
     warnings: [],
-    first: [-85, -50, 0],
+    first: [-50, -50, 0],
     logo: squareLogo,
   },
   {
@@ -209,22 +223,22 @@ const okCases = [
     name: "盛り上げが積層ピッチより薄い",
     args: ['{"raiseMm":0.1}', svgOf(square)],
     warnings: ["raise_below_layer"],
-    first: [-85, -50, 0],
+    first: [-50, -50, 0],
     logo: { min: [-40, -40, 2.6], max: [40, 40, 2.7], volume: 80 * 80 * 0.1 },
   },
-  { name: "盛り上げが 0", args: ['{"raiseMm":0}', svgOf(square)], warnings: [], first: [-85, -50, 0] },
-  { name: "図形のない SVG", args: ["{}", svgOf("")], warnings: ["svg_no_shapes"], first: [-85, -50, 0] },
+  { name: "盛り上げが 0", args: ['{"raiseMm":0}', svgOf(square)], warnings: [], first: [-50, -50, 0] },
+  { name: "図形のない SVG", args: ["{}", svgOf("")], warnings: ["svg_no_shapes"], first: [-50, -50, 0] },
   {
     name: "文字だけの SVG",
     args: ["{}", svgOf("<text>a</text>")],
     warnings: ["svg_text", "svg_no_shapes"],
-    first: [-85, -50, 0],
+    first: [-50, -50, 0],
   },
   {
     name: "図形が viewBox の外にしかない SVG",
     args: ["{}", svgOf('<rect x="100" width="20" height="20"/>')],
     warnings: ["svg_no_shapes"],
-    first: [-85, -50, 0],
+    first: [-50, -50, 0],
   },
 ];
 for (const { name, args, warnings, first, logo } of okCases) {
@@ -232,7 +246,7 @@ for (const { name, args, warnings, first, logo } of okCases) {
 }
 
 // 既定のプレートに、下辺の中央から -Y へ伸びる 80×10 のタブが付く。タブは盛り上げの分も重ねて 4.2 mm の厚さになる
-const tabbedBase = { name: "base", filament: 1, min: [-85, -60, 0], max: [85, 50, 2.6], volume: (170 * 100 + 80 * 10) * 2.6 };
+const tabbedBase = { name: "base", filament: 1, min: [-50, -60, 0], max: [50, 50, 2.6], volume: (100 * 100 + 80 * 10) * 2.6 };
 const tabPart = { name: "tab", min: [-40, -60, 2.6], max: [40, -50, 4.2], volume: 80 * 10 * 1.6 };
 const tabCases = [
   { name: "タブ", args: ['{"tab":true}'], warnings: [], parts: [tabbedBase, { ...tabPart, filament: 1 }] },
@@ -358,7 +372,7 @@ for (const { name, args, extruders } of exportCases) {
   });
 }
 
-check("書き出し: 台座は、寸法と SVG によらず同じ形になる", () => {
+check("書き出し: 台座は、寸法とロゴによらず同じ形になる", () => {
   const data = exported("stand", ['{"tab":true}']);
   const positions = readSTL(data);
   assert.equal(positions.length, 28 * 9);
@@ -376,7 +390,7 @@ check("positions を転送できる", () => {
   const moved = structuredClone(positions, { transfer: [positions.buffer] });
   assert.equal(positions.length, 0, "転送元が切り離されていない");
   assert.equal(moved.length, 12 * 9);
-  assert.deepEqual(Array.from(moved.slice(0, 3)), [-85, -50, 0]);
+  assert.deepEqual(Array.from(moved.slice(0, 3)), [-50, -50, 0]);
 });
 
 // 定義や輪郭の持ち方が悪いと、TinyGo の GC だけが極端に遅くなり、メモリも膨らむ。標準の Go では分からない。
@@ -388,13 +402,13 @@ const extra = Array.from({ length: 20 }, (_, i) => ` data-${i}="${i}"`).join("")
 const heavyCases = [
   {
     name: "id 付きの画像が 6,000 個",
-    svg: times(6000, (i) => `<image id="i${i}" x="${i % 90}" width="8" height="8" href="${mark}"${extra}/>`),
+    logo: times(6000, (i) => `<image id="i${i}" x="${i % 90}" width="8" height="8" href="${dataURI(mark)}"${extra}/>`),
     warnings: [],
   },
   {
     name: "画像 1 枚の pattern が 6,000 個",
-    svg: times(6000, (i) => {
-      const image = `<image width="8" height="8" href="${mark}"/>`;
+    logo: times(6000, (i) => {
+      const image = `<image width="8" height="8" href="${dataURI(mark)}"/>`;
       const pattern = `<pattern id="p${i}" width="1" height="1"${extra}>${image}</pattern>`;
       return `${pattern}<rect width="8" height="8" fill="url(#p${i})"/>`;
     }),
@@ -402,26 +416,31 @@ const heavyCases = [
   },
   {
     name: "点の多い画像が 60 個",
-    svg: times(60, (i) => `<image id="i${i}" href="${dots}"/>`),
+    logo: times(60, (i) => `<image id="i${i}" href="${dataURI(dots)}"/>`),
     warnings: ["svg_image_too_large"],
   },
   {
     // 直接置くときも pattern の中でも点が足りない画像を、交互に使う。読み直すのは 1 回だけ
     name: "点の足りない画像を 1,000 回",
-    svg: times(1000, (i) => {
-      const image = i < 20 ? `<image x="200" href="${dots}"/>` : '<use href="#a"/>';
+    logo: times(1000, (i) => {
+      const image = i < 20 ? `<image x="200" href="${dataURI(dots)}"/>` : '<use href="#a"/>';
       const tile = `<pattern id="p${i}" width="1" height="1">${image}</pattern><rect width="8" height="8" fill="url(#p${i})"/>`;
-      return tile + (i < 5 ? `<image id="${"dcbea"[i]}" href="${dots}"/>` : '<use href="#a"/>');
+      return tile + (i < 5 ? `<image id="${"dcbea"[i]}" href="${dataURI(dots)}"/>` : '<use href="#a"/>');
     }),
     warnings: ["svg_image_too_large"],
   },
+  {
+    name: "画素の数が上限の PNG",
+    logo: pngOf(4096, 4096, (x, y) => (Math.hypot(x - 2048, y - 2048) % 400 < 200 ? 0 : 255)),
+    warnings: [],
+  },
 ];
-for (const { name, svg, warnings } of heavyCases) {
+for (const { name, logo, warnings } of heavyCases) {
   // WASM のメモリは縮まないので、前の例の分が残らないように作り直す
   const { pf, memory } = await load();
   check(name, () => {
     const start = performance.now();
-    const r = pf.generate("{}", svg);
+    const r = pf.generate("{}", logo);
     const seconds = (performance.now() - start) / 1000;
     assert.equal(r.error, undefined);
     assert.deepEqual(Array.from(r.warnings), warnings);
@@ -429,6 +448,29 @@ for (const { name, svg, warnings } of heavyCases) {
     const size = memory.buffer.byteLength / 2 ** 20;
     assert.ok(size <= 512, `メモリが ${size} MiB になった`);
   });
+}
+
+// 1 本の長い輪郭。大きい配列の中を指す値が多いと、TinyGo の GC は 1 回に何秒もかかる。GC が輪郭の途中に当たるよう続けて作る
+const spiral = pngOf(1000, 1000, (x, y) => {
+  const [dx, dy] = [x - 500, y - 500];
+  const r = Math.hypot(dx, dy);
+  const gap = 24;
+  const turn = r / gap - Math.atan2(dy, dx) / (2 * Math.PI);
+  const off = Math.abs(turn - Math.round(turn)) * gap;
+  return r > 480 ? 255 : 255 * Math.min(Math.max(off - 5.5, 0), 1);
+});
+{
+  const { pf } = await load();
+  for (let i = 1; i <= 4; i++) {
+    check(`渦巻きの画像を続けて ${i} 回目`, () => {
+      const start = performance.now();
+      const r = pf.generate("{}", spiral);
+      const seconds = (performance.now() - start) / 1000;
+      assert.equal(r.error, undefined);
+      // 手元では 0.3 秒ほど
+      assert.ok(seconds < 4, `${seconds.toFixed(1)} 秒かかった`);
+    });
+  }
 }
 
 const errorCases = [
@@ -455,11 +497,12 @@ const errorCases = [
   { name: "巨大な値", args: ['{"widthMm":1e39}'], pattern: /^generate: invalid params: widthMm must be between/ },
   { name: "float64 にも入らない値", args: ['{"widthMm":1e400}'], pattern: /invalid params/ },
   { name: "小さすぎる値", args: ['{"widthMm":1e-50}'], pattern: /^generate: invalid params: widthMm must be between/ },
-  { name: "svg に文字列", args: ["{}", "<svg/>"], pattern: /must be a Uint8Array/ },
-  { name: "svg に 1 バイトの Uint8Array", args: ["{}", new Uint8Array([60])], pattern: /^generate: invalid svg: / },
+  { name: "ロゴに文字列", args: ["{}", "<svg/>"], pattern: /must be a Uint8Array/ },
+  { name: "ロゴに 1 バイトの Uint8Array", args: ["{}", new Uint8Array([60])], pattern: /^generate: invalid svg: / },
   { name: "閉じていない SVG", args: ["{}", new TextEncoder().encode("<svg>")], pattern: /^generate: invalid svg: / },
   { name: "SVG でない XML", args: ["{}", new TextEncoder().encode("<html/>")], pattern: /^generate: invalid svg: / },
-  { name: "svg に配列", args: ["{}", [60, 115]], pattern: /must be a Uint8Array/ },
+  { name: "途中で切れた PNG", args: ["{}", squareImage.slice(0, -1)], pattern: /^generate: invalid image: / },
+  { name: "ロゴに配列", args: ["{}", [60, 115]], pattern: /must be a Uint8Array/ },
 ];
 for (const { name, args, pattern } of errorCases) {
   check(name, () => expectError(pf.generate(...args), pattern));
@@ -472,7 +515,7 @@ const exportErrorCases = [
   { name: "誤った寸法", args: ["3mf", '{"layerMm":0}'], pattern: /^generate: invalid params: layerMm must be between/ },
   { name: "台座でも誤った寸法", args: ["stand", '{"widthMm":0}'], pattern: /^generate: invalid params: widthMm must be between/ },
   { name: "読めない SVG", args: ["stl", "{}", new Uint8Array([60])], pattern: /^generate: invalid svg: / },
-  { name: "svg に文字列", args: ["stl", "{}", "<svg/>"], pattern: /must be a Uint8Array/ },
+  { name: "ロゴに文字列", args: ["stl", "{}", "<svg/>"], pattern: /must be a Uint8Array/ },
 ];
 for (const { name, args, pattern } of exportErrorCases) {
   check(`書き出しのエラー: ${name}`, () => {
@@ -482,7 +525,7 @@ for (const { name, args, pattern } of exportErrorCases) {
   });
 }
 
-check("エラーを返したあとも使える（panic のあとは見ていない）", () => expectParts(pf.generate("{}"), [], [-85, -50, 0]));
+check("エラーを返したあとも使える（panic のあとは見ていない）", () => expectParts(pf.generate("{}"), [], [-50, -50, 0]));
 // 例外のあとの状態は保証しないので最後に置く（呼び出し側は Worker を作り直す）
 check("Uint8Array の検査を通るが読めない svg は例外", () =>
   assert.throws(() => pf.generate("{}", Object.create(Uint8Array.prototype)), TypeError));
