@@ -365,6 +365,7 @@ describe("色替えの案内", () => {
   ])("$name", async ({ result, stale, shown }) => {
     const wrapper = await setup(stale, { result: ref(result) });
     expect(wrapper.find("textarea").exists()).toBe(shown);
+    expect(wrapper.text().includes("プライムタワー")).toBe(shown);
   });
 
   it.each([true, false])(

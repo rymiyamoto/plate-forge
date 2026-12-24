@@ -85,6 +85,7 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
       </ul>
       <ExportPanel
         :ready="exportable"
+        :has-logo="colorChange !== undefined"
         :exporting="exporting"
         :error="exportError && coreErrorMessage(exportError)"
         @export="(format) => exportFile(format, logo?.name)"

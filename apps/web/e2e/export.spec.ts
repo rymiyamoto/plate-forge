@@ -122,8 +122,9 @@ test("土台だけを、STL と 3MF で保存する", async ({ page }) => {
   const threemf = await download(page, "3mf");
   expect(threemf.name).toBe("plate.3mf");
   expect(read3mf(threemf.data)).toStrictEqual({ facets: [12], extruders: ["1"] });
-  // ロゴがなければ、色替えの案内は出ない
+  // ロゴがなければ、色替えとプライムタワーの案内は出ない
   await expect(line(page)).toHaveCount(0);
+  await expect(button(page, "3mf")).toHaveAccessibleDescription("");
 });
 
 test("穴のあるロゴを、STL では 1 つに、3MF では部品ごとに分けて保存する", async ({ page }) => {
@@ -140,6 +141,7 @@ test("穴のあるロゴを、STL では 1 つに、3MF では部品ごとに分
     [-50, 50],
     [0, 4.2],
   ]);
+  await expect(button(page, "3mf")).toHaveAccessibleDescription(/プライムタワーから離して/u);
   const threemf = await download(page, "3mf");
   expect(threemf.name).toBe("ring.v2.3mf");
   expect(read3mf(threemf.data)).toStrictEqual({ facets: [12, facets - 12], extruders: ["1", "2"] });

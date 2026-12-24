@@ -1,12 +1,17 @@
 <script setup lang="ts">
+import { useId } from "vue";
+
 import type { ExportFormat } from "../model/plate";
 
-const { ready, exporting, error } = defineProps<{
+const { ready, hasLogo, exporting, error } = defineProps<{
   ready: boolean;
+  hasLogo: boolean;
   exporting: string | undefined;
   error: string | undefined;
 }>();
 const emit = defineEmits<{ export: [format: ExportFormat] }>();
+
+const towerId = useId();
 
 const formats: { format: ExportFormat; label: string }[] = [
   { format: "stl", label: "STL をダウンロード（単色機向け）" },
@@ -28,10 +33,14 @@ function onClick(format: ExportFormat) {
       :key="f.format"
       type="button"
       :aria-disabled="!ready"
+      :aria-describedby="hasLogo && f.format === '3mf' ? towerId : undefined"
       @click="onClick(f.format)"
     >
       {{ f.label }}
     </button>
+    <p v-if="hasLogo" :id="towerId" class="tower">
+      3MF は、Bambu Studio で開いたら A キー（自動レイアウト）を押して、プライムタワーから離してください。
+    </p>
     <p aria-live="polite" class="status">
       <template v-if="exporting">{{ exporting }} を書き出しています…</template>
     </p>
@@ -50,6 +59,7 @@ function onClick(format: ExportFormat) {
   opacity: 0.5;
   cursor: not-allowed;
 }
+.tower,
 .status,
 .error {
   margin: 0;

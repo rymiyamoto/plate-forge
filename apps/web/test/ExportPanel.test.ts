@@ -5,9 +5,14 @@ import { describe, expect, it } from "vitest";
 
 import ExportPanel from "../src/components/ExportPanel.vue";
 
-function setup(props: { ready?: boolean; exporting?: string; error?: string } = {}) {
-  const { ready = true, exporting, error } = props;
-  return mount(ExportPanel, { props: { ready, exporting, error }, attachTo: document.body });
+function setup(
+  props: { ready?: boolean; hasLogo?: boolean; exporting?: string; error?: string } = {},
+) {
+  const { ready = true, hasLogo = false, exporting, error } = props;
+  return mount(ExportPanel, {
+    props: { ready, hasLogo, exporting, error },
+    attachTo: document.body,
+  });
 }
 
 describe("ボタン", () => {
@@ -36,6 +41,29 @@ describe("ボタン", () => {
     expect(document.activeElement).toBe(button.element);
     await button.trigger("click");
     expect(wrapper.emitted("export")).toBeUndefined();
+    wrapper.unmount();
+  });
+});
+
+describe("プライムタワーの案内", () => {
+  it("ロゴがあれば出し、3MF のボタンだけの説明にする", () => {
+    const wrapper = setup({ hasLogo: true });
+    const tower = wrapper.get(".tower");
+    expect(tower.text()).toBe(
+      "3MF は、Bambu Studio で開いたら A キー（自動レイアウト）を押して、プライムタワーから離してください。",
+    );
+    expect(tower.attributes("id")).toMatch(/./u);
+    expect(wrapper.findAll("button").map((b) => b.attributes("aria-describedby"))).toStrictEqual([
+      undefined,
+      tower.attributes("id"),
+    ]);
+    wrapper.unmount();
+  });
+
+  it("ロゴがなければ出さない", () => {
+    const wrapper = setup();
+    expect(wrapper.find(".tower").exists()).toBe(false);
+    expect(wrapper.findAll("[aria-describedby]")).toHaveLength(0);
     wrapper.unmount();
   });
 });
