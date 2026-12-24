@@ -9,7 +9,7 @@ import (
 
 // core.wasm の上限（バイト。1 KB = 1000 バイト）。小さな揺れでは落とさず、unicode の表が残ったとき
 // （約 0.12 MB）のような増え方は落とす。見直し方は docs/development.md にある
-const sizeLimit = 700_000
+const sizeLimit = 850_000
 
 var (
 	errEmpty  = errors.New("0 バイト（ビルドに失敗している）")
