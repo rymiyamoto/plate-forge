@@ -52,11 +52,6 @@ func Plate(p params.Params, logo *Logo) (Result, error) {
 			return Result{}, err
 		}
 	}
-	if p.Tab && p.RaiseMM != 0 {
-		if err := res.addTab(p); err != nil {
-			return Result{}, err
-		}
-	}
 	return res, nil
 }
 

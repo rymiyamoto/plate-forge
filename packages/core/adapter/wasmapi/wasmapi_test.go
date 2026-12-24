@@ -162,11 +162,8 @@ func TestGenerate(t *testing.T) {
 			name: "outside the viewBox", params: def, logo: doc(outside + text),
 			wantParts: base, wantWarn: []string{svg.WarnText, wasmapi.WarnSVGNoShapes},
 		},
-		{name: "tab", params: tab, wantParts: []string{plate.PartBase, plate.PartTab}, wantWarn: []string{}},
-		{
-			name: "tab with a logo", params: tab, logo: doc(square),
-			wantParts: []string{plate.PartBase, plate.PartLogo, plate.PartTab}, wantWarn: []string{},
-		},
+		{name: "tab", params: tab, wantParts: base, wantWarn: []string{}},
+		{name: "tab with a logo", params: tab, logo: doc(square), wantParts: both, wantWarn: []string{}},
 		{
 			name: "tab that is not a boolean", params: `{"tab":1}`,
 			wantErr: "invalid params: tab must be true or false",

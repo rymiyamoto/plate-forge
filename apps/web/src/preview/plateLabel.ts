@@ -6,7 +6,6 @@ import type { PlatePart } from "../model/plate";
 export const partLabels: Readonly<Record<string, string>> = {
   base: "土台",
   logo: "ロゴ",
-  tab: "タブ",
 };
 
 // 頂点は float32 なので、0.01 mm に丸めて 2.5999999 を 2.6 と言う
