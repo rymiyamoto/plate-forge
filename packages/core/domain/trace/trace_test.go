@@ -644,14 +644,14 @@ func TestTraceToned(t *testing.T) {
 		{"only the darkest tone", filled(64, size), false},
 		{"lightest black", filled(63, size), false},
 		// 端の 1 列は隣が黒いので、面には数えない
-		{"a tenth", filled(150, 3), false},
+		{"a tenth", filled(100, 3), false},
 		{"a tenth and one pixel", shadeBy(size, size, func(x, y int) int {
 			if x < 3 || (x/3 == 3 && y/3 == 3) {
-				return 150
+				return 100
 			}
 			return 0
 		}), true},
-		{"more than a tenth", filled(150, 4), true},
+		{"more than a tenth", filled(100, 4), true},
 		{"tone to the right of white", shadeBy(size, size, func(x, _ int) int { return 255 - x/10*105 }), false},
 		{"tone next to transparent black", partly(filled(150, 3), func(x int) bool { return x >= 3 }), false},
 		{"two columns between transparent ones", partly(filled(150, size), func(x int) bool { return x%3 == 1 }), false},
@@ -765,7 +765,7 @@ func TestTraceTonedColors(t *testing.T) {
 		{"red and gray as light", split(red, rgb{121, 121, 121}, 10), false},
 		{"red and lighter gray", split(red, rgb{200, 200, 200}, 10), true},
 		{"red and lighter red", split(pure, rgb{255, 128, 128}, 10), true},
-		{"a tenth in lighter red", split(rgb{255, 128, 128}, pure, 3), false},
+		{"a tenth in lighter red", split(rgb{255, 120, 120}, pure, 3), false},
 
 		{"scattered twentieth", scattered(yellow, rgb{60, 60, 255}, 20), false},
 		{"more than a scattered twentieth", scattered(yellow, rgb{60, 60, 255}, 21), true},
@@ -776,16 +776,100 @@ func TestTraceTonedColors(t *testing.T) {
 		{"dark core of a blurred line", bars(gray, gray, gray, gray, black, black, black, rgb{200, 200, 200}, gray,
 			rgb{200, 200, 200}, gray, rgb{200, 200, 200}, gray, rgb{200, 200, 200}, gray), false},
 
-		// 白い背景につく、JPEG の雑音の色
-		{"nearly white tint", split(pure, rgb{255, 255, 192}, 10), false},
-		{"tint", split(pure, rgb{255, 255, 191}, 10), true},
-		{"nearly white tint is more", split(pure, rgb{255, 255, 200}, 4), false},
+		// 白い背景につく、JPEG の雑音の色。散らばっていれば数えない
+		{"scattered nearly white tint", scattered(pure, rgb{255, 255, 192}, 40), false},
+		{"scattered tint", scattered(pure, rgb{255, 255, 191}, 40), true},
+		{"flat nearly white tint", split(pure, rgb{255, 255, 192}, 10), true},
 		{"nearly white gray", split(pure, rgb{230, 230, 230}, 10), true},
 
 		{"only thin lines in one color", paint(size, func(x, _ int) rgb { return []rgb{red, white}[x%2] }), false},
 		{"only thin lines in two colors", paint(size, func(x, _ int) rgb {
 			return []rgb{red, white, {52, 152, 219}, white}[x%4]
 		}), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := mustTrace(t, tt.in).Toned; got != tt.want {
+				t.Errorf("Toned = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
+const drawWidth, drawHeight = 200, 100
+
+// 左上が (x0, 10) で 1 辺が side の四角
+type square struct {
+	x0, side int
+	color    rgb
+}
+
+func (s square) contains(x, y int) bool {
+	return x >= s.x0 && x < s.x0+s.side && y >= 10 && y < 10+s.side
+}
+
+// 白地に四角を並べる
+func draw(squares ...square) trace.Image {
+	img := trace.Image{Width: drawWidth, Height: drawHeight}
+	for i := range drawWidth * drawHeight {
+		c := rgb{255, 255, 255}
+		for _, s := range squares {
+			if s.contains(i%drawWidth, i/drawWidth) {
+				c = s.color
+			}
+		}
+		img.Light = append(img.Light, min(c[0], c[1], c[2]))
+		img.Colors = append(img.Colors, trace.NewColor(c[0], c[1], c[2]))
+	}
+	return img
+}
+
+// 濃い色に合わせて盛り上がらなくなった淡い色は、面で塗ってあれば警告する
+func TestTraceLosesPale(t *testing.T) {
+	t.Parallel()
+	black := rgb{}
+	// 淡い色の 80×80 と、黒の 40×40
+	pair := func(pale rgb) trace.Image { return draw(square{10, 80, pale}, square{120, 40, black}) }
+	pink := rgb{255, 209, 220}
+	// 黒の 80×80 と、淡い色の四角。周りの 2 画素を除いた分を面に数える
+	small := func(side int) trace.Image { return draw(square{10, 80, black}, square{120, side, pink}) }
+	// 黒の 40×40 の右に、淡い色と白の列を交互に置く
+	stripes := func(pale, step int) trace.Image {
+		img := draw(square{10, 40, black})
+		for i := range img.Light {
+			if x := i % drawWidth; x >= 100 && x%step < pale {
+				img.Light[i], img.Colors[i] = pink[1], trace.NewColor(pink[0], pink[1], pink[2])
+			}
+		}
+		return img
+	}
+	hidden := pair(pink)
+	// 淡い色のある左半分だけを見えなくする
+	hidden.Alpha = slices.Repeat(slices.Concat(
+		slices.Repeat([]uint8{127}, drawWidth/2), slices.Repeat([]uint8{255}, drawWidth/2),
+	), drawHeight)
+	tests := []struct {
+		name string
+		in   trace.Image
+		want bool
+	}{
+		{"pink", pair(pink), true},
+		{"cream", pair(rgb{255, 245, 225}), true},
+		{"mint", pair(rgb{200, 245, 210}), true},
+		{"lavender", pair(rgb{220, 208, 255}), true},
+		{"darkest lost", pair(rgb{255, 128, 255}), true},
+		{"lightest that is not white", pair(rgb{255, 255, 239}), true},
+		{"darkest white", pair(rgb{255, 255, 240}), false},
+		{"hidden", hidden, false},
+		{"only pale", draw(square{10, 80, pink}), false},
+		{"pale with dirt", draw(square{10, 80, pink}, square{120, 3, black}), false},
+		{"pale with a dark mark", draw(square{10, 80, pink}, square{120, 4, black}), true},
+		// (9-4)² は 6,481 画素の 1/200 に届かず、(10-4)² は 6,500 画素の 1/200 を超える
+		{"small mark", small(9), false},
+		{"larger mark", small(10), true},
+		{"lines of three pixels", stripes(3, 6), true},
+		{"lines of two pixels", stripes(2, 6), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -51,7 +51,7 @@ type census struct {
 func (img Image) census(deepest int) census {
 	// 縁のぼかしは、8 倍に引き伸ばした絵でも、隣の画素といちばん濃い所の 1/8 ほど違う
 	const smooth = 8
-	step := (deepest + smooth - 1) / smooth
+	w := window{reach: 1, light: (deepest+smooth-1)/smooth - 1, color: colorMost}
 	out := census{flat: make([]int, colorCount), all: make([]int, colorCount)}
 	for y := range img.Height {
 		for x := range img.Width {
@@ -62,7 +62,7 @@ func (img Image) census(deepest int) census {
 			c := img.color(i)
 			out.all[c]++
 			out.total++
-			if img.flat(x, y, step) {
+			if img.flat(x, y, w) {
 				out.flat[c]++
 			}
 		}
@@ -70,18 +70,63 @@ func (img Image) census(deepest int) census {
 	return out
 }
 
-// まわりの 8 画素とほとんど同じ濃さか
-func (img Image) flat(x, y, step int) bool {
-	center := int(img.Light[y*img.Width+x])
-	for v := max(y-1, 0); v <= min(y+1, img.Height-1); v++ {
-		for u := max(x-1, 0); u <= min(x+1, img.Width-1); u++ {
-			i := v*img.Width + u
-			if d := int(img.Light[i]) - center; !img.visible(i) || max(d, -d) >= step {
+// 面で塗った画素とみなす、まわりの画素との差
+type window struct {
+	reach int
+	// 差の上限。color は Color の成分ごとの目盛り
+	light, color int
+}
+
+func (img Image) flat(x, y int, w window) bool {
+	i := y*img.Width + x
+	for v := max(y-w.reach, 0); v <= min(y+w.reach, img.Height-1); v++ {
+		for u := max(x-w.reach, 0); u <= min(x+w.reach, img.Width-1); u++ {
+			if j := v*img.Width + u; !img.visible(j) || !img.similar(i, j, w) {
 				return false
 			}
 		}
 	}
 	return true
+}
+
+func (img Image) similar(i, j int, w window) bool {
+	if d := int(img.Light[i]) - int(img.Light[j]); max(d, -d) > w.light {
+		return false
+	}
+	a, b := img.color(i).channels(), img.color(j).channels()
+	return max(a.r-b.r, b.r-a.r, a.g-b.g, b.g-a.g, a.b-b.b, b.b-a.b) <= w.color
+}
+
+// 白でないのに盛り上がらない淡い色が、面で塗られているか。total は白でない画素の数。
+// 縁のぼかしと JPEG のにじみも淡い色になるので、広い面は少なくても、狭い面は多いときだけ数える
+func (img Image) losesPale(deepest, total int) bool {
+	const (
+		half = 2
+		// 広い面と狭い面の、見る範囲・差の上限・total に対する割合の逆数
+		wide, wideLight, wideColor, wideShare         = 2, 8, 2, 200
+		narrow, narrowLight, narrowColor, narrowShare = 1, 4, 1, 20
+	)
+	windows := [...]struct {
+		window
+
+		share int
+	}{
+		{window: window{reach: wide, light: wideLight, color: wideColor}, share: wideShare},
+		{window: window{reach: narrow, light: narrowLight, color: narrowColor}, share: narrowShare},
+	}
+	raised := peak(deepest)
+	for _, w := range windows {
+		left := total / w.share
+		for i, v := range img.Light {
+			if v >= white || int(^v)*half >= raised || !img.visible(i) || !img.flat(i%img.Width, i/img.Width, w.window) {
+				continue
+			}
+			if left--; left < 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // 盛り上げる色のうち、いちばん多いもの。なければ偽
@@ -121,7 +166,7 @@ func (img Image) toned(deepest int) bool {
 	if flat.total > seen.total/half {
 		flat.others += flat.darker
 	}
-	return flat.others > seen.total/others
+	return flat.others > seen.total/others || img.losesPale(deepest, seen.total)
 }
 
 // 明るさ（ITU-R BT.601）と、青と赤の成分からそれを引いた色み。JPEG は色みを明るさより粗く持つので、
@@ -192,7 +237,7 @@ func (p palette) count(counts []int) tally {
 		}
 		switch {
 		case c.depth()*quarter < p.deepest && t.strength() > gray:
-			// 白に近い色は盛り上がらず、JPEG では白い背景の、絵のまわりにも出る
+			// 白に近い色は、JPEG では白い背景の、絵のまわりにも出る。面で塗ったものは losesPale で数える
 		case deep.hueOffset(pale) > slack:
 			out.others += n
 		case t.luma < p.main.luma-darker:
