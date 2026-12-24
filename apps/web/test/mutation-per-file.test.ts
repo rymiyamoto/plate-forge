@@ -19,6 +19,21 @@ function file(killed: number, survived: number, others: string[] = []) {
 
 const report = (files: Report["files"]): Report => ({ files });
 
+// Stryker 10.2 の mutant-test-planner.js が付ける形
+const isStatic = {
+  status: "Ignored",
+  static: true,
+  statusReason: 'Static mutant (and "ignoreStatic" was enabled)',
+};
+const disabled = { status: "Ignored", statusReason: "Ignored using a comment" };
+// 読み込み時とテスト中の両方で動き、一部のテストだけで流れた変異
+const hybrid = (status: string) => ({ status, static: true });
+const times = <T>(n: number, m: T): T[] => Array.from({ length: n }, () => m);
+const note = (name: string, statics: number, valid: number) =>
+  `${name}: static な変異 ${statics} 件は点に数えない（毎晩の全体で確かめる）。ほかの有効な変異は ${valid} 件`;
+const allInvalid = (name: string) =>
+  expect.stringContaining(`${name}: 変異が 0 件（すべて無効）。`) as string;
+
 describe(check, () => {
   // break 85 に対して、下・ちょうど・上・満点
   it.each([
@@ -66,7 +81,7 @@ describe(check, () => {
   });
 
   it("差分で canary がレポートに無ければ、どれにも当たらなかったとして落とす", () => {
-    const { errors, notes } = check(report({}), 85, ["src/a.ts"]);
+    const { errors, notes } = check(report({}), 85, { files: ["src/a.ts"] });
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain(`${canary} がレポートに無い。`);
     expect(errors[0]).toContain("名前が変わった");
@@ -74,18 +89,17 @@ describe(check, () => {
   });
 
   it("差分で canary があれば、レポートに無いファイルは変異が 0 件として通す", () => {
-    const { errors, notes } = check(report({ [canary]: file(1, 0), "src/a.ts": file(1, 0) }), 85, [
-      "src/a.ts",
-      "src/types-only.ts",
-    ]);
+    const { errors, notes } = check(report({ [canary]: file(1, 0), "src/a.ts": file(1, 0) }), 85, {
+      files: ["src/a.ts", "src/types-only.ts"],
+    });
     expect(errors).toStrictEqual([]);
     expect(notes).toStrictEqual(["src/types-only.ts: 変異が 0 件"]);
   });
 
   it("差分でも break を下回るファイルは落とす", () => {
-    const { errors } = check(report({ [canary]: file(1, 0), "src/a.ts": file(1, 1) }), 85, [
-      "src/a.ts",
-    ]);
+    const { errors } = check(report({ [canary]: file(1, 0), "src/a.ts": file(1, 1) }), 85, {
+      files: ["src/a.ts"],
+    });
     expect(errors).toStrictEqual(["src/a.ts: 50.00（1/2）が break の 85 を下回る"]);
   });
 
@@ -102,27 +116,19 @@ describe(check, () => {
     const { errors } = check(
       report({ [canary]: file(1, 0), "src/b.ts": file(0, 0, ["Ignored"]) }),
       85,
-      ["src/b.ts"],
+      { files: ["src/b.ts"] },
     );
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatch(/^src\/b\.ts: 変異が 0 件（すべて無効）。.*門から外れる/u);
   });
 
   it("差分で canary の変異がすべて無効なら、canary を確かめるよう落とす", () => {
-    const { errors } = check(report({ [canary]: file(0, 0, ["Ignored"]) }), 85, ["src/a.ts"]);
+    const { errors } = check(report({ [canary]: file(0, 0, ["Ignored"]) }), 85, {
+      files: ["src/a.ts"],
+    });
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatch(/^src\/main\.ts: 変異が 0 件（すべて無効）。canary は/u);
   });
-
-  // Stryker 10 の実物のレポートにある Ignored の変異の形
-  const isStatic = {
-    status: "Ignored",
-    statusReason: 'Static mutant (and "ignoreStatic" was enabled)',
-  };
-  const disabled = { status: "Ignored", statusReason: "Ignored using a comment" };
-  const killed = { status: "Killed" };
-  const survived = { status: "Survived" };
-  const staticNote = "static のほかに有効な変異が 0 件（static は毎晩の全体で確かめる）";
 
   describe.each([
     {
@@ -131,47 +137,102 @@ describe(check, () => {
       others: { [canary]: file(1, 0) } as Report["files"],
     },
     { target: "canary", name: canary, others: {} as Report["files"] },
-  ])("差分で流した$target", ({ name, others }) => {
+  ])("static を外した差分で流した$target", ({ name, others }) => {
     it.each([
-      { mix: "static だけ", mutants: [isStatic], errors: [], notes: [`${name}: ${staticNote}`] },
+      { mix: "流れなかった static だけ", mutants: [isStatic], statics: 1, valid: 0 },
+      { mix: "生き残った static だけ", mutants: [hybrid("Survived")], statics: 1, valid: 0 },
+      { mix: "殺した static だけ", mutants: [hybrid("Killed")], statics: 1, valid: 0 },
+      { mix: "static と無効化コメント", mutants: [disabled, isStatic], statics: 1, valid: 0 },
       {
-        mix: "static と無効化コメント",
-        mutants: [disabled, isStatic],
-        errors: [],
-        notes: [`${name}: ${staticNote}`],
+        mix: "検出と、いろいろな結果の static",
+        mutants: [
+          { status: "Killed" },
+          isStatic,
+          ...["Killed", "Timeout", "Survived", "NoCoverage"].map((s) => hybrid(s)),
+        ],
+        statics: 5,
+        valid: 1,
       },
-      { mix: "static と検出", mutants: [isStatic, killed], errors: [], notes: [] },
-      {
-        mix: "static と生き残り",
-        mutants: [isStatic, survived],
-        errors: [`${name}: 0.00（0/1）が break の 85 を下回る`],
-        notes: [],
-      },
-      {
-        mix: "無効化コメントだけ",
-        mutants: [disabled],
-        errors: [expect.stringContaining(`${name}: 変異が 0 件（すべて無効）。`)],
-        notes: [],
-      },
-      {
-        // Ignored でなければ理由の文言が同じでも static とみなさない
-        mix: "理由だけ static と同じエラー",
-        mutants: [{ ...isStatic, status: "CompileError" }],
-        errors: [expect.stringContaining(`${name}: 変異が 0 件（すべて無効）。`)],
-        notes: [],
-      },
-    ])("変異が$mix の場合", ({ mutants, errors, notes }) => {
-      expect(check(report({ ...others, [name]: { mutants } }), 85, [name])).toStrictEqual({
-        errors,
-        notes,
-      });
+    ])("変異が$mix なら、件数を知らせて通す", ({ mutants, statics, valid }) => {
+      expect(
+        check(report({ ...others, [name]: { mutants } }), 85, {
+          files: [name],
+          ignoreStatic: true,
+        }),
+      ).toStrictEqual({ errors: [], notes: [note(name, statics, valid)] });
+    });
+
+    it.each([
+      { mix: "無効化コメントだけ", mutants: [disabled] },
+      { mix: "static な行の無効化コメントだけ", mutants: [{ ...disabled, static: true }] },
+      { mix: "static のエラーだけ", mutants: [{ ...isStatic, status: "CompileError" }] },
+      { mix: "static でないのに理由が同じものだけ", mutants: [{ ...isStatic, static: false }] },
+    ])("変異が$mix なら落とす", ({ mutants }) => {
+      expect(
+        check(report({ ...others, [name]: { mutants } }), 85, {
+          files: [name],
+          ignoreStatic: true,
+        }),
+      ).toStrictEqual({ errors: [allInvalid(name)], notes: [] });
     });
   });
 
-  it("差分で web 全体を流したとき、static だけのファイルは落とさずに知らせる", () => {
+  it("static を外して web 全体を流したときも、static だけのファイルは落とさずに知らせる", () => {
     expect(
-      check(report({ "src/a.ts": file(1, 0), "src/b.ts": { mutants: [isStatic] } }), 85),
-    ).toStrictEqual({ errors: [], notes: [`src/b.ts: ${staticNote}`] });
+      check(report({ "src/a.ts": file(1, 0), "src/b.ts": { mutants: [isStatic] } }), 85, {
+        ignoreStatic: true,
+      }),
+    ).toStrictEqual({ errors: [], notes: [note("src/b.ts", 1, 0)] });
+  });
+
+  // static 以外の 100 件に、数えれば点が動く static を 100 件混ぜる
+  it.each([
+    { name: "ちょうど 85", killed: 85, statics: "Survived", errors: [] },
+    {
+      name: "少し下",
+      killed: 84,
+      statics: "Killed",
+      errors: [
+        "src/a.ts: 84.00（84/100）が break の 85 を下回る",
+        "合計: 84.00（84/100）が break の 85 を下回る",
+      ],
+    },
+  ])("static を外した点が$name なら $errors", ({ killed, statics, errors }) => {
+    const mutants = [...file(killed, 100 - killed).mutants, ...times(100, hybrid(statics))];
+    expect(check(report({ "src/a.ts": { mutants } }), 85, { ignoreStatic: true })).toStrictEqual({
+      errors,
+      notes: [note("src/a.ts", 100, 100)],
+    });
+  });
+
+  it.each([
+    { name: "ちょうど 85", b: file(75, 25), total: [] },
+    {
+      name: "少し下",
+      b: file(74, 26),
+      total: ["合計: 84.50（169/200）が break の 85 を下回る"],
+    },
+  ])("static を外したときは、ファイルをまたいだ合計が$name かも見る", ({ b, total }) => {
+    const { errors } = check(report({ "src/a.ts": file(95, 5), "src/b.ts": b }), 85, {
+      ignoreStatic: true,
+    });
+    expect(errors).toStrictEqual([expect.stringMatching(/^src\/b\.ts: 7[45]\.00/u), ...total]);
+  });
+
+  it("static を外さない全体では、static の生き残りも数え、合計は Stryker に任せる", () => {
+    const mutants = [...times(84, hybrid("Killed")), ...times(16, hybrid("Survived"))];
+    expect(check(report({ "src/a.ts": { mutants } }), 85)).toStrictEqual({
+      errors: ["src/a.ts: 84.00（84/100）が break の 85 を下回る"],
+      notes: [],
+    });
+  });
+
+  it("static を外しても、知らない状態があれば合計は出さずに、その理由だけで落とす", () => {
+    const mutants = [{ status: "Pending", static: true }];
+    const files = { "src/a.ts": { mutants }, "src/b.ts": file(1, 0) };
+    expect(check(report(files), 85, { ignoreStatic: true }).errors).toStrictEqual([
+      "src/a.ts: 知らない状態 Pending があり、数え方が決まらない",
+    ]);
   });
 
   it.each([
@@ -197,7 +258,7 @@ describe(check, () => {
     const { errors } = check(
       report({ [canary]: file(1, 0), "src/a.ts": file(9, 0, ["Pending", "Pending", "Gone"]) }),
       85,
-      files,
+      { files },
     );
     expect(errors).toStrictEqual([
       "src/a.ts: 知らない状態 Pending・Gone があり、数え方が決まらない",
@@ -251,13 +312,13 @@ describe("Stryker の設定", () => {
   });
 
   it.each([
-    { raw: undefined, want: false },
-    { raw: "true", want: true },
-  ])("STRYKER_IGNORE_STATIC が $raw なら ignoreStatic は $want", async ({ raw, want }) => {
+    { raw: undefined, want: { ignoreStatic: false, thresholds: { break: 85 } } },
+    { raw: "true", want: { ignoreStatic: true, thresholds: { break: null } } },
+  ])("STRYKER_IGNORE_STATIC が $raw なら $want", async ({ raw, want }) => {
     vi.stubEnv("STRYKER_IGNORE_STATIC", raw);
     vi.resetModules();
     const { default: config } = await import("../stryker.config.ts");
-    expect(config.ignoreStatic).toBe(want);
+    expect(config).toMatchObject(want);
   });
 });
 

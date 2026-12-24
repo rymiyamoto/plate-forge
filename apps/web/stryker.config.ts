@@ -38,6 +38,14 @@ export function ignoreStaticFrom(raw: string | undefined): boolean {
   return raw === "true";
 }
 
+// oxlint-disable-next-line node/no-process-env -- STRYKER_MUTATE と同じく、環境変数で受け取るしかない
+export const ignoreStatic = ignoreStaticFrom(process.env.STRYKER_IGNORE_STATIC);
+
+// 点の下限（%）。core の gomu（tools/cmd/mutation/gomu.go の threshold）に揃える。今の実測（全体で 98 台、いちばん低いファイルでも 96 台）より下げてあるのは、
+// 少ない変異しか持たない新しいファイルや、等価で殺せない変異が 1〜2 件残っただけで止めないため。
+// mutation-per-file.ts がファイルごとにも当てる
+export const minScore = 85;
+
 export default {
   testRunner: "vitest",
   vitest: {
@@ -50,15 +58,14 @@ export default {
       ? ["src/**/*.ts", "src/**/*.vue", "!src/**/*.d.ts", "scripts/**/*.ts"]
       : [...new Set([...listed, canary])],
   coverageAnalysis: "perTest",
-  // oxlint-disable-next-line node/no-process-env -- STRYKER_MUTATE と同じく、環境変数で受け取るしかない
-  ignoreStatic: ignoreStaticFrom(process.env.STRYKER_IGNORE_STATIC),
+  ignoreStatic,
   concurrency: 4,
   reporters: ["clear-text", "progress", "html", "json"],
   clearTextReporter: { allowEmojis: false, logTests: false },
-  // break の 85 は core の gomu（tools/cmd/mutation/gomu.go の threshold）に揃える。今の実測（全体で 98 台、いちばん低いファイルでも 96 台）より下げてあるのは、
-  // 少ない変異しか持たない新しいファイルや、等価で殺せない変異が 1〜2 件残っただけで止めないため。
-  // break は mutation-per-file.ts がファイルごとにも当てる。low・high は報告の色分けで、実測が緑に入る値にしている
-  thresholds: { high: 95, low: 90, break: 85 },
+  // low・high は報告の色分けで、実測が緑に入る値にしている。
+  // ignoreStatic でも、テスト中にも動く static な変異は一部のテストだけで流れて合計に入るので、
+  // Stryker には判定させず、それを除いた合計を mutation-per-file.ts が確かめる
+  thresholds: { high: 95, low: 90, break: ignoreStatic ? null : minScore },
   tempDirName: ".stryker-tmp",
   cleanTempDir: "always",
 } satisfies PartialStrykerOptions;
