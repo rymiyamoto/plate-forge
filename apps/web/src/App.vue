@@ -52,9 +52,8 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
   { key: "heightMm", label: "縦 (mm)", step: 1 },
   { key: "baseMm", label: "土台の厚さ (mm)", step: 0.1 },
   { key: "raiseMm", label: "盛り上げ (mm)", step: 0.1 },
-  // Bambu Studio の積層ピッチのプリセットは 0.04 mm 刻み
-  { key: "layerMm", label: "積層ピッチ (mm)", step: 0.04 },
-  { key: "firstLayerMm", label: "初層の高さ (mm)", step: 0.04 },
+  { key: "layerMm", label: "積層ピッチ (mm)", step: 0.02 },
+  { key: "firstLayerMm", label: "初層の高さ (mm)", step: 0.02 },
 ];
 </script>
 

@@ -145,8 +145,8 @@ describe("入力欄", () => {
     { name: "heightMm", label: "縦 (mm)", step: "1", value: 100 },
     { name: "baseMm", label: "土台の厚さ (mm)", step: "0.1", value: 2.6 },
     { name: "raiseMm", label: "盛り上げ (mm)", step: "0.1", value: 1.6 },
-    { name: "layerMm", label: "積層ピッチ (mm)", step: "0.04", value: 0.2 },
-    { name: "firstLayerMm", label: "初層の高さ (mm)", step: "0.04", value: 0.2 },
+    { name: "layerMm", label: "積層ピッチ (mm)", step: "0.02", value: 0.2 },
+    { name: "firstLayerMm", label: "初層の高さ (mm)", step: "0.02", value: 0.2 },
   ])("$name は「$label」、刻み $step、初期値 $value", async ({ name, label, step, value }) => {
     const wrapper = await setup(false);
     const input = wrapper.get(`input[name=${name}]`);
