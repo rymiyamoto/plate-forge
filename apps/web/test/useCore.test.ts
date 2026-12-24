@@ -45,6 +45,7 @@ function must<T>(v: T | undefined, what: string): T {
 
 const last = () => must(workers().at(-1), "Worker ");
 const lastSent = () => must(last().posted.at(-1), "送った要求");
+const started = () => last().emit({ kind: "started", id: lastSent().id });
 
 function setup() {
   const scope = effectScope();
@@ -314,6 +315,40 @@ describe.each([
     arrange(core);
     advance(elapsed);
     expect(expired(core)).toBe(want);
+  });
+});
+
+describe("時間切れの文", () => {
+  const crashHint = "入力を変えるか、再試行してください";
+
+  it.each([
+    {
+      name: "ロゴがない生成",
+      svg: undefined,
+      arrange: started,
+      want: `生成が 10 秒で終わらなかったため止めました。${crashHint}`,
+    },
+    {
+      name: "ロゴがある生成",
+      svg: new Uint8Array([1]),
+      arrange: started,
+      want: "生成が 10 秒で終わらなかったため止めました。SVG が複雑すぎるかもしれません。図形を減らすか単純にして選び直すか、ロゴを外してください",
+    },
+    {
+      name: "ロゴがあっても、生成が始まらないとき",
+      svg: new Uint8Array([1]),
+      arrange: () => {},
+      want: `コアが 5 秒たっても生成を始めなかったため作り直しました。${crashHint}`,
+    },
+  ])("$name", ({ svg, arrange, want }) => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1), svg);
+    arrange();
+    vi.advanceTimersByTime(10_000);
+    expect(core.error.value).toBe(want);
+    last().emit({ kind: "ready", version: "v" });
+    expect(core.retryable.value).toBe(true);
   });
 });
 

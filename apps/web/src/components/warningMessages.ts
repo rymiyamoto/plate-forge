@@ -31,3 +31,7 @@ export const warningMessages: Record<string, string> = {
   svg_no_shapes:
     "ロゴにできる塗りの図形がないか、白い塗りですべて隠れているか、プレートが小さすぎてつぶれるため、土台だけを作りました。塗りのパスを SVG の表示範囲（viewBox）の中で白い塗りより手前に置くか、プレートを大きくしてください",
 };
+
+// 下限の 0.1 mm は packages/core/domain/params/params.go の minDimMM と合わせる
+export const logoNotRaised =
+  "盛り上げが 0 mm なので、ロゴは出ません。ロゴを出すには、盛り上げを 0.1 mm 以上にしてください";

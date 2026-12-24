@@ -18,6 +18,10 @@ const maxMemoryBytes = 512 * 1024 * 1024;
 // ハッシュ付きの Worker のスクリプトは新しい版の公開で消え、古いページには SPA のフォールバックの index.html が返る
 const reloadHint =
   "新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください";
+const crashHint = "入力を変えるか、再試行してください";
+// 土台だけなら一瞬で終わるので、ロゴがあるときの時間切れは SVG のせいとみてよい
+const slowLogoHint =
+  "SVG が複雑すぎるかもしれません。図形を減らすか単純にして選び直すか、ロゴを外してください";
 
 interface Running {
   id: number;
@@ -151,7 +155,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
   }
 
   // 生成していないときに落ちたら、作り直しても同じように落ちて際限なく繰り返しうるので retry を待つ
-  function crash(message: string) {
+  function crash(message: string, hint = crashHint) {
     if (!running) {
       fail(`${message}（生成していないときにコアが止まったため、自動では作り直しません）`);
       return;
@@ -159,7 +163,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     const { input } = running;
     crashedInput = input;
     stop();
-    events.crashed(input, `${message.replace(/[。.]$/u, "")}。入力を変えるか、再試行してください`);
+    events.crashed(input, `${message.replace(/[。.]$/u, "")}。${hint}`);
     start();
   }
 
@@ -192,9 +196,10 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         if (!running || msg.id !== running.id) {
           return;
         }
+        const hint = running.input.svg ? slowLogoHint : crashHint;
         running.timer?.cancel();
         running.timer = setDeadline(generateTimeoutMs, () =>
-          crash(`生成が ${generateTimeoutMs / 1000} 秒で終わらなかったため止めました`),
+          crash(`生成が ${generateTimeoutMs / 1000} 秒で終わらなかったため止めました`, hint),
         );
         return;
       }
