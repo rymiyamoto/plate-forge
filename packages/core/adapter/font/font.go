@@ -36,23 +36,23 @@ type Drawing struct {
 	Warnings []string
 }
 
+// 文字を置くときの、1 em の大きさの上限と、収める範囲。入らなければ、縦横比を保って縮めて置く前提で見積もる
+type Size struct{ EmMM, WidthMM, HeightMM float64 }
+
 // 各行を中央でそろえる。行の幅は、空白も含めた字送りの和で測る
-func (f *Font) Draw(text string) (Drawing, error) {
+func (f *Font) Draw(text string, size Size) (Drawing, error) {
 	r := newReader(f.sfnt)
 	lines, err := r.lines(text)
 	if err != nil {
 		return Drawing{}, err
 	}
-	// 文字の塊の長辺。1 行の高さは 1 em とみなす
-	size := float64(len(lines))
-	for _, l := range lines {
-		size = max(size, r.toEm(l.width))
+	r.tolerance, err = r.toleranceFor(lines, size)
+	if err != nil {
+		return Drawing{}, err
 	}
-	r.tolerance = curve.Tolerance(size)
 	var out Drawing
 	for i, l := range lines {
-		const pitch = 1.25 // 行送り
-		fills, err := r.draw(l, -pitch*float64(i))
+		fills, err := r.draw(l, baseline(i))
 		if err != nil {
 			return Drawing{}, err
 		}
@@ -65,11 +65,9 @@ func (f *Font) Draw(text string) (Drawing, error) {
 }
 
 func (r *reader) draw(l line, y float64) ([]outline.Fill, error) {
-	const half = 0.5
-	start := -r.toEm(l.width) * half
 	var fills []outline.Fill
 	for _, g := range l.glyphs {
-		fill, err := r.fill(g.index, outline.Point{X: start + r.toEm(g.x), Y: y})
+		fill, err := r.fill(g.index, r.origin(l, g, y))
 		if err != nil {
 			return nil, err
 		}

@@ -67,17 +67,26 @@ func (res *Result) addRaised(p params.Params, logo *Logo, text *Text) error {
 	return nil
 }
 
+type Room struct{ WidthMM, HeightMM float64 }
+
+// ロゴと文字を置ける、余白の内側
+func Inside(p params.Params) Room {
+	const (
+		marginRatio = 0.1 // プレートの短い辺に対して
+		sides       = 2
+	)
+	margins := min(p.WidthMM, p.HeightMM) * marginRatio * sides
+	return Room{WidthMM: p.WidthMM - margins, HeightMM: p.HeightMM - margins}
+}
+
 // ロゴの下に文字を置き、ひとまとまりにして中央にそろえる
 func arrange(p params.Params, logo *Logo, text *Text) (arrangement, error) {
 	const (
-		// どちらもプレートの短い辺に対して
-		marginRatio = 0.1
-		gapRatio    = 0.05
-		sides       = 2
-		half        = 0.5
+		gapRatio = 0.05 // プレートの短い辺に対して
+		half     = 0.5
 	)
-	short := min(p.WidthMM, p.HeightMM)
-	width, height := p.WidthMM-short*marginRatio*sides, p.HeightMM-short*marginRatio*sides
+	room := Inside(p)
+	width, height := room.WidthMM, room.HeightMM
 	if text == nil {
 		region, err := placeLogo(*logo, width, height)
 		return arrangement{logo: region}, err
@@ -89,12 +98,12 @@ func arrange(p params.Params, logo *Logo, text *Text) (arrangement, error) {
 	if err != nil {
 		return arrangement{}, err
 	}
-	gap := short * gapRatio
-	room := height
+	gap := min(p.WidthMM, p.HeightMM) * gapRatio
+	logoHeight := height
 	if len(out.text) > 0 {
-		room -= gap + float64(tall(out.text))/outline.GridPerMM
+		logoHeight -= gap + float64(tall(out.text))/outline.GridPerMM
 	}
-	out.logo, err = placeLogo(*logo, width, room)
+	out.logo, err = placeLogo(*logo, width, logoHeight)
 	if err != nil {
 		return arrangement{}, err
 	}

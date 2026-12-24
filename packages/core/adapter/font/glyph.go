@@ -10,11 +10,20 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
-// 字形の原点を origin（em）に置く
-func (r *reader) fill(index sfnt.GlyphIndex, origin outline.Point) (outline.Fill, error) {
+// 返した segments は、次に r.buf を使うまで有効
+func (r *reader) load(index sfnt.GlyphIndex) (sfnt.Segments, error) {
 	segments, err := r.font.LoadGlyph(&r.buf, index, r.em, nil)
 	if err != nil {
-		return outline.Fill{}, fmt.Errorf("read glyph %d: %w", index, err)
+		return nil, fmt.Errorf("read glyph %d: %w", index, err)
+	}
+	return segments, nil
+}
+
+// 字形の原点を origin（em）に置く
+func (r *reader) fill(index sfnt.GlyphIndex, origin outline.Point) (outline.Fill, error) {
+	segments, err := r.load(index)
+	if err != nil {
+		return outline.Fill{}, err
 	}
 	// 輪が重なる字形もあるので、nonzero で塗る
 	out := outline.Fill{Rule: outline.NonZero, Tolerance: r.tolerance}

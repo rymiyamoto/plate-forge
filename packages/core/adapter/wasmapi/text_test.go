@@ -223,6 +223,39 @@ func TestGenerateTextError(t *testing.T) {
 	}
 }
 
+// 空白は刷る形にならないので、増やしても曲線は粗くならない
+func TestGenerateTextWithSpaces(t *testing.T) {
+	t.Parallel()
+	c := core(t, gobold.TTF)
+	draw := func(text string) []float32 {
+		res, err := c.Generate(`{"text":"`+text+`","textMm":80,"widthMm":100,"heightMm":100}`, nil)
+		if err != nil || len(res.Parts) != 2 {
+			t.Fatalf("Generate() = %v, %v, want 2 parts", partNames(res), err)
+		}
+		return res.Parts[1].Positions
+	}
+	want := draw("o")
+	if got := draw("o" + strings.Repeat("\u3000", 100)); len(got) != len(want) {
+		t.Errorf("triangles = %d, want %d as without the spaces", len(got)/9, len(want)/9)
+	}
+}
+
+// 収まる大きさまで縮むので、それより大きい指定では細かさも変わらない
+func TestGenerateTextShrunk(t *testing.T) {
+	t.Parallel()
+	c := core(t, gobold.TTF)
+	draw := func(textMM string) []float32 {
+		res, err := c.Generate(`{"text":"Go","widthMm":100,"heightMm":60,"textMm":`+textMM+`}`, nil)
+		if err != nil || len(res.Parts) != 2 {
+			t.Fatalf("Generate() = %v, %v, want 2 parts", partNames(res), err)
+		}
+		return res.Parts[1].Positions
+	}
+	if !slices.Equal(draw("100"), draw("1000")) {
+		t.Error("the shape depends on the size before shrinking")
+	}
+}
+
 func TestSetFont(t *testing.T) {
 	t.Parallel()
 	sawed := fontOf(t, saw(3))

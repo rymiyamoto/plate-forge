@@ -44,7 +44,8 @@ func (c *Core) drawText(p params.Params) (drawnText, error) {
 	if c.font == nil {
 		return drawnText{}, invalidFont(errNoFont)
 	}
-	drawing, err := c.font.Draw(p.Text)
+	room := generate.Inside(p)
+	drawing, err := c.font.Draw(p.Text, font.Size{EmMM: p.TextMM, WidthMM: room.WidthMM, HeightMM: room.HeightMM})
 	if errors.Is(err, font.ErrTooComplex) {
 		return drawnText{}, invalidText(err)
 	}

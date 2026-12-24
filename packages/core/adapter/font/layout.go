@@ -11,6 +11,7 @@ import (
 	"golang.org/x/image/math/fixed"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/internal/curve"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
 // 1 回の Draw のあいだだけ使う
@@ -48,6 +49,18 @@ type glyph struct {
 
 // 字形の番号 0 は、字形のない文字の代わりに出す箱（.notdef）
 const notdef = sfnt.GlyphIndex(0)
+
+// i 行目の文字を並べる線の高さ（em）
+func baseline(i int) float64 {
+	const pitch = 1.25 // 行送り
+	return -pitch * float64(i)
+}
+
+// g の原点（em）。y は l の高さ
+func (r *reader) origin(l line, g glyph, y float64) outline.Point {
+	const half = 0.5
+	return outline.Point{X: r.toEm(g.x) - r.toEm(l.width)*half, Y: y}
+}
 
 // 前後の空行は落とす
 func (r *reader) lines(text string) ([]line, error) {
