@@ -74,7 +74,7 @@ jobs:
 
   go-build:
     name: go build (native)
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
