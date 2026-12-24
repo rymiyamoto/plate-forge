@@ -1,4 +1,4 @@
-# actions を上げる PR では actions.lock も再生成される
+# actions を上げる PR では actions.lock も再生成されるので、GitHub Actions だけを見る。ほかは renovate.json
 # PR のタイトルに type のラベルが付くよう、コミットの接頭辞を「type: 要約」の形にする（英字で終わる prefix には「: 」が足される）
 version: 2
 updates:
@@ -10,25 +10,3 @@ updates:
       default-days: 7
     commit-message:
       prefix: ci
-  - package-ecosystem: npm
-    directory: /apps/web
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-    # prefix-development を置かないので、開発用の依存も chore になる
-    commit-message:
-      prefix: chore
-    groups:
-      dev:
-        dependency-type: development
-      prod:
-        dependency-type: production
-  - package-ecosystem: gomod
-    directory: /tools
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-    commit-message:
-      prefix: chore

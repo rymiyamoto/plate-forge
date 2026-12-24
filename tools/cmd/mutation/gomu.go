@@ -18,7 +18,7 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 )
 
-// gomu の版はここだけで決める。Dependabot は見ないので手で上げる（docs/tool-versions.md）
+// gomu の版はここだけで決め、Renovate が上げる（renovate.json の customManagers）
 const gomuPackage = "github.com/sivchari/gomu/cmd/gomu@v0.3.0"
 
 const threshold = 85
