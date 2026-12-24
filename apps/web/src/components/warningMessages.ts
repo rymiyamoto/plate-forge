@@ -32,6 +32,6 @@ export const warningMessages: Record<string, string> = {
     "ロゴにできる塗りの図形がないか、画像の黒い所が 1 画素の点だけか、白い塗りですべて隠れているか、プレートが小さすぎてつぶれるため、土台だけを作りました。塗りのパスを SVG の表示範囲（viewBox）の中で白い塗りより手前に置くか、画像の点かプレートを大きくしてください",
 };
 
-// 下限の 0.1 mm は packages/core/domain/params/params.go の minDimMM と合わせる
+// 下限の 0.1 mm は packages/core/domain/params/params.go の minDimMM と合わせる。目安は docs/printing.md の値
 export const logoNotRaised =
-  "盛り上げが 0 mm なので、ロゴは出ません。ロゴを出すには、盛り上げを 0.1 mm 以上にしてください";
+  "盛り上げが 0 mm なので、ロゴは出ません。0.1 mm 以上で画面に出ますが、刷るには層の高さより厚くしてください（目安は 1.6 mm）";
