@@ -145,6 +145,8 @@ func TestParseImage(t *testing.T) {
 		{"size of the image", `<image transform="scale(2.5)" href="@"/>`, "#/##"},
 		{"width only", `<image width="40" href="@"/>`, "##/##/####/####"},
 		{"height only", `<image height="40" href="@"/>`, "##/##/####/####"},
+		{"narrow width only", `<image transform="scale(40)" width=".5" href="@"/>`, "#/##"},
+		{"low height only", `<image transform="scale(40)" height=".5" href="@"/>`, "#/##"},
 		{"percent", `<image x="50%" y="25%" width="50%" height="50%" href="@"/>`, "/...#/...##"},
 		{"no width", `<image width="0" height="20" href="@"/>`, ""},
 		{"no height", `<image width="20" height="0" href="@"/>`, ""},
@@ -160,6 +162,12 @@ func TestParseImage(t *testing.T) {
 		{"slice at the start", ratio(`width="40" height="20"`, "xMinYMin slice"), "##/##"},
 		{"slice at the end", ratio(`width="40" height="20"`, "xMinYMax slice"), "####/####"},
 		{"slice a wide image", `<image width="20" height="20" preserveAspectRatio="xMaxYMid slice" href="^"/>`, "##/##"},
+		{
+			"slice a wide image at the start", black +
+				`<image x="-20" width="20" height="20" preserveAspectRatio="xMinYMid slice" href="^"/>`,
+			"######/######/######/######",
+		},
+		{"slice below the cut part", ratio(`y="20" width="40" height="20"`, "xMinYMax slice"), "//####/####"},
 		{"transform", `<image transform="translate(20 0) rotate(90)" width="20" height="20" href="@"/>`, "##/#"},
 		{
 			"transform of a group", `<g transform="translate(20 10)"><image width="20" height="20" href="@"/></g>`,
@@ -229,7 +237,7 @@ func nest(n int) string {
 	for i := range n {
 		fmt.Fprintf(&b, `<pattern id="p%d" width="1" height="1" viewBox="0 0 8 8"><image href="@"/>`, i+1)
 	}
-	fmt.Fprintf(&b, "%s%s", strings.Repeat(`<g/>`, 1000), strings.Repeat(`</pattern>`, n))
+	fmt.Fprintf(&b, "%s%s", strings.Repeat(`<g/>`, 3000), strings.Repeat(`</pattern>`, n))
 	for i := range n - 1 {
 		fmt.Fprintf(&b, `<rect y="99" width="1" height="1" fill="url(#p%d)"/>`, n-i)
 	}
@@ -312,6 +320,8 @@ func TestParseTiles(t *testing.T) {
 		{"at the limit", `width=".004" height="40"`, full, nil},
 		{"over the limit", `width=".00399" height="40"`, full, tooLarge},
 		{"many over the limit", `width=".00001" height=".00001"`, full, tooLarge},
+		{"at the limit after scaling", `patternTransform="scale(2)" width=".002" height="20"`, full, nil},
+		{"at the limit after turning", `patternTransform="rotate(90) scale(2 4)" width="20" height=".001"`, full, nil},
 		{"rounded on the left", `x=".0000002" width=".004" height="40"`, full, nil},
 		{"rounded on the right", `x="-.0000002" width=".004" height="40"`, full, nil},
 		{"rounded at the top", `y=".001" width=".004" height="40"`, full, nil},
@@ -360,6 +370,40 @@ func TestParsePatternPrecision(t *testing.T) {
 	}
 }
 
+// 切り取っても変わらなければ、切り取る形は要らない
+func TestParsePatternMask(t *testing.T) {
+	t.Parallel()
+	const rect = `<rect x="10" y="10" width="20" height="20" fill="url(#p)"/>`
+	pattern := func(attrs string) string {
+		return `<pattern id="p" ` + attrs + ` viewBox="0 0 8 8"><image href="@"/></pattern>`
+	}
+	tests := []struct {
+		name string
+		body string
+		want bool
+	}{
+		{"image", `<image width="20" height="20" href="@"/>`, false},
+		{"tile of the same size", pattern(`width="1" height="1"`) + rect, false},
+		{"tiles filling the shape", pattern(`width=".5" height=".5"`) + rect, false},
+		{"larger tile", pattern(`width="1.01" height="1.01"`) + rect, true},
+		{"triangle", pattern(`width="1" height="1"`) + `<path d="M0 0H20V20Z" fill="url(#p)"/>`, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(drawImages(tt.body)))
+			if err != nil || len(got.Fills) != 2 {
+				t.Fatalf("fills = %v, err = %v, want two fills", got.Fills, err)
+			}
+			for _, f := range got.Fills {
+				if (f.Mask != nil) != tt.want {
+					t.Errorf("Mask = %v, want one: %t", f.Mask, tt.want)
+				}
+			}
+		})
+	}
+}
+
 func TestParsePattern(t *testing.T) {
 	t.Parallel()
 	const def = `<image id="a" width="8" height="8" href="@"/>`
@@ -396,6 +440,12 @@ func TestParsePattern(t *testing.T) {
 				`slice">` + def + `</pattern>` + rect,
 			"/.#/.##",
 		},
+		{
+			"viewBox above the origin",
+			`<pattern id="p" width="1" height="1" viewBox="0 -8 8 16" preserveAspectRatio="xMinYMax ` +
+				`slice">` + def + `</pattern>` + rect,
+			"/.#/.##",
+		},
 		{"viewBox over content units", `<pattern id="p" width="1" height="1" viewBox="0 0 8 8" ` +
 			`patternContentUnits="objectBoundingBox">` + def + `</pattern>` + rect, "/.#/.##"},
 		{"user space", user(whole, big) + rect, "/.#/.##"},
@@ -404,6 +454,18 @@ func TestParsePattern(t *testing.T) {
 			"pattern transform",
 			user(`width="8" height="8" patternTransform="translate(10 10) scale(2.5)"`, `<use href="#a"/>`) + rect,
 			"/.#/.##",
+		},
+		{
+			"turned pattern", user(`width="20" height="20" patternTransform="translate(20 10) rotate(90)"`, big) + rect,
+			"/.##/..#",
+		},
+		{
+			"mirrored pattern", user(`width="20" height="20" patternTransform="translate(40 0) scale(-1 1)"`, big) + rect,
+			"/.##/.#",
+		},
+		{
+			"initial units", `<pattern id="p" patternUnits="objectBoundingBox" patternContentUnits="userSpaceOnUse" ` +
+				`width="1" height="1"><image width="20" height="20" href="@"/></pattern>` + rect, "/.#/.##",
 		},
 		{"transform of the shape", user(`width="20" height="20"`, big) +
 			`<rect transform="translate(20 10)" width="20" height="20" fill="url(#p)"/>`, "/..#/..##"},
@@ -443,6 +505,9 @@ func TestParsePattern(t *testing.T) {
 			"unevenly rounded shape", half(pixels("#.")) + `<path fill="url(#p)" d="M20 0C-40 0 60 40 60 40Z"/>`, "##/.##",
 		},
 		{
+			"rounded after a line", half(pixels("#.")) + `<path fill="url(#p)" d="M0 0H60C-40 0 0 40 60 40Z"/>`, "/##/###/..#",
+		},
+		{
 			"auto position", `<pattern id="p" x="auto" width="1" height="1" viewBox="0 0 8 8">` + def + `</pattern>` + rect,
 			"/.#/.##",
 		},
@@ -460,6 +525,11 @@ func TestParsePattern(t *testing.T) {
 			"stretched viewBox", `<pattern id="p" width="1" height="1" viewBox="0 0 8 8" preserveAspectRatio="none">` + def +
 				`</pattern><rect x="10" y="10" width="40" height="20" fill="url(#p)"/>`, "/.##/.####",
 		},
+		{
+			"color written like the id of a pattern",
+			`<pattern id="ff0000" width="1" height="1" viewBox="0 0 8 8">` + def + `</pattern>` +
+				strings.Replace(rect, "url(#p)", "#ff0000", 1), "/.##/.##",
+		},
 		{"longest chain of patterns", chain(8) + `<rect width="20" height="20" fill="url(#p1)"/>`, "#/##"},
 		{"cut by the shape", user(`width="60" height="40" viewBox="0 0 12 8"`, `<image width="12" height="8" `+
 			`preserveAspectRatio="none" href="@"/>`) +
@@ -475,6 +545,9 @@ func TestParsePattern(t *testing.T) {
 		},
 		{"less opaque fill", `<path d="M0 0H60V10H0Z"/>` + user(`width="20" height="20"`, big) +
 			`<rect width="20" height="20" fill-opacity=".49" fill="url(#p)"/>`, "######/##"},
+		{"less opaque content", `<path d="M0 0H60V10H0Z"/>` + user(`width="20" height="20"`,
+			`<image opacity=".3" width="20" height="20" href="@"/>`) +
+			`<rect width="20" height="20" fill="url(#p)"/>`, "######/##"},
 		{"content of another pattern", `<pattern id="q" patternUnits="userSpaceOnUse" width="9" ` +
 			`height="20">` + big + `</pattern>` +
 			`<pattern id="p" href="#q" width="20"/><defs>` + def + `</defs>` + rect, "/.##/..#"},
@@ -597,6 +670,7 @@ func TestParseImageWarnings(t *testing.T) {
 	}
 	const one = `width="1" height="1"`
 	const omitted, solid = "#", "#.##/..##"
+	const target = `<pattern id="q" width="1" height="1" viewBox="0 0 8 8"><image href="@"/></pattern>`
 	checkWarnings(t, []warningCase{
 		{"no href", shape + `<image/>`, omitted, []string{svg.WarnImage}},
 		{"jpeg", img(uri([]byte("\xff\xd8\xff\xe0"))), omitted, []string{svg.WarnImage}},
@@ -607,6 +681,7 @@ func TestParseImageWarnings(t *testing.T) {
 			"css transform", shape + `<image style="scale:2" width="20" height="20" href="@"/>`, "#/##",
 			[]string{svg.WarnCSSGeometry},
 		},
+		{"unreadable with a css transform", shape + `<image style="scale:2"/>`, omitted, []string{svg.WarnImage}},
 		{"clipped", shape + `<image clip-path="url(#c)" width="20" height="20" href="@"/>`, "#/##", []string{svg.WarnClip}},
 		{
 			"use of a clipped image", shape + `<defs><image id="a" clip-path="url(#c)" width="20" height="20" href="@"/>` +
@@ -677,9 +752,9 @@ func TestParseImageWarnings(t *testing.T) {
 			"broken shape in the pattern", fill(one, def+`<path d="x"/>`), solid,
 			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
 		},
-		{"nested patterns", nest(4) + `<path fill="url(#p1)" d="M0 0H20V20H0Z"/>`, "#/##", nil},
+		{"deepest nested patterns", nest(5) + `<path fill="url(#p1)" d="M0 0H20V20H0Z"/>`, "#/##", nil},
 		{
-			"too deeply nested patterns", nest(12) + `<path fill="url(#p1)" d="M0 0H20V20H0Z"/>`, "##/##",
+			"too deeply nested patterns", nest(6) + `<path fill="url(#p1)" d="M0 0H20V20H0Z"/>`, "##/##",
 			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
 		},
 		{"empty pattern", fill(one, ""), solid, []string{svg.WarnMultipleColors, svg.WarnPaintServer}},
@@ -699,6 +774,27 @@ func TestParseImageWarnings(t *testing.T) {
 		},
 		{"two images in the pattern", fill(one, def+def), solid, []string{svg.WarnMultipleColors, svg.WarnPaintServer}},
 		{
+			"hidden pattern", fill(one+` visibility="hidden"`, def), solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"shape instead of the content of another pattern", fill(one+` href="#q"`, shape) + target, solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"two images instead of the content of another pattern", fill(one+` href="#q"`, def+def) + target, solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"fill with an image", shape + target + `<image id="p" display="none" href="#q"/>` +
+				`<rect x="20" width="20" height="20" fill="url(#p)"/>`, solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"style element in the pattern", fill(one+` viewBox="0 0 8 8"`, def+`<style/>`), "#.#/..##",
+			[]string{svg.WarnStyleElement},
+		},
+		{
 			"hidden image in the pattern", fill(one, `<g display="none">`+def+`</g>`), solid,
 			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
 		},
@@ -717,14 +813,30 @@ func TestParseImageWarnings(t *testing.T) {
 		},
 		{"pattern without a size", fill("", def), omitted, []string{svg.WarnImage}},
 		{"pattern without a width", fill(`width="0" height="1"`, def), omitted, []string{svg.WarnImage}},
+		{"pattern without a height", fill(`width="1" height="0"`, def), omitted, []string{svg.WarnImage}},
+		{"pattern with a bad height", fill(`width="1" height="a"`, def), omitted, []string{svg.WarnImage}},
+		{"pattern with a bad place", fill(one+` x="b"`, def), omitted, []string{svg.WarnImage}},
+		{
+			"pattern with a bad place in user space", fill(`patternUnits="userSpaceOnUse" x="b" width="9" height="9"`, def),
+			omitted, []string{svg.WarnImage},
+		},
 		{"pattern with a bad size", fill(`width="a" height="1"`, def), omitted, []string{svg.WarnImage}},
 		{"pattern with a bad viewBox", fill(one+` viewBox="0 0 0 1"`, def), omitted, []string{svg.WarnImage}},
 		{"pattern with a bad transform", fill(one+` patternTransform="a"`, def), omitted, []string{svg.WarnImage}},
+		{
+			"pattern with an overflowing transform",
+			fill(one+` patternTransform="`+strings.Repeat("scale(1e9)", 40)+`"`, def), omitted, []string{svg.WarnImage},
+		},
 		{"flat pattern", fill(one+` patternTransform="scale(0)"`, def), omitted, nil},
 		{
 			"line around the pattern", strings.Replace(fill(one+` viewBox="0 0 8 8"`, def), ` fill="url(#p)"`, ` `+
 				`stroke="red" fill="url(#p)"`, 1),
 			"#.#/..##", []string{svg.WarnStrokeOnly},
+		},
+		{
+			"gradient around the pattern",
+			strings.Replace(fill(one+` viewBox="0 0 8 8"`, def), "<rect", `<rect stroke="url(#g)"`, 1), "#.#/..##",
+			[]string{svg.WarnStrokeOnly},
 		},
 		{
 			"tiny tiles",
@@ -772,6 +884,10 @@ func TestParseImageLimits(t *testing.T) {
 	}
 	checkWarnings(t, []warningCase{
 		{"too wide", img(sized(4097, 4096)), omitted, []string{svg.WarnImageTooLarge}},
+		{
+			"image after a too wide one", img(sized(4097, 4096)) + `<image x="20" width="20" height="20" href="@"/>`,
+			"#.#/..##", []string{svg.WarnImageTooLarge},
+		},
 		{"at the limit of the width, without data", img(sized(1<<16, 1)), omitted, []string{svg.WarnImage}},
 		{"over the limit of the width", img(sized(1<<16+1, 1)), omitted, []string{svg.WarnImageTooLarge}},
 		{"at the limit, without data", img(sized(4096, 4096)), omitted, []string{svg.WarnImage}},
@@ -825,13 +941,22 @@ func TestParseImageLimits(t *testing.T) {
 			"cut with no points left before placed", shape + busy + all + tiled + direct, "#.#",
 			[]string{svg.WarnImageTooLarge},
 		},
-		{"placed before cut by a pattern", shape + busy + most + direct + tiled, "#.#.#", nil},
+		// 切り取らない画像は、切り取る画像の輪郭に数えない
+		{
+			"placed before cut by a pattern", shape + busy + most + direct + tiled +
+				strings.Replace(cut, " width", ` y="20" width`, 1), "#.#.#//##/##", nil,
+		},
 		{
 			"pixels counted once", fewPixels() + almost + `<image id="b" href="` +
 				uri(pixels(slices.Repeat([]string{"#.#.#.#."}, 16)...)) + `"/>` +
 				`<pattern id="p" width="1" height="1" viewBox="24 0 4 64" preserveAspectRatio="none">` +
 				`<use href="#b"/></pattern><rect width="20" height="20" fill="url(#p)"/>`,
 			"##/##", []string{svg.WarnImage, svg.WarnImageTooLarge},
+		},
+		{
+			"image without data after the points are used up",
+			`<defs>` + def + `</defs>` + strings.Repeat(`<use href="#a"/>`, 6000) + `<image href="` + sized(8, 8) + `"/>`,
+			"#", []string{svg.WarnImageTooLarge},
 		},
 		{
 			"few points left for a cut image", almost + `<image width="20" height="20" preserveAspectRatio="xMaxYMid slice" ` +
