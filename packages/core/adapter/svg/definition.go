@@ -1,11 +1,6 @@
 package svg
 
-import (
-	"cmp"
-	"slices"
-	"sort"
-	"strings"
-)
+import "strings"
 
 const (
 	imageName   = "image"
@@ -13,26 +8,42 @@ const (
 	hrefName    = "href"
 )
 
-// ほかから参照される image か pattern
+// ほかから参照される image か pattern。入力から切り出した文字列や id の写しをこの数だけ持つと、TinyGo の GC が
+// とても遅くなるので、id はハッシュにして、数だけを持つ
 type definition struct {
-	id    string
-	local string
+	id    idHash
+	image bool
 	// 開始タグの位置
 	pos int
-	// 初めて使うときに読む。何度使っても、中身の読み取りと復号は 1 回にする
-	read  bool
-	attrs []attribute
-	image loadedImage
-	// pattern の中身が画像 1 枚なら、その画像
-	raster *raster
-	// pattern の中身がない
-	empty bool
+	// slots の同じ所に入る次のもの。list の番号に 1 を足したもので、0 はなし
+	next int
+	// 初めて使うときに読む。何度使っても 1 回にする
+	picture *picture
+	pattern *pattern
 }
 
+// 組み込みの map も、数が増えると TinyGo ではとても遅い
 type definitions struct {
-	list []definition
-	// id の順に並べた、list の番号。list を並べ替えると、WASM がその型の並べ替えの分だけ増える
-	order []int
+	list  []definition
+	slots []int
+}
+
+// FNV-1a。id がなければ 0
+type idHash uint64
+
+func hashID(id string) idHash {
+	const (
+		offset = 0xcbf29ce484222325
+		prime  = 0x100000001b3
+	)
+	if id == "" {
+		return 0
+	}
+	hash := idHash(offset)
+	for i := range len(id) {
+		hash = (hash ^ idHash(id[i])) * prime
+	}
+	return hash
 }
 
 // 参照は、参照される側より先に書かれることも多いので、先に集めておく
@@ -54,27 +65,29 @@ func define(s string) definitions {
 		}
 		local := r.name[strings.IndexByte(r.name, ':')+1:]
 		id, _ := findAttribute(r.attrs, "id")
-		if (local == imageName || local == patternName) && id != "" && len(id) <= maxIDBytes {
-			// 切り出した文字列を並べて持つと、TinyGo の GC がその数だけ入力の先頭までたどる
-			out.order = append(out.order, len(out.list))
-			out.list = append(out.list, definition{id: strings.Clone(id), local: local, pos: r.tagPos})
+		if (local == imageName || local == patternName) && id != "" {
+			out.list = append(out.list, definition{id: hashID(id), image: local == imageName, pos: r.tagPos})
 		}
 	}
-	// 同じ id がいくつもあれば、最初のものを使う
-	slices.SortFunc(out.order, func(i, j int) int {
-		return cmp.Or(strings.Compare(out.list[i].id, out.list[j].id), cmp.Compare(i, j))
-	})
+	out.slots = make([]int, len(out.list)+1)
+	// 同じ id がいくつもあれば最初のものを使うので、後ろから入れる
+	for i := len(out.list) - 1; i >= 0; i-- {
+		e := &out.list[i]
+		slot := &out.slots[e.id%idHash(len(out.slots))]
+		e.next, *slot = *slot, i+1
+	}
 	return out
 }
 
 // なければ nil
-func (d definitions) find(id, local string) *definition {
-	i := sort.Search(len(d.order), func(i int) bool { return d.list[d.order[i]].id >= id })
-	if i == len(d.order) {
+func (d definitions) find(id idHash) *definition {
+	if id == 0 || len(d.slots) == 0 {
 		return nil
 	}
-	if e := &d.list[d.order[i]]; e.id == id && e.local == local {
-		return e
+	for i := d.slots[id%idHash(len(d.slots))]; i > 0; i = d.list[i-1].next {
+		if e := &d.list[i-1]; e.id == id {
+			return e
+		}
 	}
 	return nil
 }
@@ -92,11 +105,11 @@ func href(attrs []attribute) string {
 	return ""
 }
 
-// 同じファイルの中への参照でなければ空
-func hrefID(attrs []attribute) string {
+// 同じファイルの中への参照でなければ 0
+func hrefID(attrs []attribute) idHash {
 	id, ok := strings.CutPrefix(href(attrs), "#")
 	if !ok {
-		return ""
+		return 0
 	}
-	return id
+	return hashID(id)
 }

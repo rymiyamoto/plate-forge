@@ -16,6 +16,8 @@ const (
 	maxWidth = 1 << 16
 	// 切り取るために見る輪郭の点の合計。切り取ると何も残らない絵は points を減らさないので、別に数える
 	maxClipped = 1 << 23
+	// 切り取る前の輪郭の点の合計。置いた後の点が少なくても、切り取る前の輪郭はメモリに残る
+	maxTraced = 4 * maxPoints
 )
 
 // パターンの中身を読む document と、その外側の document で分け合う
@@ -26,21 +28,33 @@ type imageStore struct {
 	points budget
 	// 切り取るために、あと何点まで見てよいか
 	clippable int
+	// 切り取る画像の輪郭を、あと何点まで取ってよいか
+	traceable int
 	// pattern の中身を、あと何バイト読んでよいか
 	readable int
 }
 
 type image struct {
-	width, height float64
-	rings         imageRings
-	points        int
+	rings  imageRings
+	points int
 }
 
-type loadedImage struct {
-	// 読めなければ nil
+// image 要素を読んだもの
+type picture struct {
+	look
+
+	// 描けなければ nil
 	image *image
 	// なければ空
 	warning string
+	// 置ける点の残りが足りずに省いた。切り取れば置けるかもしれない
+	short bool
+	// visibility は、参照する側のものを使う
+	inherited bool
+	// 画素の座標から、要素を置く座標へ
+	place matrix
+	// 画素の座標で、見える範囲。はみ出していなければ nil
+	visible *outline.Rect
 }
 
 // 要素の属性から決まる、画像の置き方
@@ -54,36 +68,86 @@ type raster struct {
 	clipped bool
 }
 
-func (d *document) loadImage(uri string) loadedImage {
-	data, ok := dataURI(uri)
+func (d *document) readPicture(def *definition) *picture {
+	if def.picture == nil || (d.content && def.picture.short) {
+		def.picture = d.parsePicture(def.pos)
+	}
+	return def.picture
+}
+
+func (d *document) parsePicture(pos int) *picture {
+	tag := xmlReader{s: d.xml.s, pos: pos}
+	if err := tag.startTag(); err != nil {
+		return &picture{warning: WarnImage}
+	}
+	outer := d.xml.attrs
+	d.xml.attrs = tag.attrs
+
+	parent := initialStyle(&d.rules)
+	parent[propVisibility] = ""
+	f := frame{ctm: scaling(1, 1), look: look{opacity: 1}}
+	d.applyStyle(&f, imageName, &parent)
+	f.skip = f.skip || f.style[propVisibility] == valueHidden
+	p := &picture{inherited: f.style[propVisibility] == ""}
+	if !f.skip {
+		p.warning = WarnImage
+		if d.transform(&f) == nil {
+			p.place = f.ctm
+			p.warning = d.loadImage(p)
+		}
+	}
+	p.look, d.xml.attrs = f.look, outer
+	return p
+}
+
+// 警告のコードを返す。なければ空
+func (d *document) loadImage(p *picture) string {
+	data, ok := dataURI(href(d.xml.attrs))
 	if !ok {
-		return loadedImage{warning: WarnImage}
+		return WarnImage
 	}
 	file, err := png.Open(data)
 	if err != nil {
-		return loadedImage{warning: WarnImage}
+		return WarnImage
 	}
+	place, visible, ok := d.imageBox(float64(file.Width), float64(file.Height))
+	if !ok {
+		return WarnImage
+	}
+	p.place, p.visible = p.place.mul(place), visible
+	return d.traceImage(p, file)
+}
+
+func (d *document) traceImage(p *picture, file *png.File) string {
+	cut := p.visible != nil || d.content
+	limit := int(d.images.points)
+	if cut {
+		limit = min(maxPoints, d.images.traceable)
+	}
+	p.short = !cut
 	pixels := int64(file.Width) * int64(file.Height)
-	if file.Width > maxWidth || pixels > d.images.pixels {
-		return loadedImage{warning: WarnImageTooLarge}
+	if limit == 0 || file.Width > maxWidth || pixels > d.images.pixels {
+		return WarnImageTooLarge
 	}
 	d.images.pixels -= pixels
 	img, err := file.Decode()
 	if err != nil {
-		return loadedImage{warning: WarnImage}
+		return WarnImage
 	}
-	shapes, err := trace.Trace(img, maxPoints)
+	shapes, err := trace.Trace(img, limit)
 	if err != nil {
-		return loadedImage{warning: WarnImageTooLarge}
+		return WarnImageTooLarge
 	}
 	rings := imageRings{dark: shapes.Dark, opaque: shapes.Opaque}
-	out := loadedImage{image: &image{
-		width: float64(file.Width), height: float64(file.Height), rings: rings, points: rings.points(),
-	}}
-	if shapes.Toned {
-		out.warning = WarnImageTones
+	p.image = &image{rings: rings, points: rings.points()}
+	p.short = false
+	if cut {
+		d.images.traceable -= p.image.points
 	}
-	return out
+	if shapes.Toned {
+		return WarnImageTones
+	}
+	return ""
 }
 
 func (d *document) startImage(f *frame) error {
@@ -91,21 +155,18 @@ func (d *document) startImage(f *frame) error {
 		return nil
 	}
 	id, _ := findAttribute(d.xml.attrs, "id")
-	def := d.images.definitions.find(id, imageName)
+	def := d.images.definitions.find(hashID(id))
 	if def == nil || def.pos != d.xml.tagPos {
 		// 参照されないので、読むのはここだけ
-		return d.addImage(f, d.loadImage(href(d.xml.attrs)))
+		def = &definition{pos: d.xml.tagPos}
 	}
-	if err := d.readImage(def); err != nil {
-		return err
-	}
-	return d.addImage(f, def.image)
+	return d.addImage(f, d.readPicture(def))
 }
 
 // 参照先が画像でなければ、描かずに警告する
 func (d *document) startUse(f *frame) error {
-	def := d.images.definitions.find(hrefID(d.xml.attrs), imageName)
-	if def == nil {
+	def := d.images.definitions.find(hrefID(d.xml.attrs))
+	if def == nil || !def.image {
 		if f.style[propVisibility] != valueHidden {
 			d.warn(WarnUse)
 		}
@@ -114,80 +175,48 @@ func (d *document) startUse(f *frame) error {
 	var x, y float64
 	r := shapeReader{view: d.view, attrs: d.xml.attrs}
 	placed := r.lengths(lengthAttribute{"x", d.view.width, &x}, lengthAttribute{"y", d.view.height, &y}) == nil
-	if !placed || d.transform(f) != nil {
+	if moved := d.transform(f) == nil; !placed || !moved {
 		d.warn(WarnImage)
 		return nil
 	}
 	f.ctm = f.ctm.mul(translation(x, y))
 
-	outer := d.xml.attrs
-	defer func() { d.xml.attrs = outer }()
-	if err := d.readImage(def); err != nil {
-		return err
-	}
-	d.xml.attrs = def.attrs
-	d.applyStyle(f, imageName, &f.style)
-	if f.skip || f.style[propVisibility] == valueHidden {
+	p := d.readPicture(def)
+	if p.skip || (p.inherited && f.style[propVisibility] == valueHidden) {
 		return nil
 	}
-	return d.addImage(f, def.image)
+	f.opacity *= p.opacity
+	return d.addImage(f, p)
 }
 
-func (d *document) readImage(def *definition) error {
-	if def.read {
-		return nil
+func (d *document) addImage(f *frame, p *picture) error {
+	if p.warning != "" {
+		d.warn(p.warning)
 	}
-	tag := xmlReader{s: d.xml.s, pos: def.pos}
-	if err := tag.startTag(); err != nil {
-		return err
-	}
-	def.image, def.read = d.loadImage(href(tag.attrs)), true
-	def.attrs = tag.attrs
-	return nil
-}
-
-// d.xml.attrs は image のもの
-func (d *document) addImage(f *frame, loaded loadedImage) error {
-	d.imageCount++
-	if loaded.warning != "" {
-		d.warn(loaded.warning)
-	}
-	img := loaded.image
-	if img == nil {
-		return nil
-	}
-	if f.entity {
-		d.warn(WarnEntity)
-	}
-	place, visible, ok := d.imageBox(img)
-	if moved := d.transform(f) == nil; !moved || !ok {
-		d.warn(WarnImage)
-		return nil
-	}
-	if f.displaced {
-		d.warn(WarnCSSGeometry)
+	if p.image != nil {
+		d.warnUnread(look{entity: f.entity || p.entity, displaced: f.displaced || p.displaced})
 	}
 	r := raster{
-		image: img, place: f.ctm.mul(place), visible: visible, faint: f.opacity < seeThrough, clipped: f.clipped,
+		image: p.image, place: f.ctm.mul(p.place), visible: p.visible,
+		faint: f.opacity < seeThrough, clipped: f.clipped || p.clipped,
 	}
 	if d.content {
 		d.rasters = append(d.rasters, r)
 		return nil
 	}
-	return d.placeImage(r)
+	if r.image == nil || (r.visible != nil && !d.clippable(r.image)) {
+		return nil
+	}
+	return d.addRaster(r, r.rings(), []matrix{r.place}, shape{})
 }
 
-func (d *document) placeImage(r raster) error {
-	if r.visible != nil && !d.clippable(r.image) {
-		return nil
+func (d *document) warnUnread(l look) {
+	if l.entity {
+		d.warn(WarnEntity)
 	}
-	rings := r.rings()
-	// 移すと全部の点を写すので、先に数を確かめる
-	if rings.points() > int(d.images.points) {
-		d.warn(WarnImageTooLarge)
-		return nil
+	if l.displaced {
+		d.warn(WarnCSSGeometry)
 	}
-	return d.addRaster(r, rings.move(r.place), shape{})
 }
 
 // 偽なら警告してある
@@ -201,7 +230,7 @@ func (d *document) clippable(img *image) bool {
 }
 
 // 書かれていない幅と高さは、画像の寸法と縦横比で決まる
-func (d *document) imageBox(img *image) (matrix, *outline.Rect, bool) {
+func (d *document) imageBox(width, height float64) (matrix, *outline.Rect, bool) {
 	x, y, w, h := 0.0, 0.0, unset, unset
 	r := shapeReader{view: d.view, attrs: d.xml.attrs}
 	err := r.lengths(
@@ -212,58 +241,71 @@ func (d *document) imageBox(img *image) (matrix, *outline.Rect, bool) {
 	case err != nil:
 		return matrix{}, nil, false
 	case w < 0 && h < 0:
-		w, h = img.width, img.height
+		w, h = width, height
 	case w < 0:
-		w = h * img.width / img.height
+		w = h * width / height
 	case h < 0:
-		h = w * img.height / img.width
+		h = w * height / width
 	default:
 	}
-	ratio, _ := findAttribute(d.xml.attrs, "preserveAspectRatio")
-	place, visible := fit(ratio, viewport{width: img.width, height: img.height}, viewport{width: w, height: h})
+	ratio, _ := findAttribute(d.xml.attrs, aspectName)
+	place, visible := parseAspect(ratio).fit(viewport{width: width, height: height}, viewport{width: w, height: h})
 	return translation(x, y).mul(place), visible, true
 }
 
-// 左上が原点の from を to に収める行列（preserveAspectRatio）と、to からはみ出すときに from の座標で見える範囲
-func fit(ratio string, from, to viewport) (matrix, *outline.Rect) {
-	words := strings.Fields(ratio)
-	if len(words) > 0 && words[0] == "defer" { // SVG 1.1
-		words = words[1:]
-	}
-	if len(words) == 0 {
-		words = []string{"xMidYMid"}
-	}
-	align := words[0]
-	sx, sy := to.width/from.width, to.height/from.height
-	if align == paintNone {
-		return scaling(sx, sy), nil
-	}
-	slice := len(words) > 1 && words[1] == "slice"
-	scale := min(sx, sy)
-	if slice {
-		scale = max(sx, sy)
-	}
-	x := shift(to.width-from.width*scale, align, "xMin", "xMax")
-	y := shift(to.height-from.height*scale, align, "YMin", "YMax")
-	place := translation(x, y).mul(scaling(scale, scale))
-	if !slice || scale <= 0 {
-		return place, nil
-	}
-	return place, &outline.Rect{
-		MinX: -x / scale, MinY: -y / scale, MaxX: (to.width - x) / scale, MaxY: (to.height - y) / scale,
-	}
+// mode の値。0 は meet
+const (
+	aspectSlice = 1
+	aspectNone  = 2
+)
+
+// preserveAspectRatio。x と y は、余り（はみ出すなら負）のうち手前に置く割合
+type aspect struct {
+	x, y float64
+	mode float64
 }
 
-// 余り（はみ出すなら負）のうち、手前に置く分
-func shift(rest float64, align, low, high string) float64 {
-	const half = 0.5
+func parseAspect(s string) aspect {
+	a := aspect{x: portion(s, "xMin", "xMax"), y: portion(s, "YMin", "YMax")}
+	if strings.Contains(s, "slice") {
+		a.mode = aspectSlice
+	}
+	if strings.Contains(s, paintNone) {
+		a.mode = aspectNone
+	}
+	return a
+}
+
+const center = 0.5
+
+func portion(align, low, high string) float64 {
 	switch {
 	case strings.Contains(align, low):
 		return 0
 	case strings.Contains(align, high):
-		return rest
+		return 1
 	default:
-		return rest * half
+		return center
+	}
+}
+
+// 左上が原点の from を to に収める行列と、to からはみ出すときに from の座標で見える範囲
+func (a aspect) fit(from, to viewport) (matrix, *outline.Rect) {
+	sx, sy := to.width/from.width, to.height/from.height
+	if a.mode == aspectNone {
+		return scaling(sx, sy), nil
+	}
+	scale := min(sx, sy)
+	if a.mode == aspectSlice {
+		scale = max(sx, sy)
+	}
+	x, y := (to.width-from.width*scale)*a.x, (to.height-from.height*scale)*a.y
+	place := translation(x, y).mul(scaling(scale, scale))
+	if a.mode != aspectSlice || scale <= 0 {
+		return place, nil
+	}
+	return place, &outline.Rect{
+		MinX: -x / scale, MinY: -y / scale, MaxX: (to.width - x) / scale, MaxY: (to.height - y) / scale,
 	}
 }
 
@@ -317,8 +359,9 @@ func (r imageRings) points() int {
 	return n
 }
 
-// rings は置いた先の座標。mask に subpaths があれば、その形で切り取る
-func (d *document) addRaster(r raster, rings imageRings, mask shape) error {
+// rings を at のそれぞれで変換して置く。at が 2 つ以上なら、点の数は places が確かめてある。
+// mask に subpaths があれば、その形で切り取る
+func (d *document) addRaster(r raster, rings imageRings, at []matrix, mask shape) error {
 	if rings.points() > int(d.images.points) {
 		d.warn(WarnImageTooLarge)
 		return nil
@@ -328,18 +371,20 @@ func (d *document) addRaster(r raster, rings imageRings, mask shape) error {
 	light, dark := common, common
 	light.color, light.cutout, light.faint = colorWhite, true, r.faint || mask.faint
 	dark.color = colorBlack
-	if err := d.addImageShape(light, rings.opaque, mask); err != nil {
+	if err := d.addImageShape(light, rings.opaque, at, mask); err != nil {
 		return err
 	}
-	return d.addImageShape(dark, rings.dark, mask)
+	return d.addImageShape(dark, rings.dark, at, mask)
 }
 
-func (d *document) addImageShape(s shape, rings []outline.Ring, mask shape) error {
-	b := builder{ctm: scaling(1, 1), points: &d.images.points}
-	for _, ring := range rings {
-		b.moveTo(ring[0])
-		for _, p := range ring[1:] {
-			b.lineTo(p)
+func (d *document) addImageShape(s shape, rings []outline.Ring, at []matrix, mask shape) error {
+	b := builder{points: &d.images.points}
+	for _, b.ctm = range at {
+		for _, ring := range rings {
+			b.moveTo(ring[0])
+			for _, p := range ring[1:] {
+				b.lineTo(p)
+			}
 		}
 	}
 	if b.err != nil || len(b.subpaths) == 0 {

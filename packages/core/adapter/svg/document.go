@@ -21,12 +21,21 @@ type namespace struct {
 const (
 	attrTransform = "transform"
 	viewBoxName   = "viewBox"
+	aspectName    = "preserveAspectRatio"
 )
 
 // 開いている要素
 type frame struct {
+	look
+
 	style style
 	ctm   matrix
+	// この要素の宣言を足す前の namespaces の数
+	namespaces int
+}
+
+// 自身と親の見た目のうち、描くときに要るもの
+type look struct {
 	// 中の図形を描かない
 	skip bool
 	// 自身か親に clip-path か mask がある
@@ -37,8 +46,6 @@ type frame struct {
 	displaced bool
 	// 自身と親の opacity の積
 	opacity float64
-	// この要素の宣言を足す前の namespaces の数
-	namespaces int
 }
 
 type shape struct {
@@ -77,10 +84,9 @@ type document struct {
 	images *imageStore
 	// 最上位の要素までに宣言した namespaces の数
 	rootNamespaces int
-	// pattern の中身を読んでいる。画像は描かずに rasters に貯める
-	content    bool
-	rasters    []raster
-	imageCount int
+	// pattern の中身を読んでいる。画像は、読めないものも含めて、描かずに rasters に貯める
+	content bool
+	rasters []raster
 }
 
 func newDocument(s string) *document {
@@ -103,7 +109,8 @@ func (d *document) read() error {
 	const maxNested = 4
 	d.images = &imageStore{
 		definitions: define(d.xml.s), pixels: maxPixels, points: maxPoints, clippable: maxClipped,
-		readable: maxNested * len(d.xml.s),
+		traceable: maxTraced,
+		readable:  maxNested * len(d.xml.s),
 	}
 	for {
 		if more, err := d.step(); err != nil || !more {
@@ -281,8 +288,7 @@ func (d *document) applyStyle(f *frame, local string, parent *style) {
 }
 
 func (d *document) startChild(f *frame, parent frame, local string) error {
-	f.skip, f.clipped, f.entity, f.displaced = parent.skip, parent.clipped, parent.entity, parent.displaced
-	f.opacity = parent.opacity
+	f.look = parent.look
 	// Illustrator は defs の中に置く
 	if local == styleName {
 		d.warn(WarnStyleElement)
@@ -389,7 +395,7 @@ func (d *document) paint(f *frame, local string, subpaths []subpath, color strin
 	}
 	// pattern の中では、pattern で塗った図形を画像とみなさない。輪になった参照で止まらなくなるのも防ぐ
 	if reference && !d.content {
-		if t := d.findTile(strings.TrimPrefix(id, "#")); t != nil {
+		if t := d.findPattern(hashID(strings.TrimPrefix(id, "#"))); t != nil {
 			return d.addTiles(f, local, s, t)
 		}
 	}
