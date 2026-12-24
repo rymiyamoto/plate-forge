@@ -56,7 +56,7 @@ describe("大きさの検査", () => {
     {
       size: 10 * 1024 * 1024 + 1,
       error:
-        "a.svg は大きすぎます（上限は 10 MiB）。埋め込んだ画像や編集用のデータを除いて書き出してください",
+        "a.svg は大きすぎます（上限は 10 MiB）。埋め込んだ画像を小さくするか、編集用のデータを除いて書き出してください",
     },
   ])("$size バイトなら、エラーは $error", async ({ size, error }) => {
     const { select, logo, error: shown, reading } = useLogo();
