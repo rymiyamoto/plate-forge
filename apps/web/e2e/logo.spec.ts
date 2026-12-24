@@ -65,6 +65,20 @@ test("SVG を選ぶとロゴが 2 つ目の部品になり、寸法を変えて�
   expect(await preview(page).screenshot()).toStrictEqual(plain);
 });
 
+test("盛り上げが 0 mm なら、ロゴが出ないことを知らせる", async ({ page }) => {
+  await page.goto("/");
+  await chooseLogo(page, "ring.svg", goodSvg);
+  await expectReady(page, defaultPlate, logoSize);
+
+  await field(page, "raiseMm").fill("0");
+  await expectReady(page);
+  await expect(page.getByRole("listitem")).toHaveText([warningTexts.logoNotRaised]);
+
+  await field(page, "raiseMm").fill("0.1");
+  await expectReady(page, defaultPlate, "150 × 75 × 0.1");
+  await expect(page.getByRole("listitem")).toHaveCount(0);
+});
+
 test("壊れた SVG は理由と場所を示し、同じ名前の直した SVG を選ぶと戻る", async ({ page }) => {
   await page.goto("/");
   await chooseLogo(page, "ring.svg", goodSvg);
@@ -131,6 +145,19 @@ test("埋め込んだ PNG を模様にした図形は、黒い所だけでロゴ
   await expect(page.getByRole("listitem")).toHaveCount(0);
 });
 
+const utf16Svg = Buffer.from(`\uFEFF<?xml version="1.0" encoding="UTF-16"?>${goodSvg}`, "utf16le");
+
+for (const { name, svg } of [
+  { name: "LE", svg: utf16Svg },
+  { name: "BE", svg: Buffer.from(utf16Svg).swap16() },
+]) {
+  test(`UTF-16（${name}）で書き出した SVG でもロゴを作る`, async ({ page }) => {
+    await page.goto("/");
+    await chooseLogo(page, "utf16.svg", svg);
+    await expectReady(page, defaultPlate, logoSize);
+  });
+}
+
 // 上限は packages/core/adapter/svg の 10 MiB。上限ちょうどはコアも受け付ける
 const maxBytes = 10 * 1024 * 1024;
 
@@ -150,6 +177,37 @@ for (const { name, size, error } of [
     await expect(page.getByRole("alert")).toContainText(error);
     await expect(logoStatus(page)).toHaveText(noLogo);
     await expect(page.getByText(staleNote)).toHaveCount(0);
+  });
+}
+
+// 640 px 以下は縦に並べる
+for (const { width, height } of [
+  { width: 320, height: 568 },
+  { width: 375, height: 667 },
+  { width: 640, height: 400 },
+  { width: 641, height: 400 },
+]) {
+  test(`幅 ${width} px で、横にはみ出さない`, async ({ page }) => {
+    const overflow = () =>
+      page.evaluate(() => {
+        const { scrollWidth, clientWidth } = document.documentElement;
+        return scrollWidth - clientWidth;
+      });
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await expectReady(page);
+    expect(await overflow()).toBe(0);
+
+    // 切れ目のない長い名前と、警告
+    const name = `${"a".repeat(100)}.svg`;
+    await chooseLogo(page, name, wrap(`${shape}<text>a</text><style/>`));
+    await expectReady(page, defaultPlate, logoSize);
+    await expect(page.getByRole("listitem")).toHaveCount(2);
+    expect(await overflow()).toBe(0);
+
+    await chooseLogo(page, name, goodSvg.replace("</svg>", ""));
+    await expect(page.getByRole("alert")).toBeVisible();
+    expect(await overflow()).toBe(0);
   });
 }
 

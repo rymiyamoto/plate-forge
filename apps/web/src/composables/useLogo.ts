@@ -1,6 +1,8 @@
 import { ref, shallowRef } from "vue";
 import type { Ref, ShallowRef } from "vue";
 
+import { svgToUtf8 } from "./svgEncoding";
+
 // packages/core/adapter/svg の maxBytes と合わせる
 export const maxSvgBytes = 10 * 1024 * 1024;
 
@@ -18,13 +20,13 @@ export interface Logo {
   clear: () => void;
 }
 
-function sizeError(file: File): string | undefined {
+function sizeError(name: string, size: number): string | undefined {
   // コアは空のバイト列を「ロゴなし」として扱うので、選んだのに何も出ないままになる
-  if (file.size === 0) {
-    return `${file.name} は空のファイルです。書き出し直してから選んでください`;
+  if (size === 0) {
+    return `${name} は空のファイルです。書き出し直してから選んでください`;
   }
-  if (file.size > maxSvgBytes) {
-    return `${file.name} は大きすぎます（上限は ${maxSvgBytes / 1024 / 1024} MiB）。埋め込んだ画像や編集用のデータを除いて書き出してください`;
+  if (size > maxSvgBytes) {
+    return `${name} は大きすぎます（上限は ${maxSvgBytes / 1024 / 1024} MiB）。埋め込んだ画像や編集用のデータを除いて書き出してください`;
   }
   return undefined;
 }
@@ -44,18 +46,30 @@ export function useLogo(): Logo {
     return () => action === lastAction;
   }
 
+  function use(name: string, bytes: Uint8Array | undefined) {
+    if (!bytes) {
+      error.value = `${name} の文字（UTF-16）を読めません。ファイルが壊れているか、途中で切れています。書き出し直してから選んでください`;
+      return;
+    }
+    // UTF-8 に直すと、BOM だけなら空になり、日本語が多ければ大きくなる
+    error.value = sizeError(name, bytes.byteLength);
+    if (!error.value) {
+      logo.value = { name, bytes };
+    }
+  }
+
   async function select(file: File) {
     const isLatest = begin();
-    error.value = sizeError(file);
+    error.value = sizeError(file.name, file.size);
     if (error.value) {
       return;
     }
     reading.value = file.name;
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      const raw = new Uint8Array(await file.arrayBuffer());
       if (isLatest()) {
-        logo.value = { name: file.name, bytes };
         reading.value = undefined;
+        use(file.name, svgToUtf8(raw));
       }
     } catch (error_) {
       if (isLatest()) {

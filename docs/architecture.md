@@ -70,6 +70,7 @@ model/           寸法と部品の型、寸法の既定値。どの層からも
 - `vue` を使うのは画面と `composables`、`three` を使うのは `preview` だけにする
 - `worker/` はクラシックな Worker なので import 文を書けない。型は `import()` で `core/protocol.ts` と `model/plate.ts` から読む（この向きは lint で見ていない）
 - SVG の選択は画面に置き、ファイルの読み込みは `composables/useLogo.ts`、形式の変換はコアでする。10 MiB を超えるファイルと空のファイルは読む前に断る
+- コアは ASCII を 1 バイトずつ読むので、UTF-16 の SVG だけは画面で UTF-8 に直してから渡す（`composables/svgEncoding.ts`）。見分けるのは先頭の BOM か、BOM がなければ先頭の `<` と 0 の並び（前に空白や改行があると見分けない）。直すと大きさが変わるので、10 MiB と空の検査は直した後にもう一度する
 - コアに渡す入力は寸法の JSON と SVG のバイト列の組（`CoreInput`）。同じ入力かは、寸法は文字列で、SVG は配列の参照で見分ける（ファイルを選ぶたびに新しい配列になり、中身は比べない）。寸法だけの変更や再試行でも送り直すので、SVG は Worker に転送せず、写しを渡す
 - TinyGo の GC は大きい確保を回収し損ねることがあり、WASM のメモリは縮まない。要求を終えるたびに Worker がメモリの大きさを知らせ、`core/coreClient.ts` の上限を超えていたら Worker ごと作り直す。落ちたときの作り直しと違い、結果は残し、画面には知らせない（起動に失敗したときは、ほかの起動の失敗と同じく知らせて再試行を待つ）
 - コアの警告と SVG のエラーを日本語の文にするのは画面（`components/warningMessages.ts`・`coreErrorMessage.ts`）

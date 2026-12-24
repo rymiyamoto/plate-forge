@@ -257,6 +257,35 @@ describe("ロゴ", () => {
   });
 });
 
+describe("盛り上げが 0 mm の警告", () => {
+  const text =
+    "盛り上げが 0 mm なので、ロゴは出ません。ロゴを出すには、盛り上げを 0.1 mm 以上にしてください";
+  const bed = "プレートが A1 mini のベッド（180 mm）より大きいです";
+
+  it.each([
+    { name: "0 なら、コアの警告の後ろに出す", raise: "0", want: [bed, text] },
+    { name: "0 のすぐ上なら出さない", raise: "0.01", want: [bed] },
+    { name: "下限なら出さない", raise: "0.1", want: [bed] },
+    { name: "0 のすぐ下なら出さない", raise: "-0.01", want: [bed] },
+    { name: "空欄なら出さない", raise: "", want: [bed] },
+    { name: "0 でもロゴがなければ出さない", raise: "0", logo: false, want: [bed] },
+    { name: "0 でも前の入力の結果なら出さない", raise: "0", stale: true, want: [] },
+    {
+      name: "0 でもまだ結果がなければ出さない",
+      raise: "0",
+      extra: { result: ref<GenerateResult>() },
+      want: [],
+    },
+  ])("$name", async ({ raise, logo = true, stale = false, extra = {}, want }) => {
+    const wrapper = await setup(stale, extra);
+    if (logo) {
+      await choose(wrapper, svgFile("<svg/>"));
+    }
+    await wrapper.get("input[name=raiseMm]").setValue(raise);
+    expect(wrapper.findAll(".warnings li").map((li) => li.text())).toStrictEqual(want);
+  });
+});
+
 test("配信しているソフトウェアの著作権表示へのリンクを、別のタブで開く", async () => {
   const wrapper = await setup(false);
   const link = wrapper.get("a");
