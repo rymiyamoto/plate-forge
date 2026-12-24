@@ -3,9 +3,10 @@ import { computed, useId } from "vue";
 
 import type { ExportFormat } from "../model/plate";
 
-const { ready, hasLogo, hasTab, exporting, error } = defineProps<{
+const { ready, raised, hasTab, exporting, error } = defineProps<{
   ready: boolean;
-  hasLogo: boolean;
+  // ロゴか文字があり、2 色になる
+  raised: boolean;
   hasTab: boolean;
   exporting: string | undefined;
   error: string | undefined;
@@ -20,7 +21,7 @@ const formats = computed<{ format: ExportFormat; label: string; describedBy?: st
   {
     format: "3mf",
     label: "3MF をダウンロード（AMS 向け）",
-    describedBy: hasLogo ? towerId : undefined,
+    describedBy: raised ? towerId : undefined,
   },
   ...(hasTab
     ? [{ format: "stand" as const, label: "台座の STL をダウンロード", describedBy: standId }]
@@ -47,7 +48,7 @@ function onClick(format: ExportFormat) {
     >
       {{ f.label }}
     </button>
-    <p v-if="hasLogo" :id="towerId" class="tower">
+    <p v-if="raised" :id="towerId" class="tower">
       3MF を開いて「プライムタワーが近すぎる」と出たら、A キー（自動レイアウト）で離してください。離れないときは、プレートを小さくしてください。
     </p>
     <p v-if="hasTab" :id="standId" class="stand">

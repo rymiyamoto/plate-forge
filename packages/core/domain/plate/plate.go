@@ -11,4 +11,5 @@ type Part struct {
 const (
 	PartBase = "base"
 	PartLogo = "logo"
+	PartText = "text"
 )

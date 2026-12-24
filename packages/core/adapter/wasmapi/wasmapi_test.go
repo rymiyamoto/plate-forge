@@ -188,7 +188,7 @@ func TestGenerate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			res, err := wasmapi.Generate(tt.params, []byte(tt.logo))
+			res, err := new(wasmapi.Core).Generate(tt.params, []byte(tt.logo))
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
 					t.Errorf("Generate() error = %v, want %q", err, tt.wantErr)
@@ -237,7 +237,7 @@ func TestExport(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := wasmapi.Export(tt.format, tt.params, []byte(tt.logo))
+			got, err := new(wasmapi.Core).Export(tt.format, tt.params, []byte(tt.logo))
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr || got != nil {
 					t.Errorf("Export() = %d bytes, %v, want %q", len(got), err, tt.wantErr)
@@ -247,7 +247,7 @@ func TestExport(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Export() error = %v, want nil", err)
 			}
-			res, err := wasmapi.Generate(tt.params, []byte(tt.logo))
+			res, err := new(wasmapi.Core).Generate(tt.params, []byte(tt.logo))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -283,7 +283,7 @@ func TestExportStand(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := wasmapi.Export("stand", tt.params, []byte(tt.logo))
+			got, err := new(wasmapi.Core).Export("stand", tt.params, []byte(tt.logo))
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr || got != nil {
 					t.Errorf("Export() = %d bytes, %v, want %q", len(got), err, tt.wantErr)
@@ -388,7 +388,7 @@ func TestGenerateSharedCurve(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			res, err := wasmapi.Generate(size, []byte(`<svg viewBox="0 0 100 100">`+tt.svg+`</svg>`))
+			res, err := new(wasmapi.Core).Generate(size, []byte(`<svg viewBox="0 0 100 100">`+tt.svg+`</svg>`))
 			if err != nil {
 				t.Fatal(err)
 			}

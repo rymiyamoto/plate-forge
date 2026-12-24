@@ -33,7 +33,7 @@ func TestPlateBase(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := tt.p
-			res, err := generate.Plate(p, nil)
+			res, err := generate.Plate(p, nil, nil)
 			if err != nil {
 				t.Fatalf("Plate(%+v) error = %v, want nil", p, err)
 			}
@@ -67,7 +67,7 @@ func TestPlateWarnings(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
 			p.WidthMM = tt.width
-			res, err := generate.Plate(p, nil)
+			res, err := generate.Plate(p, nil, nil)
 			if err != nil {
 				t.Fatalf("Plate(%+v) error = %v, want nil", p, err)
 			}
@@ -106,7 +106,7 @@ func TestPlateInvalid(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
 			tt.mod(&p)
-			res, err := generate.Plate(p, nil)
+			res, err := generate.Plate(p, nil, nil)
 			if want := "invalid params: " + tt.want; err == nil || err.Error() != want {
 				t.Fatalf("Plate(%+v) error = %v, want %q", p, err, want)
 			}
@@ -202,7 +202,7 @@ func TestPlateLogo(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			res, err := generate.Plate(tt.p, &tt.logo)
+			res, err := generate.Plate(tt.p, &tt.logo, nil)
 			if err != nil {
 				t.Fatalf("Plate() error = %v, want nil", err)
 			}
@@ -249,7 +249,7 @@ func TestPlateWithoutLogoPart(t *testing.T) {
 			p := params.Default()
 			// 寸法の警告は、ロゴを部品にできないときも残す。色を替えないので、層の高さの警告は出さない
 			p.WidthMM, p.RaiseMM, p.LayerMM = 200, tt.raise, 0.7
-			res, err := generate.Plate(p, &tt.logo)
+			res, err := generate.Plate(p, &tt.logo, nil)
 			if err != nil {
 				t.Fatalf("Plate() error = %v, want nil", err)
 			}
@@ -294,7 +294,7 @@ func TestPlateColorChange(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
 			p.WidthMM, p.LayerMM = tt.width, tt.layer
-			res, err := generate.Plate(p, &generate.Logo{Fills: []outline.Fill{rect(0, 0, 1, 1)}})
+			res, err := generate.Plate(p, &generate.Logo{Fills: []outline.Fill{rect(0, 0, 1, 1)}}, nil)
 			if err != nil {
 				t.Fatalf("Plate() error = %v, want nil", err)
 			}
@@ -311,7 +311,7 @@ func TestPlateColorChange(t *testing.T) {
 func TestPlateInvalidLogo(t *testing.T) {
 	t.Parallel()
 	logo := generate.Logo{Fills: []outline.Fill{rect(0, 0, 1, math.Inf(1))}}
-	res, err := generate.Plate(params.Default(), &logo)
+	res, err := generate.Plate(params.Default(), &logo, nil)
 	if want := "place logo: outline has a coordinate that is not finite"; err == nil || err.Error() != want {
 		t.Errorf("Plate() error = %v, want %q", err, want)
 	}

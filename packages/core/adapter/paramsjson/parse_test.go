@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/paramsjson"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
@@ -68,9 +69,13 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name: "all keys",
-			in:   `{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0,"layerMm":4,"firstLayerMm":5,"tab":true}`,
-			want: params.Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0, LayerMM: 4, FirstLayerMM: 5, Tab: true},
+			in: `{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0,"layerMm":4,"firstLayerMm":5,"tab":true,` +
+				`"text":"a","textMm":6}`,
+			want: params.Params{
+				WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0, LayerMM: 4, FirstLayerMM: 5, Tab: true, Text: "a", TextMM: 6,
+			},
 		},
+		{name: "text size", in: `{"textMm":6.5}`, want: with(func(p *params.Params) { p.TextMM = 6.5 })},
 		{name: "tab", in: `{"tab":true}`, want: with(func(p *params.Params) { p.Tab = true })},
 		{name: "no tab", in: `{"tab":false}`, want: def},
 		{
@@ -303,6 +308,104 @@ func TestParseErrorMessages(t *testing.T) {
 	}
 }
 
+func TestParseText(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		in   string
+		want string
+		err  string
+	}{
+		{name: "empty", in: `""`},
+		{name: "letters", in: `"Ab 1"`, want: "Ab 1"},
+		{name: "characters that need no escape", in: "\" !#[]~\x7f/\"", want: " !#[]~\x7f/"},
+		{name: "two, three and four bytes", in: "\"\u00e9\u3042\U00020bb7\"", want: "\u00e9\u3042\U00020bb7"},
+		{name: "every short escape", in: `"\"\\\/\b\f\n\r\t"`, want: "\"\\/\b\f\n\r\t"},
+		{name: "between letters", in: `"a\nb\\nc"`, want: "a\nb\\nc"},
+		{name: "smallest code point", in: `"\u0000"`, want: "\x00"},
+		{name: "letter by its code point", in: `"\u0041b"`, want: "Ab"},
+		{name: "lower and upper case hex", in: `"\u3aBc\u3AbC"`, want: "\u3abc\u3abc"},
+		{name: "just below the surrogates", in: `"\ud7ff"`, want: "\ud7ff"},
+		{name: "just above the surrogates", in: `"\ue000"`, want: "\ue000"},
+		{name: "largest without a pair", in: `"\uffff"`, want: "\uffff"},
+		{name: "replacement character", in: `"\ufffd"`, want: "\ufffd"},
+		{name: "smallest pair", in: `"\ud800\udc00"`, want: "\U00010000"},
+		{name: "pair in the middle", in: `"a\ud842\udfb7b"`, want: "a\U00020bb7b"},
+		{name: "largest pair", in: `"\udbff\udfff"`, want: "\U0010ffff"},
+		{
+			name: "200 pairs", in: `"` + strings.Repeat(`\ud83d\ude00`, 200) + `"`,
+			want: strings.Repeat("\U0001f600", 200),
+		},
+		{name: "null", in: `null`, err: "text must be a string, got null"},
+		{name: "number", in: `1`, err: "text must be a string"},
+		{name: "nothing", in: ``, err: "text must be a string"},
+		{name: "two strings", in: `"a""b"`, err: "text must be a string"},
+		{name: "letter after the string", in: `"a"b`, err: "text must be a string"},
+		{name: "unterminated", in: `"a`, err: "invalid JSON at offset 11: unterminated string"},
+		{name: "unterminated after an escape", in: `"\n`, err: "invalid JSON at offset 12: unterminated string"},
+		{name: "ends in an escape", in: `"\`, err: "invalid JSON at offset 11: invalid escape in string"},
+		{name: "ends in a code point", in: `"\u004`, err: "invalid JSON at offset 12: invalid escape in string"},
+		{name: "unknown escape", in: `"\x41"`, err: "invalid JSON at offset 11: invalid escape in string"},
+		{name: "upper case escape", in: `"\N"`, err: "invalid JSON at offset 11: invalid escape in string"},
+		{name: "escaped single quote", in: `"\'"`, err: "invalid JSON at offset 11: invalid escape in string"},
+		{name: "three digits", in: `"\u004"`, err: "invalid JSON at offset 12: invalid escape in string"},
+		{name: "digit that is not hex", in: `"\u004g"`, err: "invalid JSON at offset 12: invalid escape in string"},
+		{name: "sign in a code point", in: `"\u+041"`, err: "invalid JSON at offset 12: invalid escape in string"},
+		{name: "underscore in a code point", in: `"\u0_41"`, err: "invalid JSON at offset 12: invalid escape in string"},
+		{name: "high surrogate alone", in: `"\ud800"`, err: "invalid JSON at offset 16: unpaired surrogate in string"},
+		{name: "last high surrogate alone", in: `"\udbffa"`, err: "invalid JSON at offset 16: unpaired surrogate in string"},
+		{name: "low surrogate alone", in: `"\udc00"`, err: "invalid JSON at offset 16: unpaired surrogate in string"},
+		{
+			name: "high surrogate before a newline", in: `"\ud800\n"`,
+			err: "invalid JSON at offset 17: unpaired surrogate in string",
+		},
+		{
+			name: "high surrogate before a letter", in: `"\ud800\u0041"`,
+			err: "invalid JSON at offset 22: unpaired surrogate in string",
+		},
+		{
+			name: "high surrogate before a broken escape", in: `"\ud800\udc0"`,
+			err: "invalid JSON at offset 18: unpaired surrogate in string",
+		},
+		{
+			name: "surrogates in the wrong order", in: `"\udc00\ud800"`,
+			err: "invalid JSON at offset 22: unpaired surrogate in string",
+		},
+		{name: "newline", in: "\"a\nb\"", err: "invalid JSON at offset 11: control character in string"},
+		{name: "unit separator", in: "\"\x1f\"", err: "invalid JSON at offset 10: control character in string"},
+		{name: "invalid UTF-8", in: "\"\xff\"", err: "invalid JSON at offset 11: invalid UTF-8 in string"},
+		{name: "cut UTF-8", in: "\"\xe3\x81\"", err: "invalid JSON at offset 12: invalid UTF-8 in string"},
+		{name: "surrogate in UTF-8", in: "\"\xed\xa0\x80\"", err: "invalid JSON at offset 13: invalid UTF-8 in string"},
+		{
+			name: "UTF-8 cut by an escape", in: "\"\xe3\\n\x81\x82\"",
+			err: "invalid JSON at offset 11: invalid UTF-8 in string",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			in := `{"text": ` + tt.in + ` }`
+			// 途中で切れた文字列では、後ろの } まで文字に入ってしまう
+			if strings.HasPrefix(tt.name, "unterminated") || strings.HasPrefix(tt.name, "ends in") {
+				in = `{"text": ` + tt.in
+			}
+			got, err := paramsjson.Parse([]byte(in))
+			if tt.err != "" {
+				if err == nil || err.Error() != tt.err {
+					t.Errorf("Parse(%q) error = %v, want %q", in, err, tt.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Parse(%q) error = %v, want nil", in, err)
+			}
+			if got.Text != tt.want {
+				t.Errorf("Parse(%q) text = %q, want %q", in, got.Text, tt.want)
+			}
+		})
+	}
+}
+
 func FuzzParse(f *testing.F) {
 	for _, s := range []string{
 		`{}`,
@@ -318,6 +421,11 @@ func FuzzParse(f *testing.F) {
 		`{"tab": false }`,
 		`{"tab":null}`,
 		`{"tab":1}`,
+		`{"text":"a\nb \"\\\/\b\f\r\t","textMm":12.5}`,
+		`{"text":"\u3042\ud842\udfb7"}`,
+		`{"text":"\ud800"}`,
+		`{"text":null}`,
+		"{\"text\":\"\u3042\xff\"}",
 		`{"x":1}`,
 		`{"widthMm":120,"x":1}`,
 		`{"widthMm":120,"WidthMm":1}`,
@@ -346,14 +454,15 @@ func FuzzParse(f *testing.F) {
 }
 
 // 受理したものは encoding/json でも同じ値で受理される。
-// 逆向きは、エスケープしたキーを受け付けない分だけ狭いので、\ を含まない入力に限って比べる
+// 逆向きは、エスケープしたキー・対になっていないサロゲート・不正な UTF-8 を受け付けない分だけ狭いので、
+// \ を含まない正しい UTF-8 に限って比べる
 func checkAgainstEncodingJSON(t *testing.T, data []byte, p params.Params, err error) {
 	t.Helper()
 	want, wantErr := parseWithEncodingJSON(data)
 	if err == nil && (wantErr != nil || !sameBits(p, want)) {
 		t.Fatalf("Parse(%q) = %+v, encoding/json: %+v, %v", data, p, want, wantErr)
 	}
-	if err != nil && wantErr == nil && !bytes.Contains(data, []byte(`\`)) {
+	if err != nil && wantErr == nil && !bytes.Contains(data, []byte(`\`)) && utf8.Valid(data) {
 		t.Fatalf("Parse(%q): %v, encoding/json accepted %+v", data, err, want)
 	}
 }
@@ -362,7 +471,7 @@ func checkRoundTrip(t *testing.T, p params.Params) {
 	t.Helper()
 	b, err := json.Marshal(map[string]any{
 		"widthMm": p.WidthMM, "heightMm": p.HeightMM, "baseMm": p.BaseMM, "raiseMm": p.RaiseMM,
-		"layerMm": p.LayerMM, "firstLayerMm": p.FirstLayerMM, "tab": p.Tab,
+		"layerMm": p.LayerMM, "firstLayerMm": p.FirstLayerMM, "tab": p.Tab, "text": p.Text, "textMm": p.TextMM,
 	})
 	if err != nil {
 		t.Fatalf("marshal %+v: %v", p, err)
@@ -402,7 +511,8 @@ func acceptable(p params.Params) bool {
 }
 
 func sameBits(a, b params.Params) bool {
-	return a.Tab == b.Tab && math.Float64bits(a.WidthMM) == math.Float64bits(b.WidthMM) &&
+	return a.Tab == b.Tab && a.Text == b.Text && math.Float64bits(a.TextMM) == math.Float64bits(b.TextMM) &&
+		math.Float64bits(a.WidthMM) == math.Float64bits(b.WidthMM) &&
 		math.Float64bits(a.HeightMM) == math.Float64bits(b.HeightMM) &&
 		math.Float64bits(a.BaseMM) == math.Float64bits(b.BaseMM) &&
 		math.Float64bits(a.RaiseMM) == math.Float64bits(b.RaiseMM) &&
@@ -416,7 +526,8 @@ func parseWithEncodingJSON(data []byte) (params.Params, error) {
 	}
 	p := params.Default()
 	fields := map[string]any{
-		"tab": &p.Tab,
+		"tab":  &p.Tab,
+		"text": &p.Text,
 
 		"widthMm":  &p.WidthMM,
 		"heightMm": &p.HeightMM,
@@ -425,6 +536,8 @@ func parseWithEncodingJSON(data []byte) (params.Params, error) {
 
 		"layerMm":      &p.LayerMM,
 		"firstLayerMm": &p.FirstLayerMM,
+
+		"textMm": &p.TextMM,
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	tok, err := dec.Token()

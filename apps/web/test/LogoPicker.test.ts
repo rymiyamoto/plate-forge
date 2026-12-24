@@ -17,7 +17,7 @@ function setup({ name, reading, error }: Props = {}) {
 
 describe("表示", () => {
   it.each([
-    { props: {}, status: "選んでいません（土台だけ）", clear: false },
+    { props: {}, status: "選んでいません", clear: false },
     { props: { name: "a.svg" }, status: "a.svg", clear: true },
     { props: { reading: "b.svg" }, status: "b.svg を読み込んでいます…", clear: true },
     {

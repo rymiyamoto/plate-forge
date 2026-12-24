@@ -5,7 +5,7 @@
 - 版を上げるときは mise.toml（Node は `.node-version`）を直し、`mise lock` で mise.lock を作り直してから `mise install` する。ほかに直すもの:
   - TinyGo: docs/tech-selection.md の「実装時の注意」の版、docs/setup.md の「必要なもの」とその下の行の版、ほかに版を書いたコメント（`git grep -n 'TinyGo 0\.'` で探す。packages/core/cmd/wasm/main.go の recover のように、版で挙動が変わり得るものは確かめ直す）。mise.lock の TinyGo の checksum は、TinyGo が checksum を公開していないので mise のサービス（`checksum_source = "mise-versions"`）から来る。`gh api repos/tinygo-org/tinygo/releases/tags/v<版> --jq '.assets[] | "\(.name) \(.digest)"'` で GitHub のリリースの digest を出し、mise.lock の 4 つの checksum と手で照らす
   - golangci-lint: docs/setup.md の「必要なもの」と docs/development.md の `make lint` の行の版。系列が変わるなら Makefile の `GOLANGCI_LINT_MINOR` と `.golangci.yml`
-  - Go: mise.toml の `go` は 1.27 のように系列で書く。パッチの版は手元が mise.lock、CI（TinyGo の job）はその時点の最新の 1.27.x。ほかの job は packages/core/go.mod の版で動かす（tools/go.mod の go 行も同じ版にする）
+  - Go: mise.toml の `go` は 1.27 のように系列で書く。パッチの版は手元が mise.lock、CI（TinyGo の job）はその時点の最新の 1.27.x。ほかの job の setup-go は tools/go.mod の go 行を読む。`1.26` のように系列で書き、その系列の新しいパッチを入れさせる（`1.26.0` と書くと 1.26.0 に固定される）。packages/core/go.mod の go 行は、golang.org/x/image の go 行に合わせて `1.26.0` と書く（`1.26` はそれより古いとみなされる）。CI の版は決めないが、系列は手で tools/go.mod とそろえる
   - Node.js: パッチの版は手元が mise.lock、CI はその時点の最新
   - lefthook: lefthook.yml の `min_version`（ずれると `Verify mise pins` が落とす）と docs/setup.md の「必要なもの」の版。CI では入れないが、`Verify mise pins` が mise.toml のすべての道具を tool-pin.sh に通すので、tool-pin.sh の case は要る
 - CI でも mise の版で入れる道具を足すときは、tool-pin.sh の case に backend と URL の形を足し、tools/internal/toolpin のテストの `tools()` にも足す

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/internal/curve"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
@@ -29,10 +30,8 @@ const (
 const (
 	// Illustrator は編集用のデータを、ほかの道具は写真を base64 で埋め込み、数 MiB になることがある
 	maxBytes = 10 << 20
-	// ふつうのロゴは数百〜数千点。数バイトで 1 点を書けるので、バイト数だけでは後段の量を抑えられない。
-	// 合成と押し出しまで通すと、TinyGo の WASM のメモリは 6 万点で最大 512 MiB、20 万点では 1〜2 GiB になり、
-	// モバイルで落ちうる。時間も 6 万点なら、測った形のほとんどが画面側の期限 10 秒に収まる
-	maxPoints = 60_000
+	// ふつうのロゴは数百〜数千点。数バイトで 1 点を書けるので、バイト数だけでは後段の量を抑えられない
+	maxPoints = curve.MaxPoints
 	// ユーザー単位。二乗や行列の積があふれず、float64 の丸めも 1e-6 より小さく済む大きさ
 	maxCoord = 1e9
 )

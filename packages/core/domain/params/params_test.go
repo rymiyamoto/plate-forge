@@ -266,7 +266,9 @@ func TestValidateErrorMessages(t *testing.T) {
 // 画面の初期値と警告の文言の対応がこの値に依存するので固定する
 func TestContractValues(t *testing.T) {
 	t.Parallel()
-	want := params.Params{WidthMM: 100, HeightMM: 100, BaseMM: 2.6, RaiseMM: 1.6, LayerMM: 0.2, FirstLayerMM: 0.2}
+	want := params.Params{
+		WidthMM: 100, HeightMM: 100, BaseMM: 2.6, RaiseMM: 1.6, LayerMM: 0.2, FirstLayerMM: 0.2, TextMM: 10,
+	}
 	if got := params.Default(); got != want {
 		t.Errorf("Default() = %+v, want %+v", got, want)
 	}

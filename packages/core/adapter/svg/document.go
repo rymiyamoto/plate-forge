@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/internal/curve"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
@@ -591,7 +592,7 @@ func (s shape) fill(limits precision, points *budget) (outline.Fill, error) {
 
 func (s shape) curved() bool {
 	return slices.ContainsFunc(slices.Concat(s.subpaths, s.mask), func(sub subpath) bool {
-		return slices.ContainsFunc(sub.segs, func(seg segment) bool { return seg.curve })
+		return slices.ContainsFunc(sub.segs, func(seg curve.Segment) bool { return seg.Curve })
 	})
 }
 

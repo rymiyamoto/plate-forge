@@ -4,8 +4,11 @@ export interface CoreInput {
   paramsJSON: string;
   // SVG か PNG
   logo?: Uint8Array;
+  // paramsJSON に文字があるときに使う TTF か OTF
+  font?: Uint8Array;
 }
 
+// font は、いまの Worker のコアにまだ渡していないときだけ付ける
 export type WorkerRequest = CoreInput & { id: number } & (
     | { kind: "generate" }
     | { kind: "export"; format: ExportFormat }
@@ -18,6 +21,8 @@ export type WorkerResponse =
   | { kind: "init-error"; message: string }
   // Worker の中のタイマーは同期の WASM 呼び出しの間は発火しないので、メインスレッドはこれを受けてからタイマーを張る
   | { kind: "started"; id: number }
+  // コアが要求のフォントを受け取った。次に別のフォントを渡すまで使い続ける
+  | { kind: "font-set"; id: number }
   // memoryBytes は要求を終えたあとの WASM のメモリの大きさ
   | { kind: "result"; id: number; result: GenerateResult; memoryBytes: number }
   | { kind: "exported"; id: number; data: Uint8Array<ArrayBuffer>; memoryBytes: number }

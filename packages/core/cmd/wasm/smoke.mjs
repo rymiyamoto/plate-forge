@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { crc32 } from "node:zlib";
 
 import { dataURI, pngOf } from "./png.mjs";
+import { ttfOf } from "./ttf.mjs";
 
 const [execJs, wasmPath] = process.argv.slice(2);
 if (!execJs || !wasmPath) {
@@ -289,6 +290,99 @@ for (const { name, args, warnings, parts } of tabCases) {
   });
 }
 
+// 「□」は 1 em の正方形、「回」はそれに穴をあけたもの、「o」は曲線の輪
+const ring = (lo, hi, off) => [[lo, lo, off], [lo, hi, off], [hi, hi, off], [hi, lo, off]];
+const font = ttfOf([
+  { char: "o", advance: 1000, contours: [ring(0, 1000, true)] },
+  { char: "□", advance: 1000, contours: [ring(0, 1000)] },
+  { char: "回", advance: 1000, contours: [ring(0, 1000), ring(250, 750).reverse()] },
+]);
+check("フォントなしの文字はエラー", () => expectError(pf.generate('{"text":"□"}'), /^generate: invalid font: no font is set$/));
+check("フォントなしの書き出しもエラー", () =>
+  expectError(pf.export("stl", '{"text":"□"}'), /^generate: invalid font: no font is set$/));
+check("setFont", () => assert.deepEqual(pf.setFont(font), {}));
+const setFontErrorCases = [
+  { name: "引数なし", args: [], pattern: /^generate: font \(Uint8Array\) is required$/ },
+  { name: "null", args: [null], pattern: /^generate: font must be a Uint8Array$/ },
+  { name: "空", args: [new Uint8Array(0)], pattern: /^generate: invalid font: / },
+  { name: "SVG", args: [svgOf(square)], pattern: /^generate: invalid font: / },
+  { name: "途中で切れたフォント", args: [font.slice(0, -40)], pattern: /^generate: invalid font: / },
+];
+for (const { name, args, pattern } of setFontErrorCases) {
+  check(`setFont のエラー: ${name}`, () => expectError(pf.setFont(...args), pattern));
+}
+
+// 以下は、上のエラーのあとも前のフォントが残っていることの確かめを兼ねる
+const flatBase = { name: "base", filament: 1, min: [-50, -50, 0], max: [50, 50, 2.6], volume: 100 * 100 * 2.6 };
+const textCases = [
+  {
+    name: "文字だけ",
+    args: [JSON.stringify({ text: "□□" })],
+    warnings: [],
+    parts: [flatBase, { name: "text", min: [-10, -5, 2.6], max: [10, 5, 4.2], volume: 20 * 10 * 1.6 }],
+  },
+  {
+    // 80×80 mm の中に、65 mm の正方形・5 mm の間・10 mm の文字が並ぶ
+    name: "ロゴと文字",
+    args: [JSON.stringify({ text: "回", textMm: 10 }), svgOf(square)],
+    warnings: [],
+    parts: [
+      flatBase,
+      { name: "logo", min: [-32.5, -25, 2.6], max: [32.5, 40, 4.2], volume: 65 * 65 * 1.6 },
+      { name: "text", min: [-5, -40, 2.6], max: [5, -30, 4.2], volume: (10 * 10 - 5 * 5) * 1.6 },
+    ],
+  },
+  {
+    // 2 行目は字下げの分だけ右へずれる。円に近い輪の広さは、囲む四角の 5/6 で、
+    // 折れ線にすると、全体の体積が 0.15% ほど減る
+    name: "曲線のある 2 行",
+    args: [JSON.stringify({ text: "o\r\n\t□", textMm: 20 })],
+    warnings: [],
+    parts: [
+      flatBase,
+      { name: "text", min: [-12.5, -22.5, 2.6], max: [12.5, 22.5, 4.2], volume: (5 / 6 + 1) * 20 * 20 * 1.6, tolerance: 0.002 },
+    ],
+  },
+  {
+    name: "縮めて小さくなり、読めない文字もある",
+    args: [JSON.stringify({ text: `${"回".repeat(20)}\u{1f600}` })],
+    warnings: ["text_shrunk", "text_too_small", "text_missing_glyphs"],
+    parts: [flatBase, { name: "text", min: [-40, -2, 2.6], max: [40, 2, 4.2], volume: 20 * (4 * 4 - 2 * 2) * 1.6 }],
+  },
+  {
+    name: "文字とタブ",
+    args: [JSON.stringify({ text: "□□", tab: true })],
+    warnings: [],
+    parts: [tabbedBase, { name: "text", min: [-10, -5, 2.6], max: [10, 5, 4.2], volume: 20 * 10 * 1.6 }],
+  },
+  {
+    name: "ロゴと文字とタブ",
+    args: [JSON.stringify({ text: "回", textMm: 10, tab: true }), svgOf(square)],
+    warnings: [],
+    parts: [
+      tabbedBase,
+      { name: "logo", min: [-32.5, -25, 2.6], max: [32.5, 40, 4.2], volume: 65 * 65 * 1.6 },
+      { name: "text", min: [-5, -40, 2.6], max: [5, -30, 4.2], volume: (10 * 10 - 5 * 5) * 1.6 },
+    ],
+  },
+  { name: "字形のない文字だけ", args: ['{"text":"x"}'], warnings: ["text_missing_glyphs"], parts: [flatBase] },
+  { name: "空白だけ", args: ['{"text":" \\n"}'], warnings: [], parts: [flatBase] },
+];
+for (const { name, args, warnings, parts } of textCases) {
+  check(`文字: ${name}`, () => {
+    const r = pf.generate(...args);
+    assert.equal(r.error, undefined, `error: ${r.error}`);
+    assert.deepEqual(Array.from(r.warnings), warnings);
+    assert.deepEqual(
+      r.parts.map((p) => [p.name, p.filament]),
+      parts.map((p) => [p.name, p.filament ?? 2]),
+    );
+    parts.forEach((want, i) => expectSolid(r.parts[i].positions, want));
+    const gcode = "{if layer_z > 2.7 and layer_z < 2.9}M400 U1{endif}";
+    assert.deepEqual(r.colorChange, parts.length > 1 ? { heightMm: 2.8, gcode } : undefined);
+  });
+}
+
 function exported(format, args) {
   const r = pf.export(format, ...args);
   assert.equal(r.error, undefined, `error: ${r.error}`);
@@ -362,6 +456,8 @@ function read3MF(data) {
 const exportCases = [
   { name: "土台だけ", args: ["{}"], extruders: [[1, 1]] },
   { name: "丸い穴が 400 個のロゴ", args: okCases.find((c) => c.name === "丸い穴が 400 個").args, extruders: [[1, 1], [2, 2]] },
+  { name: "文字だけ", args: ['{"text":"回o"}'], extruders: [[1, 1], [2, 2]] },
+  { name: "ロゴと文字", args: ['{"text":"回o"}', svgOf(square)], extruders: [[1, 1], [2, 2], [3, 2]] },
 ];
 for (const { name, args, extruders } of exportCases) {
   check(`書き出し: ${name}`, () => {
@@ -374,12 +470,12 @@ for (const { name, args, extruders } of exportCases) {
   });
 }
 
-check("書き出し: 台座は、寸法とロゴによらず同じ形になる", () => {
+check("書き出し: 台座は、寸法・文字・ロゴによらず同じ形になる", () => {
   const data = exported("stand", ['{"tab":true}']);
   const positions = readSTL(data);
   assert.equal(positions.length, 28 * 9);
   expectSolid(positions, { min: [-50, -20, 0], max: [50, 20, 13.5], volume: 100 * 40 * 13.5 - 81 * 3.4 * 10.5 });
-  assert.deepEqual(exported("stand", ['{"widthMm":60}', svgOf(square)]), data);
+  assert.deepEqual(exported("stand", ['{"widthMm":60,"text":"□"}', svgOf(square)]), data);
 });
 
 check("positions は WASM のメモリのビューではない", () => {
@@ -492,6 +588,9 @@ const errorCases = [
   },
   { name: "タブが真偽でない", args: ['{"tab":1}'], pattern: /^generate: invalid params: tab must be true or false/ },
   { name: "タブが null", args: ['{"tab":null}'], pattern: /^generate: invalid params: tab must be true or false, got null/ },
+  { name: "文字が文字列でない", args: ['{"text":1}'], pattern: /^generate: invalid params: text must be a string/ },
+  { name: "長すぎる文字", args: [JSON.stringify({ text: "□".repeat(201) })], pattern: /^generate: invalid params: text must be at most/ },
+  { name: "文字の大きさが最小のすぐ下", args: ['{"textMm":0.99}'], pattern: /^generate: invalid params: textMm must be between/ },
   { name: "後ろの余計なデータ", args: ["{} {}"], pattern: /unexpected data/ },
   { name: "負の値", args: ['{"heightMm":-1}'], pattern: /^generate: invalid params: heightMm must be between/ },
   { name: "幅が最小のすぐ下", args: ['{"widthMm":0.09999999999999999}'], pattern: /^generate: invalid params: widthMm must be between/ },

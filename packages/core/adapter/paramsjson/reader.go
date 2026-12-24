@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 type reader struct {
@@ -15,6 +18,8 @@ type reader struct {
 func (r *reader) errorf(format string, args ...any) error {
 	return fmt.Errorf("invalid JSON at offset %d: "+format, append([]any{r.pos}, args...)...)
 }
+
+const null = "null"
 
 func isSpace(b byte) bool {
 	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
@@ -124,13 +129,118 @@ func (r *reader) string() (string, error) {
 	}
 }
 
+// 値の文字列。JSON.stringify は対になっていないサロゲートを \ud800 のように書くので、エラーにする
+func (r *reader) text(key string) (string, error) {
+	if r.literal(null) {
+		return "", fmt.Errorf("%s must be a string, got null", key)
+	}
+	notString := fmt.Errorf("%s must be a string", key)
+	if !r.skipByte('"') {
+		return "", notString
+	}
+	v, err := r.quoted()
+	if err != nil {
+		return "", err
+	}
+	if !r.atValueEnd() {
+		return "", notString
+	}
+	return v, nil
+}
+
+// 始まりの引用符の後ろから、対になる引用符までを読み進める
+func (r *reader) quoted() (string, error) {
+	var out []byte
+	for {
+		plain := r.plain()
+		if !utf8.Valid(plain) {
+			return "", r.errorf("invalid UTF-8 in string")
+		}
+		out = append(out, plain...)
+		switch {
+		case r.skipByte('"'):
+			return string(out), nil
+		case r.skipByte('\\'):
+			c, err := r.escaped()
+			if err != nil {
+				return "", err
+			}
+			out = utf8.AppendRune(out, c)
+		case r.pos == len(r.data):
+			return "", r.errorf("unterminated string")
+		default:
+			return "", r.errorf("control character in string")
+		}
+	}
+}
+
+// 引用符・\・制御文字の手前まで読み進める
+func (r *reader) plain() []byte {
+	start := r.pos
+	for r.pos < len(r.data) && r.data[r.pos] >= ' ' && r.data[r.pos] != '"' && r.data[r.pos] != '\\' {
+		r.pos++
+	}
+	return r.data[start:r.pos]
+}
+
+// \ の後ろを読み進める
+func (r *reader) escaped() (rune, error) {
+	if r.skipByte('u') {
+		return r.unicodeEscape()
+	}
+	const letters, meanings = `"\/bfnrt`, "\"\\/\b\f\n\r\t"
+	b, _ := r.peek()
+	i := strings.IndexByte(letters, b)
+	if i < 0 {
+		return 0, r.errorf("invalid escape in string")
+	}
+	r.pos++
+	return rune(meanings[i]), nil
+}
+
+// \u の後ろの 4 桁と、サロゲートなら続くもう 1 組を読み進める
+func (r *reader) unicodeEscape() (rune, error) {
+	c, ok := r.hex4()
+	if !ok {
+		return 0, r.errorf("invalid escape in string")
+	}
+	if !utf16.IsSurrogate(c) {
+		return c, nil
+	}
+	if r.skipByte('\\') && r.skipByte('u') {
+		low, _ := r.hex4()
+		if c = utf16.DecodeRune(c, low); c != utf8.RuneError {
+			return c, nil
+		}
+	}
+	return 0, r.errorf("unpaired surrogate in string")
+}
+
+func (r *reader) hex4() (rune, bool) {
+	const (
+		digits   = 4
+		base     = 16
+		unitBits = 16
+	)
+	if len(r.data)-r.pos < digits {
+		return 0, false
+	}
+	// 符号や _ は、base を渡した ParseUint が弾く
+	v, err := strconv.ParseUint(string(r.data[r.pos:r.pos+digits]), base, unitBits)
+	if err != nil {
+		return 0, false
+	}
+	r.pos += digits
+	return rune(v), true
+}
+
 func (r *reader) boolean(key string) (bool, error) {
 	switch {
 	case r.literal("true"):
 		return true, nil
 	case r.literal("false"):
 		return false, nil
-	case r.literal("null"):
+	case r.literal(null):
 		return false, fmt.Errorf("%s must be true or false, got null", key)
 	default:
 		return false, fmt.Errorf("%s must be true or false", key)
@@ -153,7 +263,7 @@ func (r *reader) literal(word string) bool {
 
 // [strconv.ParseFloat] が 0x・inf・_ なども受け付けるので、先に JSON の数値の文法を確かめる
 func (r *reader) number(key string) (float64, error) {
-	if r.literal("null") {
+	if r.literal(null) {
 		return 0, fmt.Errorf("%s must be a number, got null", key)
 	}
 	start := r.pos

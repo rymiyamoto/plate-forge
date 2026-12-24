@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from "vue";
+import { computed } from "vue";
 import ColorChangeGuide from "./components/ColorChangeGuide.vue";
 import { coreErrorMessage } from "./components/coreErrorMessage";
 import ExportPanel from "./components/ExportPanel.vue";
 import LogoPicker from "./components/LogoPicker.vue";
 import PlatePreview from "./components/PlatePreview.vue";
-import { logoNotRaised, warningMessages } from "./components/warningMessages";
-import { useCore } from "./composables/useCore";
-import { useLogo } from "./composables/useLogo";
-import { defaultParams } from "./model/plate";
+import TextEditor from "./components/TextEditor.vue";
+import { notRaised, warningMessages } from "./components/warningMessages";
+import { usePlate } from "./composables/usePlate";
 import type { PlateParams } from "./model/plate";
 
-const params = reactive<PlateParams>({ ...defaultParams });
+const { params, fontId, hasText, core, ...inputs } = usePlate();
 const {
   version,
   result,
@@ -22,18 +21,16 @@ const {
   retryable,
   retrying,
   loadedBytes,
+  textOmitted,
   current,
   exportable,
   exporting,
   exportError,
   exportFile,
-  generate,
   retry,
-} = useCore();
-
-const { logo, reading, error: logoError, select, clear } = useLogo();
-
-watch([params, logo], () => generate(params, logo.value?.bytes), { immediate: true });
+} = core;
+const { logo, reading, error: logoError, select, clear } = inputs.logo;
+const { loading: fontLoading, error: fontError, retry: retryFont } = inputs.font;
 
 const warnings = computed(() => {
   if (stale.value || !result.value) {
@@ -41,13 +38,19 @@ const warnings = computed(() => {
   }
   const texts = result.value.warnings.map((w) => warningMessages[w] ?? w);
   // 0 mm はコアが「盛り上げなし」として受け付け、警告も返さない
-  return logo.value && params.raiseMm === 0 ? [...texts, logoNotRaised] : texts;
+  return (logo.value || hasText.value) && params.raiseMm === 0 ? [...texts, notRaised] : texts;
 });
 
-const colorChange = computed(() => (stale.value ? undefined : result.value?.colorChange));
+const colorChange = computed(() =>
+  stale.value || textOmitted.value ? undefined : result.value?.colorChange,
+);
 
 // 範囲の検査はコアに任せる（min や max では入力を止められない）
-const fields: { key: Exclude<keyof PlateParams, "tab">; label: string; step: number }[] = [
+const fields: {
+  key: Exclude<keyof PlateParams, "tab" | "text" | "textMm">;
+  label: string;
+  step: number;
+}[] = [
   { key: "widthMm", label: "横 (mm)", step: 1 },
   { key: "heightMm", label: "縦 (mm)", step: 1 },
   { key: "baseMm", label: "土台の厚さ (mm)", step: 0.1 },
@@ -76,6 +79,14 @@ const fields: { key: Exclude<keyof PlateParams, "tab">; label: string; step: num
         @select="select"
         @clear="clear"
       />
+      <TextEditor
+        v-model:text="params.text"
+        v-model:text-mm="params.textMm"
+        v-model:font="fontId"
+        :loading="fontLoading"
+        :error="fontError"
+        @retry="retryFont"
+      />
       <div v-if="fatal" class="error" role="alert">
         <p>{{ fatal }}</p>
         <button type="button" @click="retry">再試行</button>
@@ -89,7 +100,7 @@ const fields: { key: Exclude<keyof PlateParams, "tab">; label: string; step: num
       </ul>
       <ExportPanel
         :ready="exportable"
-        :has-logo="colorChange !== undefined"
+        :raised="colorChange !== undefined"
         :has-tab="params.tab"
         :exporting="exporting"
         :error="exportError && coreErrorMessage(exportError)"

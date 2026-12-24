@@ -6,7 +6,8 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
 )
 
-// 正しい入力は JSON.stringify で 200 バイトに満たない。巨大な入力を読み進めない
+// 正しい入力は、文字を除けば JSON.stringify で 300 バイトに満たない。文字は 200 文字までで、すべてが
+// サロゲートの組の \uXXXX\uXXXX でも 2400 バイトに収まる。巨大な入力を読み進めない
 const maxParamsBytes = 4096
 
 // JS の NaN は JSON.stringify で null になるので、null や綴りの誤りはエラーにする。
@@ -24,13 +25,21 @@ func Parse(data []byte) (params.Params, error) {
 
 		"layerMm":      &p.LayerMM,
 		"firstLayerMm": &p.FirstLayerMM,
+
+		"textMm": &p.TextMM,
 	}
 	r := reader{data: data}
 	setField := func(key string) error {
-		if key == "tab" {
+		switch key {
+		case "tab":
 			v, err := r.boolean(key)
 			p.Tab = v
 			return err
+		case "text":
+			v, err := r.text(key)
+			p.Text = v
+			return err
+		default:
 		}
 		dst, ok := fields[key]
 		if !ok {

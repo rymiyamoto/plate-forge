@@ -148,10 +148,62 @@ describe("画像のエラー", () => {
   });
 });
 
+describe("文字とフォントのエラー", () => {
+  const longText = "文字が長すぎます。空白と改行も数えて、200 文字までにしてください";
+  const badSize = "文字の大きさは、1〜1000 mm の数にしてください";
+
+  it.each([
+    {
+      message: "invalid font: no font is set",
+      word: "no font is set",
+      want: "フォントを読めませんでした。別のフォントを選んでください（詳細: no font is set）",
+    },
+    {
+      message: "invalid text: text is too complex: more than 60000 points",
+      word: "text is too complex",
+      want: "文字の形を読めませんでした。形が複雑すぎます。文字を減らしてください（詳細: text is too complex: more than 60000 points）",
+    },
+    {
+      message: "invalid text: place text: outline does not settle on the grid",
+      word: "place text",
+      want: "文字の形を読めませんでした。別の文字か、別のフォントにしてください（詳細: place text: outline does not settle on the grid）",
+    },
+    {
+      message: "invalid params: text must be at most 200 characters: 201",
+      word: "text must be at most %d characters",
+      want: longText,
+    },
+    {
+      message: "invalid params: params must be at most 4096 bytes",
+      word: "params must be at most %d bytes",
+      want: longText,
+    },
+    {
+      message: "invalid params: textMm must be between 1 and 1000 mm: 0.5",
+      word: "textMm must be between %g and %g mm",
+      want: badSize,
+    },
+    {
+      message: "invalid params: textMm must be a number",
+      word: "%s must be a number",
+      want: badSize,
+    },
+  ])("$message", ({ message, word, want }) => {
+    expect(coreErrorMessage(`generate: ${message}`)).toBe(want);
+    expect(coreSource()).toContain(word);
+  });
+
+  it("案内する上限と範囲は、コアと同じ", () => {
+    expect(coreSource()).toMatch(/\bmaxTextRunes\s+= 200\b/u);
+    expect(coreSource()).toMatch(/\bminTextMM\s+= 1\.0\b/u);
+    expect(coreSource()).toMatch(/\bmaxDimMM\s+= 1000\.0\b/u);
+  });
+});
+
 test.each([
   "generate: invalid image",
   "generate: invalid params: widthMm must be a number",
   "コアが止まりました: generate: invalid svg: x",
-])("ロゴのエラーでなければそのまま出す: %s", (message) => {
+])("直し方の決まっていないエラーはそのまま出す: %s", (message) => {
   expect(coreErrorMessage(message)).toBe(message);
 });

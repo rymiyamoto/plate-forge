@@ -1,7 +1,6 @@
 package generate
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/mesh"
@@ -16,7 +15,9 @@ type Result struct {
 	Warnings []string
 	// ロゴを受け取ったが、塗りの面積が残らず部品にできなかった
 	LogoEmpty bool
-	// ロゴの部品がなければ nil
+	// 文字を受け取ったが、面積が残らず部品にできなかった
+	TextEmpty bool
+	// ロゴと文字のどちらの部品もなければ nil
 	ColorChange *params.ColorChange
 }
 
@@ -28,14 +29,12 @@ type Logo struct {
 
 const (
 	filamentBase = 1
-	filamentLogo = 2
+	filamentLogo = 2 // 文字も同じ
 )
 
-// TODO: 文字も押し出す
-//
-// logo が nil なら、ロゴの部品を作らない
-func Plate(p params.Params, logo *Logo) (Result, error) {
-	warnings, err := p.Validate()
+// logo と text は、nil なら部品を作らない
+func Plate(p params.Params, logo *Logo, text *Text) (Result, error) {
+	warnings, err := validate(p, text)
 	if err != nil {
 		return Result{}, fmt.Errorf("invalid params: %w", err)
 	}
@@ -47,12 +46,20 @@ func Plate(p params.Params, logo *Logo) (Result, error) {
 		Parts:    []plate.Part{{Name: plate.PartBase, Filament: filamentBase, Positions: base}},
 		Warnings: warnings,
 	}
-	if logo != nil {
-		if err := res.addLogo(p, *logo); err != nil {
+	if logo != nil || text != nil {
+		if err := res.addRaised(p, logo, text); err != nil {
 			return Result{}, err
 		}
 	}
 	return res, nil
+}
+
+func validate(p params.Params, text *Text) ([]string, error) {
+	warnings, err := p.Validate()
+	if err == nil && text != nil {
+		err = p.ValidateText()
+	}
+	return warnings, err //nolint:wrapcheck // 呼び出し側が invalid params で包む
 }
 
 func basePositions(p params.Params) ([]float32, error) {
@@ -67,32 +74,4 @@ func basePositions(p params.Params) ([]float32, error) {
 	const half = 0.5
 	halfW, halfH := p.WidthMM*half, p.HeightMM*half
 	return mesh.Box(-halfW, -halfH, 0, halfW, halfH, p.BaseMM), nil
-}
-
-func (res *Result) addLogo(p params.Params, logo Logo) error {
-	const (
-		marginRatio = 0.1 // プレートの短い辺に対して
-		sides       = 2
-	)
-	margins := min(p.WidthMM, p.HeightMM) * marginRatio * sides
-	region, err := outline.Place(logo.Fills, logo.Clip, p.WidthMM-margins, p.HeightMM-margins)
-	if errors.Is(err, outline.ErrNoArea) {
-		res.LogoEmpty = true
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("place logo: %w", err)
-	}
-	if p.RaiseMM == 0 {
-		return nil
-	}
-	positions, err := mesh.Extrude(region, p.BaseMM, p.BaseMM+p.RaiseMM)
-	if err != nil {
-		return fmt.Errorf("extrude logo: %w", err)
-	}
-	res.Parts = append(res.Parts, plate.Part{Name: plate.PartLogo, Filament: filamentLogo, Positions: positions})
-	change, layerWarnings := p.ColorChange()
-	res.ColorChange = &change
-	res.Warnings = append(res.Warnings, layerWarnings...)
-	return nil
 }

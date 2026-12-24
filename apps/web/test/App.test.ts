@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 
 import { flushPromises, mount } from "@vue/test-utils";
-import { describe, expect, it, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 import { nextTick, ref } from "vue";
 
 import type { Core } from "../src/composables/useCore";
+import { fonts } from "../src/model/font";
 import type { GenerateResult } from "../src/model/plate";
 
 const core = vi.hoisted(() => ({}) as Partial<Core>);
@@ -30,6 +31,7 @@ async function setup(
     retryable: ref(false),
     retrying: ref(false),
     loadedBytes: ref<number>(),
+    textOmitted: ref(false),
     current: ref(true),
     exportable: ref(true),
     exporting: ref<string>(),
@@ -120,7 +122,7 @@ describe("警告", () => {
     },
     {
       code: "svg_no_shapes",
-      want: "ロゴにできる塗りの図形がないか、画像の濃い所が細かい点や薄い線だけか、白い塗りですべて隠れているか、プレートが小さすぎてつぶれるため、土台だけを作りました。塗りのパスを SVG の表示範囲（viewBox）の中で白い塗りより手前に置くか、画像の濃い所を太くするか、プレートを大きくしてください",
+      want: "ロゴにできる塗りの図形がないか、画像の濃い所が細かい点や薄い線だけか、白い塗りですべて隠れているか、プレートが小さすぎてつぶれるため、ロゴは載せていません。塗りのパスを SVG の表示範囲（viewBox）の中で白い塗りより手前に置くか、画像の濃い所を太くするか、プレートを大きくしてください",
     },
     {
       code: "image_tones",
@@ -128,7 +130,7 @@ describe("警告", () => {
     },
     {
       code: "image_no_shapes",
-      want: "画像がすべて透明か、濃い所が細かい点や薄い線だけか、プレートが小さすぎてつぶれるため、土台だけを作りました。濃い所を太くするか、プレートを大きくしてください",
+      want: "画像がすべて透明か、濃い所が細かい点や薄い線だけか、プレートが小さすぎてつぶれるため、ロゴは載せていません。濃い所を太くするか、プレートを大きくしてください",
     },
     {
       code: "base_off_layers",
@@ -140,7 +142,7 @@ describe("警告", () => {
     },
     {
       code: "raise_below_layer",
-      want: "盛り上げが積層ピッチより薄いので、ロゴが 1 層も刷られないことがあります。盛り上げを積層ピッチ以上にしてください（目安は 1.6 mm）",
+      want: "盛り上げが積層ピッチより薄いので、ロゴや文字が 1 層も刷られないことがあります。盛り上げを積層ピッチ以上にしてください（目安は 1.6 mm）",
     },
     {
       code: "tab_too_thick",
@@ -149,6 +151,22 @@ describe("警告", () => {
     {
       code: "tab_too_loose",
       want: "スタンド用のタブが薄く、台座のスロット（3.4 mm）に差してもぐらつく見込みです。土台の厚さを 2.4〜3.2 mm にしてください",
+    },
+    {
+      code: "text_missing_glyphs",
+      want: "選んだフォントにない文字は省きました（絵文字など）。別のフォントを選ぶか、ほかの文字に替えてください",
+    },
+    {
+      code: "text_no_shapes",
+      want: "文字の形がないか、プレートが小さすぎてつぶれるため、文字は載せていません。別の文字にするか、プレートを大きくしてください",
+    },
+    {
+      code: "text_shrunk",
+      want: "指定の大きさでは入りきらないので、文字を縮めました。改行するか、文字を減らすか、文字の大きさを下げるか、プレートを大きくしてください",
+    },
+    {
+      code: "text_too_small",
+      want: "日本語の文字が 6 mm より小さいので、印刷でつぶれる見込みです。6 mm 以上になるよう、文字を大きくするか、減らすか、プレートを大きくしてください",
     },
     { code: "unknown_code", want: "unknown_code" },
   ])("警告 $code は「$want」と出す", async ({ code, want }) => {
@@ -166,6 +184,7 @@ describe("入力欄", () => {
     { name: "raiseMm", label: "盛り上げ (mm)", step: "0.1", value: 1.6 },
     { name: "layerMm", label: "積層ピッチ (mm)", step: "0.02", value: 0.2 },
     { name: "firstLayerMm", label: "初層の高さ (mm)", step: "0.02", value: 0.2 },
+    { name: "textMm", label: "文字の大きさ (mm)", step: "0.5", value: 10 },
   ])("$name は「$label」、刻み $step、初期値 $value", async ({ name, label, step, value }) => {
     const wrapper = await setup(false);
     const input = wrapper.get(`input[name=${name}]`);
@@ -174,7 +193,7 @@ describe("入力欄", () => {
     expect((input.element as HTMLInputElement).valueAsNumber).toBe(value);
   });
 
-  it("入力の順は横・縦・土台・盛り上げ・積層ピッチ・初層", async () => {
+  it("入力の順は横・縦・土台・盛り上げ・積層ピッチ・初層・文字", async () => {
     const wrapper = await setup(false);
     expect(wrapper.findAll("input[type=number]").map((i) => i.attributes("name"))).toStrictEqual([
       "widthMm",
@@ -183,6 +202,7 @@ describe("入力欄", () => {
       "raiseMm",
       "layerMm",
       "firstLayerMm",
+      "textMm",
     ]);
   });
 
@@ -196,10 +216,18 @@ describe("入力欄", () => {
       layerMm: 0.2,
       firstLayerMm: 0.2,
       tab: false,
+      text: "",
+      textMm: 10,
     };
-    expect(generate.mock.calls).toStrictEqual([[{ ...initial, heightMm: 100 }, undefined]]);
+    expect(generate.mock.calls).toStrictEqual([
+      [{ ...initial, heightMm: 100 }, undefined, undefined],
+    ]);
     await wrapper.get("input[name=heightMm]").setValue("120");
-    expect(generate.mock.lastCall).toStrictEqual([{ ...initial, heightMm: 120 }, undefined]);
+    expect(generate.mock.lastCall).toStrictEqual([
+      { ...initial, heightMm: 120 },
+      undefined,
+      undefined,
+    ]);
   });
 });
 
@@ -302,7 +330,7 @@ describe("ロゴ", () => {
 
 describe("盛り上げが 0 mm の警告", () => {
   const text =
-    "盛り上げが 0 mm なので、ロゴは出ません。0.1 mm 以上で画面に出ますが、刷るには層の高さより厚くしてください（目安は 1.6 mm）";
+    "盛り上げが 0 mm なので、ロゴや文字は出ません。0.1 mm 以上で画面に出ますが、刷るには層の高さより厚くしてください（目安は 1.6 mm）";
   const bed =
     "プレートが A1 mini のベッド（180 mm）より大きいです。スタンド用のタブを付けるときは、縦に 10 mm を足した大きさで見ます";
 
@@ -357,6 +385,92 @@ describe("スタンド用のタブ", () => {
   });
 });
 
+const calls = () => vi.mocked(core.generate as Core["generate"]).mock.calls;
+// 中身を読む間に、いくつもの Promise を待つ
+const loaded = (wrapper: Awaited<ReturnType<typeof setup>>) =>
+  vi.waitFor(() => {
+    if (wrapper.text().includes("フォントを読み込んでいます…")) {
+      throw new Error("waiting");
+    }
+  });
+
+describe("文字", () => {
+  const fetched = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    fetched.mockReset().mockImplementation(async (url) => {
+      const font = Object.values(fonts).find((f) => f.url === url);
+      const bytes = new Uint8Array(font?.size ?? 0);
+      bytes.set([0, 1, 0, 0]);
+      return new Response(bytes);
+    });
+    vi.stubGlobal("fetch", fetched);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  const urls = () => fetched.mock.calls.map(([url]) => url);
+
+  it("文字がないあいだは、大きさとフォントを変えても、空白を入れても、取りに行かず作り直さない", async () => {
+    const wrapper = await setup(false);
+    await wrapper.get("input[name=textMm]").setValue("");
+    await wrapper.get("select").setValue("notoSansJp");
+    await wrapper.get("textarea[name=text]").setValue(" \n");
+    expect(calls()).toHaveLength(1);
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it("文字を入れたら選んだフォントを読み、届いたら渡し、同じフォントなら同じ配列を使う", async () => {
+    const wrapper = await setup(false);
+    const area = wrapper.get("textarea[name=text]");
+    await area.setValue("あ");
+    expect(urls()).toStrictEqual([fonts.mplusRounded1c.url]);
+    expect(calls().at(-1)?.[0].text).toBe("あ");
+    expect(calls().at(-1)?.[2]).toBeUndefined();
+    await loaded(wrapper);
+    const font = calls().at(-1)?.[2];
+    expect(font?.byteLength).toBe(fonts.mplusRounded1c.size);
+
+    await area.setValue("あい");
+    await wrapper.get("input[name=textMm]").setValue("6.5");
+    expect(calls().at(-1)?.[0]).toMatchObject({ text: "あい", textMm: 6.5 });
+    expect(calls().at(-1)?.[2]).toBe(font);
+
+    await wrapper.get("select").setValue("zenMaruGothic");
+    expect(calls().at(-1)?.[2]).toBeUndefined();
+    await loaded(wrapper);
+    expect(calls().at(-1)?.[2]?.byteLength).toBe(fonts.zenMaruGothic.size);
+    await wrapper.get("select").setValue("mplusRounded1c");
+    expect(calls().at(-1)?.[2]).toBe(font);
+    expect(urls()).toStrictEqual([fonts.mplusRounded1c.url, fonts.zenMaruGothic.url]);
+
+    await area.setValue("");
+    expect(calls().at(-1)?.[2]).toBeUndefined();
+  });
+
+  it("フォントを読めなければ理由を出し、再試行で読む", async () => {
+    fetched.mockResolvedValueOnce(new Response("", { status: 404 }));
+    const wrapper = await setup(false);
+    await wrapper.get("textarea[name=text]").setValue("あ");
+    await loaded(wrapper);
+    const alert = wrapper.get("[role=alert]");
+    expect(alert.text()).toContain("（HTTP 404）");
+    await alert.get("button").trigger("click");
+    await loaded(wrapper);
+    expect(wrapper.find("[role=alert]").exists()).toBe(false);
+    expect(calls().at(-1)?.[2]?.byteLength).toBe(fonts.mplusRounded1c.size);
+    expect(core.retry).not.toHaveBeenCalled();
+  });
+
+  it("盛り上げが 0 mm なら、文字だけでも知らせる", async () => {
+    const wrapper = await setup(false, {}, []);
+    await wrapper.get("input[name=raiseMm]").setValue("0");
+    expect(wrapper.find(".warnings").exists()).toBe(false);
+    await wrapper.get("textarea[name=text]").setValue("あ");
+    expect(wrapper.get(".warnings").text()).toContain("ロゴや文字は出ません");
+  });
+});
+
 describe("書き出し", () => {
   it.each([
     { button: 0, format: "stl" },
@@ -404,18 +518,25 @@ describe("色替えの案内", () => {
   };
 
   it.each([
-    { name: "ロゴの部品がある結果なら出す", result: withLogo, stale: false, shown: true },
+    { name: "色を替える結果なら出す", result: withLogo, stale: false, shown: true },
     { name: "前の入力の結果なら隠す", result: withLogo, stale: true, shown: false },
     {
-      name: "ロゴの部品がなければ出さない",
+      name: "色を替えない結果なら出さない",
       result: { parts: [], warnings: [] },
       stale: false,
       shown: false,
     },
     { name: "まだ結果がなければ出さない", result: undefined, stale: false, shown: false },
-  ])("$name", async ({ result, stale, shown }) => {
-    const wrapper = await setup(stale, { result: ref(result) });
-    expect(wrapper.find("textarea").exists()).toBe(shown);
+    {
+      name: "文字を抜いた結果なら出さない",
+      result: withLogo,
+      stale: false,
+      omitted: true,
+      shown: false,
+    },
+  ])("$name", async ({ result, stale, omitted = false, shown }) => {
+    const wrapper = await setup(stale, { result: ref(result), textOmitted: ref(omitted) });
+    expect(wrapper.find("textarea[readonly]").exists()).toBe(shown);
     expect(wrapper.text().includes("プライムタワー")).toBe(shown);
   });
 
@@ -444,7 +565,7 @@ describe("色替えの案内", () => {
 
 test("配信しているソフトウェアの著作権表示へのリンクを、別のタブで開く", async () => {
   const wrapper = await setup(false);
-  const link = wrapper.get("a");
+  const link = wrapper.get(".meta a");
   expect(link.attributes()).toMatchObject({
     href: "/THIRD_PARTY_LICENSES.txt",
     target: "_blank",

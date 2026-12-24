@@ -8,14 +8,18 @@
 //	  | { error: string }
 //	export(format: "stl" | "3mf" | "stand", paramsJSON: string, logo?: Uint8Array) =>
 //	  { data: Uint8Array } | { error: string }
+//	setFont(font: Uint8Array) => {} | { error: string }
 //	version(): string
 //
 // paramsJSON で省略した項目は既定値になり、null・知らないキーなどはエラーになる。
-// colorChange は単色機で 2 色目に替える層で、部品 logo がなければ付かない。
+// colorChange は単色機で 2 色目に替える層で、部品 logo と text のどちらもなければ付かない。
 // paramsJSON の tab（true か false）を true にすると、部品 base の下辺に台座へ差すタブが付く。
-// 形式 stand はその台座の STL で、中身は寸法と logo に左右されない（寸法の誤りはエラーになり、logo は読まない）。
+// 形式 stand はその台座の STL で、中身は paramsJSON と logo に左右されない（paramsJSON の誤りはエラーになり、
+// logo は読まない）。
 // logo は SVG か PNG のファイルの中身で、先頭のバイトで見分ける。塗りの図形か画像の濃い所が、
 // 土台の上の部品 logo になる。なければ警告を付けて土台だけを返し、読めなければエラーになる。
+// paramsJSON の text（改行は \n）は、部品 text になってロゴの下に並ぶ。ロゴと同じ層に載るので、色替えは両方で 1 回。
+// 字形は setFont で渡した TTF か OTF から取る。フォントは次に渡すまで残り、読めなければ前のものを残す。
 // TinyGo の panic と、JS 側で投げる入力（Object.create(Uint8Array.prototype) など）は例外になる。
 // 例外のあとはメモリの状態を保証しないので、呼び出し側は Worker を作り直す
 package main
@@ -35,36 +39,36 @@ import (
 const version = "0.0.0"
 
 func main() {
+	core := new(wasmapi.Core)
 	api := newObject()
-	api.Set("generate", js.FuncOf(generateFunc))
-	api.Set("export", js.FuncOf(exportFunc))
+	api.Set("generate", handler(core, generateJS))
+	api.Set("export", handler(core, exportJS))
+	api.Set("setFont", handler(core, setFontJS))
 	api.Set("version", js.FuncOf(func(js.Value, []js.Value) any { return version }))
 	js.Global().Set("plateForge", api)
 	select {}
 }
 
 // TinyGo 0.42 は wasm で recover できず、panic はそのまま例外になる
-func generateFunc(_ js.Value, args []js.Value) any {
-	return wasmapi.Recover(func() any { return generateJS(args) }, generateError)
+func handler(core *wasmapi.Core, f func(*wasmapi.Core, []js.Value) any) js.Func {
+	return js.FuncOf(func(_ js.Value, args []js.Value) any {
+		return wasmapi.Recover(func() any { return f(core, args) }, generateError)
+	})
 }
 
-func exportFunc(_ js.Value, args []js.Value) any {
-	return wasmapi.Recover(func() any { return exportJS(args) }, generateError)
-}
-
-func generateJS(args []js.Value) any {
+func generateJS(core *wasmapi.Core, args []js.Value) any {
 	paramsJSON, logo, err := inputArgs(args)
 	if err != nil {
 		return generateError(err.Error())
 	}
-	res, err := wasmapi.Generate(paramsJSON, logo)
+	res, err := core.Generate(paramsJSON, logo)
 	if err != nil {
 		return generateError(err.Error())
 	}
 	return resultJS(res)
 }
 
-func exportJS(args []js.Value) any {
+func exportJS(core *wasmapi.Core, args []js.Value) any {
 	if len(args) < 1 || args[0].Type() != js.TypeString {
 		return generateError("format (string) is required")
 	}
@@ -72,13 +76,27 @@ func exportJS(args []js.Value) any {
 	if err != nil {
 		return generateError(err.Error())
 	}
-	data, err := wasmapi.Export(args[0].String(), paramsJSON, logo)
+	data, err := core.Export(args[0].String(), paramsJSON, logo)
 	if err != nil {
 		return generateError(err.Error())
 	}
 	out := newObject()
 	out.Set("data", uint8Array(data))
 	return out
+}
+
+func setFontJS(core *wasmapi.Core, args []js.Value) any {
+	if len(args) < 1 {
+		return generateError("font (Uint8Array) is required")
+	}
+	data, err := bytesArg("font", args[0])
+	if err == nil {
+		err = core.SetFont(data)
+	}
+	if err != nil {
+		return generateError(err.Error())
+	}
+	return newObject()
 }
 
 func inputArgs(args []js.Value) (string, []byte, error) {
@@ -97,19 +115,22 @@ func logoArg(rest []js.Value) ([]byte, error) {
 	if len(rest) == 0 || rest[0].IsUndefined() || rest[0].IsNull() {
 		return nil, nil
 	}
-	v := rest[0]
+	return bytesArg("logo", rest[0])
+}
+
+func bytesArg(name string, v js.Value) ([]byte, error) {
 	// Uint8Array 以外を CopyBytesToGo に渡すと panic する
 	if !v.InstanceOf(js.Global().Get("Uint8Array")) {
-		return nil, errors.New("logo must be a Uint8Array")
+		return nil, errors.New(name + " must be a Uint8Array")
 	}
 	// 送り出し済み（detached）の配列は長さ 0 で、CopyBytesToGo に渡すと例外になる
 	n := v.Get("length").Int()
 	if n <= 0 {
 		return nil, nil
 	}
-	logo := make([]byte, n)
-	js.CopyBytesToGo(logo, v)
-	return logo, nil
+	data := make([]byte, n)
+	js.CopyBytesToGo(data, v)
+	return data, nil
 }
 
 func resultJS(res generate.Result) js.Value {

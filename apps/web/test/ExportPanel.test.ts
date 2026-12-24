@@ -8,15 +8,15 @@ import ExportPanel from "../src/components/ExportPanel.vue";
 function setup(
   props: {
     ready?: boolean;
-    hasLogo?: boolean;
+    raised?: boolean;
     hasTab?: boolean;
     exporting?: string;
     error?: string;
   } = {},
 ) {
-  const { ready = true, hasLogo = false, hasTab = false, exporting, error } = props;
+  const { ready = true, raised = false, hasTab = false, exporting, error } = props;
   return mount(ExportPanel, {
-    props: { ready, hasLogo, hasTab, exporting, error },
+    props: { ready, raised, hasTab, exporting, error },
     attachTo: document.body,
   });
 }
@@ -54,7 +54,7 @@ describe("ボタン", () => {
 
 describe("プライムタワーの案内", () => {
   it("ロゴがあれば出し、3MF のボタンだけの説明にする", () => {
-    const wrapper = setup({ hasLogo: true });
+    const wrapper = setup({ raised: true });
     const tower = wrapper.get(".tower");
     expect(tower.text()).toBe(
       "3MF を開いて「プライムタワーが近すぎる」と出たら、A キー（自動レイアウト）で離してください。離れないときは、プレートを小さくしてください。",
@@ -92,7 +92,7 @@ describe("台座", () => {
   });
 
   it("タブを付けないなら、ボタンも案内も出さない", () => {
-    const wrapper = setup({ hasLogo: true });
+    const wrapper = setup({ raised: true });
     expect(wrapper.findAll("button").map((b) => b.text())).toStrictEqual([
       "STL をダウンロード（単色機向け）",
       "3MF をダウンロード（AMS 向け）",
@@ -102,7 +102,7 @@ describe("台座", () => {
   });
 
   it("ロゴもあれば、案内を別々のボタンに付ける", () => {
-    const wrapper = setup({ hasLogo: true, hasTab: true });
+    const wrapper = setup({ raised: true, hasTab: true });
     const ids = [".tower", ".stand"].map((c) => wrapper.get(c).attributes("id"));
     expect(ids[0]).not.toBe(ids[1]);
     expect(wrapper.findAll("button").map((b) => b.attributes("aria-describedby"))).toStrictEqual([

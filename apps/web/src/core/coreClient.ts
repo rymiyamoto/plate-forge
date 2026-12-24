@@ -23,7 +23,7 @@ const reloadHint =
 const crashHint = "入力を変えるか、再試行してください";
 const stoppedMessage = "コアが止まっているため、書き出せませんでした";
 const exportHint = "もう一度ダウンロードするか、入力を変えてください";
-// 土台だけなら一瞬で終わるので、ロゴがあるときの時間切れはロゴのせいとみてよい
+// 土台と文字だけなら、上限の 200 文字でも 0.5 秒ほどで終わるので、ロゴがあるときの時間切れはロゴのせいとみてよい
 const slowLogoHint =
   "ロゴが複雑すぎるかもしれません。形を減らすか単純にして選び直すか、ロゴを外してください";
 
@@ -41,9 +41,9 @@ interface Running {
   timer?: Deadline;
 }
 
-// ロゴは 10 MiB を超えうるので中身を比べない。選ぶたびに新しい配列になる
+// ロゴは 10 MiB を超えうるので中身を比べない。選ぶたびに新しい配列になる。フォントは、同じものなら同じ配列で渡す
 export function sameInput(a: CoreInput | undefined, b: CoreInput | undefined): boolean {
-  return a?.paramsJSON === b?.paramsJSON && a?.logo === b?.logo;
+  return a?.paramsJSON === b?.paramsJSON && a?.logo === b?.logo && a?.font === b?.font;
 }
 
 function workName({ file }: Running): string {
@@ -96,6 +96,8 @@ export function createCoreClient(events: CoreEvents): CoreClient {
   let exportJob: ExportJob | undefined;
   // 同じ panic やタイムアウトを繰り返さないよう、作り直しの原因になった入力は送り直さない
   let crashedInput: CoreInput | undefined;
+  // いまの Worker のコアが持っているフォント。数 MB あるので、違うときだけ送る
+  let coreFont: Uint8Array | undefined;
   let lastId = 0;
 
   function start() {
@@ -154,6 +156,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     worker = undefined;
     ready = false;
     recycled = false;
+    coreFont = undefined;
     clearInitTimers();
     running?.timer?.cancel();
     running = undefined;
@@ -250,6 +253,12 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         );
         return;
       }
+      case "font-set": {
+        if (running && msg.id === running.id) {
+          coreFont = running.input.font;
+        }
+        return;
+      }
       case "result": {
         const done = running?.file ? undefined : finish(msg.id);
         if (!done) {
@@ -311,6 +320,11 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     return done;
   }
 
+  function payload(input: CoreInput): CoreInput {
+    const { font, ...rest } = input;
+    return font === coreFont ? rest : input;
+  }
+
   function sendNext() {
     if (!worker || !ready || running) {
       return;
@@ -321,20 +335,20 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     if (exportJob) {
       const { input, format } = exportJob;
       running = { id, input, file: exportJob };
-      msg = { kind: "export", id, format, ...input };
+      msg = { kind: "export", id, format, ...payload(input) };
     } else if (pending) {
       running = { id, input: pending };
-      msg = { kind: "generate", id, ...pending };
+      msg = { kind: "generate", id, ...payload(pending) };
       pending = undefined;
       events.sent();
     } else {
       return;
     }
-    // 寸法だけの変更や再試行でまた送るので、ロゴは転送（transfer）せずに写しを渡す
+    // 寸法だけの変更や再試行、Worker の作り直しでまた送るので、ロゴとフォントは転送（transfer）せずに写しを渡す
     try {
       worker.postMessage(msg);
     } catch (error_) {
-      // 大きいロゴの写しを確保できないなど
+      // 大きいロゴやフォントの写しを確保できないなど
       crash(`コアに入力を渡せませんでした: ${String(error_)}`);
       return;
     }

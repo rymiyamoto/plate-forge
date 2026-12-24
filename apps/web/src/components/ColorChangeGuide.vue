@@ -3,7 +3,7 @@ import { computed, ref, useId, useTemplateRef, watch } from "vue";
 
 const { heightMm, thin, gcode, ready } = defineProps<{
   heightMm: number;
-  // 盛り上げが積層ピッチより薄く、ロゴの層ができるとは限らない
+  // 盛り上げが積層ピッチより薄く、盛り上げの層ができるとは限らない
   thin: boolean;
   gcode: string;
   ready: boolean;
@@ -12,8 +12,8 @@ const { heightMm, thin, gcode, ready } = defineProps<{
 const start = computed(() => {
   const layer = `上の面が高さ ${heightMm} mm の層から始まります。`;
   return thin
-    ? `盛り上げが積層ピッチより薄いので、ロゴが刷られず、次の行でも止まらないことがあります。刷られるときは、${layer}`
-    : `ロゴは、${layer}`;
+    ? `盛り上げが積層ピッチより薄いので、盛り上げが 1 層も刷られず、次の行でも止まらないことがあります。刷られるときは、${layer}`
+    : `盛り上げは、${layer}`;
 });
 
 const id = useId();
