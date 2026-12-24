@@ -208,6 +208,7 @@ func TestCheckRan(t *testing.T) {
 		b        = "{root}/tools/b.go"
 		mismatch = "流した変異が担当と違う（gomu が変異を作れずに飛ばしたか、コミットしていない変更がある）:\n"
 	)
+	want := map[string]record{"packages/core/a.go": {Total: 2, NotViable: 1}, "tools/b.go": {Total: 3, Killed: 3}}
 	tests := []struct {
 		name, report string
 		// 理由の始まり。空なら成功を求める
@@ -251,11 +252,24 @@ func TestCheckRan(t *testing.T) {
 				writeFile(t, filepath.Join(f.root, jsonReportFile), report, 0o600)
 			}
 			r, _ := f.runner()
-			got := errString(r.checkRan(mine))
+			ran, err := r.checkRan(mine)
+			got := errString(err)
+			checkScores(t, err, ran, want)
 			if (got == "") != (tt.wantErr == "") || !strings.HasPrefix(got, tt.wantErr) {
 				t.Errorf("checkRan() = %q, want %q", got, tt.wantErr)
 			}
 		})
+	}
+}
+
+// 照らして違ったものは記録に残さないよう、数を返さない
+func checkScores(t *testing.T, err error, got, want map[string]record) {
+	t.Helper()
+	if err != nil {
+		want = nil
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("流した数 = %v, want %v", got, want)
 	}
 }
 
@@ -267,6 +281,8 @@ type fakeGomu struct {
 	mutants map[string]int
 	// 流すときだけ黙って飛ばすファイル
 	skip string
+	// 生き残らせる変異の数
+	survived map[string]int
 	// 流したファイルごとの回数
 	ran map[string]int
 	// dry-run と流すのを落とす
@@ -311,7 +327,8 @@ func (g *fakeGomu) command(ctx context.Context, c command.Call) (string, error) 
 			continue
 		}
 		p, n, none := filepath.Join(g.root, filepath.FromSlash(name)), g.mutants[name], 0
-		files[p] = fileScore{FilePath: p, TotalMutants: &n, KilledMutants: &n, NotViable: &none}
+		killed := n - g.survived[name]
+		files[p] = fileScore{FilePath: p, TotalMutants: &n, KilledMutants: &killed, NotViable: &none}
 		g.ran[name]++
 	}
 	report, err := json.Marshal(map[string]any{"files": files})

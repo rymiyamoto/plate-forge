@@ -23,6 +23,8 @@ const gomuPackage = "github.com/sivchari/gomu/cmd/gomu@v0.3.0"
 
 const threshold = 85
 
+const goMod = "go.mod"
+
 const notIncremental = "--incremental=false"
 
 // 門に掛ける Go のモジュール。どちらも gomu を流す前にテストを流す
@@ -94,7 +96,8 @@ func (r *runner) limitTests(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("GOFLAGS を読めない: %w", err)
 	}
-	r.goFlags = strings.TrimSpace(strings.TrimSpace(out) + " -timeout=" + testTimeout + ` "-exec=sh '` + script + `'"`)
+	r.userGoFlags = strings.TrimSpace(out)
+	r.goFlags = strings.TrimSpace(r.userGoFlags + " -timeout=" + testTimeout + ` "-exec=sh '` + script + `'"`)
 
 	return nil
 }
@@ -135,6 +138,10 @@ func clearResults(dir string) error {
 	return nil
 }
 
+func gomuArgs() []string {
+	return []string{"run", ".", "--ci-mode", "--threshold", strconv.Itoa(threshold), "--workers", "4", "--output", "text"}
+}
+
 // rel で gomu を流し、レポートを書いたかと落ちた理由を返す。
 // --ci-mode を付けないと --threshold を見ずに 0 で終わる。console の出力は数だけなので、
 // 生き残った変異の場所が載る text のレポートも書かせ、門で落ちても見えるよう先に出す。
@@ -144,9 +151,7 @@ func (r *runner) gomuIn(ctx context.Context, rel string, flags ...string) (bool,
 	if err := clearResults(dir); err != nil {
 		return false, []string{err.Error()}
 	}
-	args := append([]string{
-		"run", ".", "--ci-mode", "--threshold", strconv.Itoa(threshold), "--workers", "4", "--output", "text",
-	}, flags...)
+	args := append(gomuArgs(), flags...)
 	var problems []string
 	_, err := r.command(ctx, command.Call{Dir: dir, Env: r.gomuEnv(), Name: r.gomu, Args: args, Stream: true})
 	if err != nil {
@@ -229,12 +234,14 @@ func parseReport(report []byte) ([]fileScore, error) {
 	return files, nil
 }
 
+func reaches(killed, viable int) bool { return killed*100 >= threshold*viable }
+
 // 点は killed ÷ (全体 − not viable) で、not viable を除くと 0 になるファイルは見ない
 func lowFiles(files []fileScore) []string {
 	var low []string
 	for _, f := range files {
 		viable := *f.TotalMutants - *f.NotViable
-		if viable > 0 && *f.KilledMutants*100 < threshold*viable {
+		if viable > 0 && !reaches(*f.KilledMutants, viable) {
 			low = append(low, fmt.Sprintf("  %s: %d/%d", f.FilePath, *f.KilledMutants, viable))
 		}
 	}

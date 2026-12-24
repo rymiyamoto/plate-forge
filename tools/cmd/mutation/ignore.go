@@ -92,7 +92,7 @@ func (r *runner) checkoutTrees(ctx context.Context, base string) (trees, error) 
 	}
 	for _, tree := range []string{t.h, t.b} {
 		for _, m := range modules() {
-			if !isRegular(os.Stat, filepath.Join(tree, m, "go.mod")) {
+			if !isRegular(os.Stat, filepath.Join(tree, m, goMod)) {
 				return t, fmt.Errorf("HEAD の木に %s/go.mod が無い", m)
 			}
 		}

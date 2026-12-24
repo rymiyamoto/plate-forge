@@ -23,13 +23,15 @@ type shardResult struct {
 	// 分ける前の対象のすべてと、その変異の数
 	Targets map[string]int `json:"targets"`
 	Mine    []string       `json:"mine"`
+	// 担当のうち、記録で済ませたものと流したもの。MUTATION_RECORDS を渡したときだけ書く
+	Records map[string]record `json:"records,omitempty"`
 }
 
 func (s shardResult) String() string { return shard{index: s.Index, total: s.Total}.String() }
 
 const shardFiles = "shard-*.json"
 
-func (r *runner) writeShard(d division) error {
+func (r *runner) writeShard(d division, records map[string]record) error {
 	if r.outDir == "" {
 		return nil
 	}
@@ -39,7 +41,7 @@ func (r *runner) writeShard(d division) error {
 	}
 	name := strings.ReplaceAll(shardFiles, "*", strconv.Itoa(r.shard.index))
 	err := writeJSON(filepath.Join(r.outDir, name), shardResult{
-		Index: r.shard.index, Total: r.shard.total, Targets: d.counts, Mine: mine,
+		Index: r.shard.index, Total: r.shard.total, Targets: d.counts, Mine: mine, Records: records,
 	})
 	if err != nil {
 		return fmt.Errorf("台の結果を書けない: %w", err)
@@ -69,6 +71,7 @@ const (
 	mergeSteps = 2
 	readTitle  = "台の結果を読む"
 	crossTitle = "台どうしの対象と担当を突き合わせる"
+	keepTitle  = "次の回のために記録をまとめる"
 )
 
 // 全台の結果から、対象のすべてをちょうど 1 台ずつが受け持ったかを確かめる。担当が通ったかは各台が決める
@@ -76,15 +79,38 @@ func (r *runner) merge(ctx context.Context) bool {
 	if r.outDir == "" {
 		return r.stop(ctx, errNoOut.Error())
 	}
-	progress := r.p.Steps(mergeSteps)
+	steps := mergeSteps
+	if r.recordsFile != "" {
+		steps++
+	}
+	progress := r.p.Steps(steps)
 	shards, problems := readShards(r.outDir)
 	read := progress.Report(readTitle, problems)
-	if crossed := progress.Report(crossTitle, checkShards(shards)); !read || !crossed {
+	crossed := progress.Report(crossTitle, checkShards(shards))
+	// 落ちた台があっても、ほかの台の記録は次の回で使えるので残す
+	kept := r.recordsFile == "" || progress.Report(keepTitle, r.keepRecords(shards))
+	if !read || !crossed {
 		return r.stop(ctx, "どの台も流していないファイルがありうる")
+	}
+	if !kept {
+		return r.stop(ctx, "記録を残せない")
 	}
 	r.p.Succeed(fmt.Sprintf("%d 台の担当を合わせると、対象の %d ファイルになる", len(shards), len(shards[0].Targets)))
 
 	return true
+}
+
+// 結果を出せなかった台の担当は、前の記録のまま残す
+func (r *runner) keepRecords(shards []shardResult) []string {
+	records := r.loadRecords()
+	for _, s := range shards {
+		maps.Copy(records, s.Records)
+	}
+	if err := writeJSON(r.recordsFile, records); err != nil {
+		return []string{err.Error()}
+	}
+
+	return nil
 }
 
 // 読めない台があっても残りは返す

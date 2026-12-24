@@ -146,7 +146,7 @@ func TestReadShardsOrder(t *testing.T) {
 	r.outDir = t.TempDir()
 	for _, i := range []int{10, 2, 1} {
 		r.shard = shard{index: i, total: 10}
-		if err := r.writeShard(division{}); err != nil {
+		if err := r.writeShard(division{}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -179,7 +179,7 @@ func TestWriteShardFail(t *testing.T) {
 			}
 			r, _ := newFixture(t, nil, nil).runner()
 			r.outDir = filepath.Join(tmp, filepath.FromSlash(tt.out))
-			if err := r.writeShard(division{}); !strings.HasPrefix(errString(err), tt.wantErr) {
+			if err := r.writeShard(division{}, nil); !strings.HasPrefix(errString(err), tt.wantErr) {
 				t.Errorf("writeShard() = %v, want %q", err, tt.wantErr)
 			}
 		})

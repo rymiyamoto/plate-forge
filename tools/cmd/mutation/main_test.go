@@ -24,6 +24,7 @@ func TestRunArgs(t *testing.T) {
 		notRoot  bool
 		shard    string
 		outDir   string
+		records  string
 		wantCode int
 		// 使い方などの出力の始まり
 		wantOut string
@@ -45,7 +46,9 @@ func TestRunArgs(t *testing.T) {
 		{name: "台の指定の形が違う", args: []string{"all"}, shard: "0/4", wantCode: 1,
 			wantOut: "NG MUTATION_SHARD は <何台目>/<台数>（1/4 など、1 始まり）で渡す（渡された値は \"0/4\"）\n"},
 		{name: "相対パスの結果の置き場所", args: []string{"merge"}, outDir: "out", wantCode: 1,
-			wantOut: "NG MUTATION_OUT: 道具は tools/ で動くので絶対パスで渡す: out\n"},
+			wantOut: "NG MUTATION_OUT と MUTATION_RECORDS は、道具が tools/ で動くので絶対パスで渡す（渡された値は \"out\"）\n"},
+		{name: "相対パスの記録", args: []string{"all"}, outDir: "/out", records: "r.json", wantCode: 1,
+			wantOut: "NG MUTATION_OUT と MUTATION_RECORDS は、道具が tools/ で動くので絶対パスで渡す（渡された値は \"r.json\"）\n"},
 		{name: "空の go", args: []string{"all", "-go", ""}, wantCode: 1, wantOut: "NG GO: 空\n"},
 		{name: "相対パスの go", args: []string{"diff", "-go", "bin/go"}, wantCode: 1,
 			wantOut: "NG GO: 流す場所がリポジトリの最上位と違うので、絶対パスか PATH 上のコマンド名で渡す: bin/go\n"},
@@ -54,7 +57,7 @@ func TestRunArgs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, nil, nil)
-			f.env["MUTATION_SHARD"], f.env["MUTATION_OUT"] = tt.shard, tt.outDir
+			f.env["MUTATION_SHARD"], f.env["MUTATION_OUT"], f.env["MUTATION_RECORDS"] = tt.shard, tt.outDir, tt.records
 			d := f.deps()
 			if tt.getwdErr {
 				d.getwd = func() (string, error) { return "", commandtest.ErrNotFound }

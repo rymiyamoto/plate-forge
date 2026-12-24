@@ -66,7 +66,8 @@ const exitUsage = 2
 const usageLine = "使い方: go -C tools run ./cmd/mutation <all|diff|merge> [-go go]" +
 	"（ふだんは make mutation・make mutation-diff・make mutation-merge から呼ぶ。diff は環境変数 MUTATION_BASE で比べるコミットを渡す。" +
 	"複数台で分けて流すときは環境変数 MUTATION_SHARD に 1/4 のように渡し、" +
-	"MUTATION_OUT に台ごとの結果を書かせると、merge が突き合わせる）\n"
+	"MUTATION_OUT に台ごとの結果を書かせると、merge が突き合わせる。" +
+	"MUTATION_RECORDS のファイルに前の回の記録があれば、変わっていないファイルは流さない）\n"
 
 func parse(sub string, args []string, usage io.Writer) (string, int, bool) {
 	var goName string
@@ -168,6 +169,8 @@ func (r *runner) stop(ctx context.Context, msg string) bool {
 }
 
 type runner struct {
+	resultFiles
+
 	root    string
 	goBin   string
 	getenv  func(string) string
@@ -180,11 +183,27 @@ type runner struct {
 	out io.Writer
 	// withTemp で決める一時の場所と、そこに入れた gomu
 	tmp, gomu string
-	// gomu とその前のテストに渡す GOFLAGS（limitTests で決める）
-	goFlags string
-	shard   shard
+	// gomu とその前のテストに渡す GOFLAGS と、その元の手元の値（limitTests で決める）
+	goFlags, userGoFlags string
+	shard                shard
+}
+
+type resultFiles struct {
 	// 分けて流したときに台ごとの結果を書き、merge が読むディレクトリ。空なら書かない
 	outDir string
+	// 前の回の記録。空なら使わず、残しもしない
+	recordsFile string
+}
+
+func resultFilesFrom(getenv func(string) string) (resultFiles, error) {
+	files := resultFiles{outDir: getenv("MUTATION_OUT"), recordsFile: getenv("MUTATION_RECORDS")}
+	for _, p := range []string{files.outDir, files.recordsFile} {
+		if p != "" && !filepath.IsAbs(p) {
+			return resultFiles{}, fmt.Errorf("%w（渡された値は %q）", errRelativePath, p)
+		}
+	}
+
+	return files, nil
 }
 
 func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName string) (*runner, error) {
@@ -200,7 +219,7 @@ func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName
 	if err != nil {
 		return nil, err
 	}
-	outDir, err := absEnv(d.getenv, "MUTATION_OUT")
+	files, err := resultFilesFrom(d.getenv)
 	if err != nil {
 		return nil, err
 	}
@@ -214,20 +233,11 @@ func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName
 
 	return &runner{
 		root: root, goBin: goBin, getenv: d.getenv, command: d.command, mkdir: d.mkdirTemp, removeAll: os.RemoveAll,
-		p: p, out: out, shard: part, outDir: outDir,
+		p: p, out: out, shard: part, resultFiles: files,
 	}, nil
 }
 
-var errRelativePath = errors.New("道具は tools/ で動くので絶対パスで渡す")
-
-func absEnv(getenv func(string) string, name string) (string, error) {
-	v := getenv(name)
-	if v != "" && !filepath.IsAbs(v) {
-		return "", fmt.Errorf("%s: %w: %s", name, errRelativePath, v)
-	}
-
-	return v, nil
-}
+var errRelativePath = errors.New("MUTATION_OUT と MUTATION_RECORDS は、道具が tools/ で動くので絶対パスで渡す")
 
 // gomu（gomu_overlay_*）と go（go-build*）は TMPDIR に作業場所を作り、止められると残すので、
 // 一時の場所の下の t を TMPDIR にして、終わったら一時の場所ごと消す
