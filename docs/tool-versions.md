@@ -1,14 +1,61 @@
 # 道具の版
 
-- 道具の版の出どころは mise.toml と mise.lock（Node は `.node-version`）だけ。CI は mise を入れず、TinyGo と golangci-lint は `.github/scripts/tool-pin.sh` で mise.lock の linux-x64 の URL と sha256 を読んで入れ、TinyGo の job と `Verify mise pins` の Go の系列も mise.toml から読む。gh actions-lock も Dependabot も見ないので手で上げる
-- CI の verify-lockfile の `Verify mise pins`（`tools/cmd/check-mise-versions`。手元ではリポジトリの中で `go -C tools run ./cmd/check-mise-versions`）は、mise.toml の形（`[tools]` は `名前 = "数字の版"` で backend を書かない、`[settings]` は今の 3 つを値まで決めてある）、mise.lock の backend・URL のホストとパス・sha256 の形・版の系列、知っている名前のほかの mise の設定ファイル、workflow・Makefile（GNUmakefile・makefile も）・tools/ の Go のコード（_test.go を除く）での TinyGo・golangci-lint の版・sha256・URL の直書き、別の入れ方（`go install …golangci-lint@`・golangci-lint-action・GOTOOLCHAIN（取得を止める `GOTOOLCHAIN=local` だけは、今使っている書き方に限って通す。tools/ の Go のコードは go/parser で構文木を読み、値に GOTOOLCHAIN を含む文字列リテラル（raw 文字列も、`os.Setenv("GOTOOLCHAIN", …)` のように名前だけのものも）を探す。通すのは、値がちょうど `GOTOOLCHAIN=local` で `[]string{…}` の要素として直に置かれ、その `[]string{…}` がフィールドの値か代入・宣言の右辺にとどまるもの（tools/cmd/wasmtool の `Env`）だけで、`+`・インデックス・スライス・`.`・括弧・関数の引数・return の中に入れたものと、Go として読めないファイル（tools/ の下に testdata や `//go:build ignore` のテンプレートのような Go として読めない .go を置くときは、検査の対象から外す必要がある）は落とす。そのほかのファイル（workflow・スクリプト・Makefile）は行で見て、引用符なしで、前が行頭か空白、後ろが空白と英字で始まるコマンドか行末のもの（`GOTOOLCHAIN=local go build`）だけを通す。行末のコメントは先に除く。引用符で囲むもの、`$( )` で囲むもの、YAML の `GOTOOLCHAIN: local` は落とす）、packages/core/go.mod・tools/go.mod の toolchain 行）、setup-go・setup-node に版を直に渡すもの（`go-version` は mise.toml から読んだ steps の出力か `go-version-file`、Node は `node-version-file` だけ。Makefile では setup-go・setup-node を使わないのでこのキーは見ない）、mise.toml の版と Makefile の `GOLANGCI_LINT_MINOR`・2 つの go.mod の go 行・lefthook.yml の `min_version` のずれ、min_version を上書きできる lefthook の設定（lefthook.yml のほかの `lefthook.yaml`・`.lefthook.yml`・`.config/lefthook.yml`・`lefthook-local.yml` などをコミットしたもの、lefthook.yml の `extends`・`remotes`・`<<`）を落とす。mise.lock は CI が道具を入れるときと同じ tool-pin.sh で確かめる。変数に分けて書いた版や apt で入れるもの、定数・変数を通した GOTOOLCHAIN（Go は構文木でリテラルの値を見るが、値の流れまでは追わない）、リテラルを `+` でつないで名前を組み立てたもの（`"GO" + "TOOLCHAIN=auto"`。どちらのリテラルも GOTOOLCHAIN を含まない）、シェル・YAML・Makefile で変数・`$( )` を通して組み立てた GOTOOLCHAIN（行で見る網にとどまる）、引用符の中の ` #`・` //` より後ろ（引用符を解析せず行末のコメントとして除くため）までは追えないので、網羅はできない（うっかり書いた直書きを止める網で、意図して抜けるのは防げない）。この検査は必須のチェックになっている（ruleset の必須は `Verify actions.lock` と `Verify mise pins`。job 名で結び付くので、名前を変えるときは ruleset も直す）
-- 版を上げるときは mise.toml（Node は `.node-version`）を直し、`mise lock` で mise.lock を作り直してから `mise install` する。ほかに直すもの:
-  - TinyGo: docs/tech-selection.md の「実装時の注意」の版、docs/setup.md の「必要なもの」とその下の行の版、ほかに版を書いたコメント（`git grep -n 'TinyGo 0\.'` で探す。packages/core/cmd/wasm/main.go の recover のように、版で挙動が変わり得るものは確かめ直す）。mise.lock の TinyGo の checksum は、TinyGo が checksum を公開していないので mise のサービス（`checksum_source = "mise-versions"`）から来る。`gh api repos/tinygo-org/tinygo/releases/tags/v<版> --jq '.assets[] | "\(.name) \(.digest)"'` で GitHub のリリースの digest を出し、mise.lock の 4 つの checksum と手で照らす
-  - golangci-lint: docs/setup.md の「必要なもの」と docs/development.md の `make lint` の行の版。系列が変わるなら Makefile の `GOLANGCI_LINT_MINOR` と `.golangci.yml`
-  - Go: mise.toml の `go` は 1.27 のように系列で書く。パッチの版は手元が mise.lock、CI（TinyGo の job）はその時点の最新の 1.27.x。ほかの job の setup-go は tools/go.mod の go 行を読む。`1.26` のように系列で書き、その系列の新しいパッチを入れさせる（`1.26.0` と書くと 1.26.0 に固定される）。packages/core/go.mod の go 行は、golang.org/x/image の go 行に合わせて `1.26.0` と書く（`1.26` はそれより古いとみなされる）。CI の版は決めないが、系列は手で tools/go.mod とそろえる
-  - Node.js: パッチの版は手元が mise.lock、CI はその時点の最新
-  - lefthook: lefthook.yml の `min_version`（ずれると `Verify mise pins` が落とす）と docs/setup.md の「必要なもの」の版。CI では入れないが、`Verify mise pins` が mise.toml のすべての道具を tool-pin.sh に通すので、tool-pin.sh の case は要る
-- CI でも mise の版で入れる道具を足すときは、tool-pin.sh の case に backend と URL の形を足し、tools/internal/toolpin のテストの `tools()` にも足す
-- gomu は tools/cmd/mutation/gomu.go の `gomuPackage`（@v0.3.0）と sum.golang.org で版と中身が決まるので mise では扱わない
-- gomu の版は `gomuPackage` で固定していて、Dependabot は見ないので手で上げる
-- gh と gh の拡張の gh actions-lock（`gh extension install github/gh-actions-lock`）は mise では入れない
+| 道具 | 版の場所 | 上げ方 |
+| --- | --- | --- |
+| Go・TinyGo・golangci-lint・lefthook | mise.toml と mise.lock | 手で上げる |
+| Node.js | `.node-version` と mise.lock | 手で上げる |
+| gomu | `tools/cmd/mutation/gomu.go` の `gomuPackage` | 手で上げる |
+| `packages/core` の Go の依存 | `packages/core/go.mod` | 手で上げる |
+| GitHub Actions・npm・`tools/` の Go の依存 | それぞれの定義ファイル | Dependabot（毎週） |
+
+CI は mise を使わず、`.github/scripts/tool-pin.sh` で mise.toml と mise.lock を読んで TinyGo と golangci-lint を入れる。Go と Node.js は、系列の中のその時点の最新が入る。
+`Verify mise pins` が、版の直書きや書き写した版のずれを落とす。手元では `go -C tools run ./cmd/check-mise-versions` で流せる。
+
+## 上げ方
+
+1. mise.toml（Node.js は `.node-version`）の版を直す
+2. `mise lock` で mise.lock を作り直す。系列の中のパッチだけを上げるときは `mise lock --bump <道具>`
+3. mise.lock に linux-x64・linux-arm64・macos-x64・macos-arm64 の URL と sha256 がそろっているかを見て、`mise install` で入れる
+4. 下の「ほかに直すもの」を済ませ、`go -C tools run ./cmd/check-mise-versions` を流す
+
+## ほかに直すもの
+
+### TinyGo
+
+- TinyGo は checksum を公開しておらず、mise.lock の値は mise のサービスから来る。GitHub のリリースの digest と手で照らす
+
+  ```sh
+  gh api repos/tinygo-org/tinygo/releases/tags/v<版> --jq '.assets[] | "\(.name) \(.digest)"'
+  ```
+
+- `git grep -n 'TinyGo 0\.'` で版を書いたコメントと docs を探し、挙動が変わっていないかを確かめて直す
+- [TinyGo の制約](tech-selection.md#tinygo-の制約)を確かめ直す
+- `make wasm-gc` が落ちたら、`tools/cmd/wasmtool/gc.go` の `editGC` を新しいソースに合わせる
+- `make wasm-std wasm-gc check-gc` が通ったら、`tools/cmd/wasmtool/build.go` の `linkFlags` を外し、TinyGo のキャッシュを空にして流し、今度は落ちることを確かめる
+  - 外しても落ちなければ [tinygo#7260](https://github.com/tinygo-org/tinygo/issues/7260) を見る。直っていればフラグと見張り（`packages/core/cmd/wasm/internal/gcprobe`）を外し、直っていなければ見張りを壊れる形に作り直す
+- `apps/web/public/THIRD_PARTY_LICENSES.txt` を見直す
+
+### Go
+
+- mise.toml には `1.27` のように系列で書く。TinyGo が受け付ける系列にする（TinyGo 0.42.0 は 1.25〜1.27）
+- `tools/go.mod` の go 行は `1.26` のように系列で書く。CI の setup-go が読むので、`1.26.0` と書くとパッチの版が固定される
+- `packages/core/go.mod` の go 行は `1.26.0` と書く。golang.org/x/image の go 行がこの形で、`1.26` はそれより古いとみなされる
+- 2 つの go 行の系列は手でそろえる
+
+### golangci-lint
+
+- 系列が変わるなら Makefile の `GOLANGCI_LINT_MINOR` も直す
+- 増えた linter の指摘は[決まり](conventions.md#lint)に沿って直す
+
+### lefthook
+
+- `lefthook.yml` の `min_version` をそろえる
+
+## 道具を足す
+
+mise.toml に書いた道具は、CI で入れないものも含めて `Verify mise pins` が `tool-pin.sh` に通す。
+`tool-pin.sh` の case に backend と URL の形を足し、`tools/internal/toolpin` のテストの `tools()` にも足す。
+
+## 必須のチェック
+
+ruleset で必須にしているのは `Verify actions.lock` と `Verify mise pins`。job の名前で結び付くので、名前を変えるときは ruleset も直す。
