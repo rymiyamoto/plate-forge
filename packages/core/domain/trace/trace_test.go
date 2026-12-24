@@ -339,6 +339,81 @@ func TestTracePale(t *testing.T) {
 	}
 }
 
+// 汚れほどの濃い画素が混じっても、淡い絵を残す。絵の一部といえる量があれば、濃いほうに合わせる
+func TestTraceDirt(t *testing.T) {
+	t.Parallel()
+	// 白の上に淡い四角を置き、その左上から dark 個を黒にする。size は淡い四角の 1 辺
+	dirty := func(size, dark int) trace.Image {
+		return shadeBy(size+2, size+2, func(x, y int) int {
+			x, y = x-1, y-1
+			switch {
+			case min(x, y) < 0 || max(x, y) >= size:
+				return 255
+			case y*size+x < dark:
+				return 0
+			default:
+				return 209
+			}
+		})
+	}
+	tests := []struct {
+		name       string
+		size, dark int
+		pale       bool
+	}{
+		{"clean", 40, 0, true},
+		{"one pixel", 40, 1, true},
+		{"largest speck", 40, 9, true},
+		{"over a speck", 40, 10, false},
+		{"small picture without dark pixels", 7, 0, true},
+		{"one pixel in a small picture", 7, 1, false},
+		{"one pixel in the smallest picture with dirt", 8, 1, true},
+		{"two pixels in the smallest picture with dirt", 8, 2, false},
+		{"largest speck in a large picture", 300, 18, true},
+		{"over a speck in a large picture", 300, 19, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := area(mustTrace(t, dirty(tt.size, tt.dark)).Dark)
+			if pale := got > float64(tt.size*tt.size)*.9; pale != tt.pale {
+				t.Errorf("area = %.1f of %d, want the pale part = %t", got, tt.size*tt.size, tt.pale)
+			}
+		})
+	}
+}
+
+// 面のない細い線や小さい絵でも、濃い所の濃さが分かる
+func TestTraceSparse(t *testing.T) {
+	t.Parallel()
+	line := func(size, luma int) trace.Image {
+		return shadeBy(size, size, func(x, _ int) int {
+			if x == size/2 {
+				return luma
+			}
+			return 255
+		})
+	}
+	tests := []struct {
+		name string
+		in   trace.Image
+		want float64
+	}{
+		{"black line", line(200, 0), 200},
+		{"pale line", line(200, 209), 200},
+		{"small black line", line(5, 0), 5},
+		{"small pale line", line(5, 209), 5},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := area(mustTrace(t, tt.in).Dark); math.Abs(got-tt.want) > tt.want*.2 {
+				t.Errorf("area = %.1f, want %g", got, tt.want)
+			}
+		})
+	}
+}
+
 // 透明な縁のぼけた黒では、盛り上げる所と不透明な所の縁がそろい、間に隙間ができない
 func TestTraceSoftAlpha(t *testing.T) {
 	t.Parallel()

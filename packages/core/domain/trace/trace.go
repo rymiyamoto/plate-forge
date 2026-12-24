@@ -62,15 +62,33 @@ func Trace(img Image, maxPoints int) (Shapes, error) {
 	return out, nil
 }
 
-// 見える画素の濃さ（255 から Light を引いた値）の最大
+// いちばん濃い所の濃さ（255 から Light を引いた値）。白でない画素がなければ 0
 func (img Image) deepest() int {
-	out := 0
+	var counts [math.MaxUint8 + 1]int
+	total := 0
 	for i, v := range img.Light {
-		if img.visible(i) {
-			out = max(out, int(^v))
+		if v < white && img.visible(i) {
+			counts[^v]++
+			total++
 		}
 	}
-	return out
+	left := dirt(total)
+	for depth := math.MaxUint8; depth > 0; depth-- {
+		if left -= counts[depth]; left < 0 {
+			return depth
+		}
+	}
+	return 0
+}
+
+// 白でない画素が total 個ある絵で、汚れとみなす濃い画素の数の上限。1 つの汚れに合わせると、淡い絵が丸ごと消える
+func dirt(total int) int {
+	const (
+		speck = 9 // 3×3 画素
+		// 大きな絵では汚れも大きい。小さな絵では、数画素でも絵の一部
+		large, small = 5000, 50
+	)
+	return min(max(speck, total/large), total/small)
 }
 
 // 引き伸ばして最大（255）にする濃さ。その半分からを盛り上げる。淡い絵では、いちばん濃い所にする
