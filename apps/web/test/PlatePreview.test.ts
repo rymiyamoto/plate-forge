@@ -481,10 +481,10 @@ describe("プレビューの読み上げ名", () => {
     },
     {
       // 日本語の名前を決めていない部品
-      parts: [partOf(3, [1, 1, 1], "text")],
+      parts: [partOf(3, [1, 1, 1], "tab")],
       stale: false,
       result: "最新の結果",
-      label: "プレートのプレビュー（text・フィラメント 3: 1 × 1 × 1 mm）",
+      label: "プレートのプレビュー（tab・フィラメント 3: 1 × 1 × 1 mm）",
     },
   ])("形 $parts.length 個の$result は「$label」", async ({ parts, stale, label }) => {
     const wrapper = mount(PlatePreview, { props: { parts: [partOf(1, [1, 1, 1])] } });

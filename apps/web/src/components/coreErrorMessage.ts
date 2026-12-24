@@ -39,6 +39,8 @@ const imageHints: Hints = [
   ["could not be split", fineHint],
 ];
 
+const textHints: Hints = [["too complex", "形が複雑すぎます。文字を減らしてください"]];
+
 // prefix は packages/core/adapter/wasmapi の invalid と packages/core/cmd/wasm の generateError が付ける
 const sources: readonly { prefix: string; name: string; hints: Hints; other: string }[] = [
   {
@@ -48,9 +50,34 @@ const sources: readonly { prefix: string; name: string; hints: Hints; other: str
     other: "読めないところがあります。別の設定かツールで書き出し直してください",
   },
   { prefix: "generate: invalid image: ", name: "画像", hints: imageHints, other: brokenHint },
+  {
+    prefix: "generate: invalid font: ",
+    name: "フォント",
+    hints: [],
+    other: "別のフォントを選んでください",
+  },
+  {
+    prefix: "generate: invalid text: ",
+    name: "文字の形",
+    hints: textHints,
+    other: "別の文字か、別のフォントにしてください",
+  },
+];
+
+// 上限と範囲は packages/core/domain/params/text.go と合わせる。params の全体が長すぎるのも、長い文字を貼ったときだけ
+const paramsPrefix = "generate: invalid params: ";
+const longText = "文字が長すぎます。空白と改行も数えて、200 文字までにしてください";
+const textParams: Hints = [
+  ["text must be at most ", longText],
+  ["params must be at most ", longText],
+  ["textMm ", "文字の大きさは、1〜1000 mm の数にしてください"],
 ];
 
 export function coreErrorMessage(message: string): string {
+  const textParam = textParams.find(([start]) => message.startsWith(paramsPrefix + start));
+  if (textParam) {
+    return textParam[1];
+  }
   const source = sources.find(({ prefix }) => message.startsWith(prefix));
   if (!source) {
     return message;

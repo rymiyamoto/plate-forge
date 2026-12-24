@@ -43,7 +43,7 @@ function onClear() {
     />
     <p id="logo-name" class="name" role="status">
       <template v-if="reading">{{ reading }} を読み込んでいます…</template>
-      <template v-else>{{ name ?? "選んでいません（土台だけ）" }}</template>
+      <template v-else>{{ name ?? "選んでいません" }}</template>
     </p>
     <div class="buttons">
       <button ref="chooseButton" type="button" aria-describedby="logo-name" @click="input?.click()">
