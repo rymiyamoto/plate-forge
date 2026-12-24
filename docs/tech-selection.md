@@ -64,13 +64,13 @@
 ## 4. フォント（決定）
 
 - `golang.org/x/image/font/sfnt` で TTF/OTF（CFF も可）のアウトラインを取り出す。カーニングのみで、シェーピングや縦書きはしない（横書きの日本語・英数字なら問題ない）。WOFF / WOFF2 は読めない。
-- 日本語フォントは 1 本あたり数 MiB あるので、OFL の太めのフォントを 3 本 TTF でセルフホストし、選ばれたときだけ取得してキャッシュする。ユーザーの TTF/OTF の持ち込みも受け付ける。
+- 日本語フォントは 1 本あたり数 MiB あるので、OFL の太めのフォントを 3 本（TTF か OTF）セルフホストし、選ばれたときだけ取得してキャッシュする。ユーザーの TTF/OTF の持ち込みも受け付ける（未実装）。
 - 3D プリントでは細いウェイトがつぶれやすいので、Bold 以上を基本にし、6mm 未満の日本語は警告する。
 - **決定（2026-12-19）: 3本とも同梱し、既定は M PLUS Rounded 1c Bold。**
-  - M PLUS Rounded 1c Bold（3.4 MiB）、Zen Maru Gothic Bold（3.6 MiB）、Noto Sans JP（配布版は可変フォントで 9.1 MiB。Bold のインスタンスを切り出して使う）
+  - M PLUS Rounded 1c Bold（3.4 MiB）、Zen Maru Gothic Bold（3.6 MiB）、Noto Sans JP Bold（4.4 MiB。google/fonts にあるのは 9.1 MiB の可変フォントだけなので、切り出さずに、notofonts/noto-cjk が配る静的な Bold の OTF を使う。CID-keyed の CFF だが、sfnt で読めることを本物の WASM で確かめた）
   - いずれも SIL OFL 1.1。フォントと一緒に OFL.txt を置く。M PLUS Rounded 1c は google/fonts の該当ディレクトリに OFL.txt が無いので、フォントの name テーブル（ID 0）の著作権表示と OFL 1.1 の標準の本文を使う。生成物（STL/3MF）には OFL はかからない。
-  - Bold インスタンスの切り出しやサブセット化も改変にあたる。Noto Sans JP の Reserved Font Name は「Source」で名前に含まれないので改名は不要。Zen Maru Gothic と M PLUS Rounded 1c には Reserved Font Name がない。
-  - 選ばれたときだけ取得してキャッシュするので、他のフォントは初回表示の重さに影響しない。既定フォントは、初期状態に文字があると初回に読み込む（約 3.4 MiB。対策は §8 の未決）。
+  - どれも中身を変えずに配る（出どころと SHA-256 は[同梱しているフォント](fonts.md)）。サブセット化するなら改変にあたる。Noto Sans JP の Reserved Font Name は「Source」で名前に含まれないので改名は不要。Zen Maru Gothic と M PLUS Rounded 1c には Reserved Font Name がない。
+  - 選ばれたときだけ取得してキャッシュするので、他のフォントは初回表示の重さに影響しない。既定フォントも、文字を入れるまで読み込まない（§8）。
 
 ## 5. 3MF の色分け（決定: 案A）
 
@@ -129,7 +129,7 @@
 - フォントと WASM の取得失敗（オフライン・途中で切れる・404・SPA のフォールバックの index.html が返る）と Web Worker の初期化の失敗を UI に出す。初期化の失敗は Web Worker 側から postMessage で返すか、タイムアウトを設ける。フォントのファイル名に版を入れ、古いキャッシュが残らないようにする。
 - 持ち込みフォント: 可変フォントは fvar の既定インスタンスのウェイトになる（Bold とは限らない）。TTC は別の読み方が要る。WOFF / WOFF2 は読めない。sfnt が読み込みで弾く TTF/OTF もある（unsupported cmap encodings、invalid kern table、invalid head table を macOS の同梱フォントで確認）。読み込みの失敗を UI に出す。
 - 持ち込みフォントに限らず、字形のない文字（絵文字・外字など）は sfnt で .notdef（豆腐の箱。空のフォントもある）になる。`GlyphIndex` が 0 を返すことで見分け、押し出さずに省いて警告する（`text_missing_glyphs`）。
-- （未決）既定フォントを初回に読み込まないよう、初期状態に文字を入れないか、文字を入れたときに読み込むか。
+- 初めの文字は空にし、フォントは、空白以外の文字が入ったときに読み込む（決定 2026-12-25）。
 - SVG の非対応要素（`<style>` の class、stroke だけの線、画像を指すもの以外の `<use>`、`clipPath`、`<text>`、埋め込んだ PNG でない `<image>`）は黙って落とさず警告する。viewBox で切り取ったあとに面積が残らなければ、エラーにせず土台だけを返して警告する（viewBox の外に置いた図形は、fill-rule の適用後は面積があっても切り取ると 0 になる）。一部だけはみ出した図形は viewBox で切り取り、警告しない（SVG の見た目どおりなので）。
 - 画像も、2 色以上か濃淡があって 1 色につぶれるときと、濃い所が細かすぎて土台だけになるときは、黙って落とさず警告する。
 - SVG の白い塗りは盛り上げず、土台の色として扱う。全面に白い背景を敷いた SVG が 1 枚の四角に盛り上がるのを避けるため。白だけのロゴは、これまでどおり全部を盛り上げる。白でない塗りが viewBox の外にしかないときも、見えるのは白だけなので白を盛り上げる。

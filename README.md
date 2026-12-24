@@ -3,7 +3,7 @@
 ロゴから 3D プリント用の 2 色プレート（土台＋盛り上げた線と文字）を作るブラウザツール。
 生成はすべてブラウザの中で、Go のコアを TinyGo で WebAssembly にしたものが行う。画面は Vue＋three.js で、Cloudflare Workers の静的アセットとして配信する。
 
-> まだ骨組みの段階。今は SVG・PNG・JPG のロゴを載せたプレートを 2 色でプレビューし、STL / 3MF で保存できる。プレートを立てる台座（スタンド）の STL も保存できる。文字入れはこれから作る。
+> まだ骨組みの段階。今は SVG・PNG・JPG のロゴと、文字を載せたプレートを 2 色でプレビューし、STL / 3MF で保存できる。プレートを立てる台座（スタンド）の STL も保存できる。
 
 ## 構成
 
@@ -42,6 +42,7 @@ make dev            # シェルで mise を有効にしていなければ mise e
 - [手元で動かす準備](docs/setup.md): 必要なもの、mise の入れ方、mise.lock の対応 OS、mise の安全について
 - [make のターゲット](docs/commands.md): ビルド・検査・テストのコマンド一覧
 - [A1 mini での印刷](docs/printing.md): AMS lite があるときとないときの色替え、スタンドの使い方と寸法
+- [同梱しているフォント](docs/fonts.md): 出どころ、版、SHA-256、差し替え方
 - [開発](docs/development.md): actions-lock、golangci-lint、npm の install スクリプトの承認、e2e、ミューテーションテスト、vize
 - [道具の版](docs/tool-versions.md): 版の出どころ、CI の検査、版の上げ方
 - [技術選定メモ](docs/tech-selection.md)
