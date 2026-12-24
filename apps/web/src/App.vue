@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { reactive, watch } from "vue";
+import { computed, reactive, watch } from "vue";
 import { coreErrorMessage } from "./components/coreErrorMessage";
 import LogoPicker from "./components/LogoPicker.vue";
 import PlatePreview from "./components/PlatePreview.vue";
-import { warningMessages } from "./components/warningMessages";
+import { logoNotRaised, warningMessages } from "./components/warningMessages";
 import { useCore } from "./composables/useCore";
 import { useLogo } from "./composables/useLogo";
 import { defaultParams } from "./model/plate";
@@ -27,6 +27,15 @@ const {
 const { logo, reading, error: logoError, select, clear } = useLogo();
 
 watch([params, logo], () => generate(params, logo.value?.bytes), { immediate: true });
+
+const warnings = computed(() => {
+  if (stale.value || !result.value) {
+    return [];
+  }
+  const texts = result.value.warnings.map((w) => warningMessages[w] ?? w);
+  // 0 mm はコアが「盛り上げなし」として受け付け、警告も返さない
+  return logo.value && params.raiseMm === 0 ? [...texts, logoNotRaised] : texts;
+});
 
 // 範囲の検査はコアに任せる（min や max では入力を止められない）
 const fields: { key: keyof PlateParams; label: string; step: number }[] = [
@@ -60,8 +69,8 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
         <p>{{ coreErrorMessage(error) }}</p>
         <button v-if="retryable && !fatal" type="button" @click="retry">再試行</button>
       </div>
-      <ul v-if="!stale && result?.warnings.length" class="warnings">
-        <li v-for="w in result.warnings" :key="w">{{ warningMessages[w] ?? w }}</li>
+      <ul v-if="warnings.length" class="warnings">
+        <li v-for="w in warnings" :key="w">{{ w }}</li>
       </ul>
       <p class="meta">
         core {{ version ?? "読み込み中…" }}<span

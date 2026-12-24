@@ -65,6 +65,20 @@ test("SVG を選ぶとロゴが 2 つ目の部品になり、寸法を変えて�
   expect(await preview(page).screenshot()).toStrictEqual(plain);
 });
 
+test("盛り上げが 0 mm なら、ロゴが出ないことを知らせる", async ({ page }) => {
+  await page.goto("/");
+  await chooseLogo(page, "ring.svg", goodSvg);
+  await expectReady(page, defaultPlate, logoSize);
+
+  await field(page, "raiseMm").fill("0");
+  await expectReady(page);
+  await expect(page.getByRole("listitem")).toHaveText([warningTexts.logoNotRaised]);
+
+  await field(page, "raiseMm").fill("0.1");
+  await expectReady(page, defaultPlate, "150 × 75 × 0.1");
+  await expect(page.getByRole("listitem")).toHaveCount(0);
+});
+
 test("壊れた SVG は理由と場所を示し、同じ名前の直した SVG を選ぶと戻る", async ({ page }) => {
   await page.goto("/");
   await chooseLogo(page, "ring.svg", goodSvg);
