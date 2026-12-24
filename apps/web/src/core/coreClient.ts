@@ -56,6 +56,8 @@ export interface CoreEvents {
   sent: () => void;
   // メモリを空けるための作り直しか書き出しのあいだ、生成の要求を待たせている。作り直しは知らせないので、生成中として見せる
   waiting: () => void;
+  // 待たせていた生成を、落ちる原因になった入力と同じなので送らずに捨てた
+  dropped: () => void;
   result: (input: CoreInput, result: GenerateResult) => void;
   inputError: (input: CoreInput, message: string) => void;
   exported: (job: ExportJob, data: Uint8Array<ArrayBuffer>) => void;
@@ -221,8 +223,9 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         clearInitTimers();
         ready = true;
         events.ready(msg.version);
-        if (sameInput(pending, crashedInput)) {
+        if (pending && sameInput(pending, crashedInput)) {
           pending = undefined;
+          events.dropped();
         }
         crashedInput = undefined;
         sendNext();

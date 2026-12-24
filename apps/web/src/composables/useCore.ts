@@ -89,6 +89,9 @@ export function useCore(): Core {
     waiting() {
       busy.value = true;
     },
+    dropped() {
+      busy.value = false;
+    },
     result(input, r) {
       busy.value = false;
       lastError.value = undefined;

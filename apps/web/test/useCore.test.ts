@@ -1454,6 +1454,53 @@ describe("書き出し", () => {
     expect(core.exportError.value).toBeUndefined();
   });
 
+  // 落ちた入力の生成は送らずに捨てるので、書き出しを待つあいだに出した「生成中」を残さない
+  describe.each([
+    { name: "落ちた入力に戻す", inputs: [2] },
+    { name: "別の入力を挟んで、落ちた入力に戻す", inputs: [3, 2] },
+  ])("生成が落ちて作り直すあいだに書き出しを頼み、$name", ({ inputs }) => {
+    it.each([
+      { name: "成功", end: () => exported(), saved: 1 },
+      {
+        name: "入力エラー",
+        end: () =>
+          last().emit({ kind: "input-error", id: lastSent().id, message: "bad", memoryBytes }),
+        saved: 0,
+      },
+      {
+        name: "panic",
+        end: () => last().emit({ kind: "panic", id: lastSent().id, message: "y" }),
+        saved: 0,
+      },
+    ])("書き出しの終わり方が $name でも、生成中を残さず再試行を出す", ({ end, saved }) => {
+      const { core } = shown();
+      core.generate(params(2));
+      last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+      core.generate(params(1));
+      core.exportFile("stl");
+      for (const width of inputs) {
+        core.generate(params(width));
+      }
+      last().emit({ kind: "ready", version: "v" });
+      expect(kinds()).toStrictEqual(["export"]);
+      expect(core.busy.value).toBe(false);
+      end();
+      expect(saveFile).toHaveBeenCalledTimes(saved);
+      expect(core.exporting.value).toBeUndefined();
+      expect(core.busy.value).toBe(false);
+      expect(core.error.value).toContain("作り直しました: x");
+      expect(core.retryable.value).toBe(true);
+      core.retry();
+      if (kinds().length === 0) {
+        last().emit({ kind: "ready", version: "v" });
+      }
+      expect(sent().at(-1)).toStrictEqual([2, undefined]);
+      finish();
+      expect(core.busy.value).toBe(false);
+      expect(core.exportable.value).toBe(true);
+    });
+  });
+
   it("落ちたあとの作り直しのあいだに入力を変えたら、生成中にする", () => {
     const { core } = exporting();
     last().emit({ kind: "panic", id: lastSent().id, message: "x" });
