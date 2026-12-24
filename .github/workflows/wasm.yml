@@ -45,7 +45,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
-          go-version-file: packages/core/go.mod
+          go-version-file: tools/go.mod
           check-latest: true
           cache: false
       - run: go version
