@@ -208,6 +208,31 @@ describe(check, () => {
     });
   });
 
+  // src/a.ts のほかに、変異をすべて外した src/b.ts がある
+  it.each([
+    { name: "変えたファイル", changed: ["src/b.ts"], mutants: [disabled], fails: true },
+    { name: "変えていないファイル", changed: ["src/a.ts"], mutants: [disabled], fails: false },
+    {
+      name: "変えたファイルで、static のほか",
+      changed: ["src/b.ts"],
+      mutants: [isStatic, disabled],
+      fails: true,
+    },
+    {
+      name: "変えたファイルで、static だけなら",
+      changed: ["src/b.ts"],
+      mutants: [isStatic],
+      fails: false,
+    },
+  ])(
+    "web 全体を流した差分で、変異をすべて外したのが$name なら落とすのは $fails",
+    ({ changed, mutants, fails }) => {
+      const files = { "src/a.ts": file(1, 0), "src/b.ts": { mutants } };
+      const { errors } = check(report(files), 85, { changed, ignoreStatic: true });
+      expect(errors).toStrictEqual(fails ? [allInvalid("src/b.ts")] : []);
+    },
+  );
+
   it("static を外して web 全体を流したときも、static だけのファイルは落とさずに知らせる", () => {
     expect(
       check(report({ "src/a.ts": file(1, 0), "src/b.ts": { mutants: [isStatic] } }), 85, {

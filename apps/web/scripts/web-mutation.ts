@@ -40,16 +40,19 @@ export function unsafeName(name: string): boolean {
   });
 }
 
-export type Plan = { kind: "all" } | { kind: "none" } | { kind: "files"; files: string[] };
+export type Plan =
+  | { kind: "all"; changed: string[] }
+  | { kind: "none" }
+  | { kind: "files"; files: string[] };
 
 // 差分の名前は最上位からの相対パスで受け取る。消えたファイルは流せないので、通常のファイルとして在るものだけを残す
 export function plan(changed: string[], isFile: (rel: string) => boolean): Plan {
-  if (changed.some((f) => fullRun.test(f))) {
-    return { kind: "all" };
-  }
   const files = changed
     .filter((f) => target.test(f) && !f.endsWith(".d.ts") && isFile(f))
     .map((f) => f.slice("apps/web/".length));
+  if (changed.some((f) => fullRun.test(f))) {
+    return { kind: "all", changed: files };
+  }
   return files.length === 0 ? { kind: "none" } : { kind: "files", files };
 }
 
@@ -186,12 +189,17 @@ interface StrykerRun {
   npm: string[];
   // 渡したときはその一覧だけを、渡さなければ web 全体を流す
   files?: string[];
+  // web 全体を流す差分版で変えた src。流す範囲は変えず、ファイルごとの検査だけに渡す
+  changed?: string[];
   ignoreStatic: boolean;
   incremental: boolean;
   steps: Steps;
 }
 
-function runStryker({ npm, files, ignoreStatic, incremental, steps }: StrykerRun, d: Deps): number {
+function runStryker(
+  { npm, files, changed = [], ignoreStatic, incremental, steps }: StrykerRun,
+  d: Deps,
+): number {
   // 前のレポートが残っていると今回のものと取り違えるので、流す前に消す
   if (!steps.report("前のレポートを消す", removeReport(d.root))) {
     return 1;
@@ -223,7 +231,7 @@ function runStryker({ npm, files, ignoreStatic, incremental, steps }: StrykerRun
   }
   // 前の Makefile の $(NODE) と同じく、親に付けたフラグは選ばずに子にも付ける（デバッグのフラグなら子も止めたいとみなす）
   const perFile = d.exec(
-    [process.execPath, ...d.execArgv, "apps/web/scripts/mutation-per-file.ts"],
+    [process.execPath, ...d.execArgv, "apps/web/scripts/mutation-per-file.ts", ...changed],
     env,
   );
   if (!steps.report("ファイルごとの点を確かめる", perFile.ok ? [] : [perFile.why])) {
@@ -297,7 +305,7 @@ export function main(args: string[], d: Deps): number {
   switch (p.kind) {
     case "all": {
       d.printer.say("テスト・設定・流し方を変えたので web 全体を流す");
-      return runStryker({ npm, ignoreStatic: true, incremental, steps }, d);
+      return runStryker({ npm, changed: p.changed, ignoreStatic: true, incremental, steps }, d);
     }
     case "none": {
       // 途中で落ちたように見えないよう、省いた手順を言う

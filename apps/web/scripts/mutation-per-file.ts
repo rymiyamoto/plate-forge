@@ -52,6 +52,8 @@ function floor2(detected: number, valid: number): string {
 export interface Mode {
   // 差分版で流したファイルの一覧。全体を流したときは渡さない
   files?: string[] | undefined;
+  // web 全体を流した差分版で変えた src。変異をすべて外したら files と同じく落とす
+  changed?: string[];
   // Stryker に渡した ignoreStatic
   ignoreStatic?: boolean;
   // 前の結果を使って流した
@@ -70,7 +72,7 @@ function missingCanary(report: Report): string[] {
 export function check(
   report: Report,
   min: number,
-  { files, ignoreStatic: withoutStatic = false, reused = false }: Mode = {},
+  { files, changed = [], ignoreStatic: withoutStatic = false, reused = false }: Mode = {},
 ): Checked {
   const errors: string[] = [];
   const notes: string[] = [];
@@ -115,7 +117,7 @@ export function check(
       // 無効化のコメントなどで外したファイル。前は有効だったかは分からないので、差分版で流したものだけ落とす。
       // 無効化の書式そのものをコメントの頭に書くと、Stryker が効かせてこのファイルの変異が外れる
       const invalid = `${file}: 変異が 0 件（すべて無効）`;
-      if (files === undefined) {
+      if (files === undefined && !changed.includes(file)) {
         notes.push(invalid);
       } else if (file === canary) {
         errors.push(
@@ -164,13 +166,14 @@ export function check(
 }
 
 // シンボリックリンク越しに呼ばれても入口と分かるよう、実体のパスで比べる
-const [, entry] = process.argv;
+const [, entry, ...changed] = process.argv;
 if (entry && realpathSync(entry) === realpathSync(import.meta.filename)) {
   const report = JSON.parse(
     readFileSync(new URL("../reports/mutation/mutation.json", import.meta.url), "utf8"),
   ) as Report;
   const { errors, notes } = check(report, minScore, {
     files: listed,
+    changed,
     ignoreStatic,
     reused: incremental === "reuse",
   });

@@ -126,16 +126,16 @@ describe(plan, () => {
       want: { kind: "none" },
     },
     {
-      name: "src と一緒にテストを変えたら全体",
-      changed: ["apps/web/src/a.ts", "apps/web/test/a.test.ts"],
-      isFile: all,
-      want: { kind: "all" },
+      name: "src と一緒にテストを変えたら全体で、変えた src も返す",
+      changed: ["apps/web/src/a.ts", "apps/web/src/gone.ts", "apps/web/test/a.test.ts"],
+      isFile: (f: string) => f !== "apps/web/src/gone.ts",
+      want: { kind: "all", changed: ["src/a.ts"] },
     },
     {
       name: "消えたテストでも全体",
       changed: ["apps/web/test/gone.test.ts"],
       isFile: () => false,
-      want: { kind: "all" },
+      want: { kind: "all", changed: [] },
     },
   ])("$name", ({ changed, isFile, want }) => {
     expect(plan(changed, isFile)).toStrictEqual(want);
@@ -495,13 +495,20 @@ describe(main, () => {
     expect(a.execCalls).toStrictEqual([]);
   });
 
-  it("テストを変えた差分は STRYKER_MUTATE を外して全体を流し、static は外す", () => {
-    const a = arrange({
-      diff: { ok: true, out: "apps/web/src/a.ts\0apps/web/test/a.test.ts\0" },
-      env: { MUTATION_BASE: "main", STRYKER_MUTATE: "src/a.ts" },
-    });
+  it("テストを変えた差分は STRYKER_MUTATE を外して全体を流し、変えた src を検査に渡す", () => {
+    const a = arrange(
+      {
+        diff: { ok: true, out: "apps/web/src/a.ts\0apps/web/test/a.test.ts\0" },
+        env: { MUTATION_BASE: "main", STRYKER_MUTATE: "src/a.ts" },
+      },
+      ["apps/web/src/a.ts"],
+    );
     expect(main(["diff", "npm"], a.deps)).toBe(0);
     expect(a.out).toContain("テスト・設定・流し方を変えたので web 全体を流す\n");
+    expect(a.execCalls.map((c) => c.argv)).toStrictEqual([
+      strykerArgv,
+      [...perFileArgv, "src/a.ts"],
+    ]);
     expect(a.execCalls.map((c) => c.env)).toStrictEqual([
       { MUTATION_BASE: "main", STRYKER_IGNORE_STATIC: "true" },
       { MUTATION_BASE: "main", STRYKER_IGNORE_STATIC: "true" },
