@@ -39,6 +39,20 @@
     "vitest": "^5.1.2",
     "vize": "0.920.0"
   },
+  "overrides": {
+    "@stryker-mutator/core": {
+      "minimatch": "^11.0.8"
+    },
+    "editorconfig": {
+      "minimatch": "^11.0.8"
+    },
+    "js-beautify": {
+      "glob": "^14.0.6"
+    },
+    "typed-rest-client": {
+      "qs": "^6.16.1"
+    }
+  },
   "allowScripts": {
     "fsevents": false,
     "workerd@1.20261216.1": true
