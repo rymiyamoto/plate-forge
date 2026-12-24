@@ -989,9 +989,11 @@ func TestCountTones(t *testing.T) {
 		{"as dark as allowed", level(120), 255, []rgb{{144, 8, 96}}, same},
 		{"too dark", level(128), 255, []rgb{{128, 8, 192}}, darker},
 		{"too dark for a light main", level(168), 255, []rgb{{0, 88, 248}}, darker},
-		{"as dark as allowed in a paler picture", level(120), 188, []rgb{level(104)}, same},
+		{"a little darker in a paler picture", level(120), 188, []rgb{level(104)}, same},
+		{"as dark as allowed in a paler picture", level(120), 188, []rgb{level(80)}, same},
+		{"too dark in a paler picture", level(120), 188, []rgb{level(72)}, darker},
 		{"as light as allowed", rgb{224, 224, 96}, 255, []rgb{level(224)}, same},
-		{"too light", level(184), 186, []rgb{level(200)}, lighter},
+		{"too light", level(200), 186, []rgb{level(216)}, lighter},
 
 		{"hue as far as allowed", rgb{40, 40, 224}, 244, []rgb{{40, 96, 232}}, same},
 		{"hue too far", rgb{136, 112, 192}, 255, []rgb{{24, 8, 24}}, others},
