@@ -199,12 +199,18 @@ func (l tiling) offsets(box outline.Rect, n, most int) ([]outline.Point, bool) {
 	const rounding = 1e-4
 	left, right := math.Floor((area.MinX-l.box.MinX)/w+rounding), math.Ceil((area.MaxX-l.box.MinX)/w-rounding)
 	top, bottom := math.Floor((area.MinY-l.box.MinY)/h+rounding), math.Ceil((area.MaxY-l.box.MinY)/h-rounding)
-	if !((right-left)*(bottom-top)*float64(n) <= float64(most)) {
+	columns, rows := right-left, bottom-top
+	if columns == 0 || rows == 0 {
+		return nil, true
+	}
+	if !(columns*rows*float64(n) <= float64(most)) {
 		return nil, false
 	}
 	var out []outline.Point
-	for y := top; y < bottom; y++ {
-		for x := left; x < right; x++ {
+	// left と top は、1 を足しても変わらないほど大きいことがあるので、数えるのは整数でする
+	for row := range int(rows) {
+		for column := range int(columns) {
+			x, y := left+float64(column), top+float64(row)
 			out = append(out, outline.Point{X: l.box.MinX + x*w, Y: l.box.MinY + y*h})
 		}
 	}
