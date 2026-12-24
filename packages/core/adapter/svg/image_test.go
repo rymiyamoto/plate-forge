@@ -199,6 +199,8 @@ func TestParsePattern(t *testing.T) {
 	}
 	const whole = `x="10" y="10" width="20" height="20"`
 	const big = `<use href="#a" transform="scale(2.5)"/>`
+	const sheet = `width="60" height="40"`
+	ink := `<image width="60" height="40" preserveAspectRatio="none" href="` + uri(pixels("#")) + `"/>`
 	checkImages(t, []imageCase{
 		{
 			"written by Figma", rect + `<defs><pattern id="p" patternContentUnits="objectBoundingBox" width="1" height="1">` +
@@ -260,6 +262,17 @@ func TestParsePattern(t *testing.T) {
 		{"content of another pattern", `<pattern id="q" patternUnits="userSpaceOnUse" width="9" ` +
 			`height="20">` + big + `</pattern>` +
 			`<pattern id="p" href="#q" width="20"/><defs>` + def + `</defs>` + rect, "/.##/..#"},
+		// 60×40 の絵から、図形の外の 1 方向だけを切り取る
+		{
+			"cut on the left", user(sheet, ink) + `<rect x="10" width="50" height="40" fill="url(#p)"/>`,
+			".#####/.#####/.#####/.#####",
+		},
+		{"cut on the right", user(sheet, ink) + `<rect width="50" height="40" fill="url(#p)"/>`, "#####/#####/#####/#####"},
+		{
+			"cut at the top", user(sheet, ink) + `<rect y="10" width="60" height="30" fill="url(#p)"/>`,
+			"/######/######/######",
+		},
+		{"cut at the bottom", user(sheet, ink) + `<rect width="60" height="30" fill="url(#p)"/>`, "######/######/######"},
 		{"white stroke", user(whole, big) + strings.Replace(rect, "/>", ` stroke="#fff"/>`, 1), "/.#/.##"},
 	})
 }
@@ -312,6 +325,11 @@ func TestParseImageWarnings(t *testing.T) {
 			[]string{svg.WarnCSSGeometry},
 		},
 		{"clipped", shape + `<image clip-path="url(#c)" width="20" height="20" href="@"/>`, "#/##", []string{svg.WarnClip}},
+		{"entity", shape + `<image style="&a;" width="20" height="20" href="@"/>`, "#/##", []string{svg.WarnEntity}},
+		{
+			"clipped pattern", strings.Replace(fill(one+` viewBox="0 0 8 8"`, def), "<rect", `<rect clip-path="url(#c)"`, 1),
+			"#.#/..##", []string{svg.WarnClip},
+		},
 		{
 			"tones", shape + `<image width="20" height="20" href="` + uri(pixels("oo", "#o")) + `"/>`, "/#",
 			[]string{svg.WarnImageTones},

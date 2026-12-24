@@ -225,15 +225,33 @@ func TestInflateMalformed(t *testing.T) {
 		},
 		{
 			"most codes",
-			dynamic(286, 30, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zeros(w, 59); w.bits(0, 1) }), true,
+			dynamic(286, 30, order, func(w *bitWriter) {
+				zeros(w, 138)
+				zeros(w, 118)
+				one(w)
+				zeros(w, 59)
+				w.bits(0, 1)
+			}), true,
 		},
 		{
 			"too many literals",
-			dynamic(287, 1, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zeros(w, 31); w.bits(0, 1) }), false,
+			dynamic(287, 1, order, func(w *bitWriter) {
+				zeros(w, 138)
+				zeros(w, 118)
+				one(w)
+				zeros(w, 31)
+				w.bits(0, 1)
+			}), false,
 		},
 		{
 			"too many distances",
-			dynamic(257, 31, order, func(w *bitWriter) { zeros(w, 138); zeros(w, 118); one(w); zeros(w, 31); w.bits(0, 1) }), false,
+			dynamic(257, 31, order, func(w *bitWriter) {
+				zeros(w, 138)
+				zeros(w, 118)
+				one(w)
+				zeros(w, 31)
+				w.bits(0, 1)
+			}), false,
 		},
 		{
 			"too many lengths",
@@ -253,7 +271,10 @@ func TestInflateMalformed(t *testing.T) {
 		{"no codes for the lengths", dynamic(257, 1, make([]int, 4), func(*bitWriter) {}), false},
 		{"too many codes for the lengths", dynamic(257, 1, []int{1, 1, 1, 0}, func(*bitWriter) {}), false},
 		{"missing codes for the lengths", dynamic(257, 1, []int{2, 2, 2, 0}, func(*bitWriter) {}), false},
-		{"repeat without a length", dynamic(257, 1, []int{1, 0, 1, 0}, func(w *bitWriter) { w.code(0, 1); w.bits(0, 2) }), false},
+		{"repeat without a length", dynamic(257, 1, []int{1, 0, 1, 0}, func(w *bitWriter) {
+			w.code(0, 1)
+			w.bits(0, 2)
+		}), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
