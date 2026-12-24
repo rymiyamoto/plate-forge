@@ -77,9 +77,9 @@ jobs:
           path: ${{ runner.temp }}/mutation-records.json
           key: mutation-pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: mutation-pr-${{ github.event.pull_request.number }}-
-      # .gomuignore や生成コードの印で門から外れるファイルが増える PR は、mutation-ignore-reviewed の
-      # ラベルを付けている間は通す（後の push でも効く）。後の push で外すファイルを増やすときは
-      # レビューで見る（気になるならラベルを外す）
+      # .gomuignore や生成コードの印で外すファイルを増やすには、tools/cmd/mutation/scope.go の noMutantFiles への
+      # 追記と、mutation-ignore-reviewed のラベルの両方が要る。ラベルは後の push でも効くので、
+      # 外すファイルを増やすときは一覧の差分をレビューで見る
       - run: make mutation-diff MUTATION_BASE=HEAD^1
         env:
           MUTATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
