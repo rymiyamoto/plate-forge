@@ -6,8 +6,8 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
-// 刷り上がりでの、折れ線と曲線のずれの上限。ノズル 0.4 mm の 1/10 より小さく、画数の多い漢字を 200 文字
-// 170 mm 角に置いても curve.MaxPoints に収まる（0.02 mm では超えるフォントがある）
+// 刷り上がりでの、折れ線と曲線のずれの上限。ノズル 0.4 mm の 1/10 より小さく、画数の多い漢字を混ぜた
+// 200 文字を 170 mm 角に置いても curve.MaxPoints に収まる（「鬱」のような字ばかりだと超える）
 const flatnessMM = 0.03
 
 // 折れ線と曲線のずれの上限（em）。空白は範囲に含めない。
