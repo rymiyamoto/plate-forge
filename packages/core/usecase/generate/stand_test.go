@@ -61,13 +61,13 @@ func TestPlateTab(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got, want := partsOf(res), []named{{plate.PartBase, 1}, {plate.PartTab, 1}}; !slices.Equal(got, want) {
+			if got, want := partsOf(res), []named{{plate.PartBase, 1}}; !slices.Equal(got, want) {
 				t.Fatalf("parts = %v, want %v", got, want)
 			}
 			if res.ColorChange != nil {
 				t.Errorf("ColorChange = %+v, want nil", *res.ColorChange)
 			}
-			base, tab := res.Parts[0].Positions, res.Parts[1].Positions
+			base := res.Parts[0].Positions
 			if got := bounds(base); got != tt.want {
 				t.Errorf("base bounds = %+v, want %+v", got, tt.want)
 			}
@@ -75,11 +75,6 @@ func TestPlateTab(t *testing.T) {
 				t.Errorf("base triangles = %d, want %d", len(base)/9, tt.facets)
 			}
 			checkShell(t, base, tt.area*2.6)
-			// float32 のまま土台のタブと同じ値になる
-			if got, want := bounds(tab), (box{-40, tt.want.minY, 2.6, 40, float32(-tt.height / 2), 4.2}); got != want {
-				t.Errorf("tab bounds = %+v, want %+v", got, want)
-			}
-			checkShell(t, tab, 80*10*1.6)
 		})
 	}
 }
@@ -100,7 +95,13 @@ func partsOf(res generate.Result) []named {
 func TestPlateTabParts(t *testing.T) {
 	t.Parallel()
 	square := &generate.Logo{Fills: []outline.Fill{rect(0, 0, 1, 1)}}
-	base := named{plate.PartBase, 1}
+	base, logo := named{plate.PartBase, 1}, named{plate.PartLogo, 2}
+	plain := params.Default()
+	plain.Tab = true
+	want, err := generate.Plate(plain, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		name  string
 		raise float64
@@ -109,21 +110,15 @@ func TestPlateTabParts(t *testing.T) {
 		warn  []string
 		empty bool
 	}{
-		{name: "no logo", raise: 1.6, want: []named{base, {plate.PartTab, 1}}},
-		{name: "logo", raise: 1.6, logo: square, want: []named{base, {plate.PartLogo, 2}, {plate.PartTab, 2}}},
+		{name: "no logo", raise: 1.6, want: []named{base}},
+		{name: "logo", raise: 1.6, logo: square, want: []named{base, logo}},
+		{name: "empty logo", raise: 1.6, logo: &generate.Logo{}, want: []named{base}, empty: true},
+		{name: "no raise", raise: 0, want: []named{base}},
+		{name: "no raise with a logo", raise: 0, logo: square, want: []named{base}},
+		{name: "lowest raise", raise: 0.1, want: []named{base}},
 		{
-			name: "empty logo", raise: 1.6, logo: &generate.Logo{}, want: []named{base, {plate.PartTab, 1}}, empty: true,
-		},
-		{name: "no raise", raise: 0, want: []named{base}, warn: []string{params.WarnTabTooLoose}},
-		{name: "no raise with a logo", raise: 0, logo: square, want: []named{base}, warn: []string{params.WarnTabTooLoose}},
-		{
-			name: "lowest raise", raise: 0.1, want: []named{base, {plate.PartTab, 1}},
-			warn: []string{params.WarnTabTooLoose},
-		},
-		{
-			name: "warnings about layers come after the tab", raise: 0.1, logo: square,
-			want: []named{base, {plate.PartLogo, 2}, {plate.PartTab, 2}},
-			warn: []string{params.WarnTabTooLoose, params.WarnRaiseBelowLayer},
+			name: "lowest raise with a logo", raise: 0.1, logo: square, want: []named{base, logo},
+			warn: []string{params.WarnRaiseBelowLayer},
 		},
 	}
 	for _, tt := range tests {
@@ -138,13 +133,16 @@ func TestPlateTabParts(t *testing.T) {
 			if got := partsOf(res); !slices.Equal(got, tt.want) {
 				t.Errorf("parts = %v, want %v", got, tt.want)
 			}
+			if !slices.Equal(res.Parts[0].Positions, want.Parts[0].Positions) {
+				t.Error("base differs from the one with the default raise and no logo")
+			}
 			if !slices.Equal(res.Warnings, tt.warn) {
 				t.Errorf("warnings = %v, want %v", res.Warnings, tt.warn)
 			}
 			if res.LogoEmpty != tt.empty {
 				t.Errorf("LogoEmpty = %t, want %t", res.LogoEmpty, tt.empty)
 			}
-			hasLogo := slices.Contains(tt.want, named{plate.PartLogo, 2})
+			hasLogo := slices.Contains(tt.want, logo)
 			if (res.ColorChange != nil) != hasLogo {
 				t.Errorf("ColorChange = %+v, want one only with a logo part", res.ColorChange)
 			}
@@ -184,7 +182,7 @@ func TestStand(t *testing.T) {
 	if len(positions) != facets*9 {
 		t.Errorf("triangles = %d, want %d", len(positions)/9, facets)
 	}
-	checkShell(t, positions, 100*40*13.5-81*5*10.5)
+	checkShell(t, positions, 100*40*13.5-81*3.4*10.5)
 	// 外の角のほかは、スロットの角だけ
 	var slot []float32
 	for v := range slices.Chunk(positions, 3) {
@@ -192,7 +190,7 @@ func TestStand(t *testing.T) {
 			slot = append(slot, v...)
 		}
 	}
-	if want := (box{-40.5, -2.5, 3, 40.5, 2.5, 13.5}); bounds(slot) != want {
+	if want := (box{-40.5, -1.7, 3, 40.5, 1.7, 13.5}); bounds(slot) != want {
 		t.Errorf("slot bounds = %+v, want %+v", bounds(slot), want)
 	}
 }
