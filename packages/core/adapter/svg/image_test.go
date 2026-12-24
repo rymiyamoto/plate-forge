@@ -185,8 +185,13 @@ func TestParseUseOfImage(t *testing.T) {
 		{"ids in order", `<defs><image id="c"/><image id="b"/></defs>` + def + `<use href="#a"/>`, ".#/.##"},
 		{"hidden use", def + `<use visibility="hidden" href="#a"/><path d="M0 0H10V10H0Z"/>`, "#"},
 		{
-			"hidden image", `<defs><image id="a" visibility="hidden" href="@"/><image id="b" display="none" href="@"/></defs>` +
+			"hidden image", `<defs><image id="a" visibility="hidden" width="20" height="20" href="@"/>` +
+				`<image id="b" display="none" width="20" height="20" href="@"/></defs>` +
 				`<use href="#a"/><use href="#b"/><path d="M0 0H10V10H0Z"/>`, "#",
+		},
+		{
+			"visible image of a hidden use", `<defs><image id="a" visibility="visible" width="20" height="20" ` +
+				`href="@"/></defs><use visibility="hidden" href="#a"/>`, "#/##",
 		},
 		{
 			"opacity of both", `<path d="M0 0H60V20H0Z"/><defs>` +
@@ -235,6 +240,9 @@ func TestParseImageOnce(t *testing.T) {
 	checkImages(t, []imageCase{
 		{"image and use", img + `<use href="#a" x="20"/>`, "#.#"},
 		{"use and image", `<use href="#a" x="20"/>` + img, "#.#"},
+		{
+			"image and pattern", img + `<pattern id="p" ` + one + `><use href="#a"/></pattern>` + fill("20", "p"), "#.#",
+		},
 		{"same pattern", `<pattern id="p" ` + one + `>` + img + `</pattern>` + fill("0", "p") + fill("20", "p"), "#.#"},
 		{
 			"patterns with the content of another", `<pattern id="q" ` + one + `>` + strings.Replace(img, `id="a" `, "", 1) +
@@ -418,9 +426,25 @@ func TestParsePattern(t *testing.T) {
 			"..#/###/###/..#",
 		},
 		{
+			"unevenly rounded shape", half(pixels("#.")) + `<path fill="url(#p)" d="M20 0C-40 0 60 40 60 40Z"/>`, "##/.##",
+		},
+		{
+			"auto position", `<pattern id="p" x="auto" width="1" height="1" viewBox="0 0 8 8">` + def + `</pattern>` + rect,
+			"/.#/.##",
+		},
+		{
 			"namespaces around the shape", `<pattern id="p" width="1" height="1" viewBox="0 0 8 8">` + def + `</pattern>` +
 				`<s:g xmlns:s="http://www.w3.org/2000/svg" xmlns="urn:a">` + strings.Replace(rect, "<", "<s:", 1) + `</s:g>`,
 			"/.#/.##",
+		},
+		{
+			"size in the units of another pattern", `<pattern id="q" patternUnits="userSpaceOnUse" x="10" y="25%" width="9" ` +
+				`height="50%" viewBox="0 0 8 8">` + def + `</pattern><pattern id="p" href="#q" width="33.3334%"/>` + rect,
+			"/.#/.##",
+		},
+		{
+			"stretched viewBox", `<pattern id="p" width="1" height="1" viewBox="0 0 8 8" preserveAspectRatio="none">` + def +
+				`</pattern><rect x="10" y="10" width="40" height="20" fill="url(#p)"/>`, "/.##/.####",
 		},
 		{"longest chain of patterns", chain(8) + `<rect width="20" height="20" fill="url(#p1)"/>`, "#/##"},
 		{"cut by the shape", user(`width="60" height="40" viewBox="0 0 12 8"`, `<image width="12" height="8" `+
@@ -521,6 +545,15 @@ func TestParseImageWarnings(t *testing.T) {
 			[]string{svg.WarnCSSGeometry},
 		},
 		{"clipped", shape + `<image clip-path="url(#c)" width="20" height="20" href="@"/>`, "#/##", []string{svg.WarnClip}},
+		{
+			"use of a clipped image", shape + `<defs><image id="a" clip-path="url(#c)" width="20" height="20" href="@"/>` +
+				`</defs><use href="#a"/>`, "#/##", []string{svg.WarnClip},
+		},
+		{
+			"use of an image with entities and css", shape + `<defs><image id="a" style="&a;" width="20" height="20" ` +
+				`transform="rotate(0)" href="@"/><image id="b" style="x:9px" width="20" height="20" href="@"/></defs>` +
+				`<use href="#a"/><use href="#b"/>`, "#/##", []string{svg.WarnEntity, svg.WarnCSSGeometry},
+		},
 		{"entity", shape + `<image style="&a;" width="20" height="20" href="@"/>`, "#/##", []string{svg.WarnEntity}},
 		{
 			"clipped pattern", strings.Replace(fill(one+` viewBox="0 0 8 8"`, def), "<rect", `<rect clip-path="url(#c)"`, 1),
@@ -570,6 +603,10 @@ func TestParseImageWarnings(t *testing.T) {
 		},
 		{
 			"too long chain of patterns", shape + chain(9) + `<rect x="20" width="20" height="20" fill="url(#p1)"/>`, solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"broken shape in the pattern", fill(one, def+`<path d="x"/>`), solid,
 			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
 		},
 		{"nested patterns", nest(4) + `<path fill="url(#p1)" d="M0 0H20V20H0Z"/>`, "#/##", nil},
@@ -638,6 +675,17 @@ func TestParseImageLimits(t *testing.T) {
 	const cut = `<image id="a" width="20" height="20" preserveAspectRatio="xMaxYMid slice" href="^"/>`
 	// 3,600 点あまりの絵
 	dots := `href="` + uri(pixels(slices.Repeat([]string{strings.Repeat("#.", 30), strings.Repeat(".", 60)}, 30)...)) + `"`
+	almost := `<image id="a" y="99" width="20" height="20" href="@"/>` + strings.Repeat(`<use href="#a"/>`, 5998)
+	stripes := `href="` + uri(pixels("#..#..#")) + `"`
+	// 違う画像を、タイルの外に置く
+	apart := func(n int) string {
+		var b strings.Builder
+		for i := range n {
+			fmt.Fprintf(&b, `<pattern id="p%d" width="1" height="1"><image x="100" %s/></pattern>`+
+				`<rect x="20" width="20" height="20" fill="url(#p%d)"/>`, i, dots, i)
+		}
+		return b.String()
+	}
 	away := func(n int) string {
 		return `<pattern id="p" width="1" height="1"><image x="100" ` + dots + `/></pattern>` +
 			strings.Repeat(`<rect x="20" width="20" height="20" fill="url(#p)"/>`, n)
@@ -679,6 +727,18 @@ func TestParseImageLimits(t *testing.T) {
 			"image cut too many times", shape + `<defs><image id="a" x="20" width=".1" height="20" ` +
 				`preserveAspectRatio="xMaxYMid slice" ` + dots + `/></defs>` + strings.Repeat(`<use href="#a"/>`, 2600),
 			omitted, []string{svg.WarnImageTooLarge},
+		},
+		{"many images to cut", shape + apart(66), omitted, nil},
+		{"too many images to cut", shape + apart(67), omitted, []string{svg.WarnImageTooLarge}},
+		// 残りの 10 点では全体の 16 点を置けないが、右端の 8 点だけなら置ける
+		{
+			"omitted image cut by a pattern", almost + `<image id="b" ` + stripes + `/>` +
+				`<pattern id="p" width="1" height="1" viewBox="24 0 4 4"><use href="#b"/></pattern>` +
+				`<rect width="20" height="20" fill="url(#p)"/>`, "##/##", []string{svg.WarnImageTooLarge},
+		},
+		{
+			"few points left for a cut image", almost + `<image width="20" height="20" preserveAspectRatio="xMaxYMid slice" ` +
+				stripes + `/>`, "##/##", nil,
 		},
 		{
 			"points left for one of the images", `<image x="20" width="20" height="20" href="@"/>` +
