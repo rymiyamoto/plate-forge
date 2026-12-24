@@ -90,7 +90,28 @@ func TestDivisions(t *testing.T) {
 			name: "back to the start", tolerance: 0.03, want: 10,
 			s: line(outline.Point{Y: 4}, outline.Point{Y: 4}, outline.Point{}),
 		},
-		{name: "too fine", s: bent, tolerance: math.SmallestNonzeroFloat64, want: curve.MaxPoints + 1},
+		{
+			name: "loop as small as the tolerance", tolerance: 1, want: 1,
+			s: line(outline.Point{X: 1}, outline.Point{X: -1}, outline.Point{}),
+		},
+		{
+			name: "chord shorter than the tolerance", tolerance: 1, want: 1,
+			s: line(outline.Point{X: 0.5, Y: 1}, outline.Point{Y: -1}, outline.Point{X: 0.5}),
+		},
+		{name: "too fine", s: bent, tolerance: math.SmallestNonzeroFloat64, want: 60_001},
+		{
+			name: "bent away from the origin", from: outline.Point{X: 5, Y: 3}, tolerance: 0.03, want: 10,
+			s: line(outline.Point{X: 5, Y: 7}, outline.Point{X: 5, Y: 7}, outline.Point{X: 1, Y: 7}),
+		},
+		// 制御点は弦の途中から、ちょうど許容の 1 だけ離れている
+		{
+			name: "chord away from the origin", from: outline.Point{X: 20, Y: 30}, tolerance: 1, want: 1,
+			s: line(outline.Point{X: 21, Y: 31}, outline.Point{X: 29, Y: 29}, outline.Point{X: 30, Y: 30}),
+		},
+		{
+			name: "upright chord away from the origin", from: outline.Point{X: 20, Y: 30}, tolerance: 1, want: 1,
+			s: line(outline.Point{X: 21, Y: 31}, outline.Point{X: 19, Y: 39}, outline.Point{X: 20, Y: 40}),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

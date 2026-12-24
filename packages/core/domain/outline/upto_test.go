@@ -25,6 +25,14 @@ func TestPlaceUpTo(t *testing.T) {
 			bounds: [4]int64{-10000, -5000, 10000, 5000},
 		},
 		{
+			name: "twice the width", fills: wide, scale: 5, width: 40, height: 1000, want: 5,
+			bounds: [4]int64{-10000, -5000, 10000, 5000},
+		},
+		{
+			name: "twice the height", fills: wide, scale: 5, width: 1000, height: 20, want: 5,
+			bounds: [4]int64{-10000, -5000, 10000, 5000},
+		},
+		{
 			name: "exact width", fills: wide, scale: 5, width: 20, height: 100, want: 5,
 			bounds: [4]int64{-10000, -5000, 10000, 5000},
 		},
