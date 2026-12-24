@@ -25,7 +25,7 @@ func (r *runner) diff(ctx context.Context) bool {
 		return r.stop(ctx, err.Error())
 	}
 	runs := gomuRuns(pl, base)
-	progress := r.p.Steps(diffSteps + len(runs))
+	progress := r.p.Steps(diffSteps + r.gateSteps(runs))
 	if !r.prepare(ctx, progress) {
 		return false
 	}

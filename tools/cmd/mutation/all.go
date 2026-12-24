@@ -28,7 +28,7 @@ func (r *runner) prepare(ctx context.Context, progress *ui.Steps) bool {
 
 func (r *runner) all(ctx context.Context) bool {
 	runs := moduleRuns()
-	progress := r.p.Steps(prepareSteps + len(runs))
+	progress := r.p.Steps(prepareSteps + r.gateSteps(runs))
 	if !r.prepare(ctx, progress) {
 		return false
 	}
@@ -52,8 +52,20 @@ func moduleRuns() []gomuRun {
 	return runs
 }
 
-// 落ちた回の数と、どれかの回がレポートを書いたかを返す。止められたら残りは流さない
+func (r *runner) gateSteps(runs []gomuRun) int {
+	if r.shard.split() {
+		return shardSteps
+	}
+
+	return len(runs)
+}
+
+// 落ちた回の数と、どれかの回がレポートを書いたか（分けたときは担当の有無を自分で出すので true）を返す。
+// 止められたら残りは流さない
 func (r *runner) gomuEach(ctx context.Context, progress *ui.Steps, runs []gomuRun) (int, bool) {
+	if r.shard.split() {
+		return r.gomuShard(ctx, progress, runs), true
+	}
 	failed, ran := 0, false
 	for _, g := range runs {
 		if ctx.Err() != nil {
