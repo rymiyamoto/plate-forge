@@ -124,14 +124,37 @@ func (r *reader) string() (string, error) {
 	}
 }
 
+func (r *reader) boolean(key string) (bool, error) {
+	switch {
+	case r.literal("true"):
+		return true, nil
+	case r.literal("false"):
+		return false, nil
+	case r.literal("null"):
+		return false, fmt.Errorf("%s must be true or false, got null", key)
+	default:
+		return false, fmt.Errorf("%s must be true or false", key)
+	}
+}
+
+// 値の全体が word のときだけ読み進める
+func (r *reader) literal(word string) bool {
+	start := r.pos
+	if !bytes.HasPrefix(r.data[start:], []byte(word)) {
+		return false
+	}
+	r.pos += len(word)
+	if r.atValueEnd() {
+		return true
+	}
+	r.pos = start
+	return false
+}
+
 // [strconv.ParseFloat] が 0x・inf・_ なども受け付けるので、先に JSON の数値の文法を確かめる
 func (r *reader) number(key string) (float64, error) {
-	if bytes.HasPrefix(r.data[r.pos:], []byte("null")) {
-		r.pos += len("null")
-		if r.atValueEnd() {
-			return 0, fmt.Errorf("%s must be a number, got null", key)
-		}
-		return 0, fmt.Errorf("%s must be a number", key)
+	if r.literal("null") {
+		return 0, fmt.Errorf("%s must be a number, got null", key)
 	}
 	start := r.pos
 	mantissaEnd, ok := r.scanNumber()
