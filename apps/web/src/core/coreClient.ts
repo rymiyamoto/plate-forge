@@ -10,7 +10,9 @@ const initTotalTimeoutMs = 5 * 60_000;
 // Worker は onmessage の最初で started を送るので、遅れるのは Worker のイベントループがコアの呼び出しの外で塞がっているとき
 const startTimeoutMs = 5000;
 // started から数える（Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）
-const workTimeoutMs = 10_000;
+const generateTimeoutMs = 10_000;
+// 書き出しは、生成し直したうえに頂点の並べ替えと XML の組み立てがある。Node で測ると、生成が 9.95 秒の SVG で 3MF は 11.7〜14.5 秒
+const exportTimeoutMs = 20_000;
 // TinyGo の GC は数 MiB の確保を回収し損ねることがあり、WASM のメモリは縮まないので、超えたら Worker ごと捨てる。
 // メモリは倍々に増えるので、作り直すのは 1 GiB になったとき。TinyGo 0.42.0 で測ると、点が 20,000 個の SVG は 200 回でも
 // 512 MiB に収まって作り直さず、59,000 個だと 5 回目で 1 GiB になり、放っておくと 78 回目に 4 GiB で落ちた
@@ -241,9 +243,10 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         }
         const hint = running.input.svg ? slowLogoHint : undefined;
         const work = workName(running);
+        const limitMs = running.file ? exportTimeoutMs : generateTimeoutMs;
         running.timer?.cancel();
-        running.timer = setDeadline(workTimeoutMs, () =>
-          crash(`${work}が ${workTimeoutMs / 1000} 秒で終わらなかったため止めました`, hint),
+        running.timer = setDeadline(limitMs, () =>
+          crash(`${work}が ${limitMs / 1000} 秒で終わらなかったため止めました`, hint),
         );
         return;
       }

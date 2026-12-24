@@ -289,6 +289,22 @@ describe.each([
       workers().length === 2 && Boolean(core.error.value?.includes("10 秒で終わらなかった")),
   },
   {
+    name: "書き出しの 20 秒",
+    ms: 20_000,
+    arrange: (core: ReturnType<typeof useCore>) => {
+      last().emit({ kind: "ready", version: "v" });
+      core.generate(params(1));
+      last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
+      core.exportFile("3mf");
+      vi.advanceTimersByTime(4000);
+      last().emit({ kind: "started", id: lastSent().id });
+    },
+    advance: (ms: number) => vi.advanceTimersByTime(ms),
+    expired: (core: ReturnType<typeof useCore>) =>
+      workers().length === 2 &&
+      Boolean(core.exportError.value?.includes("書き出しが 20 秒で終わらなかった")),
+  },
+  {
     name: "初期化の無通信の 15 秒",
     ms: 15_000,
     arrange: () => {},
@@ -1385,18 +1401,18 @@ describe("書き出し", () => {
       logo: undefined,
       fail: () => {
         started();
-        vi.advanceTimersByTime(10_000);
+        vi.advanceTimersByTime(20_000);
       },
-      want: `書き出しが 10 秒で終わらなかったため止めました。${exportHint}`,
+      want: `書き出しが 20 秒で終わらなかったため止めました。${exportHint}`,
     },
     {
       name: "ロゴがあって終わらない",
       logo: svg,
       fail: () => {
         started();
-        vi.advanceTimersByTime(10_000);
+        vi.advanceTimersByTime(20_000);
       },
-      want: "書き出しが 10 秒で終わらなかったため止めました。SVG が複雑すぎるかもしれません。図形を減らすか単純にして選び直すか、ロゴを外してください",
+      want: "書き出しが 20 秒で終わらなかったため止めました。SVG が複雑すぎるかもしれません。図形を減らすか単純にして選び直すか、ロゴを外してください",
     },
     {
       name: "Worker のエラー",
