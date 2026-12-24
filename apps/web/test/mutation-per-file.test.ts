@@ -142,7 +142,18 @@ describe(check, () => {
       { mix: "流れなかった static だけ", mutants: [isStatic], statics: 1, valid: 0 },
       { mix: "生き残った static だけ", mutants: [hybrid("Survived")], statics: 1, valid: 0 },
       { mix: "殺した static だけ", mutants: [hybrid("Killed")], statics: 1, valid: 0 },
-      { mix: "static と無効化コメント", mutants: [disabled, isStatic], statics: 1, valid: 0 },
+      {
+        mix: "static とエラー",
+        mutants: [isStatic, { status: "CompileError" }],
+        statics: 1,
+        valid: 0,
+      },
+      {
+        mix: "検出と static と無効化コメント",
+        mutants: [{ status: "Killed" }, isStatic, disabled],
+        statics: 1,
+        valid: 1,
+      },
       {
         mix: "検出と、いろいろな結果の static",
         mutants: [
@@ -174,6 +185,26 @@ describe(check, () => {
           ignoreStatic: true,
         }),
       ).toStrictEqual({ errors: [allInvalid(name)], notes: [] });
+    });
+
+    it.each([isStatic, hybrid("Killed"), hybrid("Survived")])(
+      "%j のほかの変異をすべて無効化コメントで外したら、件数を知らせて落とす",
+      (m) => {
+        expect(
+          check(report({ ...others, [name]: { mutants: [disabled, m] } }), 85, {
+            files: [name],
+            ignoreStatic: true,
+          }),
+        ).toStrictEqual({ errors: [allInvalid(name)], notes: [note(name, 1, 0)] });
+      },
+    );
+  });
+
+  it("static を外して web 全体を流したときは、ほかの変異をすべてコメントで外したファイルを知らせる", () => {
+    const files = { "src/a.ts": file(1, 0), "src/b.ts": { mutants: [isStatic, disabled] } };
+    expect(check(report(files), 85, { ignoreStatic: true })).toStrictEqual({
+      errors: [],
+      notes: [note("src/b.ts", 1, 0), "src/b.ts: 変異が 0 件（すべて無効）"],
     });
   });
 
