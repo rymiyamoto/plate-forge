@@ -11,8 +11,13 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
-// 字形のない文字を省いた。画面が文言に置き換える
-const WarnMissingGlyphs = "text_missing_glyphs"
+// 画面が文言に置き換える
+const (
+	// 字形のない文字を省いた
+	WarnMissingGlyphs = "text_missing_glyphs"
+	// 異体字の指定を読み飛ばし、普通の字形にした
+	WarnVariationIgnored = "text_variation_ignored"
+)
 
 // フォントは読めていて、文字を減らせば直る
 var ErrTooComplex = fmt.Errorf("text is too complex: more than %d points", curve.MaxPoints)
@@ -62,6 +67,9 @@ func (f *Font) Draw(text string, size Size) (Drawing, error) {
 	if r.missing {
 		out.Warnings = append(out.Warnings, WarnMissingGlyphs)
 	}
+	if r.varied {
+		out.Warnings = append(out.Warnings, WarnVariationIgnored)
+	}
 	return out, nil
 }
 
@@ -74,6 +82,7 @@ func (r *reader) draw(l line, y float64) ([]outline.Fill, error) {
 		}
 		if len(fill.Rings) > 0 {
 			fills = append(fills, fill)
+			r.varied = r.varied || g.varied
 		}
 	}
 	return fills, nil

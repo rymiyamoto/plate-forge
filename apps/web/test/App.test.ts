@@ -157,6 +157,10 @@ describe("警告", () => {
       want: "選んだフォントにない文字は省きました（絵文字など）。別のフォントを選ぶか、ほかの文字に替えてください",
     },
     {
+      code: "text_variation_ignored",
+      want: "異体字の指定は反映できないので、普通の字形にしました。思った形と違うかもしれないので、プレビューで確かめてください",
+    },
+    {
       code: "text_no_shapes",
       want: "文字の形がないか、プレートが小さすぎてつぶれるため、文字は載せていません。別の文字にするか、プレートを大きくしてください",
     },
@@ -416,6 +420,7 @@ describe("文字", () => {
     await wrapper.get("input[name=textMm]").setValue("");
     await wrapper.get("select").setValue("notoSansJp");
     await wrapper.get("textarea[name=text]").setValue(" \n");
+    await wrapper.get("textarea[name=text]").setValue("\u200B \u{E0100}");
     expect(calls()).toHaveLength(1);
     expect(fetched).not.toHaveBeenCalled();
   });

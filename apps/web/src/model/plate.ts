@@ -8,7 +8,7 @@ export interface PlateParams {
   firstLayerMm: number;
   // 台座に差すタブをプレートの下辺に付ける
   tab: boolean;
-  // 空白だけなら文字なし
+  // 空白と目に見えない文字だけなら文字なし
   text: string;
   // 1 em（全角 1 文字ぶん）の大きさ
   textMm: number;

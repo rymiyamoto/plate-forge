@@ -222,6 +222,19 @@ test("書き出し中にコアが落ちても、作り直したコアにフォ�
   expect(requested).toHaveLength(1);
 });
 
+test("異体字の指定は、普通の字形で盛り上げて知らせる", async ({ page }) => {
+  await page.goto("/");
+  await editor(page).fill("葛城");
+  await expect(preview(page)).toHaveAccessibleName(withText);
+  await expectSavable(page);
+  const plain = await download(page, "stl");
+  await editor(page).fill("葛\u{E0100}城");
+  await expect(page.getByRole("listitem")).toHaveText([/^異体字の指定は反映できない/u]);
+  await expectSavable(page);
+  const varied = await download(page, "stl");
+  expect(varied.data.equals(plain.data)).toBe(true);
+});
+
 test("刷れない文字と大きさ、長すぎる文字を知らせる", async ({ page }) => {
   await page.goto("/");
   await editor(page).fill("漢字😀");
