@@ -1,0 +1,48 @@
+name: 不具合の報告
+description: 動かない、表示や出力がおかしい
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: You can write in English.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 何が起きたか
+      description: 画面に出た文言やスクリーンショットがあれば付けてください。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 手順
+      description: 変えた設定（大きさ、厚さ、文字など）も書いてください。
+      placeholder: |
+        1. ロゴを選ぶ
+        2. 土台の厚さを 3.0 mm にする
+        3. 「STL をダウンロード」を押す
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: ブラウザと OS
+      placeholder: Chrome 143、macOS 26
+    validations:
+      required: true
+  - type: upload
+    id: logo
+    attributes:
+      label: ロゴのファイル
+      description: 誰でも見られる場所に載ります。公開してよいファイルだけを付けてください。
+    validations:
+      required: false
+      accept: ".svg,.png,.jpg,.jpeg"
+  - type: input
+    id: printer
+    attributes:
+      label: プリンターとスライサー
+      description: 印刷やスライサーでの読み込みに関わるときだけ書いてください。
+      placeholder: A1 mini、Bambu Studio 2.4
+    validations:
+      required: false
