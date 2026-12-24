@@ -64,7 +64,7 @@ unexport CDPATH
 # smoke・check-gc・wasm-size は成果物を読むので、-j でも書いた順に動かす
 .NOTPARALLEL:
 
-.PHONY: lint fmt vet golangci go-build test ci-lint actionlint shellcheck sh-fmt-check sh-fmt zizmor wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
+.PHONY: lint fmt vet golangci go-build test govulncheck ci-lint actionlint shellcheck sh-fmt-check sh-fmt zizmor wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
 	web-e2e-install web-e2e web-clean mutation mutation-diff mutation-merge
 
@@ -126,6 +126,11 @@ go-build:
 test:
 	$(call require,GO)
 	@$(GOCHECK) test -go $(call sq,$(GO)) -- $(GO_TEST_FLAGS)
+
+# 脆弱性の一覧を取ってくるのにネットが要り、コードを変えなくても落ちるようになるので、lint やフックには入れない
+govulncheck:
+	$(call require,GO)
+	@$(GOCHECK) govulncheck -go $(call sq,$(GO))
 
 ci-lint: actionlint shellcheck sh-fmt-check zizmor
 
