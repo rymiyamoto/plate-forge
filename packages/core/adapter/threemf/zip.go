@@ -22,7 +22,7 @@ const (
 	date = 1<<5 | 1
 )
 
-// 無圧縮の zip。archive/zip と compress/flate は、WASM を大きさの上限に収まらないほど増やす。
+// 無圧縮の zip。archive/zip（compress/flate を含む）にすると、WASM がさらに約 180 KB 大きくなる。
 // 同じ入力から同じバイト列になるよう、作った日時は入れない
 func archive(files []file) []byte {
 	table := checksum.NewTable()
