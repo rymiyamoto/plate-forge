@@ -19,11 +19,14 @@ type definition struct {
 	local string
 	// 開始タグの位置
 	pos int
-	// 初めて使うときに読む。何度使っても、復号と輪郭の計算は 1 回にする
+	// 初めて使うときに読む。何度使っても、中身の読み取りと復号は 1 回にする
 	read  bool
-	image *image
-	attrs []attribute // image の属性
-	tile  *tile
+	attrs []attribute
+	image loadedImage
+	// pattern の中身が画像 1 枚なら、その画像
+	raster *raster
+	// pattern の中身がない
+	empty bool
 }
 
 type definitions struct {

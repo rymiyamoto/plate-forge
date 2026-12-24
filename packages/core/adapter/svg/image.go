@@ -9,8 +9,14 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/trace"
 )
 
-// ファイル全体の画像の画素数の合計。4096×4096 の 1 枚で、読む間のメモリは 100 MB ほど
-const maxPixels = 1 << 24
+const (
+	// ファイル全体の画像の画素数の合計。4096×4096 の 1 枚で、読む間のメモリは 100 MB ほど
+	maxPixels = 1 << 24
+	// 復号には 2 行分のメモリも使うので、画素数のわりに横に長いものを断る
+	maxWidth = 1 << 16
+	// 切り取るために見る輪郭の点の合計。切り取ると何も残らない絵は points を減らさないので、別に数える
+	maxClipped = 1 << 23
+)
 
 // パターンの中身を読む document と、その外側の document で分け合う
 type imageStore struct {
@@ -18,11 +24,23 @@ type imageStore struct {
 	pixels      int64
 	// 置いた画像の輪郭の点。同じ画像を何度も置いて膨らまないように数える
 	points budget
+	// 切り取るために、あと何点まで見てよいか
+	clippable int
+	// pattern の中身を、あと何バイト読んでよいか
+	readable int
 }
 
 type image struct {
 	width, height float64
-	shapes        trace.Shapes
+	rings         imageRings
+	points        int
+}
+
+type loadedImage struct {
+	// 読めなければ nil
+	image *image
+	// なければ空
+	warning string
 }
 
 // 要素の属性から決まる、画像の置き方
@@ -36,46 +54,52 @@ type raster struct {
 	clipped bool
 }
 
-// 読めなければ nil で、理由を警告する
-func (d *document) loadImage(uri string) *image {
+func (d *document) loadImage(uri string) loadedImage {
 	data, ok := dataURI(uri)
 	if !ok {
-		d.warn(WarnImage)
-		return nil
+		return loadedImage{warning: WarnImage}
 	}
 	file, err := png.Open(data)
 	if err != nil {
-		d.warn(WarnImage)
-		return nil
+		return loadedImage{warning: WarnImage}
 	}
 	pixels := int64(file.Width) * int64(file.Height)
-	if pixels > d.images.pixels {
-		d.warn(WarnImageTooLarge)
-		return nil
+	if file.Width > maxWidth || pixels > d.images.pixels {
+		return loadedImage{warning: WarnImageTooLarge}
 	}
 	d.images.pixels -= pixels
 	img, err := file.Decode()
 	if err != nil {
-		d.warn(WarnImage)
-		return nil
+		return loadedImage{warning: WarnImage}
 	}
 	shapes, err := trace.Trace(img, maxPoints)
 	if err != nil {
-		d.warn(WarnImageTooLarge)
-		return nil
+		return loadedImage{warning: WarnImageTooLarge}
 	}
+	rings := imageRings{dark: shapes.Dark, opaque: shapes.Opaque}
+	out := loadedImage{image: &image{
+		width: float64(file.Width), height: float64(file.Height), rings: rings, points: rings.points(),
+	}}
 	if shapes.Toned {
-		d.warn(WarnImageTones)
+		out.warning = WarnImageTones
 	}
-	return &image{width: float64(file.Width), height: float64(file.Height), shapes: shapes}
+	return out
 }
 
 func (d *document) startImage(f *frame) error {
 	if f.style[propVisibility] == valueHidden {
 		return nil
 	}
-	d.imageCount++
-	return d.addImage(f, d.loadImage(href(d.xml.attrs)))
+	id, _ := findAttribute(d.xml.attrs, "id")
+	def := d.images.definitions.find(id, imageName)
+	if def == nil || def.pos != d.xml.tagPos {
+		// 参照されないので、読むのはここだけ
+		return d.addImage(f, d.loadImage(href(d.xml.attrs)))
+	}
+	if err := d.readImage(def); err != nil {
+		return err
+	}
+	return d.addImage(f, def.image)
 }
 
 // 参照先が画像でなければ、描かずに警告する
@@ -98,21 +122,21 @@ func (d *document) startUse(f *frame) error {
 
 	outer := d.xml.attrs
 	defer func() { d.xml.attrs = outer }()
-	if !def.read {
-		if err := d.readImage(def); err != nil {
-			return err
-		}
+	if err := d.readImage(def); err != nil {
+		return err
 	}
 	d.xml.attrs = def.attrs
 	d.applyStyle(f, imageName, &f.style)
 	if f.skip || f.style[propVisibility] == valueHidden {
 		return nil
 	}
-	d.imageCount++
 	return d.addImage(f, def.image)
 }
 
 func (d *document) readImage(def *definition) error {
+	if def.read {
+		return nil
+	}
 	tag := xmlReader{s: d.xml.s, pos: def.pos}
 	if err := tag.startTag(); err != nil {
 		return err
@@ -123,7 +147,12 @@ func (d *document) readImage(def *definition) error {
 }
 
 // d.xml.attrs は image のもの
-func (d *document) addImage(f *frame, img *image) error {
+func (d *document) addImage(f *frame, loaded loadedImage) error {
+	d.imageCount++
+	if loaded.warning != "" {
+		d.warn(loaded.warning)
+	}
+	img := loaded.image
 	if img == nil {
 		return nil
 	}
@@ -145,7 +174,30 @@ func (d *document) addImage(f *frame, img *image) error {
 		d.rasters = append(d.rasters, r)
 		return nil
 	}
-	return d.addRaster(r, r.rings(), shape{})
+	return d.placeImage(r)
+}
+
+func (d *document) placeImage(r raster) error {
+	if r.visible != nil && !d.clippable(r.image) {
+		return nil
+	}
+	rings := r.rings()
+	// 移すと全部の点を写すので、先に数を確かめる
+	if rings.points() > int(d.images.points) {
+		d.warn(WarnImageTooLarge)
+		return nil
+	}
+	return d.addRaster(r, rings.move(r.place), shape{})
+}
+
+// 偽なら警告してある
+func (d *document) clippable(img *image) bool {
+	if img.points > d.images.clippable {
+		d.warn(WarnImageTooLarge)
+		return false
+	}
+	d.images.clippable -= img.points
+	return true
 }
 
 // 書かれていない幅と高さは、画像の寸法と縦横比で決まる
@@ -239,12 +291,12 @@ func (m matrix) applyAll(rings []outline.Ring) []outline.Ring {
 // 画像から取った、盛り上げる所と不透明な所
 type imageRings struct{ dark, opaque []outline.Ring }
 
+// 見える範囲の輪郭を、画素の座標で返す
 func (r raster) rings() imageRings {
-	out := imageRings{dark: r.image.shapes.Dark, opaque: r.image.shapes.Opaque}
-	if r.visible != nil {
-		out = out.clip(*r.visible)
+	if r.visible == nil {
+		return r.image.rings
 	}
-	return out.move(r.place)
+	return r.image.rings.clip(*r.visible)
 }
 
 func (r imageRings) clip(box outline.Rect) imageRings {

@@ -14,39 +14,53 @@ type tile struct {
 	raster raster
 }
 
-// 画像 1 枚を中身に持つ pattern でなければ nil
+// 画像 1 枚を中身に持つ pattern でなければ nil。書かれていない属性と中身は、href の先のものを使う
 func (d *document) findTile(id string) *tile {
-	def := d.images.definitions.find(id, patternName)
-	if def == nil {
-		return nil
-	}
-	if !def.read {
-		def.tile, def.read = d.readTile(def), true
-	}
-	return def.tile
-}
-
-// 書かれていない属性と中身は、href の先のものを使う
-func (d *document) readTile(def *definition) *tile {
 	const maxLinks = 8 // 輪になっていても止まる
 	var attrs []attribute
+	def := d.images.definitions.find(id, patternName)
 	for range maxLinks {
 		if def == nil {
 			return nil
 		}
-		content := d.patternContent(def.pos)
-		own, err := content.readPattern()
-		if err != nil {
-			return nil
+		if !def.read {
+			d.readPattern(def)
 		}
 		// 同じ名前は先に見つかるものが勝つ
-		attrs = append(attrs, own...)
-		if !content.empty() {
-			return content.tile(attrs, d)
+		attrs = append(attrs, def.attrs...)
+		if def.raster != nil {
+			return &tile{attrs: attrs, raster: *def.raster}
 		}
-		def = d.images.definitions.find(hrefID(own), patternName)
+		if !def.empty {
+			return nil
+		}
+		def = d.images.definitions.find(hrefID(def.attrs), patternName)
 	}
 	return nil
+}
+
+func (d *document) readPattern(def *definition) {
+	def.read = true
+	if d.images.readable < 0 {
+		return
+	}
+	content := d.patternContent(def.pos)
+	attrs, err := content.readContent()
+	d.images.readable -= content.xml.pos - def.pos
+	if err != nil {
+		return
+	}
+	def.attrs, def.empty = attrs, content.imageCount == 0 && !content.drawn()
+	if content.imageCount != 1 || content.drawn() {
+		return
+	}
+	for _, code := range content.warnings {
+		d.warn(code)
+	}
+	def.raster = &raster{}
+	if len(content.rasters) > 0 {
+		def.raster = &content.rasters[0]
+	}
 }
 
 func (d *document) patternContent(pos int) *document {
@@ -59,7 +73,7 @@ func (d *document) patternContent(pos int) *document {
 	return content
 }
 
-func (d *document) readPattern() ([]attribute, error) {
+func (d *document) readContent() ([]attribute, error) {
 	if err := d.xml.startTag(); err != nil {
 		return nil, err
 	}
@@ -76,27 +90,11 @@ func (d *document) readPattern() ([]attribute, error) {
 	return attrs, nil
 }
 
-func (d *document) empty() bool { return d.imageCount == 0 && !d.drawn() }
-
 // 画像のほかに描くものがあるか
 func (d *document) drawn() bool {
 	return len(d.shapes) > 0 || slices.ContainsFunc(d.warnings, func(code string) bool {
 		return code == WarnUse || code == WarnText || code == WarnStrokeOnly || code == WarnNestedSVG
 	})
-}
-
-func (d *document) tile(attrs []attribute, outer *document) *tile {
-	if d.imageCount != 1 || d.drawn() {
-		return nil
-	}
-	for _, code := range d.warnings {
-		outer.warn(code)
-	}
-	t := tile{attrs: attrs}
-	if len(d.rasters) > 0 {
-		t.raster = d.rasters[0]
-	}
-	return &t
 }
 
 // pattern の座標での、1 枚のタイルの置き方
@@ -167,7 +165,10 @@ func (d *document) addTiles(f *frame, local string, s shape, t *tile) error {
 		return nil
 	}
 	size := outline.Rect{MaxX: layout.box.MaxX - layout.box.MinX, MaxY: layout.box.MaxY - layout.box.MinY}
-	rings := t.raster.rings().move(layout.content).clip(size)
+	if !d.clippable(t.raster.image) {
+		return nil
+	}
+	rings := t.raster.rings().move(layout.content.mul(t.raster.place)).clip(size)
 	offsets, ok := layout.offsets(box, rings.points(), int(d.images.points))
 	if !ok {
 		d.warn(WarnImageTooLarge)

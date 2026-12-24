@@ -99,7 +99,12 @@ func (d *document) warn(code string) {
 }
 
 func (d *document) read() error {
-	d.images = &imageStore{definitions: define(d.xml.s), pixels: maxPixels, points: maxPoints}
+	// 入れ子の pattern は、外側を読むたびに内側も読む
+	const maxNested = 4
+	d.images = &imageStore{
+		definitions: define(d.xml.s), pixels: maxPixels, points: maxPoints, clippable: maxClipped,
+		readable: maxNested * len(d.xml.s),
+	}
 	for {
 		if more, err := d.step(); err != nil || !more {
 			return err
