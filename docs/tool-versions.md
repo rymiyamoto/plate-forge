@@ -37,10 +37,10 @@ GitHub の Dependabot alerts と security updates は有効のままにする。
 
 - npm と Go の依存（間接も）、gomu・govulncheck、GitHub Actions は、待たずに PR が出る
 - 間接の npm は、修正版が親の求める範囲の外だと PR が出ず、alert にエラーが付くだけ。親を上げるか `overrides` で直す
-- mise の道具と Go・Node.js は通常どおり 7 日待つ。急ぐなら[手で上げる](#上げ方)。Go の標準ライブラリは `make govulncheck` で確かめられる（CI は系列の最新のパッチで流す）
+- mise の道具と Go は通常どおり 7 日待ち、Node.js のパッチは PR が出ない。急ぐなら[手で上げる](#上げ方)。Go の標準ライブラリは、手元で `make govulncheck` を流して確かめる（CI は最新のパッチの Go で流すので、mise.lock が古くても落ちない）
 
-npm で一緒に上がる依存も若いと、ロックが直らないか、OS ごとの本体が抜ける。
-そのときと手で急ぐときは、package.json を直して待ちを外す（範囲の中で直る間接の依存は `npm audit fix`）。
+待ちを外して PR が出るのは直すパッケージだけなので、一緒に上がる npm の依存が若いと、ロックが直らないか、OS ごとの本体が抜ける。
+そのときと手で急ぐときは、package.json を直して待ちを外す。範囲の中で直る間接の依存なら、下の `install` を `audit fix` にする。
 
 ```sh
 npm install --prefix ./apps/web --min-release-age=0
