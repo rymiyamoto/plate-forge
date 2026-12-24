@@ -36,7 +36,8 @@
 ## lint
 
 - Go の linter は全部有効にし、合わないものだけ `.golangci.yml` で理由を付けて外す
-- 指摘は、外す前にまずコードで直す。`//nolint` や `oxlint-disable` には対象の規則と理由を書く
+- workflow は actionlint と zizmor、シェルは shellcheck と shfmt（字下げはタブ）で見る
+- 指摘は、外す前にまずコードで直す。`//nolint`・`oxlint-disable`・`shellcheck disable`・`zizmor: ignore` には対象の規則と理由を書く
 
 ## 道具と依存の版
 

@@ -9,7 +9,7 @@ Linux か macOS（x64・arm64）と、次の 2 つが要る。ほかの道具は
 
 ```sh
 mise trust          # 初回だけ。mise.toml を読んでから流す
-mise install        # Go・TinyGo・golangci-lint・lefthook・Node を mise.lock の sha256 と照らして入れる
+mise install        # mise.toml の道具と Node を mise.lock の sha256 と照らして入れる
 lefthook install    # 初回だけ。commit・push の前の検査を入れる
 make web-install    # web の依存を入れる
 ```
@@ -37,6 +37,8 @@ make lint             # Go の整形の確かめ・vet・golangci-lint（fmt・v
 make go-build test    # Go のビルドとテスト
 make web-fmt-check web-lint web-typecheck web-test
 make web-fmt          # web を整形する
+make ci-lint          # workflow とシェル（actionlint・shellcheck・sh-fmt-check・zizmor）
+make sh-fmt           # シェルを整形する
 
 # WASM
 make wasm smoke wasm-size            # TinyGo でビルドし、入口と大きさを確かめる
@@ -61,8 +63,8 @@ make clean web-clean                 # WASM の成果物と、web の成果物�
 
 `lefthook.yml` が Makefile のターゲットを流す。
 
-- commit の前: 変わった側（Go か web）の整形の確かめと、web の lint
-- push の前: Go の vet・lint・テストと、web の型検査・テストを毎回すべて流す
+- commit の前: 変わった側（Go か web）の整形の確かめと、web の lint。`.github` かシェルを変えたら `make ci-lint`
+- push の前: Go の vet・lint・テストと、`make ci-lint`、web の型検査・テストを毎回すべて流す
 - commit に入れていない変更も含めて、作業ツリー全体を見る
 - ミューテーション・e2e・WASM は CI だけで流す
 

@@ -2,13 +2,13 @@
 
 | 道具 | 版の場所 | 上げ方 |
 | --- | --- | --- |
-| Go・TinyGo・golangci-lint・lefthook | mise.toml と mise.lock | 手で上げる |
+| Go・TinyGo・golangci-lint・lefthook・actionlint・shellcheck・shfmt・zizmor | mise.toml と mise.lock | 手で上げる |
 | Node.js | `.node-version` と mise.lock | 手で上げる |
 | gomu | `tools/cmd/mutation/gomu.go` の `gomuPackage` | 手で上げる |
 | `packages/core` の Go の依存 | `packages/core/go.mod` | 手で上げる |
 | GitHub Actions・npm・`tools/` の Go の依存 | それぞれの定義ファイル | Dependabot（毎週） |
 
-CI は mise を使わず、`.github/scripts/tool-pin.sh` で mise.toml と mise.lock を読んで TinyGo と golangci-lint を入れる。Go と Node.js は、系列の中のその時点の最新が入る。
+CI は mise を使わず、`.github/scripts/tool-pin.sh` で mise.toml と mise.lock を読んで TinyGo・golangci-lint・actionlint・shellcheck・shfmt・zizmor を入れる。Go と Node.js は、系列の中のその時点の最新が入る。
 `Verify mise pins` が、版の直書きや書き写した版のずれを落とす。手元では `go -C tools run ./cmd/check-mise-versions` で流せる。
 
 ## 上げ方
@@ -26,16 +26,19 @@ CI は mise を使わず、`.github/scripts/tool-pin.sh` で mise.toml と mise.
 | golangci-lint | `make golangci` |
 | Node.js | `make web-install web-fmt-check web-lint web-typecheck web-test`、`make wasm smoke` |
 | lefthook | `lefthook validate` |
+| actionlint・shellcheck・shfmt・zizmor | `make ci-lint` |
 
 ## ほかに直すもの
 
+### TinyGo・shellcheck・shfmt
+
+mise.lock の値が配布元でなく mise のサービスから来る（`checksum_source = "mise-versions"`）。GitHub のリリースの digest と手で照らす。
+
+```sh
+gh api repos/<持ち主>/<リポジトリ>/releases/tags/v<版> --jq '.assets[] | "\(.name) \(.digest)"'
+```
+
 ### TinyGo
-
-- TinyGo は checksum を公開しておらず、mise.lock の値は mise のサービスから来る。GitHub のリリースの digest と手で照らす
-
-  ```sh
-  gh api repos/tinygo-org/tinygo/releases/tags/v<版> --jq '.assets[] | "\(.name) \(.digest)"'
-  ```
 
 - `git grep -n 'TinyGo 0\.'` で版を書いたコメントと docs を探し、挙動が変わっていないかを確かめて直す
 - [TinyGo の制約](tech-selection.md#tinygo-の制約)を確かめ直す
@@ -64,6 +67,7 @@ CI は mise を使わず、`.github/scripts/tool-pin.sh` で mise.toml と mise.
 
 mise.toml に書いた道具は、CI で入れないものも含めて `Verify mise pins` が `tool-pin.sh` に通す。
 `tool-pin.sh` の case に backend と URL の形を足し、`tools/internal/toolpin` のテストの `tools()` にも足す。
+CI で入れる道具は、`tools/cmd/check-mise-versions` の `ciTools`（`pins.go`）と、版の直書きを見る正規表現（`hardcode.go`）にも足す。
 
 ## 必須のチェック
 
