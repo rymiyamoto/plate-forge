@@ -374,6 +374,39 @@ func checkShape(t *testing.T, s shape, got []outline.Ring, off, share float64) {
 	}
 }
 
+// 画像の縁に沿う 1 画素の線は、段とみなして縁から離さない
+func TestTraceBorderLines(t *testing.T) {
+	t.Parallel()
+	const width, height = 60, 50
+	tests := []struct {
+		name    string
+		line    outline.Rect
+		corners [2]outline.Point
+	}{
+		{"top", outline.Rect{MinX: 20, MaxX: 40, MaxY: 1}, [...]outline.Point{{X: 20}, {X: 40}}},
+		{
+			"bottom", outline.Rect{MinX: 20, MinY: height - 1, MaxX: 40, MaxY: height},
+			[...]outline.Point{{X: 20, Y: height}, {X: 40, Y: height}},
+		},
+		{"left", outline.Rect{MinY: 20, MaxX: 1, MaxY: 40}, [...]outline.Point{{Y: 20}, {Y: 40}}},
+		{
+			"right", outline.Rect{MinX: width - 1, MinY: 20, MaxX: width, MaxY: 40},
+			[...]outline.Point{{X: width, Y: 20}, {X: width, Y: 40}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := mustTrace(t, harden(shade(width, height, func(x, y float64) bool {
+				return tt.line.MinX < x && x < tt.line.MaxX && tt.line.MinY < y && y < tt.line.MaxY
+			}))).Dark
+			if len(got) != 1 || !slices.Contains(got[0], tt.corners[0]) || !slices.Contains(got[0], tt.corners[1]) {
+				t.Errorf("rings = %v, want one with %v", got, tt.corners)
+			}
+		})
+	}
+}
+
 // 階調のない角の丸い四角の長い辺は、丸い所につられて傾かない
 func TestTraceRoundedSquare(t *testing.T) {
 	t.Parallel()
