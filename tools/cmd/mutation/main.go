@@ -67,7 +67,8 @@ const usageLine = "使い方: go -C tools run ./cmd/mutation <all|diff|merge> [-
 	"（ふだんは make mutation・make mutation-diff・make mutation-merge から呼ぶ。diff は環境変数 MUTATION_BASE で比べるコミットを渡す。" +
 	"複数台で分けて流すときは環境変数 MUTATION_SHARD に 1/4 のように渡し、" +
 	"MUTATION_OUT に台ごとの結果を書かせると、merge が突き合わせる。" +
-	"MUTATION_RECORDS のファイルに前の回の記録があれば、変わっていないファイルは流さない）\n"
+	"MUTATION_RECORDS のファイルに前の回の記録があれば、変わっていないファイルは流さない。" +
+	"どちらも分けて流すときだけ使える）\n"
 
 func parse(sub string, args []string, usage io.Writer) (string, int, bool) {
 	var goName string
@@ -115,7 +116,7 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, out, usage i
 	if !ok {
 		return code
 	}
-	r, err := newRunner(ctx, d, p, out, goName)
+	r, err := newRunner(ctx, d, p, out, sub, goName)
 	if err != nil {
 		return fail(ctx, p, err.Error())
 	}
@@ -206,7 +207,7 @@ func resultFilesFrom(getenv func(string) string) (resultFiles, error) {
 	return files, nil
 }
 
-func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName string) (*runner, error) {
+func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, sub, goName string) (*runner, error) {
 	cwd, err := d.getwd()
 	if err != nil {
 		return nil, fmt.Errorf("今いるディレクトリを読めない: %w", err)
@@ -223,6 +224,9 @@ func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName
 	if err != nil {
 		return nil, err
 	}
+	if sub != subMerge && !part.split() && files != (resultFiles{}) {
+		return nil, errNotSplit
+	}
 	goBin, err := command.Resolve(goName, d.home, d.lookPath)
 	if err != nil {
 		return nil, fmt.Errorf("GO: %w", err)
@@ -237,7 +241,10 @@ func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName
 	}, nil
 }
 
-var errRelativePath = errors.New("MUTATION_OUT と MUTATION_RECORDS は、道具が tools/ で動くので絶対パスで渡す")
+var (
+	errRelativePath = errors.New("MUTATION_OUT と MUTATION_RECORDS は、道具が tools/ で動くので絶対パスで渡す")
+	errNotSplit     = errors.New("MUTATION_OUT と MUTATION_RECORDS は、MUTATION_SHARD で 2 台以上に分けたときだけ使える")
+)
 
 // gomu（gomu_overlay_*）と go（go-build*）は TMPDIR に作業場所を作り、止められると残すので、
 // 一時の場所の下の t を TMPDIR にして、終わったら一時の場所ごと消す

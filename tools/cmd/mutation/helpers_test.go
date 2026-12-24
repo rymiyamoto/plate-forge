@@ -156,7 +156,7 @@ func (f *fixture) context() context.Context {
 func (f *fixture) runner() (*runner, *bytes.Buffer) {
 	f.t.Helper()
 	var out bytes.Buffer
-	r, err := newRunner(f.t.Context(), f.deps(), ui.New(&out, &out, false), &out, "go")
+	r, err := newRunner(f.t.Context(), f.deps(), ui.New(&out, &out, false), &out, "all", "go")
 	if err != nil {
 		f.t.Fatal(err)
 	}
