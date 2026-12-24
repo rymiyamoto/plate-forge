@@ -225,7 +225,15 @@ describe("mutation-per-file.ts の入口", () => {
       status: 0,
       err: "src/a.ts: static な変異 1 件は点に数えない（毎晩の全体で確かめる）。ほかの有効な変異は 1 件\n",
     },
-  ])("$name なら $status で終わる", async ({ files, listed, status, err }) => {
+    {
+      name: "web 全体を流した差分で、引数の変えたファイルの変異をすべて外した",
+      files: { "src/a.ts": mutants("Killed"), "src/b.ts": mutants("Ignored") },
+      changed: ["src/b.ts"],
+      listed: { STRYKER_IGNORE_STATIC: "true" },
+      status: 1,
+      err: "src/b.ts: 変異が 0 件（すべて無効）。差分のファイルの変異をすべて外すと門から外れるので、外す理由を見直す\n",
+    },
+  ])("$name なら $status で終わる", async ({ files, changed = [], listed, status, err }) => {
     // レポートの場所はスクリプトからの相対で決まり、手元の本物のレポートと重なるので、読むところだけ差し替える
     const read: string[] = [];
     vi.doMock(import("node:fs"), async (importOriginal) => ({
@@ -236,7 +244,7 @@ describe("mutation-per-file.ts の入口", () => {
       }) as typeof readFileSync,
     }));
     const name = "mutation-per-file.ts";
-    await expect(load(name, [script(name)], listed)).resolves.toStrictEqual({
+    await expect(load(name, [script(name), ...changed], listed)).resolves.toStrictEqual({
       status,
       out: "",
       err,

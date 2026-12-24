@@ -23,6 +23,8 @@ const gomuPackage = "github.com/sivchari/gomu/cmd/gomu@v0.3.0"
 
 const threshold = 85
 
+const goMod = "go.mod"
+
 const notIncremental = "--incremental=false"
 
 // 門に掛ける Go のモジュール。どちらも gomu を流す前にテストを流す
@@ -62,7 +64,7 @@ func (r *runner) testModules(ctx context.Context) []string {
 	var problems []string
 	for _, m := range modules() {
 		_, err := r.command(ctx, command.Call{
-			Dir: r.abs(m), Env: r.gomuEnv(), Name: r.goBin, Args: []string{"test", "./..."}, Stream: true,
+			Dir: r.abs(m), Env: r.goEnv(r.goFlags), Name: r.goBin, Args: []string{"test", "./..."}, Stream: true,
 		})
 		if err != nil {
 			problems = append(problems, m+": "+err.Error())
@@ -83,18 +85,23 @@ const (
 	limitScript = "ulimit -v 3145728 2>/dev/null\nexec \"$@\"\n"
 )
 
+// 変異は 1 つのテストが落ちれば killed に決まるので、残りを待たない。
+// 先に流すテストは、落ちたものをすべて見せるので付けない
+const stopAtFirst = "-failfast"
+
 func (r *runner) limitTests(ctx context.Context) error {
 	script := filepath.Join(r.tmp, "limit")
 	if err := os.WriteFile(script, []byte(limitScript), filePerm); err != nil {
 		return fmt.Errorf("テストの上限を決めるスクリプトを置けない: %w", err)
 	}
 	// 環境変数で渡すと go env -w の値が効かなくなるので、どちらで決めたものも前に置いて引き継ぐ。
-	// 同じフラグは後ろが勝つので、-timeout と -exec だけは手元の値でなくここの値になる
+	// 同じフラグは後ろが勝つので、-timeout と -exec（gomu では stopAtFirst も）だけは手元の値でなくここの値になる
 	out, err := r.command(ctx, command.Call{Dir: r.root, Name: r.goBin, Args: []string{"env", "GOFLAGS"}})
 	if err != nil {
 		return fmt.Errorf("GOFLAGS を読めない: %w", err)
 	}
-	r.goFlags = strings.TrimSpace(strings.TrimSpace(out) + " -timeout=" + testTimeout + ` "-exec=sh '` + script + `'"`)
+	r.userGoFlags = strings.TrimSpace(out)
+	r.goFlags = strings.TrimSpace(r.userGoFlags + " -timeout=" + testTimeout + ` "-exec=sh '` + script + `'"`)
 
 	return nil
 }
@@ -102,7 +109,7 @@ func (r *runner) limitTests(ctx context.Context) error {
 func (r *runner) abs(rel string) string { return filepath.Join(r.root, filepath.FromSlash(rel)) }
 
 // gomu はこの環境のまま中の go test を流すので、先に流す go test と --dry-run にも同じものを渡して
-// 通り方と対象を揃える。
+// 通り方と対象を揃える。先に流す go test にだけは stopAtFirst を付けない。
 //
 // 揃うのは環境だけで、gomu は中の go build・go test を PATH の go で起こすので、GO に PATH と違う go を
 // 渡すと先に流すテストと go が揃わない。そのときビルドできない変異は not viable と数えられ、
@@ -110,9 +117,11 @@ func (r *runner) abs(rel string) string { return filepath.Join(r.root, filepath.
 //
 // gomu の中の git が ASCII 以外のファイル名を引用符で囲むと、gomu が Go のファイルと見なさずに
 // 黙って飛ばすので core.quotePath を切る（GIT_ で始まるものは外して渡すので、ここで決めたものだけが効く）
-func (r *runner) gomuEnv() []string {
+func (r *runner) gomuEnv() []string { return r.goEnv(r.goFlags + " " + stopAtFirst) }
+
+func (r *runner) goEnv(goFlags string) []string {
 	return []string{
-		r.tmpEnv(), "GOFLAGS=" + r.goFlags,
+		r.tmpEnv(), "GOFLAGS=" + goFlags,
 		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.quotePath", "GIT_CONFIG_VALUE_0=false",
 	}
 }
@@ -135,6 +144,10 @@ func clearResults(dir string) error {
 	return nil
 }
 
+func gomuArgs() []string {
+	return []string{"run", ".", "--ci-mode", "--threshold", strconv.Itoa(threshold), "--workers", "4", "--output", "text"}
+}
+
 // rel で gomu を流し、レポートを書いたかと落ちた理由を返す。
 // --ci-mode を付けないと --threshold を見ずに 0 で終わる。console の出力は数だけなので、
 // 生き残った変異の場所が載る text のレポートも書かせ、門で落ちても見えるよう先に出す。
@@ -144,9 +157,7 @@ func (r *runner) gomuIn(ctx context.Context, rel string, flags ...string) (bool,
 	if err := clearResults(dir); err != nil {
 		return false, []string{err.Error()}
 	}
-	args := append([]string{
-		"run", ".", "--ci-mode", "--threshold", strconv.Itoa(threshold), "--workers", "4", "--output", "text",
-	}, flags...)
+	args := append(gomuArgs(), flags...)
 	var problems []string
 	_, err := r.command(ctx, command.Call{Dir: dir, Env: r.gomuEnv(), Name: r.gomu, Args: args, Stream: true})
 	if err != nil {
@@ -229,12 +240,14 @@ func parseReport(report []byte) ([]fileScore, error) {
 	return files, nil
 }
 
+func reaches(killed, viable int) bool { return killed*100 >= threshold*viable }
+
 // 点は killed ÷ (全体 − not viable) で、not viable を除くと 0 になるファイルは見ない
 func lowFiles(files []fileScore) []string {
 	var low []string
 	for _, f := range files {
 		viable := *f.TotalMutants - *f.NotViable
-		if viable > 0 && *f.KilledMutants*100 < threshold*viable {
+		if viable > 0 && !reaches(*f.KilledMutants, viable) {
 			low = append(low, fmt.Sprintf("  %s: %d/%d", f.FilePath, *f.KilledMutants, viable))
 		}
 	}

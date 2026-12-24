@@ -206,8 +206,9 @@ func TestCheckRan(t *testing.T) {
 	const (
 		a        = "{root}/packages/core/a.go"
 		b        = "{root}/tools/b.go"
-		mismatch = "流した変異が担当と違う（コミットしていないファイルは分けて流せない）:\n"
+		mismatch = "流した変異が担当と違う（gomu が変異を作れずに飛ばしたか、コミットしていない変更がある）:\n"
 	)
+	want := map[string]record{"packages/core/a.go": {Total: 2, NotViable: 1}, "tools/b.go": {Total: 3, Killed: 3}}
 	tests := []struct {
 		name, report string
 		// 理由の始まり。空なら成功を求める
@@ -251,11 +252,24 @@ func TestCheckRan(t *testing.T) {
 				writeFile(t, filepath.Join(f.root, jsonReportFile), report, 0o600)
 			}
 			r, _ := f.runner()
-			got := errString(r.checkRan(mine))
+			ran, err := r.checkRan(mine)
+			got := errString(err)
+			checkScores(t, err, ran, want)
 			if (got == "") != (tt.wantErr == "") || !strings.HasPrefix(got, tt.wantErr) {
 				t.Errorf("checkRan() = %q, want %q", got, tt.wantErr)
 			}
 		})
+	}
+}
+
+// 照らして違ったものは記録に残さないよう、数を返さない
+func checkScores(t *testing.T, err error, got, want map[string]record) {
+	t.Helper()
+	if err != nil {
+		want = nil
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("流した数 = %v, want %v", got, want)
 	}
 }
 
@@ -267,6 +281,8 @@ type fakeGomu struct {
 	mutants map[string]int
 	// 流すときだけ黙って飛ばすファイル
 	skip string
+	// 生き残らせる変異の数
+	survived map[string]int
 	// 流したファイルごとの回数
 	ran map[string]int
 	// dry-run と流すのを落とす
@@ -311,7 +327,8 @@ func (g *fakeGomu) command(ctx context.Context, c command.Call) (string, error) 
 			continue
 		}
 		p, n, none := filepath.Join(g.root, filepath.FromSlash(name)), g.mutants[name], 0
-		files[p] = fileScore{FilePath: p, TotalMutants: &n, KilledMutants: &n, NotViable: &none}
+		killed := n - g.survived[name]
+		files[p] = fileScore{FilePath: p, TotalMutants: &n, KilledMutants: &killed, NotViable: &none}
 		g.ran[name]++
 	}
 	report, err := json.Marshal(map[string]any{"files": files})
@@ -417,7 +434,7 @@ func TestShardsCoverAll(t *testing.T) {
 				}
 			}
 			r, out := f.runner()
-			r.command = g.mixed(f)
+			r.command, r.outDir = g.mixed(f), filepath.Join(t.TempDir(), "out")
 			runs := moduleRuns()
 			if tt.head != nil {
 				f.env["MUTATION_BASE"] = base
@@ -437,6 +454,9 @@ func TestShardsCoverAll(t *testing.T) {
 			}
 			if !maps.Equal(g.ran, tt.want) {
 				t.Errorf("流したもの = %v, want %v", g.ran, tt.want)
+			}
+			if !r.merge(t.Context()) {
+				t.Errorf("突き合わせで落ちた: %s", out)
 			}
 		})
 	}
@@ -460,23 +480,23 @@ func TestShardOutput(t *testing.T) {
 	}{
 		{
 			name: "担当を流す", part: "2/2",
-			wantOut: split + "report\n[4/4] OK gomu（2/2 台目の担当）\nOK ミューテーションテストの門を通った\n",
+			wantOut: split + "report\n[4/4] OK gomu（2/2 台目の担当）\nOK ミューテーションテストの門を通った（2/2 台目の担当だけ）\n",
 		},
 		{
 			name: "差分版", part: "1/2", sub: subDiff,
 			wantOut: strings.ReplaceAll(prepared, "/4]", "/5]") + "[3/5] OK " + ignoreTitle +
 				"\n対象は 1 ファイル。台ごとの変異の数: 4・0\n1/2 台目の担当は 1 ファイル\n  tools/c.go (4)\n[4/5] OK " + splitTitle +
-				"\nreport\n[5/5] OK gomu（1/2 台目の担当）\nOK ミューテーションテストの門を通った\n",
+				"\nreport\n[5/5] OK gomu（1/2 台目の担当）\nOK ミューテーションテストの門を通った（1/2 台目の担当だけ）\n",
 		},
 		{
 			name: "担当が無い", part: "5/5",
 			wantOut: prepared + "対象は 4 ファイル。台ごとの変異の数: 5・4・3・1・0\n5/5 台目の担当は 0 ファイル\n[3/4] OK " + splitTitle +
-				"\nこの台の担当は無いので流さない\n[4/4] OK gomu（5/5 台目の担当）\nOK ミューテーションテストの門を通った\n",
+				"\nこの台の担当は無いので流さない\n[4/4] OK gomu（5/5 台目の担当）\nOK ミューテーションテストの門を通った（5/5 台目の担当だけ）\n",
 		},
 		{
 			name: "gomu が黙って飛ばしたら落とす", part: "2/2", edit: func(g *fakeGomu, _ context.CancelFunc) { g.skip = "tools/c.go" },
 			wantCode: 1, wantOut: split + "report\n[4/4] NG gomu（2/2 台目の担当）\n",
-			wantErr: "      流した変異が担当と違う（コミットしていないファイルは分けて流せない）:\n" +
+			wantErr: "      流した変異が担当と違う（gomu が変異を作れずに飛ばしたか、コミットしていない変更がある）:\n" +
 				"        tools/c.go: 担当 4 件・流した 0 件\n" + failed,
 		},
 		{

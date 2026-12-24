@@ -17,12 +17,15 @@ import (
 
 func TestRunArgs(t *testing.T) {
 	t.Parallel()
+	const notSplit = "NG MUTATION_OUT と MUTATION_RECORDS は、MUTATION_SHARD で 2 台以上に分けたときだけ使える\n"
 	tests := []struct {
 		name     string
 		args     []string
 		getwdErr bool
 		notRoot  bool
 		shard    string
+		outDir   string
+		records  string
 		wantCode int
 		// 使い方などの出力の始まり
 		wantOut string
@@ -43,6 +46,13 @@ func TestRunArgs(t *testing.T) {
 			wantOut: "NG 最上位を決められない: リポジトリの最上位で実行する（make -C <repo>）: "},
 		{name: "台の指定の形が違う", args: []string{"all"}, shard: "0/4", wantCode: 1,
 			wantOut: "NG MUTATION_SHARD は <何台目>/<台数>（1/4 など、1 始まり）で渡す（渡された値は \"0/4\"）\n"},
+		{name: "相対パスの結果の置き場所", args: []string{"merge"}, outDir: "out", wantCode: 1,
+			wantOut: "NG MUTATION_OUT と MUTATION_RECORDS は、道具が tools/ で動くので絶対パスで渡す（渡された値は \"out\"）\n"},
+		{name: "相対パスの記録", args: []string{"all"}, outDir: "/out", records: "r.json", wantCode: 1,
+			wantOut: "NG MUTATION_OUT と MUTATION_RECORDS は、道具が tools/ で動くので絶対パスで渡す（渡された値は \"r.json\"）\n"},
+		{name: "分けないのに結果の置き場所", args: []string{"all"}, outDir: "/out", wantCode: 1, wantOut: notSplit},
+		{name: "分けないのに記録", args: []string{"diff"}, records: "/r.json", wantCode: 1, wantOut: notSplit},
+		{name: "1 台なのに結果の置き場所", args: []string{"all"}, shard: "1/1", outDir: "/out", wantCode: 1, wantOut: notSplit},
 		{name: "空の go", args: []string{"all", "-go", ""}, wantCode: 1, wantOut: "NG GO: 空\n"},
 		{name: "相対パスの go", args: []string{"diff", "-go", "bin/go"}, wantCode: 1,
 			wantOut: "NG GO: 流す場所がリポジトリの最上位と違うので、絶対パスか PATH 上のコマンド名で渡す: bin/go\n"},
@@ -51,7 +61,7 @@ func TestRunArgs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, nil, nil)
-			f.env["MUTATION_SHARD"] = tt.shard
+			f.env["MUTATION_SHARD"], f.env["MUTATION_OUT"], f.env["MUTATION_RECORDS"] = tt.shard, tt.outDir, tt.records
 			d := f.deps()
 			if tt.getwdErr {
 				d.getwd = func() (string, error) { return "", commandtest.ErrNotFound }
@@ -623,6 +633,28 @@ func TestCLI(t *testing.T) {
 			}
 			if code != tt.wantCode || !strings.HasPrefix(string(got), tt.want) {
 				t.Errorf("cli(%q) = %d, %q, want %d で %q で始まる", tt.args, code, got, tt.wantCode, tt.want)
+			}
+		})
+	}
+}
+
+// 分けて流すときと merge では、結果の置き場所と記録を受け取る
+func TestNewRunnerResultFiles(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ sub, shard string }{
+		{sub: "all", shard: "1/2"}, {sub: subDiff, shard: "2/2"}, {sub: subMerge},
+	} {
+		t.Run(tt.sub, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, nil, nil)
+			f.env["MUTATION_SHARD"], f.env["MUTATION_OUT"], f.env["MUTATION_RECORDS"] = tt.shard, "/out", "/r.json"
+			var out bytes.Buffer
+			r, err := newRunner(t.Context(), f.deps(), ui.New(&out, &out, false), &out, tt.sub, "go")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := (resultFiles{outDir: "/out", recordsFile: "/r.json"}); r.resultFiles != want {
+				t.Errorf("resultFiles = %+v, want %+v", r.resultFiles, want)
 			}
 		})
 	}
