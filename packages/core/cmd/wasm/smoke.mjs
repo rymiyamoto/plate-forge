@@ -223,6 +223,46 @@ check("positions を転送できる", () => {
   assert.deepEqual(Array.from(moved.slice(0, 3)), [-85, -50, 0]);
 });
 
+// 定義や輪郭の持ち方が悪いと、TinyGo の GC だけが極端に遅くなり、メモリも膨らむ。標準の Go では分からない。
+// 時間の上限は、今かかる 1 秒足らずと、悪いときの十数秒以上の間に置いた
+const mark = pngOf(8, 8, () => 0);
+const dots = pngOf(480, 480, (x, y) => (x % 4 < 2 && y % 4 < 2 ? 0 : 255));
+const times = (n, body) => svgOf(square + Array.from({ length: n }, (_, i) => body(i)).join(""));
+const extra = Array.from({ length: 20 }, (_, i) => ` data-${i}="${i}"`).join("");
+const heavyCases = [
+  {
+    name: "id 付きの画像が 6,000 個",
+    svg: times(6000, (i) => `<image id="i${i}" x="${i % 90}" width="8" height="8" href="${mark}"${extra}/>`),
+    warnings: [],
+  },
+  {
+    name: "画像 1 枚の pattern が 6,000 個",
+    svg: times(6000, (i) => {
+      const image = `<image width="8" height="8" href="${mark}"/>`;
+      const pattern = `<pattern id="p${i}" width="1" height="1"${extra}>${image}</pattern>`;
+      return `${pattern}<rect width="8" height="8" fill="url(#p${i})"/>`;
+    }),
+    warnings: [],
+  },
+  {
+    name: "点の多い画像が 60 個",
+    svg: times(60, (i) => `<image id="i${i}" href="${dots}"/>`),
+    warnings: ["svg_image_too_large"],
+  },
+];
+for (const { name, svg, warnings } of heavyCases) {
+  check(name, () => {
+    const start = performance.now();
+    const r = pf.generate("{}", svg);
+    const seconds = (performance.now() - start) / 1000;
+    assert.equal(r.error, undefined);
+    assert.deepEqual(Array.from(r.warnings), warnings);
+    assert.ok(seconds < 10, `${seconds.toFixed(1)} 秒かかった`);
+    const size = memory.buffer.byteLength / 2 ** 20;
+    assert.ok(size <= 512, `メモリが ${size} MiB になった`);
+  });
+}
+
 const errorCases = [
   { name: "引数なし", args: [], pattern: /paramsJSON/ },
   { name: "文字列でない", args: [{}], pattern: /paramsJSON/ },
