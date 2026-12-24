@@ -249,6 +249,16 @@ const heavyCases = [
     svg: times(60, (i) => `<image id="i${i}" href="${dots}"/>`),
     warnings: ["svg_image_too_large"],
   },
+  {
+    // 直接置くときも pattern の中でも点が足りない画像を、交互に使う。読み直すのは 1 回だけ
+    name: "点の足りない画像を 1,000 回",
+    svg: times(1000, (i) => {
+      const image = i < 5 ? `<image x="200" href="${dots}"/>` : '<use href="#a"/>';
+      const tile = `<pattern id="p${i}" width="1" height="1">${image}</pattern><rect width="8" height="8" fill="url(#p${i})"/>`;
+      return tile + (i < 5 ? `<image id="${"dcbea"[i]}" href="${dots}"/>` : '<use href="#a"/>');
+    }),
+    warnings: ["svg_image_too_large"],
+  },
 ];
 for (const { name, svg, warnings } of heavyCases) {
   check(name, () => {
