@@ -64,6 +64,17 @@ func checkArea(t *testing.T, points []grid, triangles [][3]int, want int64) {
 	}
 }
 
+// 縦横に n 個ずつ並べた穴。左端の x が n 個ずつ同じになる
+func columns(n int64) [][]grid {
+	const pitch, size = 10, 5
+	holes := make([][]grid, n*n)
+	for i := range holes {
+		x, y := int64(i)%n*pitch, int64(i)/n*pitch
+		holes[i] = ring(x, y, x, y+size, x+size, y)
+	}
+	return holes
+}
+
 func TestTriangulate(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -247,6 +258,7 @@ func TestTriangulate(t *testing.T) {
 				ring(12, 13, 11, 13, 12, 14),
 			},
 		},
+		{name: "columns of holes", outer: ring(-1, -1, 40, -1, 40, 40, -1, 40), holes: columns(4)},
 		// 1 点だけが遠いので、残りの点は z 順の曲線の上で同じ位置に固まる
 		{
 			name:  "blocked by a point before it at the same z",

@@ -12,7 +12,8 @@ func eliminateHoles(holes []*node, outer *node) {
 	for i, h := range holes {
 		queue[i] = leftmost(h)
 	}
-	slices.SortFunc(queue, func(p, q *node) int { return cmp.Compare(p.x, q.x) })
+	// zorder.go と同じ並べ替えを使う。SortFunc も使うと WASM が約 5 KB 増える（TinyGo 0.42.0）
+	slices.SortStableFunc(queue, func(p, q *node) int { return cmp.Compare(p.x, q.x) })
 	for _, h := range queue {
 		if bridge := findBridge(h, outer); bridge != nil {
 			connect(bridge, h)
