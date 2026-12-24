@@ -37,6 +37,14 @@ describe("入力", () => {
     expect(wrapper.emitted(event)).toStrictEqual([[want]]);
   });
 
+  it("渡された値が変わったら、欄も変える", async () => {
+    const wrapper = setup();
+    await wrapper.setProps({ text: "い", textMm: 6.5, font: "notoSansJp" });
+    expect(wrapper.get("textarea").element.value).toBe("い");
+    expect(wrapper.get("input").element.value).toBe("6.5");
+    expect(wrapper.get("select").element.value).toBe("notoSansJp");
+  });
+
   it("変換を確定するまでは知らせない", async () => {
     const wrapper = setup();
     const area = wrapper.get("textarea");

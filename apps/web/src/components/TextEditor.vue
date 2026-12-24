@@ -1,13 +1,26 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { fonts } from "../model/font";
 import type { FontId } from "../model/font";
 
-const { loading, error } = defineProps<{ loading: boolean; error: string | undefined }>();
-const emit = defineEmits<{ retry: [] }>();
-const text = defineModel<string>("text", { required: true });
-// 空欄のあいだは "" になる
-const textMm = defineModel<number>("textMm", { required: true });
-const font = defineModel<FontId>("font", { required: true });
+// 名前付きの defineModel は、Stryker が名前を式に置き換えると Vue のコンパイラが通らない
+const { text, textMm, font, loading, error } = defineProps<{
+  text: string;
+  // 空欄のあいだは "" になる
+  textMm: number;
+  font: FontId;
+  loading: boolean;
+  error: string | undefined;
+}>();
+const emit = defineEmits<{
+  "update:text": [value: string];
+  "update:textMm": [value: number];
+  "update:font": [value: FontId];
+  retry: [];
+}>();
+const typedText = computed({ get: () => text, set: (value) => emit("update:text", value) });
+const typedMm = computed({ get: () => textMm, set: (value) => emit("update:textMm", value) });
+const chosenFont = computed({ get: () => font, set: (value) => emit("update:font", value) });
 </script>
 
 <template>
@@ -15,15 +28,15 @@ const font = defineModel<FontId>("font", { required: true });
     <legend>文字入れ</legend>
     <label>
       文字（改行できます）
-      <textarea v-model="text" name="text" rows="3" />
+      <textarea v-model="typedText" name="text" rows="3" />
     </label>
     <label>
       文字の大きさ (mm)
-      <input v-model.number="textMm" name="textMm" step="0.5" type="number" />
+      <input v-model.number="typedMm" name="textMm" step="0.5" type="number" />
     </label>
     <label>
       フォント
-      <select v-model="font" name="font">
+      <select v-model="chosenFont" name="font">
         <option v-for="(f, id) in fonts" :key="id" :value="id">{{ f.label }}</option>
       </select>
     </label>
