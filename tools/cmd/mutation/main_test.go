@@ -250,23 +250,7 @@ func TestDiffRuns(t *testing.T) {
 		wantCode int
 	}{
 		{
-			name: "差分のファイルとテストを変えたディレクトリを流す",
-			head: map[string]string{"packages/core/a.go": "package x // 1\n", "tools/b/b_test.go": "package b\n"},
-			effects: func(base string) map[string]effect {
-				return map[string]effect{
-					installKey:                             installEffect,
-					gomuKey(".", " --base-sha "+base):      reportEffect(".", "diff report\n"),
-					gomuKey("tools/b", " "+notIncremental): reportEffect("tools/b", "dir report\n"),
-				}
-			},
-			wantOut: []string{
-				"[3/5] OK " + ignoreTitle, "diff report", "[4/5] OK gomu（差分のファイル）", "dir report",
-				"[5/5] OK gomu（tools/b をディレクトリごと。テストか testdata か .gomuignore を変えた）",
-				"OK ミューテーションテストの門を通った",
-			},
-		},
-		{
-			name: "差分のファイルで止められたらディレクトリごとは流さない",
+			name: "テストを変えても差分のファイルだけを流す",
 			head: map[string]string{"packages/core/a.go": "package x // 1\n", "tools/b/b_test.go": "package b\n"},
 			effects: func(base string) map[string]effect {
 				return map[string]effect{
@@ -274,9 +258,31 @@ func TestDiffRuns(t *testing.T) {
 					gomuKey(".", " --base-sha "+base): reportEffect(".", "diff report\n"),
 				}
 			},
-			cancelAt: func(base string) string { return gomuKey(".", " --base-sha "+base) },
-			wantOut:  []string{"[3/5] OK " + ignoreTitle, "diff report", "[4/5] OK gomu（差分のファイル）"},
-			wantErr:  "NG 止められた\n", wantCode: 1,
+			wantOut: []string{
+				"[3/4] OK " + ignoreTitle, "diff report", "[4/4] OK gomu（差分のファイル）", "OK ミューテーションテストの門を通った",
+			},
+		},
+		{
+			name: "テストだけを変えたら流さない", head: map[string]string{"tools/b/b_test.go": "package b\n"},
+			effects: func(string) map[string]effect { return map[string]effect{installKey: installEffect} },
+			wantOut: []string{
+				"[3/3] OK " + ignoreTitle, "差分に変異の対象の Go ファイルがないので流さない", "OK ミューテーションテストの門を通った",
+			},
+		},
+		{
+			name: ".gomuignore を変えたらモジュールごと流す",
+			head: map[string]string{".gomuignore": "x\n", "packages/core/a.go": "package x // 1\n"},
+			effects: func(string) map[string]effect {
+				return map[string]effect{
+					installKey: installEffect,
+					gomuKey("packages/core", " "+notIncremental): reportEffect("packages/core", "core report\n"),
+					gomuKey("tools", " "+notIncremental):         reportEffect("tools", "tools report\n"),
+				}
+			},
+			wantOut: []string{
+				"[3/5] OK " + ignoreTitle, "core report", "[4/5] OK gomu（packages/core）", "tools report",
+				"[5/5] OK gomu（tools）", "OK ミューテーションテストの門を通った",
+			},
 		},
 		{
 			name: "止められた gomu が対象なしでも流さなかったとは言わない", head: map[string]string{"packages/core/a.go": "package x // 1\n"},
