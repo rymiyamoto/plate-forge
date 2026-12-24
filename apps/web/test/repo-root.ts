@@ -21,6 +21,10 @@ export function readRepoFile(name: string): string {
   return readFileSync(path.join(repoRoot(), name), "utf8");
 }
 
+export function readRepoBytes(name: string): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(readFileSync(path.join(repoRoot(), name)));
+}
+
 export function findRepoFiles(pattern: string): string[] {
   return globSync(pattern, { cwd: repoRoot() });
 }
