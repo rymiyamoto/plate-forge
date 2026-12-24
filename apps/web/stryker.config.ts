@@ -29,8 +29,8 @@ export function mutateFrom(raw: string | undefined): string[] | undefined {
 // oxlint-disable-next-line node/no-process-env -- 差分版の対象は make から環境変数で受け取るしかない
 export const listed = mutateFrom(process.env.STRYKER_MUTATE);
 
-// static な変異（モジュールの読み込み時にだけ動くコードの変異）は 1 件ごとにすべてのテストを流し直して遅いので、
-// make web-mutation-diff では外し、毎晩の make web-mutation で確かめる
+// 読み込み時にだけ動くコードの変異は 1 件ごとにすべてのテストを流し直して遅いので、
+// make web-mutation-diff では流さず、毎晩の make web-mutation で確かめる
 export function ignoreStaticFrom(raw: string | undefined): boolean {
   if (raw !== undefined && raw !== "true") {
     throw new Error(`STRYKER_IGNORE_STATIC は true だけを受け付ける: ${JSON.stringify(raw)}`);
