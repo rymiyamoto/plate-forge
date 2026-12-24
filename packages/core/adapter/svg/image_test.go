@@ -677,8 +677,27 @@ func TestParseImageLimits(t *testing.T) {
 	dots := `href="` + uri(pixels(slices.Repeat([]string{strings.Repeat("#.", 30), strings.Repeat(".", 60)}, 30)...)) + `"`
 	almost := `<image id="a" y="99" width="20" height="20" href="@"/>` + strings.Repeat(`<use href="#a"/>`, 5998)
 	stripes := `href="` + uri(pixels("#..#..#")) + `"`
+	// 点の多い絵の左上に、黒い四角がある。a は直接、q は 20×20 のタイルで置く
+	block := slices.Repeat([]string{strings.Repeat("#.", 30), strings.Repeat(".", 60)}, 30)
+	for i := range 20 {
+		block[i+5] = strings.Repeat(".", 5) + strings.Repeat("#", 20) + strings.Repeat(".", 35)
+	}
+	busy := `<defs><image id="a" width="20" height="20" href="` + uri(pixels(block...)) + `"/>` +
+		`<pattern id="q" width="1" height="1" viewBox="0 0 20 20"><use href="#a"/></pattern></defs>`
+	const direct, tiled = `<use href="#a" x="20"/>`, `<rect x="40" width="20" height="20" fill="url(#q)"/>`
+	// 2 回数えると画素の上限を超える大きさで、縦の線が 4 本
+	large := image.NewGray(image.Rect(0, 0, 4096, 2049))
+	for i := range large.Pix {
+		large.Pix[i] = map[bool]uint8{true: 255}[i%4096/512%2 != 0]
+	}
+	var lines bytes.Buffer
+	if err := png.Encode(&lines, large); err != nil {
+		t.Fatal(err)
+	}
+	// 999 個の四角と外の縁で 4,000 点なので、60 枚で切り取る画像の上限にちょうど届く
+	full := `href="` + uri(pixels(slices.Repeat([]string{strings.Repeat("#.", 37), strings.Repeat(".", 74)}, 27)...)) + `"`
 	// 違う画像を、タイルの外に置く
-	apart := func(n int) string {
+	apart := func(n int, dots string) string {
 		var b strings.Builder
 		for i := range n {
 			fmt.Fprintf(&b, `<pattern id="p%d" width="1" height="1"><image x="100" %s/></pattern>`+
@@ -728,13 +747,28 @@ func TestParseImageLimits(t *testing.T) {
 				`preserveAspectRatio="xMaxYMid slice" ` + dots + `/></defs>` + strings.Repeat(`<use href="#a"/>`, 2600),
 			omitted, []string{svg.WarnImageTooLarge},
 		},
-		{"many images to cut", shape + apart(66), omitted, nil},
-		{"too many images to cut", shape + apart(67), omitted, []string{svg.WarnImageTooLarge}},
+		{"many images to cut", shape + apart(66, dots), omitted, nil},
+		{"too many images to cut", shape + apart(67, dots), omitted, []string{svg.WarnImageTooLarge}},
 		// 残りの 10 点では全体の 16 点を置けないが、右端の 8 点だけなら置ける
 		{
 			"omitted image cut by a pattern", almost + `<image id="b" ` + stripes + `/>` +
 				`<pattern id="p" width="1" height="1" viewBox="24 0 4 4"><use href="#b"/></pattern>` +
 				`<rect width="20" height="20" fill="url(#p)"/>`, "##/##", []string{svg.WarnImageTooLarge},
+		},
+		{
+			"cut by a pattern before placed", shape + busy + apart(66, dots) + tiled + direct, "#.#",
+			[]string{svg.WarnImageTooLarge},
+		},
+		{
+			"cut with no points left before placed", shape + busy + apart(60, full) + tiled + direct, "#.#",
+			[]string{svg.WarnImageTooLarge},
+		},
+		{"placed before cut by a pattern", shape + busy + apart(66, dots) + direct + tiled, "#.#.#", nil},
+		{
+			"pixels counted once", almost + `<image id="b" href="` + uri(lines.Bytes()) + `"/>` +
+				`<pattern id="p" width="1" height="1" viewBox="3072 0 512 2049" preserveAspectRatio="none">` +
+				`<use href="#b"/></pattern><rect width="20" height="20" fill="url(#p)"/>`,
+			"##/##", []string{svg.WarnImageTooLarge},
 		},
 		{
 			"few points left for a cut image", almost + `<image width="20" height="20" preserveAspectRatio="xMaxYMid slice" ` +

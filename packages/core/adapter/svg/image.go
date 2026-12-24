@@ -47,8 +47,12 @@ type picture struct {
 	image *image
 	// なければ空
 	warning string
-	// 置ける点の残りが足りずに省いた。切り取れば置けるかもしれない
+	// 点の残りが足りずに省いた。直接置くときと pattern の中とでは上限が別なので、もう一方では 1 回だけ読み直す
 	short bool
+	// 最後に読んだのは pattern の中
+	content bool
+	// 画素を数えた
+	paid bool
 	// visibility は、参照する側のものを使う
 	inherited bool
 	// 画素の座標から、要素を置く座標へ
@@ -69,16 +73,20 @@ type raster struct {
 }
 
 func (d *document) readPicture(def *definition) *picture {
-	if def.picture == nil || (d.content && def.picture.short) {
-		def.picture = d.parsePicture(def.pos)
+	if def.picture == nil {
+		def.picture = &picture{}
+		d.parsePicture(def.picture, def.pos)
+	} else if p := def.picture; p.short && p.content != d.content {
+		d.parsePicture(p, def.pos)
 	}
 	return def.picture
 }
 
-func (d *document) parsePicture(pos int) *picture {
+func (d *document) parsePicture(p *picture, pos int) {
+	p.warning = WarnImage
 	tag := xmlReader{s: d.xml.s, pos: pos}
 	if err := tag.startTag(); err != nil {
-		return &picture{warning: WarnImage}
+		return
 	}
 	outer := d.xml.attrs
 	d.xml.attrs = tag.attrs
@@ -88,16 +96,12 @@ func (d *document) parsePicture(pos int) *picture {
 	f := frame{ctm: scaling(1, 1), look: look{opacity: 1}}
 	d.applyStyle(&f, imageName, &parent)
 	f.skip = f.skip || f.style[propVisibility] == valueHidden
-	p := &picture{inherited: f.style[propVisibility] == ""}
-	if !f.skip {
-		p.warning = WarnImage
-		if d.transform(&f) == nil {
-			p.place = f.ctm
-			p.warning = d.loadImage(p)
-		}
+	p.inherited = f.style[propVisibility] == ""
+	if !f.skip && d.transform(&f) == nil {
+		p.place = f.ctm
+		p.warning = d.loadImage(p)
 	}
 	p.look, d.xml.attrs = f.look, outer
-	return p
 }
 
 // 警告のコードを返す。なければ空
@@ -119,35 +123,53 @@ func (d *document) loadImage(p *picture) string {
 }
 
 func (d *document) traceImage(p *picture, file *png.File) string {
-	cut := p.visible != nil || d.content
 	limit := int(d.images.points)
-	if cut {
+	if d.cuts(p) {
 		limit = min(maxPoints, d.images.traceable)
 	}
-	p.short = !cut
-	pixels := int64(file.Width) * int64(file.Height)
-	if limit == 0 || file.Width > maxWidth || pixels > d.images.pixels {
+	short := !p.short && p.visible == nil && limit < maxPoints
+	p.short, p.content = false, d.content
+	if limit == 0 {
+		p.short = short
 		return WarnImageTooLarge
 	}
-	d.images.pixels -= pixels
+	if !d.pay(p, file) {
+		return WarnImageTooLarge
+	}
 	img, err := file.Decode()
 	if err != nil {
 		return WarnImage
 	}
 	shapes, err := trace.Trace(img, limit)
 	if err != nil {
+		p.short = short
 		return WarnImageTooLarge
 	}
 	rings := imageRings{dark: shapes.Dark, opaque: shapes.Opaque}
 	p.image = &image{rings: rings, points: rings.points()}
-	p.short = false
-	if cut {
+	if d.cuts(p) {
 		d.images.traceable -= p.image.points
 	}
 	if shapes.Toned {
 		return WarnImageTones
 	}
 	return ""
+}
+
+// pattern はタイルの大きさで切り取る
+func (d *document) cuts(p *picture) bool { return p.visible != nil || d.content }
+
+// 画素が多すぎれば偽
+func (d *document) pay(p *picture, file *png.File) bool {
+	if p.paid {
+		return true
+	}
+	pixels := int64(file.Width) * int64(file.Height)
+	p.paid = file.Width <= maxWidth && pixels <= d.images.pixels
+	if p.paid {
+		d.images.pixels -= pixels
+	}
+	return p.paid
 }
 
 func (d *document) startImage(f *frame) error {
