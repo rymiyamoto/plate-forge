@@ -225,7 +225,8 @@ func (t *pattern) layout(box outline.Rect) (tiling, bool) {
 	} else if v[patternContentUnits].a != 0 {
 		out.content = scaling(size.width, size.height)
 	}
-	return out, w > 0 && h > 0 && !math.IsNaN(x+y+out.transform.a+out.content.e)
+	unread := slices.ContainsFunc([]float64{x, y, out.transform.a, out.content.e}, math.IsNaN)
+	return out, w > 0 && h > 0 && !unread
 }
 
 const userSpace = "userSpaceOnUse"
@@ -302,7 +303,7 @@ func (l tiling) places(box outline.Rect, n, most int) ([]matrix, bool) {
 
 func (m matrix) inverse() (matrix, bool) {
 	det := m.a*m.d - m.b*m.c
-	if det == 0 || math.IsNaN(1/det) || math.IsInf(1/det, 0) {
+	if v := 1 / det; math.IsNaN(v) || math.IsInf(v, 0) {
 		return matrix{}, false
 	}
 	n := matrix{a: m.d / det, b: -m.b / det, c: -m.c / det, d: m.a / det}
