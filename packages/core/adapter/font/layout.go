@@ -62,14 +62,11 @@ func (r *reader) origin(l line, g glyph, y float64) outline.Point {
 	return outline.Point{X: r.toEm(g.x) - r.toEm(l.width)*half, Y: y}
 }
 
-// 前後の空行は落とす
+// 上の空行は落とす。下の空行には描くものがなく、ほかの行の位置も変えない
 func (r *reader) lines(text string) ([]line, error) {
 	rows := strings.Split(text, "\n")
 	for len(rows) > 0 && strings.TrimSpace(rows[0]) == "" {
 		rows = rows[1:]
-	}
-	for len(rows) > 0 && strings.TrimSpace(rows[len(rows)-1]) == "" {
-		rows = rows[:len(rows)-1]
 	}
 	out := make([]line, len(rows))
 	for i, row := range rows {

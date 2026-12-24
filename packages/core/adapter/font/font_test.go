@@ -1,6 +1,7 @@
 package font_test
 
 import (
+	"errors"
 	"math"
 	"reflect"
 	"slices"
@@ -16,7 +17,8 @@ import (
 // 空白は 300、欧文は 1 文字ずつ違う幅にする
 func square() []byte {
 	return buildTTF(
-		[]kerning{{left: 1, right: 2, value: -200}, {left: 3, right: 1, value: 50}},
+		// 番号 0 は .notdef。行の先頭では使わない
+		[]kerning{{left: 0, right: 1, value: 400}, {left: 1, right: 2, value: -200}, {left: 3, right: 1, value: 50}},
 		testGlyph{char: 'A', advance: 1000, contours: [][]vertex{box(100, 0, 900, 700)}},
 		testGlyph{char: 'V', advance: 800, contours: [][]vertex{box(0, -200, 800, 700)}},
 		// 空白にも形のあるフォント
@@ -56,7 +58,7 @@ func near(a, b outline.Rect) bool {
 
 func TestDrawLayout(t *testing.T) {
 	t.Parallel()
-	missing := []string{font.WarnMissingGlyphs}
+	missing := []string{"text_missing_glyphs"}
 	// 字形の左端の位置から、A と V の範囲
 	a := func(x, y float64) outline.Rect {
 		return outline.Rect{MinX: x + 0.1, MinY: y, MaxX: x + 0.9, MaxY: y + 0.7}
@@ -85,6 +87,8 @@ func TestDrawLayout(t *testing.T) {
 		{name: "blank line in the middle", text: "A\n \nA", want: []outline.Rect{a(-0.5, 0), a(-0.5, -2.5)}},
 		{name: "blank lines around", text: "\n \u3000\r\nA\n\t\n", want: []outline.Rect{a(-0.5, 0)}},
 		{name: "carriage returns", text: "A\r\nV\r", want: []outline.Rect{a(-0.5, 0), v(-0.4, -1.25)}},
+		{name: "carriage return in a line", text: "A\rV", want: []outline.Rect{a(-0.8, 0), v(0, 0)}},
+		{name: "control character", text: "\x01A", want: []outline.Rect{a(-0.5, 0)}, warn: missing},
 		{name: "only blank lines", text: " \n\n\u3000"},
 		{name: "glyph without a shape", text: "\u200b"},
 		{name: "missing glyphs are skipped", text: "\u3042A\u3044\u3046", want: []outline.Rect{a(-0.5, 0)}, warn: missing},
@@ -266,6 +270,73 @@ func TestDrawBrokenGlyph(t *testing.T) {
 	}
 }
 
+// 折れ線にする前に、すべての字形を読めることを確かめる
+func TestDrawBrokenGlyphBeforePointLimit(t *testing.T) {
+	t.Parallel()
+	arch := slices.Concat(
+		operate(rmoveto, 100, 200), operate(rrcurveto, 0, 400, 800, 0, 0, -400), []byte{endchar},
+	)
+	f := parse(t, buildOTF(
+		testGlyph{char: 'n', advance: 1000, program: arch},
+		testGlyph{char: 'y', advance: 1000, program: operate(rlineto, 5)},
+	))
+	huge := font.Size{EmMM: 1e12, WidthMM: 1e15, HeightMM: 1e15}
+	tests := []struct {
+		name string
+		text string
+		want string
+	}{
+		{name: "too many points", text: "n", want: font.ErrTooComplex.Error()},
+		{name: "broken glyph at the end", text: "ny", want: "read glyph 2: sfnt: invalid CFF table"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := f.Draw(tt.text, huge)
+			if err == nil || err.Error() != tt.want || got.Fills != nil {
+				t.Errorf("Draw() = %v, %v, want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestDrawBrokenTables(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		table string
+		data  []byte
+		want  string
+	}{
+		{
+			name: "character outside the cmap", table: "cmap", data: brokenCmap('V'),
+			want: "find the glyph of U+0056: sfnt: invalid cmap table",
+		},
+		{
+			name: "glyph outside the font", table: "cmap", data: cmap12(map[rune]int{'V': 99}),
+			want: "read the width of glyph 99: sfnt: not found",
+		},
+		{
+			name: "class outside the kerning", table: "GPOS", data: brokenGPOS(1, 2),
+			want: "read the kerning of glyph 2: sfnt: invalid GPOS table",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			tables := ttfTables(nil,
+				testGlyph{char: 'A', advance: 1000, contours: [][]vertex{box(100, 0, 900, 700)}},
+				testGlyph{char: 'V', advance: 800, contours: [][]vertex{box(0, -200, 800, 700)}},
+			)
+			tables[tt.table] = tt.data
+			got, err := parse(t, pack(versionTTF, tables)).Draw("AV", roomy())
+			if err == nil || err.Error() != tt.want || got.Fills != nil {
+				t.Errorf("Draw() = %v, %v, want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
 func TestDrawPointLimit(t *testing.T) {
 	t.Parallel()
 	// 点 300 個の輪
@@ -304,6 +375,36 @@ func TestDrawPointLimit(t *testing.T) {
 	}
 	if want := "text is too complex: more than 60000 points"; font.ErrTooComplex.Error() != want {
 		t.Errorf("ErrTooComplex = %q, want %q", font.ErrTooComplex, want)
+	}
+}
+
+// 輪の始点だけでも 1 点に数える
+func TestDrawPointLimitMove(t *testing.T) {
+	t.Parallel()
+	// 始点・線 298 本・始点へ戻る線で 300 点
+	comb := operate(rmoveto, 0, 0)
+	for i := range 298 {
+		comb = append(comb, operate(rlineto, 1, 500*(1-i%2*2))...)
+	}
+	f := parse(t, buildOTF(
+		testGlyph{char: 'm', advance: 1000, program: append(comb, endchar)},
+		testGlyph{char: 'i', advance: 1000, program: append(operate(rmoveto, 0, 0), endchar)},
+	))
+	tests := []struct {
+		name string
+		text string
+		err  error
+	}{
+		{name: "at the limit", text: strings.Repeat("m", 200)},
+		{name: "a move over the limit", text: strings.Repeat("m", 200) + "i", err: font.ErrTooComplex},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := f.Draw(tt.text, roomy()); !errors.Is(err, tt.err) {
+				t.Errorf("err = %v, want %v", err, tt.err)
+			}
+		})
 	}
 }
 

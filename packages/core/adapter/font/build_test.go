@@ -9,6 +9,8 @@ import (
 // 1 em は 1000
 const unitsPerEm = 1000
 
+const versionTTF = 0x10000
+
 type vertex struct {
 	x, y int16
 	off  bool // 曲線の制御点
@@ -75,8 +77,12 @@ func glyf(contours [][]vertex) []byte {
 	return out
 }
 
-// 番号 0 には、.notdef として大きな箱を入れる
 func buildTTF(kern []kerning, glyphs ...testGlyph) []byte {
+	return pack(versionTTF, ttfTables(kern, glyphs...))
+}
+
+// 番号 0 には、.notdef として大きな箱を入れる
+func ttfTables(kern []kerning, glyphs ...testGlyph) map[string][]byte {
 	all := append([]testGlyph{{advance: 500, contours: [][]vertex{box(0, 0, 400, 2000)}}}, glyphs...)
 	shapes, offsets := make([][]byte, len(all)), make([]int, len(all)+1)
 	for i, g := range all {
@@ -93,7 +99,7 @@ func buildTTF(kern []kerning, glyphs ...testGlyph) []byte {
 		}
 		tables["kern"] = table
 	}
-	return pack(0x10000, tables)
+	return tables
 }
 
 func buildOTF(glyphs ...testGlyph) []byte {
@@ -106,7 +112,7 @@ func buildOTF(glyphs ...testGlyph) []byte {
 	// Top DICT は、CharStrings の場所（5 バイトの整数と演算子 17）だけ
 	head := slices.Concat([]byte{1, 0, 4, 1}, cffIndex([]byte("T")))
 	const dictLength = 6
-	topStart := len(head) + 5 + dictLength + 2 + 2 // 見出し・中身・空の String と Global Subr の INDEX
+	topStart := len(head) + 7 + dictLength + 2 + 2 // 見出し・中身・空の String と Global Subr の INDEX
 	top := slices.Concat([]byte{29}, be32(topStart), []byte{17})
 	tables := common(all)
 	tables["CFF "] = slices.Concat(head, cffIndex(top), be16(0, 0), cffIndex(programs...))
@@ -115,12 +121,11 @@ func buildOTF(glyphs ...testGlyph) []byte {
 }
 
 func cffIndex(items ...[]byte) []byte {
-	out := append(be16(len(items)), 1)
 	at := 1
-	out = append(out, 1)
+	out := slices.Concat(be16(len(items)), []byte{2}, be16(at))
 	for _, item := range items {
 		at += len(item)
-		out = append(out, byte(at&0xff))
+		out = append(out, be16(at)...)
 	}
 	return slices.Concat(out, slices.Concat(items...))
 }
@@ -134,12 +139,6 @@ func common(glyphs []testGlyph) map[string][]byte {
 			numbers[g.char] = i
 		}
 	}
-	// cmap は文字の順に並べる
-	ranges := make([]int, 0, 3*len(numbers))
-	for _, c := range slices.Sorted(maps.Keys(numbers)) {
-		ranges = append(ranges, int(c), int(c), numbers[c])
-	}
-	groups := be32(ranges...)
 	head := make([]byte, 54)
 	copy(head[18:], be16(unitsPerEm))
 	head[51] = 1 // loca は 32 ビット
@@ -148,11 +147,50 @@ func common(glyphs []testGlyph) map[string][]byte {
 	post := make([]byte, 32)
 	copy(post, be32(0x30000))
 	return map[string][]byte{
-		"cmap": slices.Concat(
-			be16(0, 1, 3, 10), be32(12), be16(12, 0), be32(16+len(groups), 0, len(groups)/12), groups,
-		),
+		"cmap": cmap12(numbers),
 		"head": head, "hhea": hhea, "hmtx": be16(metrics...), "post": post,
 	}
+}
+
+// 文字ごとの字形の番号を、形式 12 で書く
+func cmap12(numbers map[rune]int) []byte {
+	groups := make([]byte, 0, 12*len(numbers))
+	// 文字の順に並べる
+	for _, c := range slices.Sorted(maps.Keys(numbers)) {
+		groups = append(groups, be32(int(c), int(c), numbers[c])...)
+	}
+	return slices.Concat(cmapHeader(), be16(12, 0), be32(16+len(groups), 0, len(numbers)), groups)
+}
+
+// c の番号を表の外に読みに行く、形式 4 の cmap
+func brokenCmap(c rune) []byte {
+	const segments, last, outside = 2, 0xffff, 0x7ffe
+	return slices.Concat(cmapHeader(), be16(
+		4, 32, 0, 2*segments, 0, 0, 0,
+		int(c), last, 0, // 範囲の終わりと、詰め物
+		int(c), last, // 範囲の始まり
+		0, 1, // 番号に足す数
+		outside, 0, // 番号の表までの距離
+	))
+}
+
+func cmapHeader() []byte { return slices.Concat(be16(0, 1, 3, 10), be32(12)) }
+
+// left と right の間を、組の表にない分類で引く GPOS のカーニング
+func brokenGPOS(left, right int) []byte {
+	scripts := slices.Concat(be16(1), []byte("DFLT"), be16(8), be16(4, 0), be16(0, 0xffff, 1, 0))
+	features := slices.Concat(be16(1), []byte("kern"), be16(8), be16(0, 1, 0))
+	lookups := be16(1, 4, 2, 0, 1, 8)
+	pairs := be16(
+		2, 18, 4, 0, 24, 28, 1, 1, 0, // 分類は左右とも 1 つ（0 番）だけ
+		1, 1, left, // カーニングのある左の字形
+		2, 0, // 左の字形の分類は、すべて 0 番
+		2, 1, right, right, 1, // right は、ない 1 番
+	)
+	const start = 10
+	return slices.Concat(
+		be16(1, 0, start, start+len(scripts), start+len(scripts)+len(features)), scripts, features, lookups, pairs,
+	)
 }
 
 func pack(version int, tables map[string][]byte) []byte {

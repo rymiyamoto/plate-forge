@@ -46,10 +46,11 @@ func (f *Font) Draw(text string, size Size) (Drawing, error) {
 	if err != nil {
 		return Drawing{}, err
 	}
-	r.tolerance, err = r.toleranceFor(lines, size)
+	ends, err := r.ends(lines)
 	if err != nil {
 		return Drawing{}, err
 	}
+	r.tolerance = tolerance(ends, size)
 	var out Drawing
 	for i, l := range lines {
 		fills, err := r.draw(l, baseline(i))

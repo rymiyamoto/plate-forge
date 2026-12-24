@@ -126,8 +126,8 @@ func narrow(fills []Fill) []Fill {
 		if f.Mask == nil {
 			continue
 		}
-		out[i].Rings = boundsOf(f.Mask.Rings).clipAll(f.Rings)
-		out[i].Mask = &Area{Rings: boundsOf(out[i].Rings).clipAll(f.Mask.Rings), Rule: f.Mask.Rule}
+		out[i].Rings = BoundsOf(f.Mask.Rings).clipAll(f.Rings)
+		out[i].Mask = &Area{Rings: BoundsOf(out[i].Rings).clipAll(f.Mask.Rings), Rule: f.Mask.Rule}
 	}
 	return out
 }
@@ -222,7 +222,7 @@ func (a Area) segments(toFine func(Point) GridPoint) ([]segment, error) {
 }
 
 // 点がなければ、どの点も入らない範囲
-func boundsOf(rings []Ring) Rect {
+func BoundsOf(rings []Ring) Rect {
 	box := Rect{MinX: math.Inf(1), MinY: math.Inf(1), MaxX: math.Inf(-1), MaxY: math.Inf(-1)}
 	for _, r := range rings {
 		for _, p := range r {
@@ -235,9 +235,9 @@ func boundsOf(rings []Ring) Rect {
 
 // 元の座標で extent 目盛りになる長さも返す
 func fineGrid(fills []Fill) (func(Point) GridPoint, float64, bool) {
-	box := boundsOf(nil)
+	box := BoundsOf(nil)
 	for _, f := range fills {
-		b := boundsOf(f.Rings)
+		b := BoundsOf(f.Rings)
 		box.MinX, box.MaxX = min(box.MinX, b.MinX), max(box.MaxX, b.MaxX)
 		box.MinY, box.MaxY = min(box.MinY, b.MinY), max(box.MaxY, b.MaxY)
 	}
