@@ -21,7 +21,8 @@ func TestPlateTab(t *testing.T) {
 		area   float64
 		facets int
 	}{
-		{name: "default", width: 170, height: 100, want: box{-85, -60, 0, 85, 50, 2.6}, area: 17800, facets: 28},
+		{name: "default", width: 100, height: 100, want: box{-50, -60, 0, 50, 50, 2.6}, area: 10800, facets: 28},
+		{name: "wide", width: 170, height: 100, want: box{-85, -60, 0, 85, 50, 2.6}, area: 17800, facets: 28},
 		{name: "narrowest", width: 0.1, height: 100, want: box{-40, -60, 0, 40, 50, 2.6}, area: 810, facets: 28},
 		{name: "narrower than the tab", width: 79.9, height: 50, want: box{-40, -35, 0, 40, 25, 2.6}, area: 4795, facets: 28},
 		{

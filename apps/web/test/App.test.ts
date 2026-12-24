@@ -160,7 +160,7 @@ describe("警告", () => {
 describe("入力欄", () => {
   // 初期値は packages/core/domain/params の Default、平面の大きさは横と縦、厚みは土台と盛り上げで書く
   it.each([
-    { name: "widthMm", label: "横 (mm)", step: "1", value: 170 },
+    { name: "widthMm", label: "横 (mm)", step: "1", value: 100 },
     { name: "heightMm", label: "縦 (mm)", step: "1", value: 100 },
     { name: "baseMm", label: "土台の厚さ (mm)", step: "0.1", value: 2.6 },
     { name: "raiseMm", label: "盛り上げ (mm)", step: "0.1", value: 1.6 },
@@ -190,7 +190,7 @@ describe("入力欄", () => {
     const wrapper = await setup(false);
     const generate = core.generate as ReturnType<typeof vi.fn>;
     const initial = {
-      widthMm: 170,
+      widthMm: 100,
       baseMm: 2.6,
       raiseMm: 1.6,
       layerMm: 0.2,

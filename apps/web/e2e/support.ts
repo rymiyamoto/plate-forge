@@ -8,7 +8,7 @@ export interface Plate {
 }
 
 // packages/core/domain/params/params.go の Default。画面の初期値がずれたら落とす
-export const defaultPlate: Plate = { widthMm: 170, heightMm: 100, baseMm: 2.6 };
+export const defaultPlate: Plate = { widthMm: 100, heightMm: 100, baseMm: 2.6 };
 
 export const fieldLabels = {
   widthMm: "横 (mm)",
@@ -44,7 +44,7 @@ export const warningTexts = {
 
 export const staleNote = "前の入力の結果を表示しています";
 
-// ロゴの大きさ（mm）。例 "150 × 75 × 1.6"
+// ロゴの大きさ（mm）。例 "80 × 40 × 1.6"
 export function previewName(p: Plate, logo?: string): string {
   const plate = `土台・フィラメント 1: ${p.widthMm} × ${p.heightMm} × ${p.baseMm} mm`;
   return `プレートのプレビュー（${plate}${logo ? `、ロゴ・フィラメント 2: ${logo} mm` : ""}）`;
@@ -74,13 +74,13 @@ export async function expectReady(
 }
 
 // 円弧とベジェの輪郭に、丸い穴と曲がった穴が 1 つずつ。外側は 160 × 80 なので、
-// 既定のプレート（余白を除いて 150 × 80 mm）では 150 × 75 mm になる
+// 既定のプレート（余白を除いて 80 × 80 mm）では 80 × 40 mm になる
 export const shape = `<path fill="#2b6cb0" fill-rule="evenodd" d="M60 10A40 40 0 0 0 60 90H140A40 40 0 0 0 140 10Z
   M60 30A20 20 0 0 1 60 70A20 20 0 0 1 60 30Z M100 60C115 20 135 80 155 40C160 75 120 85 100 60Z"/>`;
 export const wrap = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">\n${body}\n</svg>`;
 export const goodSvg = wrap(shape);
-export const logoSize = "150 × 75 × 1.6";
+export const logoSize = "80 × 40 × 1.6";
 export const chooseButton = (page: Page): Locator =>
   page.getByRole("button", { name: "ファイルを選ぶ" });
 export async function chooseLogo(page: Page, name: string, logo: string | Buffer): Promise<void> {

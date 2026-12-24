@@ -13,7 +13,7 @@ func TestBox(t *testing.T) {
 		name string
 		box  [6]float64
 	}{
-		{name: "default plate", box: [6]float64{-85, -50, 0, 85, 50, 2.6}},
+		{name: "default plate", box: [6]float64{-50, -50, 0, 50, 50, 2.6}},
 		{name: "unit cube", box: [6]float64{0, 0, 0, 1, 1, 1}},
 		{name: "thin and offset", box: [6]float64{10, -20, 5, 10.1, 300, 5.2}},
 		{name: "large", box: [6]float64{-1000, -1000, -1000, 1000, 1000, 1000}},

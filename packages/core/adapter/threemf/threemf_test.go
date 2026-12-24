@@ -241,7 +241,8 @@ func TestWriteTransform(t *testing.T) {
 		tab           bool
 		want          string
 	}{
-		{name: "default", width: 170, height: 100, want: "90 90"},
+		{name: "default", width: 100, height: 100, want: "90 90"},
+		{name: "wide", width: 170, height: 100, want: "90 90"},
 		{name: "smallest", width: 0.1, height: 0.1, want: "90 90"},
 		{name: "just below the bed", width: 179.9, height: 100, want: "90 90"},
 		{name: "bed", width: 180, height: 180, want: "90 90"},

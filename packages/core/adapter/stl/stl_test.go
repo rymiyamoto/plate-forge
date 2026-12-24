@@ -119,7 +119,7 @@ func TestWritePlate(t *testing.T) {
 		volume += float64(f.Normal[k]) * float64(a[k]) * area(a, b, c) / 3
 	}
 	// 1 目盛り 8 mm
-	if want := 170*100*2.6 + (100-9-16)*64*1.6; math.Abs(volume-want) > 0.01 {
+	if want := 100*100*2.6 + (100-9-16)*64*1.6; math.Abs(volume-want) > 0.01 {
 		t.Errorf("volume = %g, want %g", volume, want)
 	}
 }

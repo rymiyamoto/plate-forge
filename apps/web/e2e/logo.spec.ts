@@ -39,13 +39,13 @@ test("SVG を選ぶとロゴが 2 つ目の部品になり、寸法を変えて�
   await expect(page.getByRole("listitem")).toHaveCount(0);
   expect(await preview(page).screenshot()).not.toStrictEqual(plain);
 
-  // 余白は短い辺の 1 割ずつなので、幅 100 mm では 80 × 80 mm に収まる 80 × 40 mm
-  await field(page, "widthMm").fill("100");
-  await expectReady(page, { ...defaultPlate, widthMm: 100 }, "80 × 40 × 1.6");
-  await field(page, "raiseMm").fill("2");
-  await expectReady(page, { ...defaultPlate, widthMm: 100 }, "80 × 40 × 2");
-  await field(page, "raiseMm").fill("1.6");
+  // 余白は短い辺の 1 割ずつなので、幅 170 mm では 150 × 80 mm に収まる 150 × 75 mm
   await field(page, "widthMm").fill("170");
+  await expectReady(page, { ...defaultPlate, widthMm: 170 }, "150 × 75 × 1.6");
+  await field(page, "raiseMm").fill("2");
+  await expectReady(page, { ...defaultPlate, widthMm: 170 }, "150 × 75 × 2");
+  await field(page, "raiseMm").fill("1.6");
+  await field(page, "widthMm").fill("100");
   await expectReady(page, defaultPlate, logoSize);
 
   await page.getByRole("button", { name: "ロゴを外す" }).click();
@@ -67,7 +67,7 @@ test("盛り上げが 0 mm なら、ロゴが出ないことを知らせる", as
   await expect(page.getByRole("listitem")).toHaveText([warningTexts.logoNotRaised]);
 
   await field(page, "raiseMm").fill("0.1");
-  await expectReady(page, defaultPlate, "150 × 75 × 0.1");
+  await expectReady(page, defaultPlate, "80 × 40 × 0.1");
   await expect(page.getByRole("listitem")).toHaveText([warningTexts.raiseBelowLayer]);
   await expect(page.getByText("ロゴが刷られず、次の行でも止まらないことがあります")).toBeVisible();
 });

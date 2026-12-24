@@ -12,7 +12,7 @@ export interface PlateParams {
 
 // packages/core/domain/params/params.go の Default と合わせる
 export const defaultParams: PlateParams = {
-  widthMm: 170,
+  widthMm: 100,
   heightMm: 100,
   baseMm: 2.6,
   raiseMm: 1.6,

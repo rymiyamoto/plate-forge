@@ -34,9 +34,9 @@ type Params struct {
 	Tab bool
 }
 
-// A1 mini でうまく刷れた値
+// 大きさは、アイコンを載せる前提の正方形。厚さと層の高さは、A1 mini で 170×100 mm のプレートがうまく刷れた値
 const (
-	defaultWidthMM  = 170.0
+	defaultWidthMM  = 100.0
 	defaultHeightMM = 100.0
 	defaultBaseMM   = 2.6
 	defaultRaiseMM  = 1.6
