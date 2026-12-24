@@ -180,6 +180,37 @@ for (const { name, size, error } of [
   });
 }
 
+// 640 px 以下は縦に並べる
+for (const { width, height } of [
+  { width: 320, height: 568 },
+  { width: 375, height: 667 },
+  { width: 640, height: 400 },
+  { width: 641, height: 400 },
+]) {
+  test(`幅 ${width} px で、横にはみ出さない`, async ({ page }) => {
+    const overflow = () =>
+      page.evaluate(() => {
+        const { scrollWidth, clientWidth } = document.documentElement;
+        return scrollWidth - clientWidth;
+      });
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await expectReady(page);
+    expect(await overflow()).toBe(0);
+
+    // 切れ目のない長い名前と、警告
+    const name = `${"a".repeat(100)}.svg`;
+    await chooseLogo(page, name, wrap(`${shape}<text>a</text><style/>`));
+    await expectReady(page, defaultPlate, logoSize);
+    await expect(page.getByRole("listitem")).toHaveCount(2);
+    expect(await overflow()).toBe(0);
+
+    await chooseLogo(page, name, goodSvg.replace("</svg>", ""));
+    await expect(page.getByRole("alert")).toBeVisible();
+    expect(await overflow()).toBe(0);
+  });
+}
+
 test("画面とコアに入るソフトウェアの著作権表示を開ける", async ({ page }) => {
   await page.goto("/");
   const opened = page.waitForEvent("popup");
