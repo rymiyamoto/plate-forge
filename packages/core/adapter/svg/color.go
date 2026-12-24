@@ -11,10 +11,14 @@ const (
 	paintURL     = "url"
 	paintCurrent = "currentcolor"
 	colorBlack   = "#000000"
+	colorWhite   = "#ffffff"
 )
 
-// 見た目は子に引き継がれて図形ごとに比べるので、長い値で比べる手間を膨らませない
-const maxColorBytes = 128
+const (
+	// 見た目は子に引き継がれて図形ごとに比べるので、長い値で比べる手間を膨らませない
+	maxColorBytes = 128
+	maxIDBytes    = maxColorBytes
+)
 
 func lower(s string) string {
 	b := []byte(s)
@@ -27,12 +31,12 @@ func lower(s string) string {
 }
 
 // 同じ色かを文字列で比べられる形にする。16 進・rgb()・CSS 2 の 17 色と白に近い色の名前は #rrggbb に、
-// 透明は none に、グラデーションなどの参照は url になる。ほかの色は書き方が同じときだけ同じになる。
+// 透明は none に、グラデーションなどの参照は url か url#参照先 になる。ほかの色は書き方が同じときだけ同じになる。
 // 不透明度のある書き方では、splitPaint で分ける値を後ろに付ける
 func normalizePaint(v string) (string, bool) {
 	const reference = "url("
 	if len(v) >= len(reference) && lower(v[:len(reference)]) == reference {
-		return paintURL, true
+		return paintURL + referenceID(v[len(reference):]), true
 	}
 	if v == "" || len(v) > maxColorBytes {
 		return "", false
@@ -53,9 +57,20 @@ func normalizePaint(v string) (string, bool) {
 	return namedColor(v)
 }
 
+// url( の後ろから # で始まる参照先を取り出す。ファイルの中のものでなければ空
+func referenceID(v string) string {
+	id, _, _ := strings.Cut(v, ")")
+	id = strings.Trim(id, spaces+`"'`)
+	// alphaMark は不透明度との区切りに使っている
+	if !strings.HasPrefix(id, "#") || len(id) > maxIDBytes || strings.Contains(id, alphaMark) {
+		return ""
+	}
+	return id
+}
+
 func normalizeColor(v string) (string, bool) {
 	c, ok := normalizePaint(v)
-	return c, ok && c != paintURL && c != paintCurrent
+	return c, ok && !strings.HasPrefix(c, paintURL) && c != paintCurrent
 }
 
 func namedColor(v string) (string, bool) {

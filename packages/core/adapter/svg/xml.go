@@ -1,6 +1,7 @@
 package svg
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -13,6 +14,8 @@ const (
 	// 同じ名前の属性を総当たりで探すので、数を抑える
 	maxAttributes = 128
 )
+
+var errNotReported = errors.New("not reported")
 
 const commentStart = "<!--"
 
@@ -49,9 +52,14 @@ type xmlReader struct {
 	unresolved bool
 	// 直前の next が読み飛ばした、要素の中身の文字に、展開しない参照があった
 	entityText bool
+	// エラーを報告しない。行番号は先頭から数えるので、何度も起きると時間がかかる
+	quiet bool
 }
 
 func (r *xmlReader) errorAt(pos int, msg string) error {
+	if r.quiet {
+		return errNotReported
+	}
 	return fmt.Errorf("line %d: %s", 1+strings.Count(r.s[:pos], "\n"), msg)
 }
 

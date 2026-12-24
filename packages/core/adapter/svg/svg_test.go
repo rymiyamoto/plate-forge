@@ -56,6 +56,10 @@ func TestParseRings(t *testing.T) {
 	}{
 		{"absolute lines", path("M1 2L11 2L11 12L1 12Z"), []outline.Ring{square}},
 		{"relative lines", path("m1 2l10 0l0 10l-10 0z"), []outline.Ring{square}},
+		{
+			"percent of the smallest size", `<svg width="1" height="1"><rect width="100%" height="100%"/></svg>`,
+			[]outline.Ring{ring(0, 0, 1, 0, 1, 1, 0, 1)},
+		},
 		{"horizontal and vertical", path("M1 2H11V12H1Z"), []outline.Ring{square}},
 		{"relative horizontal and vertical", path("m1 2h10v10h-10z"), []outline.Ring{square}},
 		{"open subpath is closed", path("M1 2H11V12H1"), []outline.Ring{square}},
@@ -574,6 +578,12 @@ func TestParseFlatness(t *testing.T) {
 		square      = `<rect width="90" height="90"/>`
 		whiteSquare = `<rect width="90" height="90" fill="#fff"/>`
 	)
+	// 図形より大きいタイルなので、図形の形で切り取る
+	tiled := func(top, bottom, d string) string {
+		return `<pattern id="p" patternUnits="userSpaceOnUse" x="-5" y="-5" width="100" height="100">` +
+			`<image x="-5" y="-5" width="100" height="100" href="` + uri(pixels(top, bottom)) + `"/></pattern>` +
+			`<path fill="url(#p)" d="` + d + `"/>`
+	}
 	count := func(in string) int {
 		got, err := svg.Parse([]byte(in))
 		if err != nil {
@@ -608,6 +618,14 @@ func TestParseFlatness(t *testing.T) {
 		{"shape larger than white", wrap(square + `<rect width="89" height="90" fill="#fff"/>` + small), false},
 		{"shape under faint white", wrap(square + `<rect width="90" height="90" fill="#fff" opacity=".4"/>` + small), false},
 		{"shape under a color", wrap(square + `<rect width="90" height="90" fill="red"/>` + small), false},
+		{"tiny shape and white", wrap(whiteSquare + `<g transform="scale(.4)">` + small + `</g>`), true},
+		{"shape under a cut white image", wrap(square + tiled("..", "..", "M0 0H90V90H0Z") + small), true},
+		{"shape under a white image cut by a triangle", wrap(square + tiled("..", "..", "M0 0H90V90Z") + small), false},
+		{
+			"shape under a white image cut by two squares",
+			wrap(square + tiled("..", "..", "M0 0H90V90H0ZM0 0H90V90H0Z") + small), false,
+		},
+		{"shape under a cut white image with a notch", wrap(square + tiled(". ", "..", "M0 0H90V90H0Z") + small), false},
 		{"shape under a white triangle", wrap(square + `<path fill="#fff" d="M0 0H90V90Z"/>` + small), false},
 		{
 			"shape under white with a hole",
@@ -763,6 +781,11 @@ func TestParseVisibility(t *testing.T) {
 		{"inside a shape", wrap(`<path>` + shape + `</path>`), false},
 		{"foreign namespace", wrap(`<x:g xmlns:x="urn:x">` + shape + `</x:g>`), false},
 		{"foreign default namespace", wrap(`<g xmlns="urn:x">` + shape + `</g>`), false},
+		{"foreign namespace before svg in the alphabet", wrap(`<g xmlns="a">` + shape + `</g>`), false},
+		{
+			"prefix declared without a colon",
+			wrap(`<g xmlnsx="http://www.w3.org/2000/svg"><x:path d="M0 0H1V1Z"/></g>`), false,
+		},
 		{"undeclared prefix", wrap(`<x:path d="M0 0H1V1Z"/>`), false},
 		{"after a foreign element", wrap(`<x xmlns="urn:x"/>` + shape), true},
 		{
@@ -910,6 +933,8 @@ func TestParseWarnings(t *testing.T) {
 		{"style element in defs", `<defs><style/><style/></defs>` + shape, []string{svg.WarnStyleElement}},
 		{"foreign style element", `<x:style xmlns:x="urn:x"/>` + shape, nil},
 		{"stroke only", `<path d="M0 0H1V1Z" fill="none" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
+		{"gradient stroke only", `<path d="M0 0H1V1Z" fill="none" stroke="url(#a)"/>` + shape, []string{svg.WarnStrokeOnly}},
+		{"stroke of an empty path", `<path d="" stroke="red"/>` + shape, nil},
 		{"stroke with fill", `<path d="M0 0H1V1Z" stroke="red"/>`, nil},
 		{"stroke of white", shape + `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/>`, []string{svg.WarnStrokeOnly}},
 		{"stroke of white below", `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
@@ -935,6 +960,7 @@ func TestParseWarnings(t *testing.T) {
 			shape + `<rect width="9" height="9" fill="#fff" stroke="red"/>`, []string{svg.WarnStrokeOnly},
 		},
 		{"line", `<line x1="1" y1="2" x2="3" y2="4" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
+		{"line with a gradient stroke", `<path d="M0 0H9" stroke="url(#a)"/>` + shape, []string{svg.WarnStrokeOnly}},
 		{"line without stroke", `<line x1="1" y1="2" x2="3" y2="4"/>` + shape, nil},
 		{"stroke width zero", `<path d="M0 0H1V1Z" fill="none" stroke="red" stroke-width="0px"/>` + shape, nil},
 		{
@@ -1047,6 +1073,8 @@ func TestParseWarningCodes(t *testing.T) {
 		{"svg_clip", wrap(`<g clip-path="url(#a)">` + shape + `</g>`)},
 		{"svg_text", wrap(`<text/>` + shape)},
 		{"svg_image", wrap(`<image/>` + shape)},
+		{"svg_image_too_large", drawImages(shape + `<image href="` + sized(1<<13, 1<<13) + `"/>`)},
+		{"svg_image_tones", drawImages(`<image href="` + uri(pixels("oo", "oo")) + `"/>` + shape)},
 		{"svg_paint_server", wrap(`<path d="M0 0H1V1Z" fill="url(#a)"/>`)},
 		{"svg_nested_svg", wrap(`<svg/>` + shape)},
 		{"svg_entity", wrap(`&a;` + shape)},

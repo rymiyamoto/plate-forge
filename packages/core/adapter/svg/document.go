@@ -18,12 +18,24 @@ type namespace struct {
 	svg    bool
 }
 
-const attrTransform = "transform"
+const (
+	attrTransform = "transform"
+	viewBoxName   = "viewBox"
+	aspectName    = "preserveAspectRatio"
+)
 
 // 開いている要素
 type frame struct {
+	look
+
 	style style
 	ctm   matrix
+	// この要素の宣言を足す前の namespaces の数
+	namespaces int
+}
+
+// 自身と親の見た目のうち、描くときに要るもの
+type look struct {
 	// 中の図形を描かない
 	skip bool
 	// 自身か親に clip-path か mask がある
@@ -34,8 +46,6 @@ type frame struct {
 	displaced bool
 	// 自身と親の opacity の積
 	opacity float64
-	// この要素の宣言を足す前の namespaces の数
-	namespaces int
 }
 
 type shape struct {
@@ -49,6 +59,11 @@ type shape struct {
 	// 線の色。見える線がなければ none
 	stroke  string
 	clipped bool
+	// 画像から取った形。多すぎれば省く
+	image bool
+	// この形で切り取る。なければ切り取らない
+	mask     []subpath
+	maskRule outline.FillRule
 }
 
 type document struct {
@@ -65,6 +80,13 @@ type document struct {
 	// 白でない塗りが見えていて、白を盛り上げない。measure で決まる
 	baseWhite bool
 	warnings  []string
+
+	images *imageStore
+	// 最上位の要素までに宣言した namespaces の数
+	rootNamespaces int
+	// pattern の中身を読んでいる。画像は、読めないものも含めて、描かずに rasters に貯める
+	content bool
+	rasters []raster
 }
 
 func newDocument(s string) *document {
@@ -83,25 +105,40 @@ func (d *document) warn(code string) {
 }
 
 func (d *document) read() error {
+	// 入れ子の pattern は、外側を読むたびに内側も読む
+	const maxNested = 4
+	d.images = &imageStore{
+		definitions: define(d.xml.s), pixels: maxPixels, points: maxPoints, clippable: maxClipped,
+		traceable: maxTraced,
+		readable:  maxNested * len(d.xml.s),
+	}
 	for {
-		ev, err := d.xml.next()
-		if err != nil || ev == eventEOF {
+		if more, err := d.step(); err != nil || !more {
 			return err
 		}
-		// 実体に図形が書かれているかもしれない
-		if d.xml.entityText && !d.frames[len(d.frames)-1].skip {
-			d.warn(WarnEntity)
-		}
-		if ev == eventEnd {
-			last := len(d.frames) - 1
-			d.namespaces = d.namespaces[:d.frames[last].namespaces]
-			d.frames = d.frames[:last]
-			continue
-		}
-		if err := d.startElement(); err != nil {
-			return d.xml.tagError(err.Error())
-		}
 	}
+}
+
+// 終わりまで読んでいれば偽
+func (d *document) step() (bool, error) {
+	ev, err := d.xml.next()
+	if err != nil || ev == eventEOF {
+		return false, err
+	}
+	// 実体に図形が書かれているかもしれない
+	if d.xml.entityText && !d.frames[len(d.frames)-1].skip {
+		d.warn(WarnEntity)
+	}
+	if ev == eventEnd {
+		last := len(d.frames) - 1
+		d.namespaces = d.namespaces[:d.frames[last].namespaces]
+		d.frames = d.frames[:last]
+		return true, nil
+	}
+	if err := d.startElement(); err != nil {
+		return false, d.xml.tagError(err.Error())
+	}
+	return true, nil
 }
 
 func (d *document) startElement() error {
@@ -120,6 +157,7 @@ func (d *document) startElement() error {
 	var err error
 	switch {
 	case root:
+		d.rootNamespaces = len(d.namespaces)
 		err = d.startRoot(&f, local)
 	case !d.isSVG(prefix):
 		f.skip = true
@@ -170,7 +208,7 @@ func (d *document) startRoot(f *frame, local string) error {
 		return fmt.Errorf("not an SVG: the root element is <%.32s>", local)
 	}
 	if err := d.readViewBox(); err != nil {
-		return attributeError("viewBox", err)
+		return attributeError(viewBoxName, err)
 	}
 	initial := initialStyle(&d.rules)
 	// SVG は下が正なので、ここで Y を逆にする。最上位の transform は checkRootTransform で見る
@@ -181,28 +219,38 @@ func (d *document) startRoot(f *frame, local string) error {
 }
 
 func (d *document) readViewBox() error {
-	s, ok := findAttribute(d.xml.attrs, "viewBox")
+	s, ok := findAttribute(d.xml.attrs, viewBoxName)
 	if !ok {
 		d.viewportFromSize()
 		return nil
 	}
+	origin, size, err := parseViewBox(s)
+	if err != nil {
+		return err
+	}
+	d.view = size
+	d.viewBox = &outline.Rect{
+		MinX: origin.X, MinY: 0 - (origin.Y + size.height), MaxX: origin.X + size.width, MaxY: 0 - origin.Y,
+	}
+	return nil
+}
+
+func parseViewBox(s string) (outline.Point, viewport, error) {
 	const count = 4
 	c := scanner{s: s}
 	v, err := c.numbers(count)
 	if err != nil {
-		return err
+		return outline.Point{}, viewport{}, err
 	}
 	if len(v) != count || !c.atEnd() {
-		return c.errorf("expected 4 numbers")
+		return outline.Point{}, viewport{}, c.errorf("expected 4 numbers")
 	}
 	x, y, w, h := v[0], v[1], v[2], v[3]
-	box := outline.Rect{MinX: x, MinY: 0 - (y + h), MaxX: x + w, MaxY: 0 - y}
-	if box.MaxX <= box.MinX || box.MaxY <= box.MinY {
-		return fmt.Errorf("width and height must be positive: %g %g", w, h)
+	// 原点から遠いと、足しても変わらない幅がある
+	if x+w <= x || y+h <= y {
+		return outline.Point{}, viewport{}, fmt.Errorf("width and height must be positive: %g %g", w, h)
 	}
-	d.viewBox = &box
-	d.view = viewport{width: w, height: h}
-	return nil
+	return outline.Point{X: x, Y: y}, viewport{width: w, height: h}, nil
 }
 
 // 100% などで決まらなければ、% を使う図形があったときだけエラーにする
@@ -210,7 +258,7 @@ func (d *document) viewportFromSize() {
 	r := shapeReader{attrs: d.xml.attrs}
 	var v viewport
 	err := r.lengths(
-		lengthAttribute{"width", 0, &v.width}, lengthAttribute{"height", 0, &v.height},
+		lengthAttribute{widthName, 0, &v.width}, lengthAttribute{heightName, 0, &v.height},
 	)
 	if err == nil && v.width > 0 && v.height > 0 {
 		d.view = v
@@ -240,8 +288,7 @@ func (d *document) applyStyle(f *frame, local string, parent *style) {
 }
 
 func (d *document) startChild(f *frame, parent frame, local string) error {
-	f.skip, f.clipped, f.entity, f.displaced = parent.skip, parent.clipped, parent.entity, parent.displaced
-	f.opacity = parent.opacity
+	f.look = parent.look
 	// Illustrator は defs の中に置く
 	if local == styleName {
 		d.warn(WarnStyleElement)
@@ -264,6 +311,13 @@ func (d *document) startChild(f *frame, parent frame, local string) error {
 	case "path", "rect", "circle", "ellipse", "line", "polyline", "polygon":
 		f.skip = true
 		return d.addShape(f, local)
+	case imageName:
+		f.skip = true
+		return d.startImage(f)
+	case "use":
+		err := d.startUse(f)
+		f.skip = true
+		return err
 	default:
 		f.skip = true
 		d.warnUnsupported(f, local)
@@ -276,12 +330,8 @@ func (d *document) warnUnsupported(f *frame, local string) {
 		return
 	}
 	switch local {
-	case "use":
-		d.warn(WarnUse)
 	case "text":
 		d.warn(WarnText)
-	case "image":
-		d.warn(WarnImage)
 	default:
 		// defs・symbol・title・metadata など、描かないもの
 	}
@@ -323,23 +373,38 @@ func (d *document) addShape(f *frame, local string) error {
 	}
 	b := builder{ctm: f.ctm, points: &d.points}
 	r := shapeReader{b: &b, view: d.view, attrs: d.xml.attrs}
-	if err := r.draw(local); err != nil {
+	if err := r.draw(local); err != nil || len(b.subpaths) == 0 {
 		return err
 	}
-	if len(b.subpaths) == 0 {
-		return nil
-	}
+	return d.paint(f, local, b.subpaths, color, opacity)
+}
+
+// color は fill が返したもの
+func (d *document) paint(f *frame, local string, subpaths []subpath, color string, opacity float64) error {
 	rule := outline.NonZero
 	if f.style[propFillRule] == ruleEvenOdd {
 		rule = outline.EvenOdd
 	}
-	const seeThrough = 0.5
-	d.shapes = append(d.shapes, shape{
-		subpaths: b.subpaths, rule: rule, color: color, cutout: white(color), faint: opacity*f.opacity < seeThrough,
-		stroke: stroke, clipped: f.clipped,
-	})
+	id, reference := strings.CutPrefix(color, paintURL)
+	if reference {
+		color = paintURL
+	}
+	s := shape{
+		subpaths: subpaths, rule: rule, color: color, cutout: white(color), faint: opacity*f.opacity < seeThrough,
+		stroke: f.style.strokeColor(), clipped: f.clipped,
+	}
+	// pattern の中では、pattern で塗った図形を画像とみなさない。輪になった参照で止まらなくなるのも防ぐ
+	if reference && !d.content {
+		if t := d.findPattern(hashID(strings.TrimPrefix(id, "#"))); t != nil {
+			return d.addTiles(f, local, s, t)
+		}
+	}
+	d.shapes = append(d.shapes, s)
 	return nil
 }
+
+// これより不透明度の低い白は、つややハイライトとみなす
+const seeThrough = 0.5
 
 // 描く順に足していく、後段に残る範囲
 type extent struct {
@@ -384,7 +449,7 @@ func (d *document) measure() precision {
 	var e extent
 	for _, s := range d.shapes {
 		for _, sub := range s.subpaths {
-			box, ok := d.visibleBox(sub)
+			box, ok := d.visibleBox(s, sub)
 			// 白があるときは残る塗りだけで細かさを決めるので、面積がなく残らないものを外す
 			if !ok || (whites && (flat(box) || coarse.straight(sub.points()))) {
 				continue
@@ -403,13 +468,21 @@ func (d *document) measure() precision {
 }
 
 // 離れた図形をまとめた矩形で viewBox との重なりを取ると、間の何もない所まで残る範囲に入るので、部分パスごとに取る
-func (d *document) visibleBox(s subpath) (outline.Rect, bool) {
+func (d *document) visibleBox(s shape, sub subpath) (outline.Rect, bool) {
 	var box bounds
-	box.addSubpath(s)
-	if d.viewBox == nil {
-		return box.Rect, true
+	box.addSubpath(sub)
+	seen, ok := box.Rect, true
+	if len(s.mask) > 0 {
+		var mask bounds
+		for _, m := range s.mask {
+			mask.addSubpath(m)
+		}
+		seen, ok = intersect(seen, mask.Rect), !apart(seen, mask.Rect)
 	}
-	return intersect(box.Rect, *d.viewBox), !apart(box.Rect, *d.viewBox)
+	if ok && d.viewBox != nil {
+		seen, ok = intersect(seen, *d.viewBox), !apart(seen, *d.viewBox)
+	}
+	return seen, ok
 }
 
 // 下を切り抜く塗りが軸に沿った四角なら、その範囲。背景や下地はたいてい四角なので、ほかの形は見ない
@@ -417,30 +490,35 @@ func (s shape) cover() (outline.Rect, bool) {
 	if !s.cutout || s.faint || len(s.subpaths) != 1 {
 		return outline.Rect{}, false
 	}
-	return s.subpaths[0].box()
+	box, ok := s.subpaths[0].box()
+	if !ok || len(s.mask) == 0 {
+		return box, ok
+	}
+	if len(s.mask) != 1 {
+		return outline.Rect{}, false
+	}
+	mask, ok := s.mask[0].box()
+	return intersect(box, mask), ok && !apart(box, mask)
 }
 
 // 折れ線の細かさは図形の全体と viewBox で決まるので、読み終えてから折れ線にする
 func (d *document) fills() ([]outline.Fill, error) {
 	limits := d.measure()
 	points := budget(maxPoints)
+	drawn, err := d.flatten(limits, &points)
+	if err != nil {
+		return nil, err
+	}
 	var fills, faint []outline.Fill
 	color := ""
-	for _, s := range d.shapes {
-		rings, err := s.rings(limits, &points)
-		if err != nil {
-			return nil, err
-		}
-		if len(rings) == 0 {
+	for i, s := range d.shapes {
+		fill := drawn[i]
+		if len(fill.Rings) == 0 {
 			// 塗りの色があっても、直線には線しか見えるものがない
 			if s.stroke != paintNone {
 				d.warn(WarnStrokeOnly)
 			}
 			continue
-		}
-		fill := outline.Fill{Rings: rings, Rule: s.rule, Cutout: s.cutout}
-		if s.curved() {
-			fill.Tolerance = limits.tolerance
 		}
 		if s.cutout && s.faint {
 			faint = append(faint, fill)
@@ -456,8 +534,61 @@ func (d *document) fills() ([]outline.Fill, error) {
 	return append(faint, fills...), nil
 }
 
+// d.shapes と同じ順に返す。画像から取った形は、ほかの図形の残りの点で収まらなければすべて省く
+func (d *document) flatten(limits precision, points *budget) ([]outline.Fill, error) {
+	out := make([]outline.Fill, len(d.shapes))
+	for i, s := range d.shapes {
+		if s.image {
+			continue
+		}
+		var err error
+		if out[i], err = s.fill(limits, points); err != nil {
+			return nil, err
+		}
+	}
+	if !d.flattenImages(out, limits, points) {
+		d.warn(WarnImageTooLarge)
+		for i, s := range d.shapes {
+			if s.image {
+				out[i] = outline.Fill{}
+			}
+		}
+	}
+	return out, nil
+}
+
+func (d *document) flattenImages(out []outline.Fill, limits precision, points *budget) bool {
+	for i, s := range d.shapes {
+		if !s.image {
+			continue
+		}
+		var err error
+		if out[i], err = s.fill(limits, points); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func (s shape) fill(limits precision, points *budget) (outline.Fill, error) {
+	rings, err := flattenAll(s.subpaths, limits, points)
+	if err != nil {
+		return outline.Fill{}, err
+	}
+	fill := outline.Fill{Rings: rings, Rule: s.rule, Cutout: s.cutout}
+	if s.curved() {
+		fill.Tolerance = limits.tolerance
+	}
+	if len(s.mask) == 0 {
+		return fill, nil
+	}
+	mask, err := flattenAll(s.mask, limits, points)
+	fill.Mask = &outline.Area{Rings: mask, Rule: s.maskRule}
+	return fill, err
+}
+
 func (s shape) curved() bool {
-	return slices.ContainsFunc(s.subpaths, func(sub subpath) bool {
+	return slices.ContainsFunc(slices.Concat(s.subpaths, s.mask), func(sub subpath) bool {
 		return slices.ContainsFunc(sub.segs, func(seg segment) bool { return seg.curve })
 	})
 }
@@ -479,9 +610,9 @@ func (d *document) warnFill(s shape, previous string) {
 	}
 }
 
-func (s shape) rings(limits precision, points *budget) ([]outline.Ring, error) {
+func flattenAll(subpaths []subpath, limits precision, points *budget) ([]outline.Ring, error) {
 	var rings []outline.Ring
-	for _, sub := range s.subpaths {
+	for _, sub := range subpaths {
 		ring, err := sub.ring(limits, points)
 		if err != nil {
 			return nil, err

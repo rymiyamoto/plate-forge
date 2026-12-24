@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
+import { pngOf } from "./png.mjs";
+
 const [execJs, wasmPath] = process.argv.slice(2);
 if (!execJs || !wasmPath) {
   console.error("usage: node smoke.mjs <wasm_exec.js> <core.wasm>");
@@ -11,17 +13,23 @@ if (!execJs || !wasmPath) {
 }
 
 createRequire(import.meta.url)(resolve(execJs));
-const go = new globalThis.Go();
-const { instance } = await WebAssembly.instantiate(readFileSync(wasmPath), go.importObject);
-go.run(instance);
-for (let i = 0; i < 100 && !globalThis.plateForge; i++) {
-  await new Promise((r) => setTimeout(r, 10));
+const wasm = readFileSync(wasmPath);
+async function load() {
+  delete globalThis.plateForge;
+  const go = new globalThis.Go();
+  const { instance } = await WebAssembly.instantiate(wasm, go.importObject);
+  go.run(instance);
+  for (let i = 0; i < 100 && !globalThis.plateForge; i++) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  const pf = globalThis.plateForge;
+  assert.ok(pf, "plateForge が置かれていない");
+  // 書き出す名前は TinyGo が memory、標準 Go が mem
+  const memory = instance.exports.memory ?? instance.exports.mem;
+  assert.ok(memory instanceof WebAssembly.Memory, "WASM のメモリが見つからない");
+  return { pf, memory };
 }
-const pf = globalThis.plateForge;
-assert.ok(pf, "plateForge が置かれていない");
-// 書き出す名前は TinyGo が memory、標準 Go が mem
-const memory = instance.exports.memory ?? instance.exports.mem;
-assert.ok(memory instanceof WebAssembly.Memory, "WASM のメモリが見つからない");
+const { pf, memory } = await load();
 
 let failed = 0;
 function check(name, fn) {
@@ -112,6 +120,8 @@ const holes = Array.from(
   { length: 400 },
   (_, i) => `M${(i % 20) * 5 + 0.5} ${Math.floor(i / 20) * 5 + 2.5}a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z`,
 );
+// square と同じ所が黒い、1 辺 20 画素の絵
+const squareImage = pngOf(20, 20, (x, y) => (x >= 2 && x < 6 && y >= 2 && y < 6 ? 0 : 255));
 const okCases = [
   { name: "既定値", args: ["{}"], warnings: [], first: [-85, -50, 0] },
   { name: "一部の項目だけ", args: ['{"widthMm":120}'], warnings: [], first: [-60, -50, 0] },
@@ -124,6 +134,20 @@ const okCases = [
   { name: "svg に送り出し済みの Uint8Array", args: ["{}", transferred()], warnings: [], first: [-85, -50, 0] },
   { name: "svg に undefined", args: ["{}", undefined], warnings: [], first: [-85, -50, 0] },
   { name: "塗りの四角", args: ["{}", svgOf(square)], warnings: [], first: [-85, -50, 0], logo: squareLogo },
+  {
+    name: "画像の黒い所",
+    args: ["{}", svgOf(`<image width="100" height="100" href="${squareImage}"/>`)],
+    warnings: [],
+    first: [-85, -50, 0],
+    logo: squareLogo,
+  },
+  {
+    name: "読めない画像",
+    args: ["{}", svgOf(`<image width="100" height="100" href="a.png"/>${square}`)],
+    warnings: ["svg_image"],
+    first: [-85, -50, 0],
+    logo: squareLogo,
+  },
   {
     name: "幅いっぱいになる横長の四角",
     args: ["{}", svgOf('<rect width="100" height="10"/>')],
@@ -204,6 +228,58 @@ check("positions を転送できる", () => {
   assert.equal(moved.length, 12 * 9);
   assert.deepEqual(Array.from(moved.slice(0, 3)), [-85, -50, 0]);
 });
+
+// 定義や輪郭の持ち方が悪いと、TinyGo の GC だけが極端に遅くなり、メモリも膨らむ。標準の Go では分からない。
+// 時間の上限は、今かかる 1 秒足らずと、悪いときの十数秒以上の間に置いた
+const mark = pngOf(8, 8, () => 0);
+const dots = pngOf(480, 480, (x, y) => (x % 4 < 2 && y % 4 < 2 ? 0 : 255));
+const times = (n, body) => svgOf(square + Array.from({ length: n }, (_, i) => body(i)).join(""));
+const extra = Array.from({ length: 20 }, (_, i) => ` data-${i}="${i}"`).join("");
+const heavyCases = [
+  {
+    name: "id 付きの画像が 6,000 個",
+    svg: times(6000, (i) => `<image id="i${i}" x="${i % 90}" width="8" height="8" href="${mark}"${extra}/>`),
+    warnings: [],
+  },
+  {
+    name: "画像 1 枚の pattern が 6,000 個",
+    svg: times(6000, (i) => {
+      const image = `<image width="8" height="8" href="${mark}"/>`;
+      const pattern = `<pattern id="p${i}" width="1" height="1"${extra}>${image}</pattern>`;
+      return `${pattern}<rect width="8" height="8" fill="url(#p${i})"/>`;
+    }),
+    warnings: [],
+  },
+  {
+    name: "点の多い画像が 60 個",
+    svg: times(60, (i) => `<image id="i${i}" href="${dots}"/>`),
+    warnings: ["svg_image_too_large"],
+  },
+  {
+    // 直接置くときも pattern の中でも点が足りない画像を、交互に使う。読み直すのは 1 回だけ
+    name: "点の足りない画像を 1,000 回",
+    svg: times(1000, (i) => {
+      const image = i < 20 ? `<image x="200" href="${dots}"/>` : '<use href="#a"/>';
+      const tile = `<pattern id="p${i}" width="1" height="1">${image}</pattern><rect width="8" height="8" fill="url(#p${i})"/>`;
+      return tile + (i < 5 ? `<image id="${"dcbea"[i]}" href="${dots}"/>` : '<use href="#a"/>');
+    }),
+    warnings: ["svg_image_too_large"],
+  },
+];
+for (const { name, svg, warnings } of heavyCases) {
+  // WASM のメモリは縮まないので、前の例の分が残らないように作り直す
+  const { pf, memory } = await load();
+  check(name, () => {
+    const start = performance.now();
+    const r = pf.generate("{}", svg);
+    const seconds = (performance.now() - start) / 1000;
+    assert.equal(r.error, undefined);
+    assert.deepEqual(Array.from(r.warnings), warnings);
+    assert.ok(seconds < 10, `${seconds.toFixed(1)} 秒かかった`);
+    const size = memory.buffer.byteLength / 2 ** 20;
+    assert.ok(size <= 512, `メモリが ${size} MiB になった`);
+  });
+}
 
 const errorCases = [
   { name: "引数なし", args: [], pattern: /paramsJSON/ },

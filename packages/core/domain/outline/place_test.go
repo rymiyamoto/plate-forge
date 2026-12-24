@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
@@ -11,6 +12,42 @@ import (
 
 func one(rule outline.FillRule, rings ...outline.Ring) []outline.Fill {
 	return []outline.Fill{{Rings: rings, Rule: rule}}
+}
+
+type placeCase struct {
+	name            string
+	fills           []outline.Fill
+	clip            *outline.Rect
+	size            float64
+	area            float64
+	polygons, holes int
+}
+
+func checkPlaces(t *testing.T, tests []placeCase) {
+	t.Helper()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			region, err := outline.Place(tt.fills, tt.clip, 100, 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkClean(t, region)
+			holes := 0
+			for _, p := range region {
+				holes += len(p.Holes)
+			}
+			if len(region) != tt.polygons || holes != tt.holes {
+				t.Errorf("polygons = %d, holes = %d, want %d and %d: %v", len(region), holes, tt.polygons, tt.holes, region)
+			}
+			perUnit := 100 * outline.GridPerMM / tt.size
+			got := float64(doubleArea(region)) / 2 / (perUnit * perUnit)
+			// 丸めのずれは輪郭の長さ × 0.5 目盛りに収まる
+			if math.Abs(got-tt.area) > 1e-4*tt.area {
+				t.Errorf("area = %g, want %g", got, tt.area)
+			}
+		})
+	}
 }
 
 // どれも元の座標で面積が分かり、外接矩形の長いほうの辺が size。100 mm の正方形に置く
@@ -24,14 +61,7 @@ func TestPlace(t *testing.T) {
 	const inner = 10 / (math.Phi * math.Phi)
 	sin36, sin72 := math.Sin(math.Pi/5), math.Sin(2*math.Pi/5)
 	starArea, middleArea := 5*10*inner*sin36, 2.5*inner*inner*sin72
-	tests := []struct {
-		name            string
-		fills           []outline.Fill
-		clip            *outline.Rect
-		size            float64
-		area            float64
-		polygons, holes int
-	}{
+	checkPlaces(t, []placeCase{
 		{name: "square", fills: one(outline.NonZero, rect(0, 0, 10, 10)), size: 10, area: 100, polygons: 1},
 		{name: "clockwise", fills: one(outline.NonZero, reversed(rect(0, 0, 10, 10))), size: 10, area: 100, polygons: 1},
 		{name: "wide", fills: one(outline.NonZero, rect(-5, 3, 15, 8)), size: 20, area: 100, polygons: 1},
@@ -158,30 +188,7 @@ func TestPlace(t *testing.T) {
 			fills: one(outline.EvenOdd, star),
 			size:  20 * sin72, area: starArea - middleArea, polygons: 5,
 		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			region, err := outline.Place(tt.fills, tt.clip, 100, 100)
-			if err != nil {
-				t.Fatal(err)
-			}
-			checkClean(t, region)
-			holes := 0
-			for _, p := range region {
-				holes += len(p.Holes)
-			}
-			if len(region) != tt.polygons || holes != tt.holes {
-				t.Errorf("polygons = %d, holes = %d, want %d and %d: %v", len(region), holes, tt.polygons, tt.holes, region)
-			}
-			perUnit := 100 * outline.GridPerMM / tt.size
-			got := float64(doubleArea(region)) / 2 / (perUnit * perUnit)
-			// 丸めのずれは輪郭の長さ × 0.5 目盛りに収まる
-			if math.Abs(got-tt.area) > 1e-4*tt.area {
-				t.Errorf("area = %g, want %g", got, tt.area)
-			}
-		})
-	}
+	})
 }
 
 // 座標の差が float64 の範囲を超える辺も、正しいところで切る
@@ -339,20 +346,38 @@ func TestPlaceKeepsThinRings(t *testing.T) {
 func TestPlaceFineness(t *testing.T) {
 	t.Parallel()
 	const n, radius, sizeMM = 4000, 8388500, 16777
-	region, err := outline.Place(one(outline.NonZero, circle(n, 1)), nil, sizeMM, sizeMM)
-	if err != nil {
-		t.Fatal(err)
+	disc, huge := circle(n, 1), rect(-1e9, -1e9, 1e9, 1e9)
+	tests := []struct {
+		name  string
+		fills []outline.Fill
+	}{
+		{"plain", one(outline.NonZero, disc)},
+		{"huge mask", masked(one(outline.NonZero, disc), outline.NonZero, huge)},
+		{"huge fill", masked(one(outline.NonZero, huge), outline.NonZero, disc)},
+		{
+			"huge fill after a plain one",
+			append(one(outline.NonZero, circle(4, .5)), masked(one(outline.NonZero, huge), outline.NonZero, disc)...),
+		},
 	}
-	if len(region) != 1 || len(region[0].Outer) != n {
-		t.Fatalf("polygons = %d, want one ring of %d points", len(region), n)
-	}
-	const step = 2 * math.Pi / n
-	for _, p := range region[0].Outer {
-		x, y := float64(p.X), float64(p.Y)
-		sin, cos := math.Sincos(math.Round(math.Atan2(y, x)/step) * step)
-		if off := max(math.Abs(x-radius*cos), math.Abs(y-radius*sin)); off > 0.5+1.0/32 {
-			t.Errorf("%v is off by %g", p, off)
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			region, err := outline.Place(tt.fills, nil, sizeMM, sizeMM)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(region) != 1 || len(region[0].Outer) != n {
+				t.Fatalf("polygons = %d, want one ring of %d points", len(region), n)
+			}
+			const step = 2 * math.Pi / n
+			for _, p := range region[0].Outer {
+				x, y := float64(p.X), float64(p.Y)
+				sin, cos := math.Sincos(math.Round(math.Atan2(y, x)/step) * step)
+				if off := max(math.Abs(x-radius*cos), math.Abs(y-radius*sin)); off > 0.5+1.0/32 {
+					t.Errorf("%v is off by %g", p, off)
+				}
+			}
+		})
 	}
 }
 
@@ -463,6 +488,14 @@ func TestPlaceError(t *testing.T) {
 		{name: "NaN y", fills: at(0, nan), width: 10, height: 10},
 		{name: "infinite x", fills: at(inf, 0), width: 10, height: 10},
 		{name: "infinite y", fills: at(0, -inf), width: 10, height: 10},
+		{
+			name: "NaN mask", fills: masked(slices.Clone(square), outline.NonZero, at(nan, 0)[0].Rings...),
+			width: 10, height: 10,
+		},
+		{
+			name: "outside the mask", fills: masked(slices.Clone(square), outline.NonZero, rect(10, 0, 20, 10)),
+			width: 10, height: 10, noArea: true,
+		},
 		{name: "NaN clip min x", fills: square, clip: &outline.Rect{MinX: nan, MaxX: 1, MaxY: 1}, width: 10, height: 10},
 		{name: "NaN clip min y", fills: square, clip: &outline.Rect{MinY: nan, MaxX: 1, MaxY: 1}, width: 10, height: 10},
 		{name: "infinite clip max x", fills: square, clip: &outline.Rect{MaxX: inf, MaxY: 1}, width: 10, height: 10},

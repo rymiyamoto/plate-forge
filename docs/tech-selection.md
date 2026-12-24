@@ -11,7 +11,7 @@
 | オフセット・ブーリアン | 和と切り取りは自前。オフセットは未決（go-clipper2 v1.3.0 は領域が欠ける。§2） | 変更（2026-12-23） |
 | 三角形分割 | **mapbox/earcut を Go に書き直して取り込む**（ISC） | 変更（2026-12-23） |
 | ベジェの折れ線化・SVG パス | 自前（小さい） | 推奨 |
-| ロゴ入力 | v1 は **SVG のみ**。PNG/JPG は後から追加 | 決定 |
+| ロゴ入力 | v1 は **SVG のみ**（埋め込んだ PNG は読む）。PNG/JPG のファイルは後から追加 | 決定 |
 | フォント | **x/image/font/sfnt**（TTF/OTF）。日本語フォント3本をセルフホスト（既定は M PLUS Rounded 1c Bold）、持ち込みも可 | 決定 |
 | 3MF の色分け | 1オブジェクト2パーツ＋`model_settings.config` でフィラメント番号を指定（案A） | 決定（実機確認済み） |
 | 配信 | Vite＋`@cloudflare/vite-plugin`、Workers Static Assets | 推奨 |
@@ -58,6 +58,7 @@
 - **SVG**: v1 の本命。`path / rect / circle / ellipse / polygon / polyline / g の transform / viewBox / fill-rule` をサポートする小さなパーサーを Go で書く。
 - **PNG などのラスタ**: potrace の Go 版（gotrace）は **GPL-2.0** で、このリポジトリの MIT と両立しない。対応するなら「しきい値で2値化 → marching squares → 単純化と平滑化」を Go で自前実装する（ロゴ程度なら十分）。
 - **決定（2026-12-19）: v1 は SVG のみ。** PNG/JPG は後から足す。ブラウザの canvas で画像を RGBA に展開して Go に渡し、トレース結果を SVG と同じポリゴン形式にするので、押し出し以降のコードは変わらない。
+  - （2026-12-24 追記）**SVG に埋め込んだ PNG は、canvas ではなく Go で読む。** 画面のツールが白黒の絵を画像のまま書き出すことがあるため。canvas で展開するには、画面側でも SVG を読んで画像を探し、画素をコアに渡す口を足すことになる。標準の `image/png` は、入れるだけで `core.wasm` が約 85 KB 増えて 581 KB になり、大きさの上限（580 KB）を超えたので、展開（inflate）も含めて `adapter/png` に自前で書いた。展開は `compress/zlib` と、受け付けるかどうかと中身の両方が一致することを乱数の入力で確かめる。
 
 ## 4. フォント（決定）
 
@@ -96,7 +97,7 @@
 ## 7. JS↔WASM の受け渡し
 
 - WASM は **Web Worker** の中で動かし、UI を止めない。
-- 入口は `generate(paramsJSON, svgBytes)` のような 1 関数。パラメータは JSON、SVG とフォントはバイト列、PNG はブラウザの canvas で RGBA に展開したもの（PNG は v1 の後）。どれも `Uint8Array`（`js.CopyBytesToGo`）で渡す。
+- 入口は `generate(paramsJSON, svgBytes)` のような 1 関数。パラメータは JSON、SVG とフォントはバイト列、PNG のファイルはブラウザの canvas で RGBA に展開したもの（v1 の後。SVG に埋め込んだ PNG は Go で読む）。どれも `Uint8Array`（`js.CopyBytesToGo`）で渡す。
 - フォントは読み込み時に 1 回だけ Go 側に渡してキャッシュする（生成のたびにフォント全体をコピーしない）。
 - プレビュー用にはパーツごとの頂点配列（`Float32Array`）を返して three.js の `BufferGeometry` に直接渡す。STL / 3MF / G-code の断片はダウンロード時に生成する。結果は Transferable で Web Worker からメインスレッドに渡す。
 
@@ -127,7 +128,7 @@
 - 持ち込みフォント: 可変フォントは fvar の既定インスタンスのウェイトになる（Bold とは限らない）。TTC は別の読み方が要る。WOFF / WOFF2 は読めない。sfnt が読み込みで弾く TTF/OTF もある（unsupported cmap encodings、invalid kern table、invalid head table を macOS の同梱フォントで確認）。読み込みの失敗を UI に出す。
 - （未決）持ち込みフォントに限らず、字形のない文字（絵文字・外字など）は sfnt で .notdef（豆腐の箱）になり、そのまま押し出される。`GlyphIndex` が 0 を返すことで検知できる。.notdef が空のフォントでは文字が黙って消える。警告するか。
 - （未決）既定フォントを初回に読み込まないよう、初期状態に文字を入れないか、文字を入れたときに読み込むか。
-- SVG の非対応要素（`<style>` の class、stroke だけの線、`<use>`、`clipPath`、`<text>`、`<image>`）は黙って落とさず警告する。viewBox で切り取ったあとに面積が残らなければ、エラーにせず土台だけを返して警告する（viewBox の外に置いた図形は、fill-rule の適用後は面積があっても切り取ると 0 になる）。一部だけはみ出した図形は viewBox で切り取り、警告しない（SVG の見た目どおりなので）。
+- SVG の非対応要素（`<style>` の class、stroke だけの線、画像を指すもの以外の `<use>`、`clipPath`、`<text>`、埋め込んだ PNG でない `<image>`）は黙って落とさず警告する。viewBox で切り取ったあとに面積が残らなければ、エラーにせず土台だけを返して警告する（viewBox の外に置いた図形は、fill-rule の適用後は面積があっても切り取ると 0 になる）。一部だけはみ出した図形は viewBox で切り取り、警告しない（SVG の見た目どおりなので）。
 - SVG の白い塗りは盛り上げず、土台の色として扱う。全面に白い背景を敷いた SVG が 1 枚の四角に盛り上がるのを避けるため。白だけのロゴは、これまでどおり全部を盛り上げる。白でない塗りが viewBox の外にしかないときも、見えるのは白だけなので白を盛り上げる。
   - 不透明度（`fill-opacity`・自身と親の `opacity`・色のアルファの積）が 0.5 未満の白は、つややハイライトとみなして下を切り抜かない。
   - 白かどうかは 16 進・色の名前・`rgb()`・`hsl()`・`color()` の sRGB と display-p3 で見る。`lab()`・`oklch()`・`hwb()` などで書いた白は、白と判定せずに盛り上げる。

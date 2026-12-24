@@ -2,7 +2,7 @@ package outline
 
 // 矩形の外へ出た部分を矩形の辺の上に寄せる（Sutherland–Hodgman）。辺の上で重なった線は面積を持たず、
 // 内側の巻き数は変わらないので、fill-rule を当てる前に切り取れる
-func (r Rect) clip(ring Ring) Ring {
+func (r Rect) Clip(ring Ring) Ring {
 	swap := func(p Point) Point { return Point{X: p.Y, Y: p.X} }
 	negate := func(p Point) Point { return Point{X: -p.X, Y: -p.Y} }
 	flip := func(p Point) Point { return negate(swap(p)) }
