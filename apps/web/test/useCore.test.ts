@@ -1694,6 +1694,7 @@ describe("文字とフォント", () => {
     { name: "文字もフォントもない", text: "", font: undefined, json: {}, omitted: false },
   ])("$name", ({ text, font, json, wantFont, omitted }) => {
     const core = ready();
+    expect(core.textOmitted.value).toBe(false);
     core.generate(withText(text), ring, font);
     expect(JSON.parse(lastSent().paramsJSON)).toStrictEqual({ widthMm: 1, heightMm: 100, ...json });
     expect(lastSent().logo).toBe(ring);
@@ -1827,6 +1828,19 @@ describe("文字とフォント", () => {
     last().emit({ kind: "ready", version: "v" });
     core.generate(withText("う"), undefined, fontA);
     expect(sentFonts()).toStrictEqual([fontA]);
+  });
+
+  it.each([
+    { name: "同じフォントなら送らない", font: fontA, want: [] },
+    { name: "フォントを替えたら送る", font: fontB, want: [true] },
+  ])("落ちたあと、作り直しを待つあいだに$name", ({ font, want }) => {
+    const core = ready();
+    core.generate(withText("あ"), undefined, fontA);
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    core.generate(withText("あ"), undefined, font);
+    last().emit({ kind: "ready", version: "v" });
+    // 中身は同じなので、配列そのもので見分ける
+    expect(sentFonts().map((f) => f === font)).toStrictEqual(want);
   });
 
   it("書き出し中にフォントを替えても、押した時点のフォントで作る", () => {

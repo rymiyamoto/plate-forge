@@ -86,6 +86,12 @@ describe("取得", () => {
     expect(abort.signal.aborted).toBe(true);
   });
 
+  it("中身のない応答は断り、期限を残さない", async () => {
+    vi.stubGlobal("fetch", async () => new Response(null));
+    await expect(fetchFont(font, "default", new AbortController())).rejects.toThrow("HTTP 200");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("通信の失敗はそのまま投げる", async () => {
     vi.stubGlobal("fetch", async () => {
       throw new TypeError("Failed to fetch");
