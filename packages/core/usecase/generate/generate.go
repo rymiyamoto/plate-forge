@@ -32,11 +32,8 @@ const (
 	filamentLogo = 2 // 文字も同じ
 )
 
-// 文字のないプレート
-func Plate(p params.Params, logo *Logo) (Result, error) { return PlateWithText(p, logo, nil) }
-
 // logo と text は、nil なら部品を作らない
-func PlateWithText(p params.Params, logo *Logo, text *Text) (Result, error) {
+func Plate(p params.Params, logo *Logo, text *Text) (Result, error) {
 	warnings, err := validate(p, text)
 	if err != nil {
 		return Result{}, fmt.Errorf("invalid params: %w", err)

@@ -57,7 +57,7 @@ func TestPlateTab(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
 			p.Tab, p.WidthMM, p.HeightMM = true, tt.width, tt.height
-			res, err := generate.Plate(p, nil)
+			res, err := generate.Plate(p, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -98,7 +98,7 @@ func TestPlateTabParts(t *testing.T) {
 	base, logo := named{plate.PartBase, 1}, named{plate.PartLogo, 2}
 	plain := params.Default()
 	plain.Tab = true
-	want, err := generate.Plate(plain, nil)
+	want, err := generate.Plate(plain, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestPlateTabParts(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
 			p.Tab, p.RaiseMM = true, tt.raise
-			res, err := generate.Plate(p, tt.logo)
+			res, err := generate.Plate(p, tt.logo, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -155,12 +155,12 @@ func TestPlateTabKeepsLogo(t *testing.T) {
 	t.Parallel()
 	logo := generate.Logo{Fills: []outline.Fill{rect(0, 0, 3, 1)}}
 	p := params.Default()
-	plain, err := generate.Plate(p, &logo)
+	plain, err := generate.Plate(p, &logo, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p.Tab = true
-	tabbed, err := generate.Plate(p, &logo)
+	tabbed, err := generate.Plate(p, &logo, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -99,7 +99,7 @@ func TestWritePlate(t *testing.T) {
 	logo := generate.Logo{Fills: []outline.Fill{
 		{Rings: []outline.Ring{ring(0, 10), ring(1, 4), ring(5, 9)}, Rule: outline.EvenOdd},
 	}}
-	res, err := generate.Plate(params.Default(), &logo)
+	res, err := generate.Plate(params.Default(), &logo, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

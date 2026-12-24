@@ -56,7 +56,7 @@ func checkArea(t *testing.T, res generate.Result, name string, want *area) {
 }
 
 // 既定のプレートは 100×100 mm で、余白の内側は 80×80 mm、ロゴと文字の間は 5 mm
-func TestPlateWithTextArrangement(t *testing.T) {
+func TestPlateTextArrangement(t *testing.T) {
 	t.Parallel()
 	shrunk := []string{generate.WarnTextShrunk}
 	tests := []struct {
@@ -126,7 +126,7 @@ func TestPlateWithTextArrangement(t *testing.T) {
 			if tt.height > 0 {
 				p.HeightMM = tt.height
 			}
-			res, err := generate.PlateWithText(p, tt.logo, tt.text)
+			res, err := generate.Plate(p, tt.logo, tt.text)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -165,7 +165,7 @@ func checkOneChange(t *testing.T, p params.Params, res generate.Result) {
 }
 
 // AMS のない機械でも刷れるよう、土台の上はすべて同じ色・同じ層にし、色替えを 1 回だけにする
-func TestPlateWithTextColorChange(t *testing.T) {
+func TestPlateTextColorChange(t *testing.T) {
 	t.Parallel()
 	off := params.WarnBaseOffLayers
 	const base, logo, text = plate.PartBase, plate.PartLogo, plate.PartText
@@ -216,7 +216,7 @@ func TestPlateWithTextColorChange(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
 			p.RaiseMM, p.LayerMM, p.Tab = tt.raise, tt.layer, tt.tab
-			res, err := generate.PlateWithText(p, tt.logo, tt.text)
+			res, err := generate.Plate(p, tt.logo, tt.text)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -234,7 +234,7 @@ func TestPlateWithTextColorChange(t *testing.T) {
 	}
 }
 
-func TestPlateWithTextTooSmall(t *testing.T) {
+func TestPlateTextTooSmall(t *testing.T) {
 	t.Parallel()
 	const kanji = "\u6f22"
 	small, shrunk := generate.WarnTextTooSmall, generate.WarnTextShrunk
@@ -277,7 +277,7 @@ func TestPlateWithTextTooSmall(t *testing.T) {
 			if fill == nil {
 				fill = textOf(1, 1)
 			}
-			res, err := generate.PlateWithText(p, nil, fill)
+			res, err := generate.Plate(p, nil, fill)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -288,13 +288,13 @@ func TestPlateWithTextTooSmall(t *testing.T) {
 	}
 }
 
-func TestPlateWithTextSizes(t *testing.T) {
+func TestPlateTextSizes(t *testing.T) {
 	t.Parallel()
 	for _, size := range []float64{0.1, 0.2, 1, 999.9, 1000} {
 		for _, text := range []*generate.Text{textOf(1, 1), textOf(200, 1), textOf(1, 250)} {
 			p := params.Default()
 			p.WidthMM, p.HeightMM = size, size
-			res, err := generate.PlateWithText(p, logoOf(1), text)
+			res, err := generate.Plate(p, logoOf(1), text)
 			if err != nil {
 				t.Fatalf("%g mm: %v", size, err)
 			}
@@ -313,7 +313,7 @@ func TestPlateWithTextSizes(t *testing.T) {
 	}
 }
 
-func TestPlateWithTextLimits(t *testing.T) {
+func TestPlateTextLimits(t *testing.T) {
 	t.Parallel()
 	const badSize = "invalid params: textMm must be between 1 and 1000 mm: "
 	tests := []struct {
@@ -339,7 +339,7 @@ func TestPlateWithTextLimits(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
 			p.Text, p.TextMM = strings.Repeat("a", tt.runes), tt.textMM
-			_, err := generate.PlateWithText(p, nil, tt.text)
+			_, err := generate.Plate(p, nil, tt.text)
 			if got := message(err); got != tt.want {
 				t.Errorf("error = %q, want %q", got, tt.want)
 			}
@@ -354,7 +354,7 @@ func message(err error) string {
 	return err.Error()
 }
 
-func TestPlateWithTextInvalid(t *testing.T) {
+func TestPlateTextInvalid(t *testing.T) {
 	t.Parallel()
 	broken := []outline.Fill{rect(0, 0, 1, math.NaN())}
 	const reason = "outline has a coordinate that is not finite"
@@ -375,7 +375,7 @@ func TestPlateWithTextInvalid(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			res, err := generate.PlateWithText(params.Default(), tt.logo, tt.text)
+			res, err := generate.Plate(params.Default(), tt.logo, tt.text)
 			if message(err) != tt.want || errors.Is(err, generate.ErrText) != tt.ofText {
 				t.Errorf("error = %v, want %q (of the text: %t)", err, tt.want, tt.ofText)
 			}

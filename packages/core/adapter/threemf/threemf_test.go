@@ -258,7 +258,7 @@ func TestWriteTransform(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
 			p.WidthMM, p.HeightMM, p.Tab = tt.width, tt.height, tt.tab
-			res, err := generate.Plate(p, nil)
+			res, err := generate.Plate(p, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -280,7 +280,7 @@ func TestWritePlate(t *testing.T) {
 	}
 	square := outline.Ring{{X: 0, Y: 0}, {X: 10, Y: 0}, {X: 10, Y: 10}, {X: 0, Y: 10}}
 	logo := generate.Logo{Fills: []outline.Fill{{Rings: []outline.Ring{square, circle}, Rule: outline.EvenOdd}}}
-	res, err := generate.Plate(params.Default(), &logo)
+	res, err := generate.Plate(params.Default(), &logo, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

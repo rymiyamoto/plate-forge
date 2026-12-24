@@ -64,7 +64,7 @@ func (c *Core) Generate(paramsJSON string, logoData []byte) (generate.Result, er
 	if err != nil {
 		return generate.Result{}, err
 	}
-	res, err := generate.PlateWithText(p, logo, text.shape)
+	res, err := generate.Plate(p, logo, text.shape)
 	if errors.Is(err, generate.ErrText) {
 		return generate.Result{}, invalidText(err)
 	}
