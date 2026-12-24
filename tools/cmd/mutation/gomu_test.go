@@ -356,7 +356,7 @@ func TestDryRun(t *testing.T) {
 			name: "ファイルの行だけを読む",
 			out: "Dry run: analyzing 3 file(s)\n\na.go (2 mutants)\n  L1:2  x  y\n\nb/c d.go (10 mutants)\n" +
 				"e.go (error: x)\n(3 mutants)\nf.go ( mutants)\ng.go (1 mutants) \nh.go (1 mutant)\nTotal: 3 mutant(s)\n",
-			want: []string{"a.go", "b/c d.go", "f.go"},
+			want: []string{"a.go", "b/c d.go"},
 		},
 		{name: "無い", out: "Dry run: no files to analyze\n"},
 		{name: "落ちる", err: commandtest.ErrExit, wantErr: "gomu --dry-run: exit status 1"},

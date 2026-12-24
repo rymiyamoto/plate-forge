@@ -27,22 +27,58 @@ func (r *runner) prepare(ctx context.Context, progress *ui.Steps) bool {
 }
 
 func (r *runner) all(ctx context.Context) bool {
-	progress := r.p.Steps(prepareSteps + len(modules()))
+	runs := moduleRuns()
+	progress := r.p.Steps(prepareSteps + r.gateSteps(runs))
 	if !r.prepare(ctx, progress) {
 		return false
 	}
-	failed := 0
-	for _, m := range modules() {
+	failed, _ := r.gomuEach(ctx, progress, runs)
+
+	return r.finish(ctx, failed)
+}
+
+type gomuRun struct {
+	title, rel string
+	flags      []string
+}
+
+func moduleRuns() []gomuRun {
+	mods := modules()
+	runs := make([]gomuRun, 0, len(mods))
+	for _, m := range mods {
+		runs = append(runs, gomuRun{title: "gomu（" + m + "）", rel: m, flags: []string{notIncremental}})
+	}
+
+	return runs
+}
+
+func (r *runner) gateSteps(runs []gomuRun) int {
+	if r.shard.split() {
+		return shardSteps
+	}
+
+	return len(runs)
+}
+
+// 落ちた回の数と、どれかの回がレポートを書いたか（分けたときは担当の有無を自分で出すので true）を返す。
+// 止められたら残りは流さない
+func (r *runner) gomuEach(ctx context.Context, progress *ui.Steps, runs []gomuRun) (int, bool) {
+	if r.shard.split() {
+		return r.gomuShard(ctx, progress, runs), true
+	}
+	failed, ran := 0, false
+	for _, g := range runs {
 		if ctx.Err() != nil {
 			break
 		}
-		_, problems := r.gomuIn(ctx, m, notIncremental)
-		if !progress.Report("gomu（"+m+"）", problems) {
+		wrote, problems := r.gomuIn(ctx, g.rel, g.flags...)
+		ran = ran || wrote
+		if !progress.Report(g.title, problems) {
 			failed++
 		}
 	}
 
-	return r.finish(ctx, failed)
+	return failed, ran
 }
 
 // 止められたら、落ちた数でなく止められたことを run が出すので、ここでは何も出さない

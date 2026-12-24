@@ -9,47 +9,6 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
 )
 
-func TestClassify(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name     string
-		wantKind change
-		wantDir  string
-	}{
-		{name: ".gomuignore", wantKind: ignoreChange},
-		{name: "apps/.gomuignore", wantKind: ignoreChange},
-		{name: "packages/core/.gomuignore", wantKind: ignoreChange, wantDir: "packages/core"},
-		{name: "packages/core/cmd/wasm/.gomuignore", wantKind: ignoreChange, wantDir: "packages/core/cmd/wasm"},
-		{name: "tools/cmd/.gomuignore", wantKind: ignoreChange, wantDir: "tools/cmd"},
-		{name: "packages/core/x.gomuignore", wantKind: otherChange},
-		{name: "packages/core/testdata/a.txt", wantKind: testChange, wantDir: "packages/core"},
-		{name: "packages/core/a/testdata/b/c.go", wantKind: testChange, wantDir: "packages/core/a"},
-		{name: "tools/cmd/x/testdata/a", wantKind: testChange, wantDir: "tools/cmd/x"},
-		{name: "apps/testdata/a.go", wantKind: otherChange},
-		{name: "testdata/a.go", wantKind: sourceChange},
-		{name: "packages/core/mytestdata/a.txt", wantKind: otherChange},
-		{name: "packages/core/a_test.go", wantKind: testChange, wantDir: "packages/core"},
-		{name: "tools/cmd/x/a_test.go", wantKind: testChange, wantDir: "tools/cmd/x"},
-		{name: "apps/a_test.go", wantKind: otherChange},
-		{name: "packages/core/a.go", wantKind: sourceChange},
-		{name: "apps/a.go", wantKind: sourceChange},
-		{name: "packages/core/a.go.txt", wantKind: otherChange},
-		{name: "packages/core/go.mod", wantKind: otherChange},
-		{name: "packages/coreX/a_test.go", wantKind: otherChange},
-		{name: "packages/coreX/testdata/a", wantKind: otherChange},
-		{name: "packages/core", wantKind: otherChange},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			kind, dir := classify(tt.name)
-			if kind != tt.wantKind || dir != tt.wantDir {
-				t.Errorf("classify(%q) = %v, %q, want %v, %q", tt.name, kind, dir, tt.wantKind, tt.wantDir)
-			}
-		})
-	}
-}
-
 func TestPlanDiff(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -58,41 +17,28 @@ func TestPlanDiff(t *testing.T) {
 		want  plan
 	}{
 		{name: "差分が無い"},
-		{name: "Go でない", names: []string{"README.md", "apps/a_test.go"}},
+		{name: "Go でない", names: []string{"README.md", "packages/core/a.go.txt", "packages/core/go.mod"}},
 		{name: "Go のファイル", names: []string{"packages/core/a.go"}, want: plan{diff: true}},
+		{name: "モジュールの外の Go のファイル", names: []string{"apps/a.go"}, want: plan{diff: true}},
+		{name: "テストと testdata だけなら流さない", names: []string{"packages/core/a_test.go", "tools/x/testdata/a.txt"}},
 		{
-			name: "テストを変えたパッケージの中だけ", names: []string{"packages/core/a/b.go", "packages/core/a/b_test.go"},
-			want: plan{covered: true, dirs: []string{"packages/core/a"}},
+			name: "テストも変えたら変えた Go のファイルだけを流す", names: []string{"packages/core/a/b_test.go", "packages/core/c.go"},
+			want: plan{diff: true},
+		},
+		{name: "最上位の .gomuignore はモジュールごと流す", names: []string{".gomuignore"}, want: plan{modules: true}},
+		{name: "名前が .gomuignore で終わるだけ", names: []string{"packages/core/x.gomuignore"}},
+		{
+			name: "モジュールの中の Go はモジュールごと流すものに入る", names: []string{".gomuignore", "packages/core/a.go", "tools/a.go"},
+			want: plan{modules: true},
 		},
 		{
-			name:  "テストを変えたパッケージの外もある",
-			names: []string{"packages/core/a/b.go", "packages/core/c.go", "packages/core/a/b_test.go"},
-			want:  plan{diff: true, dirs: []string{"packages/core/a"}},
+			name: "モジュールの外の Go はモジュールごと流しても差分で流す", names: []string{".gomuignore", "packages/coreX/a.go"},
+			want: plan{diff: true, modules: true},
 		},
 		{
-			name: "下の階層もディレクトリごと流す所に入る", names: []string{"packages/core/a/b/c.go", "packages/core/a/x_test.go"},
-			want: plan{covered: true, dirs: []string{"packages/core/a"}},
-		},
-		{
-			name: "名前の前が同じだけのディレクトリは入らない", names: []string{"packages/core/ab/c.go", "packages/core/a/x_test.go"},
-			want: plan{diff: true, dirs: []string{"packages/core/a"}},
-		},
-		{
-			name:  "下の階層のディレクトリは上のものにまとめる",
-			names: []string{"tools/a/b/x_test.go", "tools/a/y_test.go", "tools/c/testdata/z", "tools/a/b/c/w_test.go"},
-			want:  plan{dirs: []string{"tools/a", "tools/c"}},
-		},
-		{
-			name: "最上位の .gomuignore はモジュールごと流す", names: []string{".gomuignore", "packages/core/a/x_test.go", "tools/a.go"},
-			want: plan{covered: true, dirs: []string{"packages/core", "tools"}},
-		},
-		{
-			name: "モジュールの中の .gomuignore はその場所も比べる", names: []string{"packages/core/cmd/wasm/.gomuignore", "tools/.gomuignore"},
-			want: plan{dirs: []string{"packages/core", "tools"}, ignoreDirs: []string{"packages/core/cmd/wasm", "tools"}},
-		},
-		{
-			name: "モジュールの外の Go はモジュールごと流しても差分だけを流す", names: []string{".gomuignore", "apps/a.go"},
-			want: plan{diff: true, dirs: []string{"packages/core", "tools"}},
+			name:  "モジュールの中の .gomuignore はその場所も比べる",
+			names: []string{"apps/.gomuignore", "packages/core/cmd/wasm/.gomuignore", "tools/.gomuignore"},
+			want:  plan{modules: true, ignoreDirs: []string{"packages/core/cmd/wasm", "tools"}},
 		},
 	}
 	for _, tt := range tests {
@@ -107,42 +53,24 @@ func TestPlanDiff(t *testing.T) {
 
 func TestGomuRuns(t *testing.T) {
 	t.Parallel()
-	dirRun := func(d string) gomuRun {
-		return gomuRun{
-			title: "gomu（" + d + " をディレクトリごと。テストか testdata か .gomuignore を変えた）",
-			rel:   d, flags: []string{notIncremental},
-		}
-	}
 	diffRun := gomuRun{title: "gomu（差分のファイル）", rel: ".", flags: []string{"--base-sha", "abc"}}
+	coreRun := gomuRun{title: "gomu（packages/core）", rel: "packages/core", flags: []string{notIncremental}}
+	toolsRun := gomuRun{title: "gomu（tools）", rel: "tools", flags: []string{notIncremental}}
 	tests := []struct {
-		name    string
-		pl      plan
-		want    []gomuRun
-		wantOut string
+		name string
+		pl   plan
+		want []gomuRun
 	}{
 		{name: "流すものが無い"},
 		{name: "差分", pl: plan{diff: true}, want: []gomuRun{diffRun}},
-		{
-			name: "差分とディレクトリ", pl: plan{diff: true, dirs: []string{"packages/core/a", "tools"}},
-			want: []gomuRun{diffRun, dirRun("packages/core/a"), dirRun("tools")},
-		},
-		{
-			name: "ディレクトリだけ", pl: plan{covered: true, dirs: []string{"packages/core/a"}},
-			want:    []gomuRun{dirRun("packages/core/a")},
-			wantOut: "差分の Go ファイルはどれもディレクトリごと流すので、差分だけを流す回は省く\n",
-		},
-		{name: "HEAD に無いディレクトリは流さない", pl: plan{dirs: []string{"packages/core/gone", "packages/core/file"}}},
+		{name: "モジュールごと", pl: plan{modules: true}, want: []gomuRun{coreRun, toolsRun}},
+		{name: "差分とモジュールごと", pl: plan{diff: true, modules: true}, want: []gomuRun{diffRun, coreRun, toolsRun}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			f := newFixture(t, nil, nil)
-			writeFile(t, filepath.Join(f.root, "packages", "core", "a", "x.go"), "", 0o600)
-			writeFile(t, filepath.Join(f.root, "packages", "core", "file"), "", 0o600)
-			r, out := f.runner()
-			got := r.gomuRuns(tt.pl, "abc")
-			if !reflect.DeepEqual(got, tt.want) || out.String() != tt.wantOut {
-				t.Errorf("gomuRuns() = %+v, %q, want %+v, %q", got, out.String(), tt.want, tt.wantOut)
+			if got := gomuRuns(tt.pl, "abc"); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("gomuRuns() = %+v, want %+v", got, tt.want)
 			}
 		})
 	}

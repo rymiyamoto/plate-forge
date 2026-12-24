@@ -4,13 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path"
 	"slices"
 	"strings"
-
-	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
 // 差分版で gomu の前に流す手順（gomu を入れる・テスト・外れるファイルの確かめ）の数
@@ -19,16 +16,16 @@ const diffSteps = prepareSteps + 1
 // MUTATION_BASE からの差分を gomu にかける。
 // gomu は渡した場所の直下に .git が無いと黙ってすべてを流し、git diff のパスを
 // その場所からの相対で読むので、差分だけを流す回はリポジトリの最上位で動かす。
-// gomu は _test.go と testdata の変更を見ず、テストを弱めただけの差分が通ってしまうので、
-// それらを変えたパッケージはディレクトリごと流す。外れるファイルが増えていないかは毎回確かめ、
+// PR を待たせないよう、流すのは変えた Go ファイル（_test.go を除く）だけにする。テストか testdata だけを
+// 弱めた変更はここでは見えず、毎晩の全体で見つける。外れるファイルが増えていないかは毎回確かめ、
 // .gomuignore を変えたときは、外すのをやめたファイルも門に掛かるよう、門に掛けるモジュールごと流す
 func (r *runner) diff(ctx context.Context) bool {
 	base, pl, err := r.diffPlan(ctx)
 	if err != nil {
 		return r.stop(ctx, err.Error())
 	}
-	runs := r.gomuRuns(pl, base)
-	progress := r.p.Steps(diffSteps + len(runs))
+	runs := gomuRuns(pl, base)
+	progress := r.p.Steps(diffSteps + r.gateSteps(runs))
 	if !r.prepare(ctx, progress) {
 		return false
 	}
@@ -41,23 +38,6 @@ func (r *runner) diff(ctx context.Context) bool {
 	}
 
 	return r.finish(ctx, failed)
-}
-
-// 落ちた回の数と、どれかの回がレポートを書いたかを返す。止められたら残りは流さない
-func (r *runner) gomuEach(ctx context.Context, progress *ui.Steps, runs []gomuRun) (int, bool) {
-	failed, ran := 0, false
-	for _, g := range runs {
-		if ctx.Err() != nil {
-			break
-		}
-		wrote, problems := r.gomuIn(ctx, g.rel, g.flags...)
-		ran = ran || wrote
-		if !progress.Report(g.title, problems) {
-			failed++
-		}
-	}
-
-	return failed, ran
 }
 
 var (
@@ -88,136 +68,49 @@ func (r *runner) diffPlan(ctx context.Context) (string, plan, error) {
 	return base, planDiff(names), nil
 }
 
-type gomuRun struct {
-	title, rel string
-	flags      []string
-}
-
-// gomu はディレクトリを下の階層まで流すので、差分の Go ファイルがどれもディレクトリごと流す所にあるなら、
-// 差分だけを流す回は省く。ディレクトリごと流す所が HEAD に無ければ（消したもの）流さない
-func (r *runner) gomuRuns(pl plan, base string) []gomuRun {
+func gomuRuns(pl plan, base string) []gomuRun {
 	var runs []gomuRun
-	switch {
-	case pl.diff:
+	if pl.diff {
 		runs = append(runs, gomuRun{title: "gomu（差分のファイル）", rel: ".", flags: []string{"--base-sha", base}})
-	case pl.covered:
-		_, _ = fmt.Fprintln(r.out, "差分の Go ファイルはどれもディレクトリごと流すので、差分だけを流す回は省く")
-	default:
 	}
-	for _, d := range pl.dirs {
-		if isDir(r.abs(d)) {
-			runs = append(runs, gomuRun{
-				title: "gomu（" + d + " をディレクトリごと。テストか testdata か .gomuignore を変えた）",
-				rel:   d, flags: []string{notIncremental},
-			})
-		}
+	if pl.modules {
+		runs = append(runs, moduleRuns()...)
 	}
 
 	return runs
 }
 
 type plan struct {
-	// 差分の Go ファイル（_test.go を除く）に、ディレクトリごと流す所の外のものがある
+	// 差分の Go ファイル（_test.go を除く）に、モジュールごと流すものの外のものがある
 	diff bool
-	// 差分の Go ファイルがあり、どれもディレクトリごと流す所にある
-	covered bool
-	// ディレクトリごと流す所。ほかの所の下にあるものは除く
-	dirs []string
+	// .gomuignore を変えたので、門に掛けるモジュールごと流す
+	modules bool
 	// 変えた .gomuignore のある、門に掛けるモジュールの中のディレクトリ
 	ignoreDirs []string
-}
-
-type change int
-
-const (
-	otherChange change = iota
-	// .gomuignore。門に掛けるモジュールの中なら、そのディレクトリも返す
-	ignoreChange
-	// テストか testdata。ディレクトリごと流す所も返す
-	testChange
-	// _test.go でない Go ファイル
-	sourceChange
-)
-
-const testdata = "/testdata/"
-
-func classify(name string) (change, string) {
-	if path.Base(name) == ignoreFile {
-		if inModule(name) {
-			return ignoreChange, path.Dir(name)
-		}
-
-		return ignoreChange, ""
-	}
-	if dir, _, ok := strings.Cut(name, testdata); ok {
-		if inModule(name) {
-			return testChange, dir
-		}
-
-		return otherChange, ""
-	}
-	switch {
-	case !strings.HasSuffix(name, ".go"):
-		return otherChange, ""
-	case !strings.HasSuffix(name, "_test.go"):
-		return sourceChange, ""
-	case inModule(name):
-		return testChange, path.Dir(name)
-	default:
-		return otherChange, ""
-	}
 }
 
 func inModule(name string) bool {
 	return slices.ContainsFunc(modules(), func(m string) bool { return strings.HasPrefix(name, m+"/") })
 }
 
-func under(name string, dirs map[string]bool) bool {
-	for d := range dirs {
-		if strings.HasPrefix(name, d+"/") {
-			return true
-		}
-	}
-
-	return false
-}
-
-type changes struct {
-	dirs, ignoreDirs map[string]bool
-	srcs             []string
-}
-
-func (c *changes) add(name string) {
-	kind, dir := classify(name)
-	if kind == ignoreChange {
-		for _, m := range modules() {
-			c.dirs[m] = true
-		}
-		if dir != "" {
-			c.ignoreDirs[dir] = true
-		}
-	}
-	if kind == testChange {
-		c.dirs[dir] = true
-	}
-	if kind == sourceChange {
-		c.srcs = append(c.srcs, name)
-	}
+func isGoSource(name string) bool {
+	return strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go")
 }
 
 func planDiff(names []string) plan {
-	c := changes{dirs: map[string]bool{}, ignoreDirs: map[string]bool{}}
+	var pl plan
 	for _, n := range names {
-		c.add(n)
-	}
-	pl := plan{ignoreDirs: slices.Sorted(maps.Keys(c.ignoreDirs))}
-	for _, d := range slices.Sorted(maps.Keys(c.dirs)) {
-		if !under(d, c.dirs) {
-			pl.dirs = append(pl.dirs, d)
+		if path.Base(n) != ignoreFile {
+			continue
+		}
+		pl.modules = true
+		if inModule(n) {
+			pl.ignoreDirs = append(pl.ignoreDirs, path.Dir(n))
 		}
 	}
-	pl.diff = slices.ContainsFunc(c.srcs, func(s string) bool { return !under(s, c.dirs) })
-	pl.covered = !pl.diff && len(c.srcs) > 0
+	pl.diff = slices.ContainsFunc(names, func(n string) bool {
+		return isGoSource(n) && (!pl.modules || !inModule(n))
+	})
 
 	return pl
 }
