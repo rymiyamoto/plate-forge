@@ -10,7 +10,7 @@ import {
   test,
   warningTexts,
 } from "./support";
-import type { Plate } from "./support";
+import type { Plate, fieldLabels } from "./support";
 
 test("開くとコアが読み込まれ、既定の寸法の土台を描く", async ({ page }) => {
   await page.goto("/");
@@ -20,6 +20,8 @@ test("開くとコアが読み込まれ、既定の寸法の土台を描く", as
     ["heightMm", "100"],
     ["baseMm", "2.6"],
     ["raiseMm", "1.6"],
+    ["layerMm", "0.2"],
+    ["firstLayerMm", "0.2"],
   ] as const) {
     await expect(field(page, key)).toHaveValue(value);
   }
@@ -38,14 +40,14 @@ test("寸法を変えると描き直す", async ({ page }) => {
 
 interface Row {
   name: string;
-  key: "widthMm" | "heightMm" | "baseMm" | "raiseMm";
+  key: keyof typeof fieldLabels;
   value: string;
   // 受け付けたときは形と警告、受け付けないときはコアのエラーの文
   want: { plate: Partial<Plate>; warnings: string[] } | { error: string };
 }
 
 // 範囲は packages/core/domain/params/params.go（寸法は 0.1〜1000 mm、盛り上げは 0 か 0.1〜1000 mm、
-// ベッドは 180 mm、土台の推奨は 2.4〜3.0 mm）
+// ベッドは 180 mm、土台の推奨は 2.4〜3.0 mm、積層ピッチと初層は 0.05〜1 mm）
 const rows: Row[] = [
   // 横（寸法の範囲とベッド）
   { name: "横が空欄", key: "widthMm", value: "", want: { error: "widthMm must be a number" } },
@@ -230,6 +232,54 @@ const rows: Row[] = [
     key: "raiseMm",
     value: "1000.1",
     want: { error: "raiseMm must be 0 or between 0.1 and 1000 mm: 1000.1" },
+  },
+  // 積層ピッチと初層の高さ（0.05〜1 mm。ロゴがないと形にも警告にも出ない）
+  {
+    name: "積層ピッチが空欄",
+    key: "layerMm",
+    value: "",
+    want: { error: "layerMm must be a number" },
+  },
+  {
+    name: "積層ピッチが下限より小さい",
+    key: "layerMm",
+    value: "0.04",
+    want: { error: "layerMm must be between 0.05 and 1 mm: 0.04" },
+  },
+  { name: "積層ピッチが下限", key: "layerMm", value: "0.05", want: { plate: {}, warnings: [] } },
+  {
+    name: "積層ピッチが範囲の中",
+    key: "layerMm",
+    value: "0.28",
+    want: { plate: {}, warnings: [] },
+  },
+  { name: "積層ピッチが上限", key: "layerMm", value: "1", want: { plate: {}, warnings: [] } },
+  {
+    name: "積層ピッチが上限より大きい",
+    key: "layerMm",
+    value: "1.01",
+    want: { error: "layerMm must be between 0.05 and 1 mm: 1.01" },
+  },
+  {
+    name: "初層が空欄",
+    key: "firstLayerMm",
+    value: "",
+    want: { error: "firstLayerMm must be a number" },
+  },
+  {
+    name: "初層が下限より小さい",
+    key: "firstLayerMm",
+    value: "0.04",
+    want: { error: "firstLayerMm must be between 0.05 and 1 mm: 0.04" },
+  },
+  { name: "初層が下限", key: "firstLayerMm", value: "0.05", want: { plate: {}, warnings: [] } },
+  { name: "初層が範囲の中", key: "firstLayerMm", value: "0.28", want: { plate: {}, warnings: [] } },
+  { name: "初層が上限", key: "firstLayerMm", value: "1", want: { plate: {}, warnings: [] } },
+  {
+    name: "初層が上限より大きい",
+    key: "firstLayerMm",
+    value: "1.01",
+    want: { error: "firstLayerMm must be between 0.05 and 1 mm: 1.01" },
   },
 ];
 

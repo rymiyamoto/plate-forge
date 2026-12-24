@@ -30,6 +30,11 @@ async function setup(
     retryable: ref(false),
     retrying: ref(false),
     loadedBytes: ref<number>(),
+    current: ref(true),
+    exportable: ref(true),
+    exporting: ref<string>(),
+    exportError: ref<string>(),
+    exportFile: vi.fn<Core["exportFile"]>(),
     generate: vi.fn<Core["generate"]>(),
     retry: vi.fn<() => void>(),
     ...extra,
@@ -114,6 +119,18 @@ describe("警告", () => {
       code: "svg_no_shapes",
       want: "ロゴにできる塗りの図形がないか、画像の黒い所が細かい点や薄い線だけか、白い塗りですべて隠れているか、プレートが小さすぎてつぶれるため、土台だけを作りました。塗りのパスを SVG の表示範囲（viewBox）の中で白い塗りより手前に置くか、画像の黒い所を太く濃くするか、プレートを大きくしてください",
     },
+    {
+      code: "base_off_layers",
+      want: "土台の厚さが層の境目にそろわないので、色の境目がずれます。土台の厚さから初層の高さを引いた値が、積層ピッチで割り切れるようにしてください（例: 初層もピッチも 0.2 mm なら 2.4・2.6・2.8 mm）",
+    },
+    {
+      code: "base_below_first_layer",
+      want: "土台が初層より薄いので、色の境目がずれます。土台の厚さを初層の高さ以上にしてください",
+    },
+    {
+      code: "raise_below_layer",
+      want: "盛り上げが積層ピッチより薄いので、ロゴが 1 層も刷られないことがあります。盛り上げを積層ピッチ以上にしてください（目安は 1.6 mm）",
+    },
     { code: "unknown_code", want: "unknown_code" },
   ])("警告 $code は「$want」と出す", async ({ code, want }) => {
     const wrapper = await setup(false, {}, [code]);
@@ -128,6 +145,8 @@ describe("入力欄", () => {
     { name: "heightMm", label: "縦 (mm)", step: "1", value: 100 },
     { name: "baseMm", label: "土台の厚さ (mm)", step: "0.1", value: 2.6 },
     { name: "raiseMm", label: "盛り上げ (mm)", step: "0.1", value: 1.6 },
+    { name: "layerMm", label: "積層ピッチ (mm)", step: "0.04", value: 0.2 },
+    { name: "firstLayerMm", label: "初層の高さ (mm)", step: "0.04", value: 0.2 },
   ])("$name は「$label」、刻み $step、初期値 $value", async ({ name, label, step, value }) => {
     const wrapper = await setup(false);
     const input = wrapper.get(`input[name=${name}]`);
@@ -136,27 +155,25 @@ describe("入力欄", () => {
     expect((input.element as HTMLInputElement).valueAsNumber).toBe(value);
   });
 
-  it("入力の順は横・縦・土台・盛り上げ", async () => {
+  it("入力の順は横・縦・土台・盛り上げ・積層ピッチ・初層", async () => {
     const wrapper = await setup(false);
     expect(wrapper.findAll("input[type=number]").map((i) => i.attributes("name"))).toStrictEqual([
       "widthMm",
       "heightMm",
       "baseMm",
       "raiseMm",
+      "layerMm",
+      "firstLayerMm",
     ]);
   });
 
   it("開いたらすぐ初期値で生成し、入力を変えたら変えた値で生成する", async () => {
     const wrapper = await setup(false);
     const generate = core.generate as ReturnType<typeof vi.fn>;
-    expect(generate.mock.calls).toStrictEqual([
-      [{ widthMm: 170, heightMm: 100, baseMm: 2.6, raiseMm: 1.6 }, undefined],
-    ]);
+    const initial = { widthMm: 170, baseMm: 2.6, raiseMm: 1.6, layerMm: 0.2, firstLayerMm: 0.2 };
+    expect(generate.mock.calls).toStrictEqual([[{ ...initial, heightMm: 100 }, undefined]]);
     await wrapper.get("input[name=heightMm]").setValue("120");
-    expect(generate.mock.lastCall).toStrictEqual([
-      { widthMm: 170, heightMm: 120, baseMm: 2.6, raiseMm: 1.6 },
-      undefined,
-    ]);
+    expect(generate.mock.lastCall).toStrictEqual([{ ...initial, heightMm: 120 }, undefined]);
   });
 });
 
@@ -284,6 +301,83 @@ describe("盛り上げが 0 mm の警告", () => {
     await wrapper.get("input[name=raiseMm]").setValue(raise);
     expect(wrapper.findAll(".warnings li").map((li) => li.text())).toStrictEqual(want);
   });
+});
+
+const buttons = (wrapper: Awaited<ReturnType<typeof setup>>) =>
+  wrapper.getComponent({ name: "ExportPanel" }).findAll("button");
+
+describe("書き出し", () => {
+  it.each([
+    { button: 0, format: "stl" },
+    { button: 1, format: "3mf" },
+  ])("$format のボタンは、ロゴがなければ名前なしで、あればその名前で書き出す", async (c) => {
+    const wrapper = await setup(false);
+    await buttons(wrapper)[c.button]?.trigger("click");
+    await choose(wrapper, svgFile("<svg/>"));
+    await buttons(wrapper)[c.button]?.trigger("click");
+    expect(vi.mocked(core.exportFile as Core["exportFile"]).mock.calls).toStrictEqual([
+      [c.format, undefined],
+      [c.format, "a.svg"],
+    ]);
+  });
+
+  it("書き出せないあいだは、押しても書き出さない", async () => {
+    const wrapper = await setup(false, { exportable: ref(false) });
+    await buttons(wrapper)[0]?.trigger("click");
+    expect(core.exportFile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "そのまま", error: "止めました", want: /^止めました$/u },
+    {
+      name: "SVG のエラーは直し方を添えて",
+      error: "generate: invalid svg: line 1: <svg> is not closed",
+      want: /^SVG を読めませんでした。/u,
+    },
+  ])("失敗を$name出す", async ({ error, want }) => {
+    const wrapper = await setup(false, { exportError: ref(error) });
+    expect(wrapper.get("[role=alert]").text()).toMatch(want);
+  });
+
+  it("書き出しているファイルの名前を出す", async () => {
+    const wrapper = await setup(false, { exporting: ref("ring.stl") });
+    expect(wrapper.text()).toContain("ring.stl を書き出しています…");
+  });
+});
+
+describe("色替えの案内", () => {
+  const withLogo: GenerateResult = {
+    parts: [],
+    warnings: [],
+    colorChange: { heightMm: 2.8, gcode: "GCODE" },
+  };
+
+  it.each([
+    { name: "ロゴの部品がある結果なら出す", result: withLogo, stale: false, shown: true },
+    { name: "前の入力の結果なら隠す", result: withLogo, stale: true, shown: false },
+    {
+      name: "ロゴの部品がなければ出さない",
+      result: { parts: [], warnings: [] },
+      stale: false,
+      shown: false,
+    },
+    { name: "まだ結果がなければ出さない", result: undefined, stale: false, shown: false },
+  ])("$name", async ({ result, stale, shown }) => {
+    const wrapper = await setup(stale, { result: ref(result) });
+    expect(wrapper.find("textarea").exists()).toBe(shown);
+  });
+
+  it.each([true, false])(
+    "高さと行を渡し、写せるかは結果が最新か（%s）で決める",
+    async (current) => {
+      const wrapper = await setup(false, { result: ref(withLogo), current: ref(current) });
+      expect(wrapper.getComponent({ name: "ColorChangeGuide" }).props()).toStrictEqual({
+        heightMm: 2.8,
+        gcode: "GCODE",
+        ready: current,
+      });
+    },
+  );
 });
 
 test("配信しているソフトウェアの著作権表示へのリンクを、別のタブで開く", async () => {

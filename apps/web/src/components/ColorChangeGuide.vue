@@ -1,0 +1,89 @@
+<script setup lang="ts">
+import { ref, useId, useTemplateRef, watch } from "vue";
+
+const { heightMm, gcode, ready } = defineProps<{
+  heightMm: number;
+  gcode: string;
+  ready: boolean;
+}>();
+
+const id = useId();
+const line = useTemplateRef<HTMLTextAreaElement>("line");
+const message = ref("");
+
+watch(
+  () => gcode,
+  () => (message.value = ""),
+);
+
+async function copy() {
+  if (!ready) {
+    return;
+  }
+  const copied = gcode;
+  let text = "コピーしました";
+  try {
+    // 許可されていないか、https でないと使えない
+    await navigator.clipboard.writeText(copied);
+  } catch {
+    line.value?.focus();
+    line.value?.select();
+    text = "コピーできませんでした。選んである行を、キーボードか右クリックでコピーしてください";
+  }
+  // 待つあいだに行が変わっていたら、写したのは古い行
+  if (copied === gcode) {
+    message.value = text;
+  }
+}
+</script>
+
+<template>
+  <section class="guide" :aria-labelledby="`${id}-title`">
+    <h2 :id="`${id}-title`">単色機（STL）での色替え</h2>
+    <p :id="`${id}-help`">
+      ロゴは、上の面が高さ
+      {{ heightMm }}
+      mm の層から始まります。Bambu Studio の「Layer change G-code」の末尾に次の行を足すと、この層の前で一時停止するので、フィラメントを替えてください。既にある内容は消さずに残します。
+    </p>
+    <textarea
+      ref="line"
+      aria-label="Layer change G-code に足す行"
+      :aria-describedby="`${id}-help`"
+      readonly
+      rows="3"
+      spellcheck="false"
+      :value="gcode"
+    />
+    <button type="button" :aria-disabled="!ready" @click="copy">行をコピー</button>
+    <p aria-live="polite" class="status">{{ message }}</p>
+    <p>
+      積層ピッチと初層の高さは、Bambu Studio の設定に合わせてください。違うと、止まる層がずれます。AMS で 3MF を使うときは、この行は要りません。
+    </p>
+  </section>
+</template>
+
+<style scoped>
+.guide {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+.guide h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.guide p {
+  margin: 0;
+}
+.guide textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+.guide button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+</style>

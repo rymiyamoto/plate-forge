@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope } from "vue";
 
+import { saveFile } from "../src/composables/saveFile";
 import { useCore } from "../src/composables/useCore";
 import type { WorkerRequest, WorkerResponse } from "../src/core/protocol";
 import type { PlateParams } from "../src/model/plate";
+
+vi.mock(import("../src/composables/saveFile"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  saveFile: vi.fn<typeof saveFile>(),
+}));
 
 class FakeWorker {
   static instances: FakeWorker[] = [];
@@ -97,6 +103,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.mocked(saveFile).mockReset();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -1210,5 +1217,364 @@ describe("メモリを空けるための作り直し", () => {
     last().emit({ kind: "result", id: lastSent().id, result, memoryBytes: limit + 1 });
     expect(workers()).toHaveLength(1);
     expect(core.result.value).toBeUndefined();
+  });
+});
+
+const kinds = () => last().posted.map((m) => m.kind);
+
+const finish = (bytes = memoryBytes) =>
+  last().emit({ kind: "result", id: lastSent().id, result, memoryBytes: bytes });
+
+describe("書き出し", () => {
+  const svg = new Uint8Array([1]);
+  const data = new Uint8Array([7, 8, 9]);
+  const limit = 512 * 1024 * 1024;
+  const exportHint = "もう一度ダウンロードするか、入力を変えてください";
+  const exported = (bytes = memoryBytes) =>
+    last().emit({ kind: "exported", id: lastSent().id, data, memoryBytes: bytes });
+
+  // 横 1 mm の結果が出ている
+  function shown(logo?: Uint8Array) {
+    const s = setup();
+    last().emit({ kind: "ready", version: "v" });
+    s.core.generate(params(1), logo);
+    finish();
+    return s;
+  }
+
+  function exporting(logo?: Uint8Array) {
+    const s = shown(logo);
+    s.core.exportFile("stl", "ring.svg");
+    return s;
+  }
+
+  it.each([
+    { format: "stl", logo: svg, name: "ring.svg", want: "ring.stl" },
+    { format: "3mf", logo: undefined, name: undefined, want: "plate.3mf" },
+  ] as const)("$format を頼み、届いたバイト列を $want に保存する", (c) => {
+    const { core } = shown(c.logo);
+    expect(core.exportable.value).toBe(true);
+    core.exportFile(c.format, c.name);
+    expect(lastSent()).toStrictEqual({
+      kind: "export",
+      id: lastSent().id,
+      format: c.format,
+      paramsJSON: JSON.stringify(params(1)),
+      ...(c.logo && { svg: c.logo }),
+    });
+    expect(core.exporting.value).toBe(c.want);
+    expect(core.exportable.value).toBe(false);
+    expect(core.busy.value).toBe(false);
+    expect(core.current.value).toBe(true);
+    started();
+    expect(saveFile).not.toHaveBeenCalled();
+    exported();
+    expect(vi.mocked(saveFile).mock.calls).toStrictEqual([[c.want, data]]);
+    expect(core.exporting.value).toBeUndefined();
+    expect(core.exportError.value).toBeUndefined();
+    expect(core.exportable.value).toBe(true);
+    expect(core.result.value).toBe(result);
+    // 期限が残っていない
+    vi.advanceTimersByTime(60_000);
+    expect(workers()).toHaveLength(1);
+  });
+
+  it.each([
+    { name: "まだ結果がない", arrange: () => {} },
+    {
+      name: "最初の生成中",
+      arrange: (core: ReturnType<typeof useCore>) => core.generate(params(1)),
+    },
+    {
+      name: "別の入力の生成中",
+      arrange: (core: ReturnType<typeof useCore>) => {
+        core.generate(params(1));
+        finish();
+        core.generate(params(2));
+      },
+    },
+    {
+      name: "同じ入力に戻した生成中",
+      arrange: (core: ReturnType<typeof useCore>) => {
+        core.generate(params(1));
+        finish();
+        core.generate(params(1));
+      },
+    },
+    {
+      name: "入力エラーで古い結果を出している",
+      arrange: (core: ReturnType<typeof useCore>) => {
+        core.generate(params(1));
+        finish();
+        core.generate(params(2));
+        inputError();
+      },
+    },
+    {
+      name: "同じ入力の生成が落ちた",
+      arrange: (core: ReturnType<typeof useCore>) => {
+        core.generate(params(1));
+        finish();
+        core.generate(params(1));
+        panicThenReady();
+      },
+    },
+    {
+      name: "コアが止まっている",
+      arrange: (core: ReturnType<typeof useCore>) => {
+        core.generate(params(1));
+        finish();
+        last().onmessageerror?.();
+      },
+    },
+    {
+      name: "ほかの書き出しの途中",
+      arrange: (core: ReturnType<typeof useCore>) => {
+        core.generate(params(1));
+        finish();
+        core.exportFile("stl");
+      },
+    },
+  ])("$name なら、頼んでも送らない", ({ arrange }) => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    arrange(core);
+    expect(core.exportable.value).toBe(false);
+    const before = { posted: last().posted.length, exporting: core.exporting.value };
+    core.exportFile("3mf");
+    expect({ posted: last().posted.length, exporting: core.exporting.value }).toStrictEqual(before);
+    expect(core.exportError.value).toBeUndefined();
+  });
+
+  it("書き出し中に入力を変えても、押した時点の入力で書き出し、後で最新の入力だけを生成する", () => {
+    const { core } = exporting(svg);
+    core.generate(params(2), svg);
+    core.generate(params(3));
+    expect(core.busy.value).toBe(true);
+    expect(core.current.value).toBe(false);
+    expect(core.exporting.value).toBe("ring.stl");
+    expect(kinds()).toStrictEqual(["generate", "export"]);
+    exported();
+    expect(vi.mocked(saveFile).mock.calls).toStrictEqual([["ring.stl", data]]);
+    expect(sent()).toStrictEqual([
+      [1, svg],
+      [1, svg],
+      [3, undefined],
+    ]);
+    expect(core.exportable.value).toBe(false);
+    finish();
+    expect(core.busy.value).toBe(false);
+    expect(core.exportable.value).toBe(true);
+  });
+
+  it.each([
+    {
+      name: "panic",
+      logo: undefined,
+      fail: () => last().emit({ kind: "panic", id: lastSent().id, message: "x" }),
+      want: `コアの内部でエラーが起きたため作り直しました: x。${exportHint}`,
+    },
+    {
+      name: "始まらない",
+      logo: svg,
+      fail: () => vi.advanceTimersByTime(5000),
+      want: `コアが 5 秒たっても書き出しを始めなかったため作り直しました。${exportHint}`,
+    },
+    {
+      name: "ロゴがなくて終わらない",
+      logo: undefined,
+      fail: () => {
+        started();
+        vi.advanceTimersByTime(10_000);
+      },
+      want: `書き出しが 10 秒で終わらなかったため止めました。${exportHint}`,
+    },
+    {
+      name: "ロゴがあって終わらない",
+      logo: svg,
+      fail: () => {
+        started();
+        vi.advanceTimersByTime(10_000);
+      },
+      want: "書き出しが 10 秒で終わらなかったため止めました。SVG が複雑すぎるかもしれません。図形を減らすか単純にして選び直すか、ロゴを外してください",
+    },
+    {
+      name: "Worker のエラー",
+      logo: undefined,
+      fail: () => last().onerror?.({ message: "boom", preventDefault() {} }),
+      want: `boom。${exportHint}`,
+    },
+  ])("$name なら、結果を残して作り直し、また書き出せる", ({ logo, fail, want }) => {
+    const { core } = exporting(logo);
+    fail();
+    expect(core.exportError.value).toBe(want);
+    expect(core.exporting.value).toBeUndefined();
+    expect(workers().map((w) => w.terminated)).toStrictEqual([true, false]);
+    // 生成の失敗にはしない
+    expect(core.error.value).toBeUndefined();
+    expect(core.fatal.value).toBeUndefined();
+    expect(core.stale.value).toBe(false);
+    expect(core.retryable.value).toBe(false);
+    expect(core.busy.value).toBe(false);
+    expect(core.result.value).toBe(result);
+
+    // 準備ができる前に押しても、できてから送る
+    expect(core.exportable.value).toBe(true);
+    core.exportFile("3mf");
+    expect(core.exportError.value).toBeUndefined();
+    expect(kinds()).toStrictEqual([]);
+    last().emit({ kind: "ready", version: "v" });
+    expect(sent()).toStrictEqual([[1, logo]]);
+    exported();
+    expect(vi.mocked(saveFile).mock.calls).toStrictEqual([["plate.3mf", data]]);
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(workers()).toHaveLength(2);
+    expect(core.fatal.value).toBeUndefined();
+  });
+
+  // 落ちた書き出しと同じ入力に戻していても、生成は前に通っているので送る
+  it.each([
+    { name: "別の入力", width: 2 },
+    { name: "同じ入力", width: 1 },
+  ])("落ちる前に頼んだ$nameの生成は、作り直したあとで送る", ({ width }) => {
+    const { core } = exporting();
+    core.generate(params(5));
+    core.generate(params(width));
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    expect(core.busy.value).toBe(true);
+    expect(core.exportError.value).toContain("作り直しました: x");
+    last().emit({ kind: "ready", version: "v" });
+    expect(sent()).toStrictEqual([[width, undefined]]);
+    finish();
+    expect(core.busy.value).toBe(false);
+    expect(core.exportable.value).toBe(true);
+    // 失敗は、次に入力を変えるまで出しておく
+    expect(core.exportError.value).toContain("作り直しました: x");
+    core.generate(params(3));
+    expect(core.exportError.value).toBeUndefined();
+  });
+
+  it("落ちたあとの作り直しのあいだに入力を変えたら、生成中にする", () => {
+    const { core } = exporting();
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    core.generate(params(2));
+    expect(core.busy.value).toBe(true);
+    last().emit({ kind: "ready", version: "v" });
+    expect(sent()).toStrictEqual([[2, undefined]]);
+  });
+
+  it("入力エラーが返ったら失敗を出し、作り直さずに待ちの生成を送る", () => {
+    const { core } = exporting();
+    core.generate(params(2));
+    last().emit({ kind: "input-error", id: lastSent().id, message: "bad", memoryBytes });
+    expect(core.exportError.value).toBe("bad");
+    expect(core.exporting.value).toBeUndefined();
+    expect(core.error.value).toBeUndefined();
+    expect(workers()).toHaveLength(1);
+    expect(kinds()).toStrictEqual(["generate", "export", "generate"]);
+  });
+
+  it.each([
+    { name: "上限ちょうどなら作り直さない", bytes: limit, count: 1 },
+    { name: "上限を超えたら作り直す", bytes: limit + 1, count: 2 },
+  ])("書き出しのあとのメモリが$name", ({ bytes, count }) => {
+    const { core } = exporting();
+    exported(bytes);
+    expect(workers()).toHaveLength(count);
+    expect(saveFile).toHaveBeenCalledTimes(1);
+    expect(core.fatal.value).toBeUndefined();
+    expect(core.exportable.value).toBe(true);
+  });
+
+  it("メモリを空ける作り直しのあいだに頼んだ書き出しは、後から来た生成より先に送る", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    finish(limit + 1);
+    core.exportFile("stl");
+    core.generate(params(2));
+    expect(core.exporting.value).toBe("plate.stl");
+    expect(core.busy.value).toBe(true);
+    last().emit({ kind: "ready", version: "v" });
+    expect(kinds()).toStrictEqual(["export"]);
+    exported();
+    expect(kinds()).toStrictEqual(["export", "generate"]);
+  });
+
+  it("待たせている書き出しは、作り直しの起動が失敗したら失敗にし、再試行のあとに送らない", () => {
+    const { core } = exporting();
+    last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+    core.exportFile("stl");
+    vi.advanceTimersByTime(15_000);
+    expect(core.fatal.value).toContain("15 秒進まなかった");
+    expect(core.exporting.value).toBeUndefined();
+    expect(core.exportError.value).toBe("コアが止まっているため、書き出せませんでした");
+    expect(core.exportable.value).toBe(false);
+    core.retry();
+    last().emit({ kind: "ready", version: "v" });
+    expect(kinds()).toStrictEqual([]);
+    expect(core.exportable.value).toBe(true);
+  });
+
+  it("要求を渡すところで投げたら、失敗を出して作り直す", () => {
+    const { core } = shown(svg);
+    failPost(1);
+    core.exportFile("stl");
+    expect(core.exportError.value).toBe(
+      `コアに入力を渡せませんでした: DataCloneError: 写しを作れません。${exportHint}`,
+    );
+    expect(core.exporting.value).toBeUndefined();
+    expect(core.stale.value).toBe(false);
+    expect(workers()).toHaveLength(2);
+  });
+
+  it("保存で投げても、コアは止めずに失敗を出す", () => {
+    const { core } = exporting();
+    vi.mocked(saveFile).mockImplementationOnce(() => {
+      throw new Error("容量がありません");
+    });
+    exported();
+    expect(core.exportError.value).toBe("ファイルを保存できませんでした: Error: 容量がありません");
+    expect(core.exporting.value).toBeUndefined();
+    expect(core.fatal.value).toBeUndefined();
+    expect(core.exportable.value).toBe(true);
+  });
+
+  // 受けずに期限で作り直すので、待ちが残らない
+  it.each([
+    {
+      name: "書き出し中の result",
+      start: exporting,
+      emit: finish,
+      error: "書き出しを始めなかった",
+    },
+    {
+      name: "生成中の exported",
+      start: () => {
+        const s = shown();
+        s.core.generate(params(2));
+        return s;
+      },
+      emit: exported,
+      error: "生成を始めなかった",
+    },
+  ])("種類の違う応答（$name）は捨てる", ({ start, emit, error }) => {
+    const { core } = start();
+    emit();
+    expect(saveFile).not.toHaveBeenCalled();
+    expect(workers()).toHaveLength(1);
+    vi.advanceTimersByTime(5000);
+    expect(workers()).toHaveLength(2);
+    expect(core.exportError.value ?? core.error.value).toContain(error);
+    expect(core.exporting.value).toBeUndefined();
+  });
+
+  it("id の違う exported は捨てる", () => {
+    const { core } = exporting();
+    last().emit({ kind: "exported", id: lastSent().id - 1, data, memoryBytes });
+    expect(saveFile).not.toHaveBeenCalled();
+    expect(core.exporting.value).toBe("ring.stl");
+    exported();
+    expect(saveFile).toHaveBeenCalledTimes(1);
   });
 });

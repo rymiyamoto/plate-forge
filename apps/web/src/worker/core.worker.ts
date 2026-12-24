@@ -8,6 +8,7 @@ type WorkerResponse = import("../core/protocol").WorkerResponse;
 
 interface CoreApi {
   generate: (paramsJSON: string, svg?: Uint8Array) => unknown;
+  export: (format: string, paramsJSON: string, svg?: Uint8Array) => unknown;
   version: () => string;
 }
 
@@ -20,7 +21,7 @@ const wasmUrl = "/wasm/core.wasm";
 // wasm_exec.js と core.wasm の TinyGo の版が食い違うと、読み込みで落ちることがある（版は見ていない）
 const loadHint =
   "開発中なら make web-wasm で apps/web/public/wasm を作ってから再試行してください。公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください";
-// packages/core/adapter/wasmapi の Recover と packages/core/cmd/wasm の generate が panic を error で返すときの接頭辞
+// packages/core/adapter/wasmapi の Recover と packages/core/cmd/wasm の generate・export が panic を error で返すときの接頭辞
 const internalErrorPrefix = "generate: internal error:";
 
 function post(msg: WorkerResponse, transfer: Transferable[] = []) {
@@ -199,7 +200,7 @@ function memoryBytes(): number {
 
 function toResult(raw: unknown): GenerateResult {
   // null のままだと parts を読むところで落ち、形が違うときと同じ文にならない
-  const r = (raw ?? {}) as { parts?: unknown; warnings?: unknown };
+  const r = (raw ?? {}) as Partial<GenerateResult>;
   if (!Array.isArray(r.parts) || !Array.isArray(r.warnings)) {
     throw new PlainTypeError("コアの戻り値の形が想定と違います");
   }
@@ -212,7 +213,23 @@ function toResult(raw: unknown): GenerateResult {
       p.positions.buffer === memory?.buffer ? new Float32Array(p.positions) : p.positions;
     return { name: String(p.name), filament: Number(p.filament), positions };
   });
-  return { parts, warnings: r.warnings.map(String) };
+  const result: GenerateResult = { parts, warnings: r.warnings.map(String) };
+  if (r.colorChange) {
+    const { heightMm, gcode } = r.colorChange;
+    result.colorChange = { heightMm: Number(heightMm), gcode: String(gcode) };
+  }
+  return result;
+}
+
+function toFile(raw: unknown): Uint8Array<ArrayBuffer> {
+  const { data } = (raw ?? {}) as { data?: unknown };
+  if (!(data instanceof Uint8Array)) {
+    throw new PlainTypeError("書き出したファイルが Uint8Array ではありません");
+  }
+  // positions と同じく、WASM のメモリのままでは転送できない
+  return data.buffer instanceof ArrayBuffer && data.buffer !== memory?.buffer
+    ? (data as Uint8Array<ArrayBuffer>)
+    : new Uint8Array(data);
 }
 
 self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
@@ -220,14 +237,18 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
   try {
     const { data: req } = ev;
     ({ id } = req);
-    if (req.kind !== "generate") {
-      throw new Error(`知らない要求: ${String(req.kind)}`);
+    const { kind } = req;
+    if (kind !== "generate" && kind !== "export") {
+      throw new Error(`知らない要求: ${String(kind)}`);
     }
     if (!core || !go) {
       throw new Error("コアの読み込みが終わる前に要求が来ました");
     }
     post({ kind: "started", id });
-    const raw = core.generate(req.paramsJSON, req.svg);
+    const raw =
+      req.kind === "export"
+        ? core.export(req.format, req.paramsJSON, req.svg)
+        : core.generate(req.paramsJSON, req.svg);
     // 標準 Go では recover されなかった panic は投げずに戻り、go.exited が true になる
     if (go.exited) {
       throw new Error("Go のプログラムが終了しました（panic）");
@@ -238,6 +259,11 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
         throw new Error(message);
       }
       post({ kind: "input-error", id, message, memoryBytes: memoryBytes() });
+      return;
+    }
+    if (kind === "export") {
+      const data = toFile(raw);
+      post({ kind: "exported", id, data, memoryBytes: memoryBytes() }, [data.buffer]);
       return;
     }
     const result = toResult(raw);
