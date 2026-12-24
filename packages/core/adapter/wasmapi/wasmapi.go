@@ -58,6 +58,8 @@ func Generate(paramsJSON string, svgData []byte) (generate.Result, error) {
 const (
 	FormatSTL = "stl"
 	Format3MF = "3mf"
+	// タブを差す台座だけの STL。寸法と SVG に左右されない
+	FormatStand = "stand"
 )
 
 // 画面の表示と食い違わないよう、部品を受け取らずに同じ入力から作り直す
@@ -68,6 +70,8 @@ func Export(format, paramsJSON string, svgData []byte) ([]byte, error) {
 		write = stl.Write
 	case Format3MF:
 		write = threemf.Write
+	case FormatStand:
+		return exportStand(paramsJSON)
 	default:
 		return nil, fmt.Errorf("unknown format %.32q", format)
 	}
@@ -76,6 +80,18 @@ func Export(format, paramsJSON string, svgData []byte) ([]byte, error) {
 		return nil, err
 	}
 	return write(res.Parts), nil
+}
+
+// 色替えの一時停止がプレートの層の高さで効いてしまうので、プレートとは別のファイルにする
+func exportStand(paramsJSON string) ([]byte, error) {
+	if _, err := ParseParams(paramsJSON); err != nil {
+		return nil, err
+	}
+	positions, err := generate.Stand()
+	if err != nil {
+		return nil, fmt.Errorf("make the stand: %w", err)
+	}
+	return stl.Write([]plate.Part{{Positions: positions}}), nil
 }
 
 func parseLogo(svgData []byte) (*generate.Logo, []string, error) {

@@ -6,11 +6,14 @@
 //	  { parts: { name: string, filament: number, positions: Float32Array }[], warnings: string[],
 //	    colorChange?: { heightMm: number, gcode: string } }
 //	  | { error: string }
-//	export(format: "stl" | "3mf", paramsJSON: string, svg?: Uint8Array) => { data: Uint8Array } | { error: string }
+//	export(format: "stl" | "3mf" | "stand", paramsJSON: string, svg?: Uint8Array) =>
+//	  { data: Uint8Array } | { error: string }
 //	version(): string
 //
 // paramsJSON で省略した項目は既定値になり、null・知らないキーなどはエラーになる。
 // colorChange は単色機で 2 色目に替える層で、部品 logo がなければ付かない。
+// paramsJSON の tab（true か false）を true にすると、下辺に台座へ差すタブが付き、部品 tab が最後に加わる。
+// 形式 stand はその台座の STL で、中身は寸法と svg に左右されない（寸法の誤りはエラーになり、svg は読まない）。
 // svg の塗りの図形は土台の上の部品 logo になる。図形がなければ警告を付けて土台だけを返し、読めなければエラーになる。
 // TinyGo の panic と、JS 側で投げる入力（Object.create(Uint8Array.prototype) など）は例外になる。
 // 例外のあとはメモリの状態を保証しないので、呼び出し側は Worker を作り直す

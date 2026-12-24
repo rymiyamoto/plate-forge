@@ -95,7 +95,7 @@ func TestGenerate(t *testing.T) {
 		dot   = dots + `D0lEQVR42mP4wDABCD8AAAwIAwE7zApNAAAAAElFTkSuQmCC"/>`
 	)
 	doc := func(body string) string { return `<svg viewBox="0 0 100 100">` + body + `</svg>` }
-	const def, wide, flat = `{}`, `{"widthMm":200}`, `{"raiseMm":0}`
+	const def, wide, flat, tab = `{}`, `{"widthMm":200}`, `{"raiseMm":0}`, `{"tab":true}`
 	base, both := []string{plate.PartBase}, []string{plate.PartBase, plate.PartLogo}
 	tests := []struct {
 		name      string
@@ -125,6 +125,15 @@ func TestGenerate(t *testing.T) {
 		{
 			name: "outside the viewBox", params: def, svg: doc(outside + text),
 			wantParts: base, wantWarn: []string{svg.WarnText, wasmapi.WarnSVGNoShapes},
+		},
+		{name: "tab", params: tab, wantParts: []string{plate.PartBase, plate.PartTab}, wantWarn: []string{}},
+		{
+			name: "tab with a logo", params: tab, svg: doc(square),
+			wantParts: []string{plate.PartBase, plate.PartLogo, plate.PartTab}, wantWarn: []string{},
+		},
+		{
+			name: "tab that is not a boolean", params: `{"tab":1}`,
+			wantErr: "invalid params: tab must be true or false",
 		},
 		{name: "white background", params: def, svg: doc(white + square), wantParts: both, wantWarn: []string{}},
 		{name: "white only", params: def, svg: doc(white), wantParts: both, wantWarn: []string{}},
@@ -210,6 +219,48 @@ func TestExport(t *testing.T) {
 			}
 			if want := formats[tt.format](res.Parts); !bytes.Equal(got, want) {
 				t.Errorf("Export() = %d bytes, want the %d bytes of the generated parts", len(got), len(want))
+			}
+		})
+	}
+}
+
+func TestExportStand(t *testing.T) {
+	t.Parallel()
+	positions, err := generate.Stand()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := stl.Write([]plate.Part{{Positions: positions}})
+	tests := []struct {
+		name    string
+		params  string
+		svg     string
+		wantErr string
+	}{
+		{name: "default", params: `{}`},
+		{name: "with tab", params: `{"tab":true}`},
+		{name: "another size", params: `{"tab":true,"widthMm":60,"baseMm":3}`},
+		{name: "svg is not read", params: `{"tab":true}`, svg: "<"},
+		{
+			name: "invalid params", params: `{"tab":true,"widthMm":0}`,
+			wantErr: "invalid params: widthMm must be between 0.1 and 1000 mm: 0",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := wasmapi.Export("stand", tt.params, []byte(tt.svg))
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr || got != nil {
+					t.Errorf("Export() = %d bytes, %v, want %q", len(got), err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Export() error = %v, want nil", err)
+			}
+			if !bytes.Equal(got, want) {
+				t.Errorf("Export() = %d bytes, want the %d bytes of the stand", len(got), len(want))
 			}
 		})
 	}
