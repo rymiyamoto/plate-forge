@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -219,9 +220,16 @@ describe(main, () => {
     expect(a.execCalls).toStrictEqual([]);
   });
 
-  it("全体は前のレポートを消し、STRYKER_MUTATE と STRYKER_IGNORE_STATIC を外して流す", () => {
+  it("全体は前のレポートを消し、STRYKER_ で始まる外からの指定を外して流す", () => {
     const a = arrange(
-      { env: { STRYKER_MUTATE: "src/x.ts", STRYKER_IGNORE_STATIC: "true", PATH: "/bin" } },
+      {
+        env: {
+          STRYKER_MUTATE: "src/x.ts",
+          STRYKER_IGNORE_STATIC: "true",
+          STRYKER_INCREMENTAL: "reuse",
+          PATH: "/bin",
+        },
+      },
       ["apps/web/reports/mutation/mutation.json"],
     );
     expect(main(["all", "npm"], a.deps)).toBe(0);
@@ -498,6 +506,112 @@ describe(main, () => {
       { MUTATION_BASE: "main", STRYKER_IGNORE_STATIC: "true" },
       { MUTATION_BASE: "main", STRYKER_IGNORE_STATIC: "true" },
     ]);
+  });
+});
+
+const resultsFile = "apps/web/reports/stryker-incremental.json";
+
+const results = (source: string) =>
+  JSON.stringify({
+    files: { "src/a.ts": { source, mutants: [{ status: "Killed" }] } },
+    testFiles: {},
+  });
+const dropped = JSON.stringify({ files: {}, testFiles: {} });
+
+// 前の結果を置いて流し、残った中身と Stryker への指定を返す。src/a.ts の今の中身は空
+function runWith(args: string[], incremental: string | undefined, before?: string) {
+  const env: Env = { MUTATION_BASE: "main" };
+  if (incremental !== undefined) {
+    env.MUTATION_INCREMENTAL = incremental;
+  }
+  const a = arrange({ env, diff: ok("apps/web/src/a.ts\0") }, ["apps/web/src/a.ts"]);
+  const p = path.join(root, resultsFile);
+  if (before !== undefined) {
+    mkdirSync(path.dirname(p), { recursive: true });
+    writeFileSync(p, before);
+  }
+  const code = main(args, a.deps);
+  return {
+    ...a,
+    code,
+    after: existsSync(p) ? readFileSync(p, "utf8") : undefined,
+    given: a.execCalls.map((c) => c.env.STRYKER_INCREMENTAL),
+  };
+}
+
+describe("前の結果", () => {
+  it.each([
+    { name: "無い", incremental: undefined },
+    { name: "空", incremental: "" },
+  ])("MUTATION_INCREMENTAL が$name なら、読みも消しもせずに全部流す", ({ incremental }) => {
+    for (const mode of ["all", "diff"]) {
+      const r = runWith([mode, "npm"], incremental, "x");
+      expect(r).toMatchObject({ code: 0, after: "x", given: [undefined, undefined] });
+    }
+  });
+
+  it.each(["false", "1", "TRUE"])("MUTATION_INCREMENTAL が %j なら止める", (incremental) => {
+    const r = runWith(["all", "npm"], incremental, "x");
+    expect(r).toMatchObject({ code: 1, after: "x", given: [] });
+    expect(r.err).toStrictEqual([
+      `NG MUTATION_INCREMENTAL は true だけを受け付ける: "${incremental}"\n`,
+    ]);
+  });
+
+  it("全体は前の結果を消し、fresh で流す", () => {
+    const r = runWith(["all", "npm"], "true", results(""));
+    expect(r).toMatchObject({ code: 0, given: ["fresh", "fresh"] });
+    expect(r.after).toBeUndefined();
+    expect(r.out.slice(0, 3)).toStrictEqual([
+      "[1/4] OK 前のレポートを消す\n",
+      "[2/4] OK 前の結果を消す\n",
+      "[3/4] OK Stryker を流す\n",
+    ]);
+  });
+
+  it.each([
+    { name: "無い", before: undefined, want: undefined },
+    { name: "壊れている", before: "{", want: undefined },
+    { name: "今の中身と同じ", before: results(""), want: results("") },
+    { name: "今の中身と違う", before: results("old"), want: dropped },
+    {
+      name: "消えたファイルのもの",
+      before: results("").replace("src/a.ts", "src/gone.ts"),
+      want: dropped,
+    },
+  ])("差分は前の結果が$name なら、使えるものだけを残して reuse で流す", ({ before, want }) => {
+    const r = runWith(["diff", "npm"], "true", before);
+    expect(r).toMatchObject({ code: 0, given: ["reuse", "reuse"] });
+    expect(r.after).toBe(want);
+    expect(r.out).toContain("[5/7] OK 前の結果のうち使えるものを残す\n");
+  });
+
+  it("流すものが無ければ、増えた手順も省いたと言う", () => {
+    const a = arrange({ env: { MUTATION_BASE: "main", MUTATION_INCREMENTAL: "true" } });
+    expect(main(["diff", "npm"], a.deps)).toBe(0);
+    expect(a.out.at(-1)).toContain("残りの手順（4〜7: Stryker）");
+  });
+
+  it.each(["all", "diff"])("%s で前の結果がシンボリックリンクなら、流さずに止める", (mode) => {
+    const a = arrange(
+      {
+        env: { MUTATION_BASE: "main", MUTATION_INCREMENTAL: "true" },
+        diff: ok("apps/web/src/a.ts\0"),
+      },
+      ["apps/web/src/a.ts", "keep.json", "apps/web/reports/x"],
+    );
+    symlinkSync(path.join(root, "keep.json"), path.join(root, resultsFile));
+    expect(main([mode, "npm"], a.deps)).toBe(1);
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.err).toStrictEqual([`      ${resultsFile} がシンボリックリンク\n`]);
+    expect(existsSync(path.join(root, "keep.json"))).toBe(true);
+  });
+
+  it("前の結果を消せなければ、流さずに止める", () => {
+    const a = arrange({ env: { MUTATION_INCREMENTAL: "true" } }, [`${resultsFile}/x`]);
+    expect(main(["all", "npm"], a.deps)).toBe(1);
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.err[0]).toContain(`${resultsFile} を整えられない: `);
   });
 });
 

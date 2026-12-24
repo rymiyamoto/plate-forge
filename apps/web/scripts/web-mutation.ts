@@ -2,10 +2,14 @@
 // 使い方: node apps/web/scripts/web-mutation.ts <all|diff> <npm のコマンド...>（リポジトリの最上位で流す）。
 // diff を渡すと、環境変数 MUTATION_BASE と HEAD の分かれ目から HEAD までのコミット済みの差分にある apps/web/src の
 // .ts・.vue だけを流す（MUTATION_BASE が進んでもその変更は入らず、コミットしていない変更は見ない）。
-// diff では、web 全体を流すときも static な変異を外す（理由は stryker.config.ts の ignoreStaticFrom）
-import { realpathSync, rmSync, statSync } from "node:fs";
+// diff では、web 全体を流すときも static な変異を外す（理由は stryker.config.ts の ignoreStaticFrom）。
+// 環境変数 MUTATION_INCREMENTAL=true を渡したときだけ、diff は前の結果（Stryker の incremental）を使って
+// 変わった分だけを流し、all はすべて流して次に使う結果を残す
+import { readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { incrementalFile } from "../stryker.config.ts";
+import { reusable } from "./mutation-incremental.ts";
 import { execIn, gitIn, linkProblem } from "./sys.ts";
 import type { Exec, Git, Run } from "./sys.ts";
 import { stdPrinter } from "./ui.ts";
@@ -150,18 +154,53 @@ function removeReport(root: string): string[] {
   return [];
 }
 
+const resultsFile = `apps/web/${incrementalFile}`;
+
+// 前の結果を、diff では使えるものだけにし、all では混ざらないよう消す
+function prepareResults(root: string, reuse: boolean): string[] {
+  const link = linkProblem(root, resultsFile);
+  if (link !== undefined) {
+    return [link];
+  }
+  const p = path.join(root, resultsFile);
+  try {
+    const kept =
+      reuse && isFileAt(p)
+        ? reusable(readFileSync(p, "utf8"), (name) => {
+            const source = path.join(root, "apps/web", name);
+            return isFileAt(source) ? readFileSync(source, "utf8") : undefined;
+          })
+        : undefined;
+    if (kept === undefined) {
+      rmSync(p, { force: true });
+    } else {
+      writeFileSync(p, kept);
+    }
+  } catch (error) {
+    return [`${resultsFile} を整えられない: ${(error as Error).message}`];
+  }
+  return [];
+}
+
 interface StrykerRun {
   npm: string[];
   // 渡したときはその一覧だけを、渡さなければ web 全体を流す
   files?: string[];
   ignoreStatic: boolean;
+  incremental: boolean;
   steps: Steps;
 }
 
-function runStryker({ npm, files, ignoreStatic, steps }: StrykerRun, d: Deps): number {
+function runStryker({ npm, files, ignoreStatic, incremental, steps }: StrykerRun, d: Deps): number {
   // 前のレポートが残っていると今回のものと取り違えるので、流す前に消す
   if (!steps.report("前のレポートを消す", removeReport(d.root))) {
     return 1;
+  }
+  if (incremental) {
+    const title = ignoreStatic ? "前の結果のうち使えるものを残す" : "前の結果を消す";
+    if (!steps.report(title, prepareResults(d.root, ignoreStatic))) {
+      return 1;
+    }
   }
   // 外から渡ると流す範囲が変わるので、ここで置くとき以外は外す。
   // Stryker と、流した一覧を確かめるファイルごとの検査の両方に同じものを渡す
@@ -173,6 +212,10 @@ function runStryker({ npm, files, ignoreStatic, steps }: StrykerRun, d: Deps): n
   delete env.STRYKER_IGNORE_STATIC;
   if (ignoreStatic) {
     env.STRYKER_IGNORE_STATIC = "true";
+  }
+  delete env.STRYKER_INCREMENTAL;
+  if (incremental) {
+    env.STRYKER_INCREMENTAL = ignoreStatic ? "reuse" : "fresh";
   }
   const stryker = d.exec([...npm, "run", "mutation", "--prefix", "./apps/web"], env);
   if (!steps.report("Stryker を流す", stryker.ok ? [] : [stryker.why])) {
@@ -194,8 +237,8 @@ function runStryker({ npm, files, ignoreStatic, steps }: StrykerRun, d: Deps): n
   return 0;
 }
 
-// Stryker を流す手順の数（前のレポートを消す・Stryker・ファイルごとの点）
-const stryker = 3;
+// Stryker を流す手順の数（前のレポートを消す・Stryker・ファイルごとの点）。MUTATION_INCREMENTAL なら、前の結果を整える手順が増える
+const strykerSteps = 3;
 
 // 差分を読む手順の数（MUTATION_BASE の解決・分かれ目・差分のファイル）
 const diffSteps = 3;
@@ -223,8 +266,16 @@ export function main(args: string[], d: Deps): number {
     d.printer.fail("使い方: node apps/web/scripts/web-mutation.ts <all|diff> <npm のコマンド...>");
     return exitUsage;
   }
+  const wanted = d.env.MUTATION_INCREMENTAL ?? "";
+  if (wanted !== "" && wanted !== "true") {
+    d.printer.fail(`MUTATION_INCREMENTAL は true だけを受け付ける: ${JSON.stringify(wanted)}`);
+    return 1;
+  }
+  const incremental = wanted === "true";
+  const stryker = strykerSteps + (incremental ? 1 : 0);
   if (mode === "all") {
-    return runStryker({ npm, ignoreStatic: false, steps: d.printer.steps(stryker) }, d);
+    const steps = d.printer.steps(stryker);
+    return runStryker({ npm, ignoreStatic: false, incremental, steps }, d);
   }
   const base = d.env.MUTATION_BASE ?? "";
   if (base === "") {
@@ -246,7 +297,7 @@ export function main(args: string[], d: Deps): number {
   switch (p.kind) {
     case "all": {
       d.printer.say("テスト・設定・流し方を変えたので web 全体を流す");
-      return runStryker({ npm, ignoreStatic: true, steps }, d);
+      return runStryker({ npm, ignoreStatic: true, incremental, steps }, d);
     }
     case "none": {
       // 途中で落ちたように見えないよう、省いた手順を言う
@@ -259,7 +310,7 @@ export function main(args: string[], d: Deps): number {
       for (const f of p.files) {
         d.printer.say(`流す: ${f}`);
       }
-      return runStryker({ npm, files: p.files, ignoreStatic: true, steps }, d);
+      return runStryker({ npm, files: p.files, ignoreStatic: true, incremental, steps }, d);
     }
   }
 }

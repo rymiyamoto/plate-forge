@@ -41,6 +41,21 @@ export function ignoreStaticFrom(raw: string | undefined): boolean {
 // oxlint-disable-next-line node/no-process-env -- STRYKER_MUTATE と同じく、環境変数で受け取るしかない
 export const ignoreStatic = ignoreStaticFrom(process.env.STRYKER_IGNORE_STATIC);
 
+// 前の結果を使うか。reuse は変わっていない分を流さず、fresh はすべて流して次に使う結果だけを残す
+export function incrementalFrom(raw: string | undefined): "reuse" | "fresh" | undefined {
+  if (raw !== undefined && raw !== "reuse" && raw !== "fresh") {
+    throw new Error(
+      `STRYKER_INCREMENTAL は reuse か fresh だけを受け付ける: ${JSON.stringify(raw)}`,
+    );
+  }
+  return raw;
+}
+
+// oxlint-disable-next-line node/no-process-env -- STRYKER_MUTATE と同じく、環境変数で受け取るしかない
+export const incremental = incrementalFrom(process.env.STRYKER_INCREMENTAL);
+
+export const incrementalFile = "reports/stryker-incremental.json";
+
 // 点の下限（%）。core の gomu（tools/cmd/mutation/gomu.go の threshold）に揃える。今の実測（全体で 98 台、いちばん低いファイルでも 96 台）より下げてあるのは、
 // 少ない変異しか持たない新しいファイルや、等価で殺せない変異が 1〜2 件残っただけで止めないため。
 // mutation-per-file.ts がファイルごとにも当てる
@@ -59,6 +74,9 @@ export default {
       : [...new Set([...listed, canary])],
   coverageAnalysis: "perTest",
   ignoreStatic,
+  incremental: incremental !== undefined,
+  force: incremental === "fresh",
+  incrementalFile,
   concurrency: 4,
   reporters: ["clear-text", "progress", "html", "json"],
   clearTextReporter: { allowEmojis: false, logTests: false },

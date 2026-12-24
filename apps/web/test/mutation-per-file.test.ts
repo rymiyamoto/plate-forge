@@ -3,8 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { check } from "../scripts/mutation-per-file.ts";
-import type { Report } from "../scripts/mutation-per-file.ts";
-import { canary, ignoreStaticFrom, mutateFrom } from "../stryker.config.ts";
+import type { Mode, Report } from "../scripts/mutation-per-file.ts";
+import { canary, ignoreStaticFrom, incrementalFrom, mutateFrom } from "../stryker.config.ts";
 
 // 検出 killed 件と生き残り survived 件、ほかの状態を others に並べる
 function file(killed: number, survived: number, others: string[] = []) {
@@ -297,6 +297,51 @@ describe(check, () => {
   });
 });
 
+describe("前の結果を使って流したとき", () => {
+  const weak = file(1, 1);
+
+  it.each([
+    {
+      name: "差分では、流す一覧に無いファイルの前の結果を数えない",
+      files: { [canary]: file(1, 0), "src/a.ts": file(1, 0), "src/old.ts": weak },
+      mode: { files: ["src/a.ts"] },
+      errors: [],
+    },
+    {
+      name: "差分では、canary が無ければほかのファイルの前の結果が在っても落とす",
+      files: { "src/a.ts": file(1, 0), "src/old.ts": file(1, 0) },
+      mode: { files: ["src/a.ts"] },
+      errors: [expect.stringMatching(/^src\/main\.ts がレポートに無い/u)],
+    },
+    {
+      name: "web 全体では、どのファイルも数える",
+      files: { [canary]: file(1, 0), "src/old.ts": weak },
+      mode: {},
+      errors: ["src/old.ts: 50.00（1/2）が break の 85 を下回る"],
+    },
+    {
+      name: "web 全体でも、canary が無ければ落とす",
+      files: { "src/a.ts": file(1, 0) },
+      mode: {},
+      errors: [expect.stringMatching(/^src\/main\.ts がレポートに無い/u)],
+    },
+  ] as { name: string; files: Report["files"]; mode: Mode; errors: unknown[] }[])(
+    "$name",
+    ({ files, mode, errors }) => {
+      expect(check(report(files), 85, { ...mode, reused: true })).toStrictEqual({
+        errors,
+        notes: [],
+      });
+    },
+  );
+
+  it("差分の合計にも、流す一覧に無いファイルを入れない", () => {
+    const files = { [canary]: file(1, 0), "src/a.ts": file(90, 10), "src/old.ts": file(0, 100) };
+    const mode = { files: ["src/a.ts"], ignoreStatic: true, reused: true };
+    expect(check(report(files), 85, mode)).toStrictEqual({ errors: [], notes: [] });
+  });
+});
+
 describe(mutateFrom, () => {
   it.each([
     { name: "渡されない", raw: undefined, want: undefined },
@@ -336,6 +381,16 @@ describe(ignoreStaticFrom, () => {
   });
 });
 
+describe(incrementalFrom, () => {
+  it.each([undefined, "reuse", "fresh"])("%j はそのまま返す", (raw) => {
+    expect(incrementalFrom(raw)).toBe(raw);
+  });
+
+  it.each(["", "true", "Fresh"])("%j なら止める", (raw) => {
+    expect(() => incrementalFrom(raw)).toThrow("STRYKER_INCREMENTAL は reuse か fresh だけ");
+  });
+});
+
 describe("Stryker の設定", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -347,6 +402,17 @@ describe("Stryker の設定", () => {
     { raw: "true", want: { ignoreStatic: true, thresholds: { break: null } } },
   ])("STRYKER_IGNORE_STATIC が $raw なら $want", async ({ raw, want }) => {
     vi.stubEnv("STRYKER_IGNORE_STATIC", raw);
+    vi.resetModules();
+    const { default: config } = await import("../stryker.config.ts");
+    expect(config).toMatchObject(want);
+  });
+
+  it.each([
+    { raw: undefined, want: { incremental: false, force: false } },
+    { raw: "reuse", want: { incremental: true, force: false } },
+    { raw: "fresh", want: { incremental: true, force: true } },
+  ])("STRYKER_INCREMENTAL が $raw なら $want", async ({ raw, want }) => {
+    vi.stubEnv("STRYKER_INCREMENTAL", raw);
     vi.resetModules();
     const { default: config } = await import("../stryker.config.ts");
     expect(config).toMatchObject(want);

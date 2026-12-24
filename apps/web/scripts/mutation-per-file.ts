@@ -3,7 +3,7 @@
 // スコアの式は Stryker と同じ（検出 / (検出 + 生き残り + 未到達)、Ignored と型・実行のエラーは数えない）
 import { readFileSync, realpathSync } from "node:fs";
 
-import { canary, ignoreStatic, listed, minScore } from "../stryker.config.ts";
+import { canary, ignoreStatic, incremental, listed, minScore } from "../stryker.config.ts";
 
 interface Mutant {
   status?: string;
@@ -54,19 +54,35 @@ export interface Mode {
   files?: string[] | undefined;
   // Stryker に渡した ignoreStatic
   ignoreStatic?: boolean;
+  // 前の結果を使って流した
+  reused?: boolean;
+}
+
+function missingCanary(report: Report): string[] {
+  return canary in report.files
+    ? []
+    : [
+        `${canary} がレポートに無い。どのファイルにも当たっていないか、${canary} が消えた・名前が変わった・変異が 0 件になった。` +
+          "除外の設定、置き場所のパスの glob の記号、stryker.config.ts の canary を確かめる",
+      ];
 }
 
 export function check(
   report: Report,
   min: number,
-  { files, ignoreStatic: withoutStatic = false }: Mode = {},
+  { files, ignoreStatic: withoutStatic = false, reused = false }: Mode = {},
 ): Checked {
   const errors: string[] = [];
   const notes: string[] = [];
   let totalDetected = 0;
   let total = 0;
   let skipped = false;
+  // 前の結果を使うと、流す一覧に無いファイルの前の結果もレポートに載る
+  const inScope = files && new Set([...files, canary]);
   for (const [file, { mutants }] of Object.entries(report.files)) {
+    if (inScope?.has(file) === false) {
+      continue;
+    }
     const unknown = mutants
       .map((m) => m.status ?? "（状態なし）")
       .filter((s) => ![...detectedStatuses, ...undetectedStatuses, ...invalidStatuses].includes(s));
@@ -129,14 +145,16 @@ export function check(
     if (total === 0 && !skipped) {
       errors.push("変異が 0 件。mutate や除外の設定と、置き場所のパスの glob の記号を確かめる");
     }
+    // どのファイルにも当たらなくても前の結果が載って 0 件にならないので、必ず流し直す canary で見分ける
+    if (reused) {
+      errors.push(...missingCanary(report));
+    }
     return { errors, notes };
   }
   // Stryker は変異が 0 件のファイルをレポートに載せないので、当たらなかったのと見分けるために canary を足して流している
-  if (!(canary in report.files)) {
-    errors.push(
-      `${canary} がレポートに無い。どのファイルにも当たっていないか、${canary} が消えた・名前が変わった・変異が 0 件になった。` +
-        "除外の設定、置き場所のパスの glob の記号、stryker.config.ts の canary を確かめる",
-    );
+  const missing = missingCanary(report);
+  if (missing.length > 0) {
+    errors.push(...missing);
     return { errors, notes };
   }
   for (const f of files.filter((listedFile) => !(listedFile in report.files))) {
@@ -151,7 +169,11 @@ if (entry && realpathSync(entry) === realpathSync(import.meta.filename)) {
   const report = JSON.parse(
     readFileSync(new URL("../reports/mutation/mutation.json", import.meta.url), "utf8"),
   ) as Report;
-  const { errors, notes } = check(report, minScore, { files: listed, ignoreStatic });
+  const { errors, notes } = check(report, minScore, {
+    files: listed,
+    ignoreStatic,
+    reused: incremental === "reuse",
+  });
   for (const line of [...notes, ...errors]) {
     console.error(line);
   }
