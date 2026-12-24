@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { check } from "../scripts/mutation-per-file.ts";
 import type { Report } from "../scripts/mutation-per-file.ts";
-import { canary, mutateFrom } from "../stryker.config.ts";
+import { canary, ignoreStaticFrom, mutateFrom } from "../stryker.config.ts";
 
 // 検出 killed 件と生き残り survived 件、ほかの状態を others に並べる
 function file(killed: number, survived: number, others: string[] = []) {
@@ -228,6 +228,36 @@ describe(mutateFrom, () => {
     { name: ". で始まるディレクトリ", raw: ".x/a.ts", want: "glob の記号か" },
   ])("一覧が $name なら止める", ({ raw, want }) => {
     expect(() => mutateFrom(raw)).toThrow(want);
+  });
+});
+
+describe(ignoreStaticFrom, () => {
+  it.each([
+    { raw: undefined, want: false },
+    { raw: "true", want: true },
+  ])("$raw なら $want", ({ raw, want }) => {
+    expect(ignoreStaticFrom(raw)).toBe(want);
+  });
+
+  it.each(["", "false", "1", "TRUE"])("%j なら止める", (raw) => {
+    expect(() => ignoreStaticFrom(raw)).toThrow("STRYKER_IGNORE_STATIC は true だけ");
+  });
+});
+
+describe("Stryker の設定", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it.each([
+    { raw: undefined, want: false },
+    { raw: "true", want: true },
+  ])("STRYKER_IGNORE_STATIC が $raw なら ignoreStatic は $want", async ({ raw, want }) => {
+    vi.stubEnv("STRYKER_IGNORE_STATIC", raw);
+    vi.resetModules();
+    const { default: config } = await import("../stryker.config.ts");
+    expect(config.ignoreStatic).toBe(want);
   });
 });
 

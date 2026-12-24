@@ -219,10 +219,11 @@ describe(main, () => {
     expect(a.execCalls).toStrictEqual([]);
   });
 
-  it("全体は前のレポートを消し、STRYKER_MUTATE を外して流す", () => {
-    const a = arrange({ env: { STRYKER_MUTATE: "src/x.ts", PATH: "/bin" } }, [
-      "apps/web/reports/mutation/mutation.json",
-    ]);
+  it("全体は前のレポートを消し、STRYKER_MUTATE と STRYKER_IGNORE_STATIC を外して流す", () => {
+    const a = arrange(
+      { env: { STRYKER_MUTATE: "src/x.ts", STRYKER_IGNORE_STATIC: "true", PATH: "/bin" } },
+      ["apps/web/reports/mutation/mutation.json"],
+    );
     expect(main(["all", "npm"], a.deps)).toBe(0);
     expect(existsSync(path.join(root, "apps/web/reports/mutation"))).toBe(false);
     expect(a.execCalls).toStrictEqual([
@@ -413,7 +414,7 @@ describe(main, () => {
     );
   });
 
-  it("差分の在るファイルだけを STRYKER_MUTATE に 1 行ずつ渡す", () => {
+  it("差分の在るファイルだけを STRYKER_MUTATE に 1 行ずつ渡し、static を外す", () => {
     const a = arrange(
       {
         diff: {
@@ -428,6 +429,7 @@ describe(main, () => {
       MUTATION_BASE: "origin/main",
       PATH: "/bin",
       STRYKER_MUTATE: "src/a.ts\nsrc/x y/B.vue",
+      STRYKER_IGNORE_STATIC: "true",
     };
     expect(a.execCalls).toStrictEqual([
       { argv: strykerArgv, env },
@@ -485,7 +487,7 @@ describe(main, () => {
     expect(a.execCalls).toStrictEqual([]);
   });
 
-  it("テストを変えた差分は STRYKER_MUTATE を外して全体を流す", () => {
+  it("テストを変えた差分は STRYKER_MUTATE を外して全体を流し、static は外す", () => {
     const a = arrange({
       diff: { ok: true, out: "apps/web/src/a.ts\0apps/web/test/a.test.ts\0" },
       env: { MUTATION_BASE: "main", STRYKER_MUTATE: "src/a.ts" },
@@ -493,8 +495,8 @@ describe(main, () => {
     expect(main(["diff", "npm"], a.deps)).toBe(0);
     expect(a.out).toContain("テスト・設定・流し方を変えたので web 全体を流す\n");
     expect(a.execCalls.map((c) => c.env)).toStrictEqual([
-      { MUTATION_BASE: "main" },
-      { MUTATION_BASE: "main" },
+      { MUTATION_BASE: "main", STRYKER_IGNORE_STATIC: "true" },
+      { MUTATION_BASE: "main", STRYKER_IGNORE_STATIC: "true" },
     ]);
   });
 });

@@ -29,8 +29,9 @@ $(error GO・GO_TEST_FLAGS・GOLANGCI_LINT・TINYGO・NODE・NPM・MUTATION_BASE
 endif
 # 差分版で比べるコミット。値をレシピに展開せず、環境変数として道具（tools/cmd/mutation）に渡す
 export MUTATION_BASE
-# 外から渡ると web-mutation が全体でなくその一覧だけを流すので、web-mutation-diff の中でだけ置く
-unexport STRYKER_MUTATE
+# 外から渡ると web-mutation が全体でなくその一覧だけを流したり、static な変異を外したりするので、
+# web-mutation-diff の中でだけ置く
+unexport STRYKER_MUTATE STRYKER_IGNORE_STATIC
 
 # 守りの補助は引数や make -e で差し替えられないよう override にする
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
