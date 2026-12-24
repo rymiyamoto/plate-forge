@@ -21,6 +21,7 @@ interface Env {
   posted: { msg: WorkerResponse; transfer: Transferable[] }[];
   generate: Generate;
   export: (format: string, paramsJSON: string, logo?: Uint8Array) => unknown;
+  setFont: (font: Uint8Array) => unknown;
   exited: boolean;
   memory?: WebAssembly.Memory;
   importScripts: () => void;
@@ -61,6 +62,7 @@ beforeEach(() => {
     exited: false,
     generate: () => plate(new Float32Array([1, 2, 3])),
     export: () => ({ data: new Uint8Array([1, 2, 3]) }),
+    setFont: () => ({}),
     importScripts: () => {
       g.Go = class {
         importObject = {};
@@ -82,6 +84,7 @@ beforeEach(() => {
             version: () => "test",
             generate: (j: string, s?: Uint8Array) => env.generate(j, s),
             export: (f: string, j: string, s?: Uint8Array) => env.export(f, j, s),
+            setFont: (f: Uint8Array) => env.setFont(f),
           };
           return Promise.withResolvers<never>().promise;
         }
@@ -760,5 +763,77 @@ describe("書き出し", () => {
       { kind: "started", id: 8 },
       { ...want, id: 8 },
     ]);
+  });
+});
+
+describe("フォント", () => {
+  const font = new Uint8Array([1]);
+
+  function sendWithFont(kind: "generate" | "export") {
+    env.posted = [];
+    const data = { kind, id: 9, format: "stl", paramsJSON: "{}", font };
+    (g.onmessage as (ev: { data: unknown }) => void)({ data });
+    return env.posted.map((p) => p.msg);
+  }
+
+  it.each([
+    { kind: "generate", done: "result" },
+    { kind: "export", done: "exported" },
+  ] as const)("$kind に付いていれば、先に渡してから作る", async ({ kind, done }) => {
+    await load();
+    const order: unknown[] = [];
+    env.setFont = (f) => {
+      order.push(f);
+      return {};
+    };
+    const { generate, export: write } = env;
+    env.generate = (...args) => {
+      order.push("generate");
+      return generate(...args);
+    };
+    env.export = (...args) => {
+      order.push("export");
+      return write(...args);
+    };
+    expect(sendWithFont(kind).map((m) => [m.kind, "id" in m && m.id])).toStrictEqual([
+      ["started", 9],
+      ["font-set", 9],
+      [done, 9],
+    ]);
+    expect(order).toStrictEqual([font, kind]);
+  });
+
+  it("付いていなければ渡さない", async () => {
+    await load();
+    const setFont = vi.spyOn(env, "setFont");
+    expect(send().map((m) => m.kind)).toStrictEqual(["started", "result"]);
+    expect(setFont).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      name: "読めなければ入力エラー",
+      run: () => ({ error: "generate: invalid font: x" }),
+      want: { kind: "input-error", message: "generate: invalid font: x", memoryBytes: 0 },
+    },
+    {
+      name: "内部エラーは panic",
+      run: () => ({ error: "generate: internal error: x" }),
+      want: { kind: "panic", message: "generate: internal error: x" },
+    },
+    {
+      name: "go.exited なら panic",
+      run: exitedWith({}),
+      want: { kind: "panic", message: "Go のプログラムが終了しました（panic）" },
+    },
+  ])("$nameにし、渡したとは知らせず、作りもしない", async ({ run, want }) => {
+    await load();
+    env.setFont = run;
+    const generate = vi.spyOn(env, "generate");
+    expect(sendWithFont("generate")).toStrictEqual([
+      { kind: "started", id: 9 },
+      { ...want, id: 9 },
+    ]);
+    expect(generate).not.toHaveBeenCalled();
   });
 });

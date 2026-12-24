@@ -8,6 +8,10 @@ export interface PlateParams {
   firstLayerMm: number;
   // 台座に差すタブをプレートの下辺に付ける
   tab: boolean;
+  // 空白だけなら文字なし
+  text: string;
+  // 1 em（全角 1 文字ぶん）の大きさ
+  textMm: number;
 }
 
 // packages/core/domain/params/params.go の Default と合わせる
@@ -19,6 +23,8 @@ export const defaultParams: PlateParams = {
   layerMm: 0.2,
   firstLayerMm: 0.2,
   tab: false,
+  text: "",
+  textMm: 10,
 };
 
 // packages/core/adapter/wasmapi の Export が読む形式。stand はタブを差す台座の STL
@@ -32,7 +38,7 @@ export interface PlatePart {
   positions: Float32Array;
 }
 
-// 単色機で、ロゴの色に替える層
+// 単色機で、盛り上げ（ロゴと文字）の色に替える層
 export interface ColorChange {
   // 層の上面の高さ（mm）
   heightMm: number;
@@ -43,6 +49,6 @@ export interface ColorChange {
 export interface GenerateResult {
   parts: PlatePart[];
   warnings: string[];
-  // ロゴの部品がなければ無い
+  // ロゴと文字のどちらの部品もなければ無い
   colorChange?: ColorChange;
 }

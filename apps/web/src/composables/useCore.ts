@@ -4,6 +4,7 @@ import type { ComputedRef, Ref, ShallowRef } from "vue";
 import { createCoreClient, sameInput } from "../core/coreClient";
 import type { CoreInput } from "../core/protocol";
 import type { ExportFormat, GenerateResult, PlateParams } from "../model/plate";
+import { coreText } from "../model/text";
 import { exportFileName, saveFile } from "./saveFile";
 
 export interface Core {
@@ -16,6 +17,8 @@ export interface Core {
   retryable: ComputedRef<boolean>;
   retrying: Ref<boolean>;
   loadedBytes: Ref<number | undefined>;
+  // 文字があるのにフォントがなく、文字を抜いて生成している
+  textOmitted: Ref<boolean>;
   // 結果が、いまの入力から作ったもの
   current: ComputedRef<boolean>;
   exportable: ComputedRef<boolean>;
@@ -23,7 +26,7 @@ export interface Core {
   exporting: Ref<string | undefined>;
   exportError: Ref<string | undefined>;
   exportFile: (format: ExportFormat, logoName?: string) => void;
-  generate: (params: PlateParams, logo?: Uint8Array) => void;
+  generate: (params: PlateParams, logo?: Uint8Array, font?: Uint8Array) => void;
   retry: () => void;
 }
 
@@ -61,9 +64,12 @@ export function useCore(): Core {
       (crashed.value && !busy.value && Boolean(lastError.value) && failedLatest.value),
   );
 
+  const textOmitted = ref(false);
+  // 文字を抜いた結果も最新とみなさず、文字のないファイルを保存させない
   const current = computed(
     () =>
       result.value !== undefined &&
+      !textOmitted.value &&
       sameInput(resultInput.value, latestInput.value) &&
       !busy.value &&
       !stale.value,
@@ -135,9 +141,15 @@ export function useCore(): Core {
     },
   });
 
-  function generate(params: PlateParams, logo?: Uint8Array) {
-    const paramsJSON = JSON.stringify(params);
-    const input = logo ? { paramsJSON, logo } : { paramsJSON };
+  function generate(params: PlateParams, logo?: Uint8Array, font?: Uint8Array) {
+    const { text: typed, textMm, ...size } = params;
+    const text = coreText(typed);
+    const input: CoreInput = {
+      paramsJSON: JSON.stringify(text && font ? { ...size, text, textMm } : size),
+      ...(logo && { logo }),
+      ...(text && font && { font }),
+    };
+    textOmitted.value = Boolean(text) && !font;
     latestInput.value = input;
     retrying.value = false;
     exportError.value = undefined;
@@ -180,6 +192,7 @@ export function useCore(): Core {
     retryable,
     retrying,
     loadedBytes,
+    textOmitted,
     current,
     exportable,
     exporting,

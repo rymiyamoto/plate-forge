@@ -35,8 +35,10 @@ class FakeWorker {
   }
 }
 
-const params = (widthMm: number | string): PlateParams =>
-  ({ widthMm, heightMm: 100, baseMm: 2.6, raiseMm: 1.6 }) as PlateParams;
+const params = (widthMm: number | string, text = ""): PlateParams =>
+  ({ widthMm, heightMm: 100, text, textMm: 10 }) as PlateParams;
+// 文字がなければ、文字の大きさもコアに渡さない
+const textless = (widthMm: number | string) => JSON.stringify({ widthMm, heightMm: 100 });
 const result = { parts: [], warnings: ["exceeds_bed"] };
 // 作り直さない大きさ
 const memoryBytes = 32 * 1024 * 1024;
@@ -363,10 +365,17 @@ describe("時間切れの文", () => {
       arrange: () => {},
       want: `コアが 5 秒たっても生成を始めなかったため作り直しました。${crashHint}`,
     },
-  ])("$name", ({ logo, arrange, want }) => {
+    {
+      name: "文字だけの生成",
+      logo: undefined,
+      font: new Uint8Array([2]),
+      arrange: started,
+      want: `生成が 10 秒で終わらなかったため止めました。${crashHint}`,
+    },
+  ])("$name", ({ logo, font, arrange, want }) => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
-    core.generate(params(1), logo);
+    core.generate(params(1, font && "あ"), logo, font);
     arrange();
     vi.advanceTimersByTime(10_000);
     expect(core.error.value).toBe(want);
@@ -972,7 +981,7 @@ describe("送る要求と捨てる応答", () => {
     expect(lastSent()).toStrictEqual({
       kind: "generate",
       id: lastSent().id,
-      paramsJSON: JSON.stringify(params(1)),
+      paramsJSON: textless(1),
     });
   });
 
@@ -1275,7 +1284,7 @@ describe("書き出し", () => {
       kind: "export",
       id: lastSent().id,
       format: c.format,
-      paramsJSON: JSON.stringify(params(1)),
+      paramsJSON: textless(1),
       ...(c.logo && { logo: c.logo }),
     });
     expect(core.exporting.value).toBe(c.want);
@@ -1639,5 +1648,198 @@ describe("書き出し", () => {
     expect(core.exporting.value).toBe("ring.stl");
     exported();
     expect(saveFile).toHaveBeenCalledTimes(1);
+  });
+});
+
+const withText = (text: string, textMm = 10) => ({ ...params(1), text, textMm });
+const fontSet = (offset = 0) => last().emit({ kind: "font-set", id: lastSent().id + offset });
+const sentFonts = () => last().posted.map((m) => m.font);
+
+describe("文字とフォント", () => {
+  const [fontA, fontB, ring] = [new Uint8Array([1]), new Uint8Array([1]), new Uint8Array([2])];
+  // フォント A を渡して、結果まで受け取った
+  function shown() {
+    const core = ready();
+    core.generate(withText("あ"), undefined, fontA);
+    fontSet();
+    finish();
+    return core;
+  }
+
+  it.each([
+    {
+      name: "文字とフォントがあれば、どちらも渡す",
+      text: "か\u3099",
+      font: fontA,
+      json: { text: "\u304C", textMm: 10 },
+      wantFont: fontA,
+      omitted: false,
+    },
+    {
+      name: "文字があってフォントがなければ、文字を抜く",
+      text: "あ",
+      font: undefined,
+      json: {},
+      wantFont: undefined,
+      omitted: true,
+    },
+    {
+      name: "空白だけなら、フォントも渡さない",
+      text: " \n",
+      font: fontA,
+      json: {},
+      wantFont: undefined,
+      omitted: false,
+    },
+    { name: "文字もフォントもない", text: "", font: undefined, json: {}, omitted: false },
+  ])("$name", ({ text, font, json, wantFont, omitted }) => {
+    const core = ready();
+    core.generate(withText(text), ring, font);
+    expect(JSON.parse(lastSent().paramsJSON)).toStrictEqual({ widthMm: 1, heightMm: 100, ...json });
+    expect(lastSent().logo).toBe(ring);
+    expect(lastSent().font).toBe(wantFont);
+    expect(core.textOmitted.value).toBe(omitted);
+    finish();
+    expect(core.result.value).toBe(result);
+    // 文字を抜いたファイルは保存させない
+    expect(core.current.value).toBe(!omitted);
+    expect(core.exportable.value).toBe(!omitted);
+    core.exportFile("stl");
+    expect(core.exporting.value).toBe(omitted ? undefined : "plate.stl");
+  });
+
+  it("フォントが届くか文字を消すと、書き出せるように戻る", () => {
+    const core = ready();
+    core.generate(withText("あ"));
+    finish();
+    core.generate(withText("あ"), undefined, fontA);
+    expect(core.exportable.value).toBe(false);
+    finish();
+    expect(core.exportable.value).toBe(true);
+    core.generate(withText("あ"));
+    finish();
+    expect(core.exportable.value).toBe(false);
+    core.generate(withText(""));
+    finish();
+    expect(core.exportable.value).toBe(true);
+  });
+
+  it("渡し済みのフォントは付けず、替えたときと、書き出しも同じに扱う", () => {
+    const core = shown();
+    core.generate(withText("い"), undefined, fontA);
+    finish();
+    core.exportFile("stl");
+    last().emit({ kind: "exported", id: lastSent().id, data: new Uint8Array(1), memoryBytes });
+    expect(sentFonts()).toStrictEqual([fontA, undefined, undefined]);
+    expect(last().posted.every((m) => JSON.parse(m.paramsJSON).text)).toBe(true);
+
+    // 中身が同じでも、別の配列なら別のフォント
+    core.generate(withText("い"), undefined, fontB);
+    expect(core.current.value).toBe(false);
+    expect(lastSent().font).toBe(fontB);
+    fontSet();
+    finish();
+    core.generate(withText("い"), undefined, fontA);
+    expect(lastSent().font).toBe(fontA);
+  });
+
+  it("文字を消してから戻しても、渡し済みのフォントは付けない", () => {
+    const core = shown();
+    core.generate(withText(""));
+    finish();
+    core.generate(withText("い"), undefined, fontA);
+    expect(sentFonts()).toStrictEqual([fontA, undefined, undefined]);
+  });
+
+  it("コアが受け取らなければ、前のフォントを渡し済みのままにし、次も付ける", () => {
+    const core = shown();
+    core.generate(withText("あ"), undefined, fontB);
+    inputError();
+    core.generate(withText("い"), undefined, fontB);
+    expect(lastSent().font).toBe(fontB);
+    inputError();
+    core.generate(withText("い"), undefined, fontA);
+    expect(lastSent().font).toBeUndefined();
+  });
+
+  it("受け取ったあとの入力エラーなら、次は付けない", () => {
+    const core = ready();
+    core.generate(withText("あ", 0), undefined, fontA);
+    fontSet();
+    inputError();
+    core.generate(withText("あ"), undefined, fontA);
+    expect(lastSent().font).toBeUndefined();
+  });
+
+  it.each([-1, 1])("id が %i ずれた知らせでは、渡し済みにしない", (offset) => {
+    const core = ready();
+    core.generate(withText("あ"), undefined, fontA);
+    fontSet(offset);
+    finish();
+    core.generate(withText("い"), undefined, fontA);
+    expect(lastSent().font).toBe(fontA);
+  });
+
+  it("要求を終えたあとの知らせは捨てる", () => {
+    const core = ready();
+    core.generate(withText("あ"), undefined, fontA);
+    finish();
+    fontSet();
+    expect(core.fatal.value).toBeUndefined();
+    core.generate(withText("い"), undefined, fontA);
+    expect(lastSent().font).toBe(fontA);
+  });
+
+  it.each([
+    {
+      name: "panic",
+      restart: (core: ReturnType<typeof useCore>) => {
+        core.generate(withText("い"), undefined, fontA);
+        last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+      },
+    },
+    {
+      name: "時間切れ",
+      restart: (core: ReturnType<typeof useCore>) => {
+        core.generate(withText("い"), undefined, fontA);
+        started();
+        vi.advanceTimersByTime(10_000);
+      },
+    },
+    {
+      name: "メモリの上限",
+      restart: (core: ReturnType<typeof useCore>) => {
+        core.generate(withText("い"), undefined, fontA);
+        finish(512 * 1024 * 1024 + 1);
+      },
+    },
+    {
+      name: "書き出しの失敗",
+      restart: (core: ReturnType<typeof useCore>) => {
+        core.exportFile("stl");
+        last().emit({ kind: "panic", id: lastSent().id, message: "x" });
+      },
+    },
+  ])("$name で作り直したら、また付ける", ({ restart }) => {
+    const core = shown();
+    restart(core);
+    expect(workers()).toHaveLength(2);
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(withText("う"), undefined, fontA);
+    expect(sentFonts()).toStrictEqual([fontA]);
+  });
+
+  it("書き出し中にフォントを替えても、押した時点のフォントで作る", () => {
+    const core = shown();
+    core.generate(withText("い"), undefined, fontB);
+    fontSet();
+    finish();
+    core.exportFile("stl");
+    core.generate(withText("い"), undefined, fontA);
+    expect(lastSent()).toMatchObject({ kind: "export" });
+    expect(lastSent().font).toBeUndefined();
+    last().emit({ kind: "exported", id: lastSent().id, data: new Uint8Array(1), memoryBytes });
+    expect(lastSent()).toMatchObject({ kind: "generate" });
+    expect(lastSent().font).toBe(fontA);
   });
 });

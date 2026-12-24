@@ -9,6 +9,7 @@ type WorkerResponse = import("../core/protocol").WorkerResponse;
 interface CoreApi {
   generate: (paramsJSON: string, logo?: Uint8Array) => unknown;
   export: (format: string, paramsJSON: string, logo?: Uint8Array) => unknown;
+  setFont: (font: Uint8Array) => unknown;
   version: () => string;
 }
 
@@ -21,7 +22,7 @@ const wasmUrl = "/wasm/core.wasm";
 // wasm_exec.js と core.wasm の TinyGo の版が食い違うと、読み込みで落ちることがある（版は見ていない）
 const loadHint =
   "開発中なら make web-wasm で apps/web/public/wasm を作ってから再試行してください。公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください";
-// packages/core/adapter/wasmapi の Recover と packages/core/cmd/wasm の generate・export が panic を error で返すときの接頭辞
+// packages/core/adapter/wasmapi の Recover と packages/core/cmd/wasm の generate・export・setFont が panic を error で返すときの接頭辞
 const internalErrorPrefix = "generate: internal error:";
 
 function post(msg: WorkerResponse, transfer: Transferable[] = []) {
@@ -232,6 +233,22 @@ function toFile(raw: unknown): Uint8Array<ArrayBuffer> {
     : new Uint8Array(data);
 }
 
+// コアの戻り値から入力エラーの文を取り出す。なければ undefined。panic の印があれば投げる
+function inputError(raw: unknown): string | undefined {
+  // 標準 Go では recover されなかった panic は投げずに戻り、go.exited が true になる
+  if (go?.exited) {
+    throw new Error("Go のプログラムが終了しました（panic）");
+  }
+  if (raw === null || typeof raw !== "object" || !("error" in raw)) {
+    return undefined;
+  }
+  const message = String(raw.error);
+  if (message.startsWith(internalErrorPrefix)) {
+    throw new Error(message);
+  }
+  return message;
+}
+
 self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
   let id = -1;
   try {
@@ -241,23 +258,24 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     if (kind !== "generate" && kind !== "export") {
       throw new Error(`知らない要求: ${String(kind)}`);
     }
-    if (!core || !go) {
+    if (!core) {
       throw new Error("コアの読み込みが終わる前に要求が来ました");
     }
     post({ kind: "started", id });
+    const fontError = req.font && inputError(core.setFont(req.font));
+    if (fontError !== undefined) {
+      post({ kind: "input-error", id, message: fontError, memoryBytes: memoryBytes() });
+      return;
+    }
+    if (req.font) {
+      post({ kind: "font-set", id });
+    }
     const raw =
       req.kind === "export"
         ? core.export(req.format, req.paramsJSON, req.logo)
         : core.generate(req.paramsJSON, req.logo);
-    // 標準 Go では recover されなかった panic は投げずに戻り、go.exited が true になる
-    if (go.exited) {
-      throw new Error("Go のプログラムが終了しました（panic）");
-    }
-    if (raw !== null && typeof raw === "object" && "error" in raw) {
-      const message = String((raw as { error: unknown }).error);
-      if (message.startsWith(internalErrorPrefix)) {
-        throw new Error(message);
-      }
+    const message = inputError(raw);
+    if (message !== undefined) {
       post({ kind: "input-error", id, message, memoryBytes: memoryBytes() });
       return;
     }
