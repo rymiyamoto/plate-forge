@@ -1,6 +1,7 @@
 // コアが返す警告のコードごとの文言。無いコードは、画面がそのまま出す
 export const warningMessages: Record<string, string> = {
-  exceeds_bed: "プレートが A1 mini のベッド（180 mm）より大きいです",
+  exceeds_bed:
+    "プレートが A1 mini のベッド（180 mm）より大きいです。スタンド用のタブを付けるときは、縦に 10 mm を足した大きさで見ます",
   base_too_thin: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです",
   base_too_thick: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです",
   base_off_layers:
@@ -9,6 +10,10 @@ export const warningMessages: Record<string, string> = {
     "土台が初層より薄いので、色の境目がずれます。土台の厚さを初層の高さ以上にしてください",
   raise_below_layer:
     "盛り上げが積層ピッチより薄いので、ロゴが 1 層も刷られないことがあります。盛り上げを積層ピッチ以上にしてください（目安は 1.6 mm）",
+  tab_too_thick:
+    "スタンド用のタブが厚く、台座のスロット（5.0 mm）に入らない見込みです。土台の厚さと盛り上げの合計を 4.0〜4.8 mm にしてください",
+  tab_too_loose:
+    "スタンド用のタブが薄く、台座のスロット（5.0 mm）に差してもぐらつく見込みです。土台の厚さと盛り上げの合計を 4.0〜4.8 mm にしてください",
   svg_multiple_colors:
     "SVG の色の違いは反映しません。白は土台のまま残し、ほかの色はどれも同じ 1 色で盛り上げます",
   svg_style_element:

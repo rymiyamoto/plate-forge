@@ -20,7 +20,8 @@ export const fieldLabels = {
 } as const;
 
 export const warningTexts = {
-  exceedsBed: "プレートが A1 mini のベッド（180 mm）より大きいです",
+  exceedsBed:
+    "プレートが A1 mini のベッド（180 mm）より大きいです。スタンド用のタブを付けるときは、縦に 10 mm を足した大きさで見ます",
   baseTooThin: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです",
   baseTooThick: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです",
   logoNotRaised:
@@ -31,6 +32,10 @@ export const warningTexts = {
     "土台が初層より薄いので、色の境目がずれます。土台の厚さを初層の高さ以上にしてください",
   raiseBelowLayer:
     "盛り上げが積層ピッチより薄いので、ロゴが 1 層も刷られないことがあります。盛り上げを積層ピッチ以上にしてください（目安は 1.6 mm）",
+  tabTooThick:
+    "スタンド用のタブが厚く、台座のスロット（5.0 mm）に入らない見込みです。土台の厚さと盛り上げの合計を 4.0〜4.8 mm にしてください",
+  tabTooLoose:
+    "スタンド用のタブが薄く、台座のスロット（5.0 mm）に差してもぐらつく見込みです。土台の厚さと盛り上げの合計を 4.0〜4.8 mm にしてください",
   strokeOnly:
     "線だけの図形と、白い塗りに付いた線は省きました。線をアウトライン化して（塗りのパスにして）ください",
 } as const;

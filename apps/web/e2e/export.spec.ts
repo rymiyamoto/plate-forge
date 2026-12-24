@@ -18,6 +18,7 @@ import {
 const labels = {
   stl: "STL をダウンロード（単色機向け）",
   "3mf": "3MF をダウンロード（AMS 向け）",
+  stand: "台座の STL をダウンロード",
 } as const;
 type Format = keyof typeof labels;
 
@@ -125,6 +126,8 @@ test("土台だけを、STL と 3MF で保存する", async ({ page }) => {
   // ロゴがなければ、色替えとプライムタワーの案内は出ない
   await expect(line(page)).toHaveCount(0);
   await expect(button(page, "3mf")).toHaveAccessibleDescription("");
+  // タブを付けなければ、台座は要らない
+  await expect(button(page, "stand")).toHaveCount(0);
 });
 
 test("穴のあるロゴを、STL では 1 つに、3MF では部品ごとに分けて保存する", async ({ page }) => {
@@ -147,6 +150,68 @@ test("穴のあるロゴを、STL では 1 つに、3MF では部品ごとに分
   expect(read3mf(threemf.data)).toStrictEqual({ facets: [12, facets - 12], extruders: ["1", "2"] });
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(preview(page)).toHaveAccessibleName(previewName(defaultPlate, logoSize));
+});
+
+const tabCheckbox = (page: Page) =>
+  page.getByRole("checkbox", { name: "スタンド用のタブを付ける", exact: true });
+
+test("スタンド用のタブを付けたプレートと、差す台座を、別々に保存する", async ({ page }) => {
+  const base = "土台・フィラメント 1: 170 × 110 × 2.6 mm";
+  await page.goto("/");
+  await expectReady(page);
+  await tabCheckbox(page).press("Space");
+  await expect(preview(page)).toHaveAccessibleName(
+    `プレートのプレビュー（${base}、タブ・フィラメント 1: 80 × 10 × 1.6 mm）`,
+  );
+  await expect(page.getByRole("listitem")).toHaveCount(0);
+  const stl = await download(page, "stl");
+  const tabbed = readStl(stl.data);
+  expect(tabbed.facets).toBe(28 + 12);
+  expectRanges(tabbed.ranges, [
+    [-85, 85],
+    [-60, 50],
+    [0, 4.2],
+  ]);
+
+  await chooseLogo(page, "ring.svg", goodSvg);
+  await expect(preview(page)).toHaveAccessibleName(
+    `プレートのプレビュー（${base}、ロゴ・フィラメント 2: ${logoSize} mm、タブ・フィラメント 2: 80 × 10 × 1.6 mm）`,
+  );
+  const threemf = await download(page, "3mf");
+  expect(read3mf(threemf.data).extruders).toStrictEqual(["1", "2", "2"]);
+  await expect(button(page, "stand")).toHaveAccessibleDescription(
+    /プレートとは別に刷ってください。.*その行を消してください。/u,
+  );
+  const stand = await download(page, "stand");
+  expect(stand.name).toBe("stand.stl");
+  const { facets, ranges } = readStl(stand.data);
+  expect(facets).toBe(28);
+  expectRanges(ranges, [
+    [-50, 50],
+    [-20, 20],
+    [0, 13.5],
+  ]);
+
+  await tabCheckbox(page).uncheck();
+  await expectReady(page, defaultPlate, logoSize);
+  await expect(button(page, "stand")).toHaveCount(0);
+});
+
+test("タブが台座に合わない寸法と、タブを足してベッドを超える縦を知らせる", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  await tabCheckbox(page).check();
+  for (const { key, value, warnings } of [
+    { key: "raiseMm", value: "1.3", warnings: [warningTexts.tabTooLoose] },
+    { key: "raiseMm", value: "1.4", warnings: [] },
+    { key: "raiseMm", value: "2.3", warnings: [warningTexts.tabTooThick] },
+    { key: "raiseMm", value: "2.2", warnings: [] },
+    { key: "heightMm", value: "170.1", warnings: [warningTexts.exceedsBed] },
+    { key: "heightMm", value: "170", warnings: [] },
+  ] as const) {
+    await field(page, key).fill(value);
+    await expect(page.getByRole("listitem")).toHaveText([...warnings]);
+  }
 });
 
 test("今の入力の結果でないあいだは保存できず、直すと保存できる", async ({ page }) => {

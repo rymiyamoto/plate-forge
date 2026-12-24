@@ -47,7 +47,7 @@ const warnings = computed(() => {
 const colorChange = computed(() => (stale.value ? undefined : result.value?.colorChange));
 
 // 範囲の検査はコアに任せる（min や max では入力を止められない）
-const fields: { key: keyof PlateParams; label: string; step: number }[] = [
+const fields: { key: Exclude<keyof PlateParams, "tab">; label: string; step: number }[] = [
   { key: "widthMm", label: "横 (mm)", step: 1 },
   { key: "heightMm", label: "縦 (mm)", step: 1 },
   { key: "baseMm", label: "土台の厚さ (mm)", step: 0.1 },
@@ -64,6 +64,10 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
       <label v-for="f in fields" :key="f.key">
         {{ f.label }}
         <input v-model.number="params[f.key]" type="number" :step="f.step" :name="f.key" />
+      </label>
+      <label class="check">
+        <input v-model="params.tab" name="tab" type="checkbox" />
+        スタンド用のタブを付ける
       </label>
       <LogoPicker
         :name="logo?.name"
@@ -86,6 +90,7 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
       <ExportPanel
         :ready="exportable"
         :has-logo="colorChange !== undefined"
+        :has-tab="params.tab"
         :exporting="exporting"
         :error="exportError && coreErrorMessage(exportError)"
         @export="(format) => exportFile(format, logo?.name)"
@@ -140,6 +145,10 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
   flex-direction: column;
   gap: 4px;
   font-size: 0.875rem;
+}
+.panel .check {
+  flex-direction: row;
+  align-items: center;
 }
 .panel input {
   font: inherit;

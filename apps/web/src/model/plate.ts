@@ -1,4 +1,4 @@
-// packages/core/adapter/paramsjson の Parse が読むキー（mm）。空欄の "" もそのまま渡し、コアのエラーにする
+// packages/core/adapter/paramsjson の Parse が読むキー（数は mm）。空欄の "" もそのまま渡し、コアのエラーにする
 export interface PlateParams {
   widthMm: number;
   heightMm: number;
@@ -6,6 +6,8 @@ export interface PlateParams {
   raiseMm: number;
   layerMm: number;
   firstLayerMm: number;
+  // 台座に差すタブをプレートの下辺に付ける
+  tab: boolean;
 }
 
 // packages/core/domain/params/params.go の Default と合わせる
@@ -16,10 +18,11 @@ export const defaultParams: PlateParams = {
   raiseMm: 1.6,
   layerMm: 0.2,
   firstLayerMm: 0.2,
+  tab: false,
 };
 
-// packages/core/adapter/wasmapi の Export が読む形式。ファイルの拡張子にもする
-export type ExportFormat = "stl" | "3mf";
+// packages/core/adapter/wasmapi の Export が読む形式。stand はタブを差す台座の STL
+export type ExportFormat = "stl" | "3mf" | "stand";
 
 export interface PlatePart {
   name: string;

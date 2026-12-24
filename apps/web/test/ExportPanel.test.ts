@@ -6,11 +6,17 @@ import { describe, expect, it } from "vitest";
 import ExportPanel from "../src/components/ExportPanel.vue";
 
 function setup(
-  props: { ready?: boolean; hasLogo?: boolean; exporting?: string; error?: string } = {},
+  props: {
+    ready?: boolean;
+    hasLogo?: boolean;
+    hasTab?: boolean;
+    exporting?: string;
+    error?: string;
+  } = {},
 ) {
-  const { ready = true, hasLogo = false, exporting, error } = props;
+  const { ready = true, hasLogo = false, hasTab = false, exporting, error } = props;
   return mount(ExportPanel, {
-    props: { ready, hasLogo, exporting, error },
+    props: { ready, hasLogo, hasTab, exporting, error },
     attachTo: document.body,
   });
 }
@@ -19,8 +25,9 @@ describe("ボタン", () => {
   it.each([
     { index: 0, label: "STL をダウンロード（単色機向け）", format: "stl" },
     { index: 1, label: "3MF をダウンロード（AMS 向け）", format: "3mf" },
+    { index: 2, label: "台座の STL をダウンロード", format: "stand" },
   ])("「$label」を押すと $format を頼む", async ({ index, label, format }) => {
-    const wrapper = setup();
+    const wrapper = setup({ hasTab: true });
     const button = wrapper.findAll("button")[index];
     expect(button?.text()).toBe(label);
     expect(button?.attributes("aria-disabled")).toBe("false");
@@ -64,6 +71,44 @@ describe("プライムタワーの案内", () => {
     const wrapper = setup();
     expect(wrapper.find(".tower").exists()).toBe(false);
     expect(wrapper.findAll("[aria-describedby]")).toHaveLength(0);
+    wrapper.unmount();
+  });
+});
+
+describe("台座", () => {
+  it("タブを付けるなら出し、案内を台座のボタンだけの説明にする", () => {
+    const wrapper = setup({ hasTab: true });
+    const stand = wrapper.get(".stand");
+    expect(stand.text()).toBe(
+      "台座は、プレートとは別に刷ってください。単色機で色替えの行を足したときは、台座を刷る前にその行を消してください。",
+    );
+    expect(stand.attributes("id")).toMatch(/./u);
+    expect(wrapper.findAll("button").map((b) => b.attributes("aria-describedby"))).toStrictEqual([
+      undefined,
+      undefined,
+      stand.attributes("id"),
+    ]);
+    wrapper.unmount();
+  });
+
+  it("タブを付けないなら、ボタンも案内も出さない", () => {
+    const wrapper = setup({ hasLogo: true });
+    expect(wrapper.findAll("button").map((b) => b.text())).toStrictEqual([
+      "STL をダウンロード（単色機向け）",
+      "3MF をダウンロード（AMS 向け）",
+    ]);
+    expect(wrapper.find(".stand").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("ロゴもあれば、案内を別々のボタンに付ける", () => {
+    const wrapper = setup({ hasLogo: true, hasTab: true });
+    const ids = [".tower", ".stand"].map((c) => wrapper.get(c).attributes("id"));
+    expect(ids[0]).not.toBe(ids[1]);
+    expect(wrapper.findAll("button").map((b) => b.attributes("aria-describedby"))).toStrictEqual([
+      undefined,
+      ...ids,
+    ]);
     wrapper.unmount();
   });
 });

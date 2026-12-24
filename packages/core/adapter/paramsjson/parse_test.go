@@ -68,8 +68,15 @@ func TestParse(t *testing.T) {
 		},
 		{
 			name: "all keys",
-			in:   `{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0,"layerMm":4,"firstLayerMm":5}`,
-			want: params.Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0, LayerMM: 4, FirstLayerMM: 5},
+			in:   `{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0,"layerMm":4,"firstLayerMm":5,"tab":true}`,
+			want: params.Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0, LayerMM: 4, FirstLayerMM: 5, Tab: true},
+		},
+		{name: "tab", in: `{"tab":true}`, want: with(func(p *params.Params) { p.Tab = true })},
+		{name: "no tab", in: `{"tab":false}`, want: def},
+		{
+			name: "whitespace around tab",
+			in:   "{\"tab\" :\ttrue\n, \"baseMm\":2}",
+			want: with(func(p *params.Params) { p.Tab, p.BaseMM = true, 2 }),
 		},
 		{
 			name: "exponent and trailing newline",
@@ -164,6 +171,8 @@ func TestParse(t *testing.T) {
 		{name: "NaN", in: `{"widthMm":NaN}`, wantErr: true},
 		{name: "Infinity", in: `{"widthMm":Infinity}`, wantErr: true},
 		{name: "boolean", in: `{"widthMm":true}`, wantErr: true},
+		{name: "duplicate tab", in: `{"tab":true,"tab":true}`, wantErr: true},
+		{name: "tab without closing brace", in: `{"tab":true`, wantErr: true},
 		{name: "truncated null", in: `{"widthMm":nul}`, wantErr: true},
 		{name: "escaped NUL in key", in: `{"widthMm\u0000":1}`, wantErr: true},
 		{name: "escaped letter in key", in: `{"width\u004dm":1}`, wantErr: true},
@@ -239,7 +248,19 @@ func TestParseErrorMessages(t *testing.T) {
 		{name: "two numbers", in: `{"widthMm":1 2}`, want: "widthMm must be a number"},
 		{name: "bracket after number", in: `{"widthMm":1]`, want: "widthMm must be a number"},
 		{name: "letters after null", in: `{"widthMm":nullx}`, want: "widthMm must be a number"},
+		{name: "digit after null", in: `{"widthMm":null5}`, want: "widthMm must be a number"},
 		{name: "space after null", in: `{"widthMm":null }`, want: "widthMm must be a number, got null"},
+		{name: "null tab", in: `{"tab":null}`, want: "tab must be true or false, got null"},
+		{name: "letters after null tab", in: `{"tab":nullx}`, want: "tab must be true or false"},
+		{name: "zero tab", in: `{"tab":0}`, want: "tab must be true or false"},
+		{name: "one tab", in: `{"tab":1}`, want: "tab must be true or false"},
+		{name: "string tab", in: `{"tab":"true"}`, want: "tab must be true or false"},
+		{name: "upper case tab", in: `{"tab":True}`, want: "tab must be true or false"},
+		{name: "truncated true", in: `{"tab":tru}`, want: "tab must be true or false"},
+		{name: "letters after true", in: `{"tab":truex}`, want: "tab must be true or false"},
+		{name: "letters after false", in: `{"tab":false0}`, want: "tab must be true or false"},
+		{name: "false after true", in: `{"tab":truefalse}`, want: "tab must be true or false"},
+		{name: "missing tab", in: `{"tab":}`, want: "tab must be true or false"},
 		{name: "just above largest float64", in: `{"widthMm":1.8e308}`, want: "widthMm is out of range"},
 		{name: "overflow", in: `{"widthMm":1e400}`, want: "widthMm is out of range"},
 		{name: "negative overflow", in: `{"widthMm":-1e400}`, want: "widthMm is out of range"},
@@ -293,6 +314,10 @@ func FuzzParse(f *testing.F) {
 		`{"raiseMm":0e-400}`,
 		`{"widthMm":1,"widthMm":2}`,
 		`{"widthMm":null}`,
+		`{"tab":true,"heightMm":171}`,
+		`{"tab": false }`,
+		`{"tab":null}`,
+		`{"tab":1}`,
 		`{"x":1}`,
 		`{"widthMm":120,"x":1}`,
 		`{"widthMm":120,"WidthMm":1}`,
@@ -335,9 +360,9 @@ func checkAgainstEncodingJSON(t *testing.T, data []byte, p params.Params, err er
 
 func checkRoundTrip(t *testing.T, p params.Params) {
 	t.Helper()
-	b, err := json.Marshal(map[string]float64{
+	b, err := json.Marshal(map[string]any{
 		"widthMm": p.WidthMM, "heightMm": p.HeightMM, "baseMm": p.BaseMM, "raiseMm": p.RaiseMM,
-		"layerMm": p.LayerMM, "firstLayerMm": p.FirstLayerMM,
+		"layerMm": p.LayerMM, "firstLayerMm": p.FirstLayerMM, "tab": p.Tab,
 	})
 	if err != nil {
 		t.Fatalf("marshal %+v: %v", p, err)
@@ -359,7 +384,11 @@ func checkValidate(t *testing.T, p params.Params) {
 	if !acceptable(p) {
 		t.Fatalf("Validate accepted %+v", p)
 	}
-	if exceeds := p.WidthMM > 180 || p.HeightMM > 180; exceeds != slices.Contains(warns, params.WarnExceedsBed) {
+	maxHeight := 180.0
+	if p.Tab {
+		maxHeight = 170
+	}
+	if exceeds := p.WidthMM > 180 || p.HeightMM > maxHeight; exceeds != slices.Contains(warns, params.WarnExceedsBed) {
 		t.Fatalf("exceeds_bed = %v for %+v", !exceeds, p)
 	}
 }
@@ -373,7 +402,7 @@ func acceptable(p params.Params) bool {
 }
 
 func sameBits(a, b params.Params) bool {
-	return math.Float64bits(a.WidthMM) == math.Float64bits(b.WidthMM) &&
+	return a.Tab == b.Tab && math.Float64bits(a.WidthMM) == math.Float64bits(b.WidthMM) &&
 		math.Float64bits(a.HeightMM) == math.Float64bits(b.HeightMM) &&
 		math.Float64bits(a.BaseMM) == math.Float64bits(b.BaseMM) &&
 		math.Float64bits(a.RaiseMM) == math.Float64bits(b.RaiseMM) &&
@@ -386,7 +415,9 @@ func parseWithEncodingJSON(data []byte) (params.Params, error) {
 		return params.Params{}, errors.New("too large")
 	}
 	p := params.Default()
-	fields := map[string]*float64{
+	fields := map[string]any{
+		"tab": &p.Tab,
+
 		"widthMm":  &p.WidthMM,
 		"heightMm": &p.HeightMM,
 		"baseMm":   &p.BaseMM,
@@ -418,7 +449,7 @@ func parseWithEncodingJSON(data []byte) (params.Params, error) {
 	return p, nil
 }
 
-func decodeMember(dec *json.Decoder, fields map[string]*float64, seen map[string]bool) error {
+func decodeMember(dec *json.Decoder, fields map[string]any, seen map[string]bool) error {
 	tok, err := dec.Token()
 	if err != nil {
 		return fmt.Errorf("read a key: %w", err)
@@ -443,9 +474,14 @@ func decodeMember(dec *json.Decoder, fields map[string]*float64, seen map[string
 	if err := json.Unmarshal(raw, dst); err != nil {
 		return fmt.Errorf("decode the value of %q: %w", key, err)
 	}
-	mantissa, _, _ := bytes.Cut(bytes.ToLower(raw), []byte("e"))
-	if *dst == 0 && bytes.ContainsAny(mantissa, "123456789") {
+	if underflows(dst, raw) {
 		return errors.New("underflow")
 	}
 	return nil
+}
+
+func underflows(dst any, raw []byte) bool {
+	v, ok := dst.(*float64)
+	mantissa, _, _ := bytes.Cut(bytes.ToLower(raw), []byte("e"))
+	return ok && *v == 0 && bytes.ContainsAny(mantissa, "123456789")
 }

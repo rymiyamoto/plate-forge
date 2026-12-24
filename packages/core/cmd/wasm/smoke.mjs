@@ -70,13 +70,17 @@ function measure(positions) {
 }
 
 // minTriangles は、点の多い形が粗くならずに通ったことを見るため
-function expectLogo(part, { min, max, volume, tolerance = 1e-5, minTriangles = 0 }) {
+function expectLogo(part, { min, max, volume, tolerance, minTriangles = 0 }) {
   assert.equal(part.name, "logo");
   assert.equal(part.filament, 2);
-  assert.ok(part.positions instanceof Float32Array);
-  assert.equal(part.positions.length % 9, 0);
   assert.ok(part.positions.length / 9 >= minTriangles, `三角形が ${part.positions.length / 9} 枚しかない`);
-  const got = measure(part.positions);
+  expectSolid(part.positions, { min, max, volume, tolerance });
+}
+
+function expectSolid(positions, { min, max, volume, tolerance = 1e-5 }) {
+  assert.ok(positions instanceof Float32Array);
+  assert.equal(positions.length % 9, 0);
+  const got = measure(positions);
   assert.ok(got.closed, "メッシュが閉じていない");
   assert.deepEqual([got.min, got.max], [min.map(Math.fround), max.map(Math.fround)]);
   assert.ok(Math.abs(got.volume - volume) < volume * tolerance, `体積が ${got.volume}（期待は ${volume}）`);
@@ -227,6 +231,48 @@ for (const { name, args, warnings, first, logo } of okCases) {
   check(name, () => expectParts(pf.generate(...args), warnings, first.map(Math.fround), logo));
 }
 
+// 既定のプレートに、下辺の中央から -Y へ伸びる 80×10 のタブが付く。タブは盛り上げの分も重ねて 4.2 mm の厚さになる
+const tabbedBase = { name: "base", filament: 1, min: [-85, -60, 0], max: [85, 50, 2.6], volume: (170 * 100 + 80 * 10) * 2.6 };
+const tabPart = { name: "tab", min: [-40, -60, 2.6], max: [40, -50, 4.2], volume: 80 * 10 * 1.6 };
+const tabCases = [
+  { name: "タブ", args: ['{"tab":true}'], warnings: [], parts: [tabbedBase, { ...tabPart, filament: 1 }] },
+  {
+    name: "ロゴとタブ",
+    args: ['{"tab":true}', svgOf(square)],
+    warnings: [],
+    parts: [tabbedBase, { name: "logo", filament: 2, ...squareLogo }, { ...tabPart, filament: 2 }],
+  },
+  {
+    name: "幅がタブと同じ",
+    args: ['{"tab":true,"widthMm":80}'],
+    warnings: [],
+    parts: [
+      { ...tabbedBase, min: [-40, -60, 0], max: [40, 50, 2.6], volume: 80 * 110 * 2.6 },
+      { ...tabPart, filament: 1 },
+    ],
+  },
+  { name: "盛り上げが 0 のタブ", args: ['{"tab":true,"raiseMm":0}'], warnings: ["tab_too_loose"], parts: [tabbedBase] },
+  {
+    name: "厚すぎるタブ",
+    args: ['{"tab":true,"raiseMm":2.3}'],
+    warnings: ["tab_too_thick"],
+    parts: [tabbedBase, { ...tabPart, filament: 1, max: [40, -50, 4.9], volume: 80 * 10 * 2.3 }],
+  },
+];
+for (const { name, args, warnings, parts } of tabCases) {
+  check(name, () => {
+    const r = pf.generate(...args);
+    assert.equal(r.error, undefined, `error: ${r.error}`);
+    assert.deepEqual(Array.from(r.warnings), warnings);
+    assert.deepEqual(
+      r.parts.map((p) => [p.name, p.filament]),
+      parts.map((p) => [p.name, p.filament]),
+    );
+    parts.forEach((want, i) => expectSolid(r.parts[i].positions, want));
+    assert.equal(r.colorChange !== undefined, parts.some((p) => p.name === "logo"));
+  });
+}
+
 function exported(format, args) {
   const r = pf.export(format, ...args);
   assert.equal(r.error, undefined, `error: ${r.error}`);
@@ -312,6 +358,14 @@ for (const { name, args, extruders } of exportCases) {
   });
 }
 
+check("書き出し: 台座は、寸法と SVG によらず同じ形になる", () => {
+  const data = exported("stand", ['{"tab":true}']);
+  const positions = readSTL(data);
+  assert.equal(positions.length, 28 * 9);
+  expectSolid(positions, { min: [-50, -20, 0], max: [50, 20, 13.5], volume: 100 * 40 * 13.5 - 81 * 5 * 10.5 });
+  assert.deepEqual(exported("stand", ['{"widthMm":60}', svgOf(square)]), data);
+});
+
 check("positions は WASM のメモリのビューではない", () => {
   const { positions } = pf.generate("{}").parts[0];
   // ビューだと、次の呼び出しやメモリの拡張で中身が変わったり、Worker から転送できなかったりする
@@ -392,6 +446,8 @@ const errorCases = [
     args: [JSON.stringify({ widthMm: NaN })],
     pattern: /^generate: invalid params: widthMm must be a number/,
   },
+  { name: "タブが真偽でない", args: ['{"tab":1}'], pattern: /^generate: invalid params: tab must be true or false/ },
+  { name: "タブが null", args: ['{"tab":null}'], pattern: /^generate: invalid params: tab must be true or false, got null/ },
   { name: "後ろの余計なデータ", args: ["{} {}"], pattern: /unexpected data/ },
   { name: "負の値", args: ['{"heightMm":-1}'], pattern: /^generate: invalid params: heightMm must be between/ },
   { name: "幅が最小のすぐ下", args: ['{"widthMm":0.09999999999999999}'], pattern: /^generate: invalid params: widthMm must be between/ },
@@ -414,6 +470,7 @@ const exportErrorCases = [
   { name: "知らない形式", args: ["obj", "{}"], pattern: /^generate: unknown format "obj"/ },
   { name: "寸法なし", args: ["stl"], pattern: /^generate: paramsJSON/ },
   { name: "誤った寸法", args: ["3mf", '{"layerMm":0}'], pattern: /^generate: invalid params: layerMm must be between/ },
+  { name: "台座でも誤った寸法", args: ["stand", '{"widthMm":0}'], pattern: /^generate: invalid params: widthMm must be between/ },
   { name: "読めない SVG", args: ["stl", "{}", new Uint8Array([60])], pattern: /^generate: invalid svg: / },
   { name: "svg に文字列", args: ["stl", "{}", "<svg/>"], pattern: /must be a Uint8Array/ },
 ];

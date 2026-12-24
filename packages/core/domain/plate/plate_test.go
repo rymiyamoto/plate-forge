@@ -16,6 +16,7 @@ func TestPartNames(t *testing.T) {
 	}{
 		{name: "PartBase", got: plate.PartBase, want: "base"},
 		{name: "PartLogo", got: plate.PartLogo, want: "logo"},
+		{name: "PartTab", got: plate.PartTab, want: "tab"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

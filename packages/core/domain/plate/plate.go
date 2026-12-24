@@ -11,4 +11,6 @@ type Part struct {
 const (
 	PartBase = "base"
 	PartLogo = "logo"
+	// 台座に差すタブの、土台の上に重ねる分
+	PartTab = "tab"
 )

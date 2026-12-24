@@ -13,6 +13,9 @@ func TestValidate(t *testing.T) {
 	nan, inf := math.NaN(), math.Inf(1)
 	below := func(v float64) float64 { return math.Nextafter(v, math.Inf(-1)) }
 	above := func(v float64) float64 { return math.Nextafter(v, math.Inf(1)) }
+	tabbed := func(base, raise float64) func(*params.Params) {
+		return func(p *params.Params) { p.Tab, p.BaseMM, p.RaiseMM = true, base, raise }
+	}
 	// 定数を少しでも動かしたら落ちるよう、境界はリテラルで書き、すぐ隣の float64 も試す
 	tests := []struct {
 		name     string
@@ -112,6 +115,60 @@ func TestValidate(t *testing.T) {
 			mod:      func(p *params.Params) { p.WidthMM, p.BaseMM = 200, 1 },
 			wantWarn: []string{params.WarnExceedsBed, params.WarnBaseTooThin},
 		},
+		{name: "tab", mod: func(p *params.Params) { p.Tab = true }},
+		{
+			name:     "tab too loose by 0.1 mm",
+			mod:      tabbed(2.6, 1.3),
+			wantWarn: []string{params.WarnTabTooLoose},
+		},
+		{
+			name:     "tab too loose by 1 µm",
+			mod:      tabbed(2.6, 1.399),
+			wantWarn: []string{params.WarnTabTooLoose},
+		},
+		{name: "loosest tab", mod: tabbed(2.6, 1.4)},
+		{name: "tab in middle", mod: tabbed(2.6, 1.8)},
+		// float64 では 4.800000000000001 になる
+		{name: "tightest tab", mod: tabbed(2.6, 2.2)},
+		{
+			name:     "tab too thick by 1 µm",
+			mod:      tabbed(2.6, 2.201),
+			wantWarn: []string{params.WarnTabTooThick},
+		},
+		{
+			name:     "tab too thick by 0.1 mm",
+			mod:      tabbed(2.6, 2.3),
+			wantWarn: []string{params.WarnTabTooThick},
+		},
+		{
+			name:     "tab without raise",
+			mod:      tabbed(2.6, 0),
+			wantWarn: []string{params.WarnTabTooLoose},
+		},
+		{name: "height with tab fits bed exactly", mod: func(p *params.Params) { p.Tab, p.HeightMM = true, 170 }},
+		{
+			name:     "height with tab exceeds bed",
+			mod:      func(p *params.Params) { p.Tab, p.HeightMM = true, above(170) },
+			wantWarn: []string{params.WarnExceedsBed},
+		},
+		{
+			name:     "height with tab exceeds bed by 0.1 mm",
+			mod:      func(p *params.Params) { p.Tab, p.HeightMM = true, 170.1 },
+			wantWarn: []string{params.WarnExceedsBed},
+		},
+		{name: "width with tab fits bed exactly", mod: func(p *params.Params) { p.Tab, p.WidthMM = true, 180 }},
+		{
+			name:     "width with tab exceeds bed",
+			mod:      func(p *params.Params) { p.Tab, p.WidthMM = true, above(180) },
+			wantWarn: []string{params.WarnExceedsBed},
+		},
+		{
+			name: "tab warning comes last",
+			mod: func(p *params.Params) {
+				p.Tab, p.HeightMM, p.BaseMM = true, 180, 2
+			},
+			wantWarn: []string{params.WarnExceedsBed, params.WarnBaseTooThin, params.WarnTabTooLoose},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -192,6 +249,8 @@ func TestContractValues(t *testing.T) {
 		{name: "base too thick", got: params.WarnBaseTooThick, want: "base_too_thick"},
 		{name: "base off layers", got: params.WarnBaseOffLayers, want: "base_off_layers"},
 		{name: "base below first layer", got: params.WarnBaseBelowFirstLayer, want: "base_below_first_layer"},
+		{name: "tab too thick", got: params.WarnTabTooThick, want: "tab_too_thick"},
+		{name: "tab too loose", got: params.WarnTabTooLoose, want: "tab_too_loose"},
 		{name: "raise below layer", got: params.WarnRaiseBelowLayer, want: "raise_below_layer"},
 	}
 	for _, tt := range tests {
@@ -199,6 +258,33 @@ func TestContractValues(t *testing.T) {
 			t.Parallel()
 			if tt.got != tt.want {
 				t.Errorf("got %q, want %q", tt.got, tt.want)
+			}
+		})
+	}
+}
+
+// タブと台座は別々に刷って差すので、片方だけ変わらないように固定する
+func TestStandSizes(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		got, want float64
+	}{
+		{name: "tab width", got: params.TabWidthMM, want: 80},
+		{name: "tab length", got: params.TabLengthMM, want: 10},
+		{name: "slot length", got: params.SlotLengthMM, want: 81},
+		{name: "slot width", got: params.SlotWidthMM, want: 5},
+		{name: "slot depth", got: params.SlotDepthMM, want: 10.5},
+		{name: "stand width", got: params.StandWidthMM, want: 100},
+		{name: "stand depth", got: params.StandDepthMM, want: 40},
+		{name: "stand floor", got: params.StandFloorMM, want: 3},
+		{name: "stand height", got: params.StandHeightMM, want: 13.5},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if tt.got != tt.want {
+				t.Errorf("got %g, want %g", tt.got, tt.want)
 			}
 		})
 	}

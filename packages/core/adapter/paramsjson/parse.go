@@ -27,6 +27,11 @@ func Parse(data []byte) (params.Params, error) {
 	}
 	r := reader{data: data}
 	setField := func(key string) error {
+		if key == "tab" {
+			v, err := r.boolean(key)
+			p.Tab = v
+			return err
+		}
 		dst, ok := fields[key]
 		if !ok {
 			return fmt.Errorf("unknown key %.32q", key)

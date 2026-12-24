@@ -30,6 +30,8 @@ type Params struct {
 	// スライサーの設定に合わせる値。形には使わず、色を替える層を決める
 	LayerMM      float64
 	FirstLayerMM float64
+	// 台座に差すタブをプレートの下辺に付ける
+	Tab bool
 }
 
 // A1 mini でうまく刷れた値
@@ -88,7 +90,11 @@ func (p Params) checkRange() error {
 // JS に null でなく空の配列で渡すため、警告がなくても空のスライスにする
 func (p Params) warnings() []string {
 	warnings := []string{}
-	if p.WidthMM > BedSizeMM || p.HeightMM > BedSizeMM {
+	maxHeight := BedSizeMM
+	if p.Tab {
+		maxHeight -= TabLengthMM
+	}
+	if p.WidthMM > BedSizeMM || p.HeightMM > maxHeight {
 		warnings = append(warnings, WarnExceedsBed)
 	}
 	if p.BaseMM < MinBaseMM {
@@ -97,5 +103,5 @@ func (p Params) warnings() []string {
 	if p.BaseMM > MaxBaseMM {
 		warnings = append(warnings, WarnBaseTooThick)
 	}
-	return warnings
+	return append(warnings, p.tabWarnings()...)
 }
