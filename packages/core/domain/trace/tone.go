@@ -16,7 +16,7 @@ const (
 type Color uint16
 
 func NewColor(r, g, b uint8) Color {
-	return Color(r/colorUnit)<<(colorBits+colorBits) | Color(g/colorUnit)<<colorBits | Color(b/colorUnit)
+	return Color(r/colorUnit)<<(colorBits+colorBits) + Color(g/colorUnit)<<colorBits + Color(b/colorUnit)
 }
 
 type channels struct{ r, g, b int }
@@ -51,7 +51,7 @@ type census struct {
 func (img Image) census(deepest int) census {
 	// 縁のぼかしは、8 倍に引き伸ばした絵でも、隣の画素といちばん濃い所の 1/8 ほど違う
 	const smooth = 8
-	w := window{reach: 1, light: (deepest+smooth-1)/smooth - 1, color: colorMost}
+	w := window{reach: 1, light: (deepest - 1) / smooth, color: colorMost}
 	out := census{flat: make([]int, colorCount), all: make([]int, colorCount)}
 	for y := range img.Height {
 		for x := range img.Width {
