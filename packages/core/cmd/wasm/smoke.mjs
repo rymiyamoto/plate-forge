@@ -450,6 +450,29 @@ for (const { name, logo, warnings } of heavyCases) {
   });
 }
 
+// 1 本の長い輪郭。大きい配列の中を指す値が多いと、TinyGo の GC は 1 回に何秒もかかる。GC が輪郭の途中に当たるよう続けて作る
+const spiral = pngOf(1000, 1000, (x, y) => {
+  const [dx, dy] = [x - 500, y - 500];
+  const r = Math.hypot(dx, dy);
+  const gap = 24;
+  const turn = r / gap - Math.atan2(dy, dx) / (2 * Math.PI);
+  const off = Math.abs(turn - Math.round(turn)) * gap;
+  return r > 480 ? 255 : 255 * Math.min(Math.max(off - 5.5, 0), 1);
+});
+{
+  const { pf } = await load();
+  for (let i = 1; i <= 4; i++) {
+    check(`渦巻きの画像を続けて ${i} 回目`, () => {
+      const start = performance.now();
+      const r = pf.generate("{}", spiral);
+      const seconds = (performance.now() - start) / 1000;
+      assert.equal(r.error, undefined);
+      // 手元では 0.3 秒ほど
+      assert.ok(seconds < 4, `${seconds.toFixed(1)} 秒かかった`);
+    });
+  }
+}
+
 const errorCases = [
   { name: "引数なし", args: [], pattern: /paramsJSON/ },
   { name: "文字列でない", args: [{}], pattern: /paramsJSON/ },
