@@ -295,16 +295,16 @@ func TestWritePlate(t *testing.T) {
 	}
 }
 
-// どの辺も、頂点の番号で見て、逆向きの辺と 1 本ずつ組になる
+// どの辺も、頂点の番号で見て、逆向きの辺と 1 本ずつ組になり、どの三角形にも面積がある
 func checkClosed(t *testing.T, o object) {
 	t.Helper()
 	edges := map[[2]int]int{}
 	for _, tri := range o.Triangles {
 		for _, e := range [][2]int{{tri.V1, tri.V2}, {tri.V2, tri.V3}, {tri.V3, tri.V1}} {
 			edges[e]++
-			if e[0] == e[1] {
-				t.Errorf("object %d has a triangle %+v without area", o.ID, tri)
-			}
+		}
+		if cross(o.Vertices[tri.V1], o.Vertices[tri.V2], o.Vertices[tri.V3]) == [3]float64{} {
+			t.Errorf("object %d has a triangle %+v without area", o.ID, tri)
 		}
 	}
 	for e, count := range edges {
@@ -312,6 +312,13 @@ func checkClosed(t *testing.T, o object) {
 			t.Errorf("object %d edge %v appears %d times, reverse %d times", o.ID, e, count, back)
 		}
 	}
+}
+
+// 三角形の 2 辺の外積。同じ点が重なっても、3 点が一直線に並んでも 0 になる
+func cross(a, b, c vertex) [3]float64 {
+	ux, uy, uz := float64(b.X)-float64(a.X), float64(b.Y)-float64(a.Y), float64(b.Z)-float64(a.Z)
+	vx, vy, vz := float64(c.X)-float64(a.X), float64(c.Y)-float64(a.Y), float64(c.Z)-float64(a.Z)
+	return [3]float64{uy*vz - uz*vy, uz*vx - ux*vz, ux*vy - uy*vx}
 }
 
 // 読み手によって見る場所が違うので、ローカルヘッダーと中央の一覧の両方を仕様（APPNOTE.TXT）と比べる

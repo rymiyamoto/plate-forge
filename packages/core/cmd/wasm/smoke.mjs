@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { crc32 } from "node:zlib";
 
 import { pngOf } from "./png.mjs";
 
@@ -247,19 +248,52 @@ function readSTL(data) {
   );
 }
 
-// 中身は無圧縮で、ASCII だけ。zip としての形は手元の go test が標準の archive/zip で確かめる
+// 無圧縮の zip を終端と中央の一覧からたどり、一覧とローカルヘッダーが中身に合うかを確かめる
+function readZip(data) {
+  const zip = Buffer.from(data.buffer);
+  const end = zip.length - 22;
+  assert.equal(zip.toString("latin1", end, end + 4), "PK\x05\x06");
+  const count = zip.readUInt16LE(end + 10);
+  const start = zip.readUInt32LE(end + 16);
+  assert.equal(start + zip.readUInt32LE(end + 12), end, "中央の一覧の長さと場所");
+  const files = new Map();
+  let entry = start;
+  let local = 0;
+  for (let i = 0; i < count; i++) {
+    assert.equal(zip.toString("latin1", entry, entry + 4), "PK\x01\x02");
+    assert.equal(zip.readUInt32LE(entry + 42), local, "ローカルヘッダーの場所");
+    assert.equal(zip.toString("latin1", local, local + 4), "PK\x03\x04");
+    const nameLength = zip.readUInt16LE(entry + 28);
+    // 版から名前の長さまでは、どちらのヘッダーにも同じ並びで入る
+    assert.deepEqual(zip.subarray(local + 4, local + 30), zip.subarray(entry + 6, entry + 32));
+    const name = zip.toString("latin1", entry + 46, entry + 46 + nameLength);
+    assert.equal(zip.toString("latin1", local + 30, local + 30 + nameLength), name);
+    const size = zip.readUInt32LE(entry + 24);
+    assert.equal(zip.readUInt32LE(entry + 20), size, `${name} の圧縮後の長さ`);
+    const body = zip.subarray(local + 30 + nameLength, local + 30 + nameLength + size);
+    assert.equal(crc32(body), zip.readUInt32LE(entry + 16), `${name} の CRC`);
+    files.set(name, body.toString("latin1"));
+    entry += 46 + nameLength;
+    local += 30 + nameLength + size;
+  }
+  assert.equal(entry, end);
+  assert.equal(local, start);
+  return files;
+}
+
 function read3MF(data) {
-  const text = new TextDecoder("latin1").decode(data);
-  const positions = [...text.matchAll(/<mesh>.*?<\/mesh>/gs)].flatMap(([mesh]) => {
+  const files = readZip(data);
+  assert.deepEqual(
+    [...files.keys()],
+    ["[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model", "Metadata/model_settings.config"],
+  );
+  const positions = [...files.get("3D/3dmodel.model").matchAll(/<mesh>.*?<\/mesh>/gs)].flatMap(([mesh]) => {
     const vertices = [...mesh.matchAll(/<vertex x="(.*?)" y="(.*?)" z="(.*?)"\/>/g)].map((m) => m.slice(1).map(Number));
     const triangles = [...mesh.matchAll(/<triangle v1="(.*?)" v2="(.*?)" v3="(.*?)"\/>/g)];
     return triangles.flatMap((m) => m.slice(1).flatMap((n) => vertices[n]));
   });
-  assert.deepEqual(
-    [...text.matchAll(/PK\x03\x04.{26}(.*?)(?=<\?xml)/gs)].map((m) => m[1]),
-    ["[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model", "Metadata/model_settings.config"],
-  );
-  const extruders = [...text.matchAll(/<part id="(\d+)".*?key="extruder" value="(\d+)"/gs)].map((m) => m.slice(1).map(Number));
+  const settings = files.get("Metadata/model_settings.config");
+  const extruders = [...settings.matchAll(/<part id="(\d+)".*?key="extruder" value="(\d+)"/gs)].map((m) => m.slice(1).map(Number));
   return { positions: Float32Array.from(positions), extruders };
 }
 
