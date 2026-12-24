@@ -32,6 +32,10 @@ type Params struct {
 	FirstLayerMM float64
 	// 台座に差すタブをプレートの下辺に付ける
 	Tab bool
+	// プレートに載せる文字。改行で行を分ける
+	Text string
+	// 文字の em（全角 1 文字ぶんの正方形の一辺）
+	TextMM float64
 }
 
 // 大きさは、アイコンを載せる前提の正方形。厚さと層の高さは、A1 mini で 170×100 mm のプレートがうまく刷れた値
@@ -46,7 +50,7 @@ const (
 func Default() Params {
 	return Params{
 		WidthMM: defaultWidthMM, HeightMM: defaultHeightMM, BaseMM: defaultBaseMM, RaiseMM: defaultRaiseMM,
-		LayerMM: defaultLayerMM, FirstLayerMM: defaultLayerMM,
+		LayerMM: defaultLayerMM, FirstLayerMM: defaultLayerMM, TextMM: defaultTextMM,
 	}
 }
 
