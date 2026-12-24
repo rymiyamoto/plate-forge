@@ -183,6 +183,7 @@ func TestInflateMalformed(t *testing.T) {
 		{"other method", with(0, 0x77), false},
 		{"broken header check", with(1, good[1]^1), false},
 		{"preset dictionary", []byte{0x78, 0xbb, 3, 0, 0, 0, 0, 1}, false},
+		{"window over the limit", []byte{0x88, 0x1c, 3, 0, 0, 0, 0, 1}, false},
 		{"broken checksum", with(len(good)-1, good[len(good)-1]^1), false},
 		{"broken upper checksum", with(len(good)-4, good[len(good)-4]^1), false},
 		{"trailing bytes", append(bytes.Clone(good), 1, 2, 3), true},

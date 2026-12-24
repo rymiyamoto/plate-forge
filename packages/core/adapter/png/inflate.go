@@ -55,10 +55,11 @@ func newInflater(data []byte) (*inflater, error) {
 		head     = 2
 		deflate  = 8
 		methods  = 1<<4 - 1
+		window   = 7 << 4 // 遡る距離の上限の指定。これより大きいものは仕様にない
 		preset   = 1 << 5
 		multiple = 31
 	)
-	if len(data) < head || data[0]&methods != deflate || data[1]&preset != 0 ||
+	if len(data) < head || data[0]&methods != deflate || data[0]&^methods > window || data[1]&preset != 0 ||
 		binary.BigEndian.Uint16(data)%multiple != 0 {
 		return nil, errDeflate
 	}
