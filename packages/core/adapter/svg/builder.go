@@ -5,20 +5,15 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/internal/curve"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
 const fullTurn = 2 * math.Pi
 
-// 直線か 3 次ベジェ
-type segment struct {
-	c1, c2, end outline.Point
-	curve       bool
-}
-
 type subpath struct {
 	start outline.Point
-	segs  []segment
+	segs  []curve.Segment
 }
 
 type budget int
@@ -49,34 +44,30 @@ func (b *builder) moveTo(p outline.Point) {
 }
 
 func (b *builder) lineTo(p outline.Point) {
-	b.add(segment{end: p}, p)
+	b.add(curve.Segment{End: p}, p)
 }
 
 func (b *builder) cubicTo(c1, c2, p outline.Point) {
-	b.add(segment{c1: b.place(c1), c2: b.place(c2), curve: true}, p)
+	b.add(curve.Segment{C1: b.place(c1), C2: b.place(c2), Curve: true}, p)
 }
 
 func (b *builder) quadTo(q, p outline.Point) {
-	const third = 2.0 / 3
-	b.cubicTo(lerp(b.cur, q, third), lerp(p, q, third), p)
+	s := curve.Quad(b.cur, q, p)
+	b.cubicTo(s.C1, s.C2, p)
 }
 
 func (b *builder) closePath() {
 	b.cur, b.open = b.start, false
 }
 
-func lerp(p, q outline.Point, t float64) outline.Point {
-	return outline.Point{X: p.X + (q.X-p.X)*t, Y: p.Y + (q.Y-p.Y)*t}
-}
-
-func (b *builder) add(s segment, end outline.Point) {
+func (b *builder) add(s curve.Segment, end outline.Point) {
 	if !b.open {
 		b.takePoint()
 		b.subpaths = append(b.subpaths, subpath{start: b.place(b.cur)})
 		b.open = true
 	}
 	b.takePoint()
-	s.end = b.place(end)
+	s.End = b.place(end)
 	b.cur = end
 	if b.err != nil {
 		return

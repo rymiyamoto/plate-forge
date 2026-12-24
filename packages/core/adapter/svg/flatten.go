@@ -3,12 +3,9 @@ package svg
 import (
 	"math"
 
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/internal/curve"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
-
-// 折れ線と曲線のずれの上限を、刷る範囲の長辺に対する比で表したもの。A1 mini で刷ったプレートの幅 170 mm に
-// 広げて 0.01 mm（ノズル 0.4 mm・層 0.2 mm より十分小さい）
-const flatness = 0.01 / 170
 
 type bounds struct {
 	outline.Rect
@@ -34,16 +31,13 @@ func (b *bounds) addRect(r outline.Rect) {
 func (b *bounds) addSubpath(s subpath) {
 	b.add(s.start)
 	for _, seg := range s.segs {
-		b.add(seg.end)
-		if seg.curve {
-			b.add(seg.c1)
-			b.add(seg.c2)
+		b.add(seg.End)
+		if seg.Curve {
+			b.add(seg.C1)
+			b.add(seg.C2)
 		}
 	}
 }
-
-// 極端に小さい図形でも 0 にしない（0 では曲線をいくら分けても届かない）
-func tolerance(size float64) float64 { return max(size*flatness, math.SmallestNonzeroFloat64) }
 
 func longSide(r outline.Rect) float64 { return max(r.MaxX-r.MinX, r.MaxY-r.MinY) }
 
@@ -66,10 +60,10 @@ func flat(r outline.Rect) bool { return r.MaxX <= r.MinX || r.MaxY <= r.MinY }
 func (s subpath) points() outline.Ring {
 	points := outline.Ring{s.start}
 	for _, seg := range s.segs {
-		if seg.curve {
-			points = append(points, seg.c1, seg.c2)
+		if seg.Curve {
+			points = append(points, seg.C1, seg.C2)
 		}
-		points = append(points, seg.end)
+		points = append(points, seg.End)
 	}
 	return points
 }
@@ -80,12 +74,12 @@ func (s subpath) box() (outline.Rect, bool) {
 	box.addSubpath(s)
 	double, from := 0.0, s.start
 	for _, seg := range s.segs {
-		if seg.curve {
+		if seg.Curve {
 			return outline.Rect{}, false
 		}
 		// 桁落ちしないよう、始点からの差で測る
-		double += (from.X-s.start.X)*(seg.end.Y-s.start.Y) - (seg.end.X-s.start.X)*(from.Y-s.start.Y)
-		from = seg.end
+		double += (from.X-s.start.X)*(seg.End.Y-s.start.Y) - (seg.End.X-s.start.X)*(from.Y-s.start.Y)
+		from = seg.End
 	}
 	const (
 		sides    = 2
@@ -116,7 +110,7 @@ func newPrecision(whole, shown outline.Rect) precision {
 	size := longSide(shown)
 	far := max(math.Abs(whole.MinX), math.Abs(whole.MaxX), math.Abs(whole.MinY), math.Abs(whole.MaxY))
 	return precision{
-		tolerance: tolerance(size), shown: shown, outside: tolerance(longSide(whole)),
+		tolerance: curve.Tolerance(size), shown: shown, outside: curve.Tolerance(longSide(whole)),
 		thin: max(size*thinRatio, far*rounding),
 	}
 }
@@ -138,12 +132,12 @@ func (p precision) straight(ring outline.Ring) bool {
 	return true
 }
 
-func (p precision) at(from outline.Point, s segment) float64 {
-	if !s.curve {
+func (p precision) at(from outline.Point, s curve.Segment) float64 {
+	if !s.Curve {
 		return p.tolerance
 	}
 	var hull bounds
-	hull.addSubpath(subpath{start: from, segs: []segment{s}})
+	hull.addSubpath(subpath{start: from, segs: []curve.Segment{s}})
 	if apart(hull.Rect, p.shown) {
 		return p.outside
 	}
@@ -155,15 +149,12 @@ func (s subpath) ring(limits precision, points *budget) (outline.Ring, error) {
 	ring := outline.Ring{s.start}
 	from := s.start
 	for _, seg := range s.segs {
-		n := seg.divisions(from, limits.at(from, seg))
+		n := seg.Divisions(from, limits.at(from, seg))
 		if err := points.take(n); err != nil {
 			return nil, err
 		}
-		for i := 1; i < n; i++ {
-			ring = appendDistinct(ring, seg.at(from, float64(i)/float64(n)))
-		}
-		ring = appendDistinct(ring, seg.end)
-		from = seg.end
+		ring = seg.AppendTo(ring, n)
+		from = seg.End
 	}
 	for len(ring) > 1 && ring[len(ring)-1] == ring[0] {
 		ring = ring[:len(ring)-1]
@@ -172,44 +163,4 @@ func (s subpath) ring(limits precision, points *budget) (outline.Ring, error) {
 		return nil, nil
 	}
 	return ring, nil
-}
-
-func appendDistinct(ring outline.Ring, p outline.Point) outline.Ring {
-	if p == ring[len(ring)-1] {
-		return ring
-	}
-	return append(ring, p)
-}
-
-// n 等分した折れ線のずれは、2 階微分の大きさの最大を m として m/(8n²) 以下。3 次ベジェの m は
-// 制御点の 2 階差分の大きいほうの 6 倍を超えない
-func (s segment) divisions(from outline.Point, tolerance float64) int {
-	// 曲線は制御点の凸包から出ない。直線を曲線で書いた書き出しもあり、下の式では点が増える
-	flat := func(c outline.Point) bool { return distance(c, from, s.end) <= tolerance }
-	if !s.curve || (flat(s.c1) && flat(s.c2)) {
-		return 1
-	}
-	second := func(p, q, r outline.Point) float64 { return math.Hypot(p.X-2*q.X+r.X, p.Y-2*q.Y+r.Y) }
-	const ratio = 6.0 / 8
-	bend := ratio * max(second(from, s.c1, s.c2), second(s.c1, s.c2, s.end))
-	// 図形が viewBox に収まっていれば 200 に届かない。大きくはみ出す曲線では増えるので、粗くせずに
-	// points の上限でエラーにする
-	n := math.Ceil(math.Sqrt(bend / tolerance))
-	return int(max(1, min(n, maxPoints+1)))
-}
-
-// 線分 ab までの距離
-func distance(p, a, b outline.Point) float64 {
-	dx, dy := b.X-a.X, b.Y-a.Y
-	t := 0.0
-	if d2 := dx*dx + dy*dy; d2 > 0 {
-		t = min(max(((p.X-a.X)*dx+(p.Y-a.Y)*dy)/d2, 0), 1)
-	}
-	q := lerp(a, b, t)
-	return math.Hypot(p.X-q.X, p.Y-q.Y)
-}
-
-func (s segment) at(from outline.Point, t float64) outline.Point {
-	p, q, r := lerp(from, s.c1, t), lerp(s.c1, s.c2, t), lerp(s.c2, s.end, t)
-	return lerp(lerp(p, q, t), lerp(q, r, t), t)
 }

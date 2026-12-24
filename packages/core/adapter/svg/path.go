@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/internal/curve"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
@@ -191,7 +192,7 @@ func (p *pathReader) reflected(kind byte) outline.Point {
 		return p.b.cur
 	}
 	const beyond = 2
-	return lerp(p.control, p.b.cur, beyond)
+	return curve.Lerp(p.control, p.b.cur, beyond)
 }
 
 type ellipse struct {
@@ -210,7 +211,7 @@ func (b *builder) ellipticalArc(e ellipse, end outline.Point) {
 		return
 	}
 	const half = 0.5
-	mid := lerp(b.cur, end, half)
+	mid := curve.Lerp(b.cur, end, half)
 	// 中点から見た始点。終点は原点をはさんで反対側
 	from := rotation(-e.tilt).apply(outline.Point{X: b.cur.X - mid.X, Y: b.cur.Y - mid.Y})
 	from.X /= e.rx

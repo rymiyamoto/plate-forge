@@ -327,11 +327,11 @@ func (d *document) userBounds(local string) (outline.Rect, error) {
 		from := sub.start
 		box.add(from)
 		for _, seg := range sub.segs {
-			for i := 1; seg.curve && i < steps; i++ {
-				box.add(seg.at(from, float64(i)/steps))
+			for i := 1; seg.Curve && i < steps; i++ {
+				box.add(seg.At(from, float64(i)/steps))
 			}
-			box.add(seg.end)
-			from = seg.end
+			box.add(seg.End)
+			from = seg.End
 		}
 	}
 	return box.Rect, nil
