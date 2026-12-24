@@ -4,6 +4,8 @@ export interface PlateParams {
   heightMm: number;
   baseMm: number;
   raiseMm: number;
+  layerMm: number;
+  firstLayerMm: number;
 }
 
 // packages/core/domain/params/params.go の Default と合わせる
@@ -12,7 +14,12 @@ export const defaultParams: PlateParams = {
   heightMm: 100,
   baseMm: 2.6,
   raiseMm: 1.6,
+  layerMm: 0.2,
+  firstLayerMm: 0.2,
 };
+
+// packages/core/adapter/wasmapi の Export が読む形式。ファイルの拡張子にもする
+export type ExportFormat = "stl" | "3mf";
 
 export interface PlatePart {
   name: string;
@@ -22,7 +29,17 @@ export interface PlatePart {
   positions: Float32Array;
 }
 
+// 単色機で、ロゴの色に替える層
+export interface ColorChange {
+  // 層の上面の高さ（mm）
+  heightMm: number;
+  // Bambu Studio の「Layer change G-code」に足す行
+  gcode: string;
+}
+
 export interface GenerateResult {
   parts: PlatePart[];
   warnings: string[];
+  // ロゴの部品がなければ無い
+  colorChange?: ColorChange;
 }

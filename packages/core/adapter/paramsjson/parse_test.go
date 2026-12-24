@@ -18,6 +18,11 @@ import (
 func TestParse(t *testing.T) {
 	t.Parallel()
 	def := params.Default()
+	with := func(mod func(*params.Params)) params.Params {
+		p := def
+		mod(&p)
+		return p
+	}
 	tests := []struct {
 		name    string
 		in      string
@@ -29,97 +34,97 @@ func TestParse(t *testing.T) {
 		{
 			name: "leading digit 9",
 			in:   `{"widthMm":9}`,
-			want: params.Params{WidthMM: 9, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM},
+			want: with(func(p *params.Params) { p.WidthMM = 9 }),
 		},
 		{
 			name: "space after comma",
 			in:   `{"widthMm":1, "heightMm":2}`,
-			want: params.Params{WidthMM: 1, HeightMM: 2, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM},
+			want: with(func(p *params.Params) { p.WidthMM, p.HeightMM = 1, 2 }),
 		},
 		{
 			name: "largest float64",
 			in:   `{"widthMm":1.7976931348623157e308}`,
-			want: params.Params{WidthMM: math.MaxFloat64, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM},
+			want: with(func(p *params.Params) { p.WidthMM = math.MaxFloat64 }),
 		},
 		{
 			name: "small normal number",
 			in:   `{"raiseMm":1e-300}`,
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 1e-300},
+			want: with(func(p *params.Params) { p.RaiseMM = 1e-300 }),
 		},
 		{
 			name: "half of size limit",
 			in:   `{"baseMm":2}` + strings.Repeat(" ", 2048-len(`{"baseMm":2}`)),
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM},
+			want: with(func(p *params.Params) { p.BaseMM = 2 }),
 		},
 		{
 			name: "one byte under size limit",
 			in:   `{"baseMm":2}` + strings.Repeat(" ", 4095-len(`{"baseMm":2}`)),
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM},
+			want: with(func(p *params.Params) { p.BaseMM = 2 }),
 		},
 		{
 			name: "one key",
 			in:   `{"widthMm":120}`,
-			want: params.Params{WidthMM: 120, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: def.RaiseMM},
+			want: with(func(p *params.Params) { p.WidthMM = 120 }),
 		},
 		{
 			name: "all keys",
-			in:   `{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0}`,
-			want: params.Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0},
+			in:   `{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0,"layerMm":4,"firstLayerMm":5}`,
+			want: params.Params{WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0, LayerMM: 4, FirstLayerMM: 5},
 		},
 		{
 			name: "exponent and trailing newline",
 			in:   "{\"baseMm\": 2.5e0}\n",
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM},
+			want: with(func(p *params.Params) { p.BaseMM = 2.5 }),
 		},
 		{
 			name: "plus sign in exponent",
 			in:   `{"baseMm":0.25e+1}`,
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2.5, RaiseMM: def.RaiseMM},
+			want: with(func(p *params.Params) { p.BaseMM = 2.5 }),
 		},
 		{
 			name: "negative fraction",
 			in:   `{"baseMm":-0.5}`,
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: -0.5, RaiseMM: def.RaiseMM},
+			want: with(func(p *params.Params) { p.BaseMM = -0.5 }),
 		},
 		{
 			name: "whitespace everywhere",
 			in:   "\t{\r\n\"raiseMm\"\t:\n0 ,\"baseMm\":-0.5E-1}\r\n",
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: -0.05, RaiseMM: 0},
+			want: with(func(p *params.Params) { p.BaseMM, p.RaiseMM = -0.05, 0 }),
 		},
 		{
 			name: "tab after number",
 			in:   "{\"baseMm\":2\t}",
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM},
+			want: with(func(p *params.Params) { p.BaseMM = 2 }),
 		},
 		{
 			name: "newline after number",
 			in:   "{\"baseMm\":2\n}",
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM},
+			want: with(func(p *params.Params) { p.BaseMM = 2 }),
 		},
 		{
 			name: "CR before comma",
 			in:   "{\"baseMm\":2\r,\"raiseMm\":0 }",
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: 0},
+			want: with(func(p *params.Params) { p.BaseMM, p.RaiseMM = 2, 0 }),
 		},
 		{
 			name: "zero mantissa with huge negative exponent",
 			in:   `{"raiseMm":0e-400}`,
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 0},
+			want: with(func(p *params.Params) { p.RaiseMM = 0 }),
 		},
 		{
 			name: "negative zero with huge negative exponent",
 			in:   `{"raiseMm":-0.000e-999}`,
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 0},
+			want: with(func(p *params.Params) { p.RaiseMM = 0 }),
 		},
 		{
 			name: "smallest subnormal",
 			in:   `{"raiseMm":5e-324}`,
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: def.BaseMM, RaiseMM: 5e-324},
+			want: with(func(p *params.Params) { p.RaiseMM = 5e-324 }),
 		},
 		{
 			name: "exactly at size limit",
 			in:   `{"baseMm":2}` + strings.Repeat(" ", 4096-len(`{"baseMm":2}`)),
-			want: params.Params{WidthMM: def.WidthMM, HeightMM: def.HeightMM, BaseMM: 2, RaiseMM: def.RaiseMM},
+			want: with(func(p *params.Params) { p.BaseMM = 2 }),
 		},
 		{name: "empty input", in: ``, wantErr: true},
 		{name: "null", in: `null`, wantErr: true},
@@ -280,7 +285,7 @@ func TestParseErrorMessages(t *testing.T) {
 func FuzzParse(f *testing.F) {
 	for _, s := range []string{
 		`{}`,
-		`{"widthMm":120,"heightMm":80,"baseMm":2.6,"raiseMm":0}`,
+		`{"widthMm":120,"heightMm":80,"baseMm":2.6,"raiseMm":0,"layerMm":0.2,"firstLayerMm":0.28}`,
 		`{"widthMm":1e39}`,
 		`{"widthMm":-0}`,
 		`{"raiseMm":1e-300}`,
@@ -332,6 +337,7 @@ func checkRoundTrip(t *testing.T, p params.Params) {
 	t.Helper()
 	b, err := json.Marshal(map[string]float64{
 		"widthMm": p.WidthMM, "heightMm": p.HeightMM, "baseMm": p.BaseMM, "raiseMm": p.RaiseMM,
+		"layerMm": p.LayerMM, "firstLayerMm": p.FirstLayerMM,
 	})
 	if err != nil {
 		t.Fatalf("marshal %+v: %v", p, err)
@@ -361,14 +367,18 @@ func checkValidate(t *testing.T, p params.Params) {
 // 境界は Validate の定数を使わず、リテラルで書き直す
 func acceptable(p params.Params) bool {
 	inRange := func(v float64) bool { return v >= 0.1 && v <= 1000 }
-	return inRange(p.WidthMM) && inRange(p.HeightMM) && inRange(p.BaseMM) && (p.RaiseMM == 0 || inRange(p.RaiseMM))
+	layer := func(v float64) bool { return v >= 0.05 && v <= 1 }
+	return inRange(p.WidthMM) && inRange(p.HeightMM) && inRange(p.BaseMM) && (p.RaiseMM == 0 || inRange(p.RaiseMM)) &&
+		layer(p.LayerMM) && layer(p.FirstLayerMM)
 }
 
 func sameBits(a, b params.Params) bool {
 	return math.Float64bits(a.WidthMM) == math.Float64bits(b.WidthMM) &&
 		math.Float64bits(a.HeightMM) == math.Float64bits(b.HeightMM) &&
 		math.Float64bits(a.BaseMM) == math.Float64bits(b.BaseMM) &&
-		math.Float64bits(a.RaiseMM) == math.Float64bits(b.RaiseMM)
+		math.Float64bits(a.RaiseMM) == math.Float64bits(b.RaiseMM) &&
+		math.Float64bits(a.LayerMM) == math.Float64bits(b.LayerMM) &&
+		math.Float64bits(a.FirstLayerMM) == math.Float64bits(b.FirstLayerMM)
 }
 
 func parseWithEncodingJSON(data []byte) (params.Params, error) {
@@ -381,6 +391,9 @@ func parseWithEncodingJSON(data []byte) (params.Params, error) {
 		"heightMm": &p.HeightMM,
 		"baseMm":   &p.BaseMM,
 		"raiseMm":  &p.RaiseMM,
+
+		"layerMm":      &p.LayerMM,
+		"firstLayerMm": &p.FirstLayerMM,
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	tok, err := dec.Token()

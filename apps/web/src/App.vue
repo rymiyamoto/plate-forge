@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from "vue";
+import ColorChangeGuide from "./components/ColorChangeGuide.vue";
 import { coreErrorMessage } from "./components/coreErrorMessage";
+import ExportPanel from "./components/ExportPanel.vue";
 import LogoPicker from "./components/LogoPicker.vue";
 import PlatePreview from "./components/PlatePreview.vue";
 import { logoNotRaised, warningMessages } from "./components/warningMessages";
@@ -20,6 +22,11 @@ const {
   retryable,
   retrying,
   loadedBytes,
+  current,
+  exportable,
+  exporting,
+  exportError,
+  exportFile,
   generate,
   retry,
 } = useCore();
@@ -37,12 +44,16 @@ const warnings = computed(() => {
   return logo.value && params.raiseMm === 0 ? [...texts, logoNotRaised] : texts;
 });
 
+const colorChange = computed(() => (stale.value ? undefined : result.value?.colorChange));
+
 // 範囲の検査はコアに任せる（min や max では入力を止められない）
 const fields: { key: keyof PlateParams; label: string; step: number }[] = [
   { key: "widthMm", label: "横 (mm)", step: 1 },
   { key: "heightMm", label: "縦 (mm)", step: 1 },
   { key: "baseMm", label: "土台の厚さ (mm)", step: 0.1 },
   { key: "raiseMm", label: "盛り上げ (mm)", step: 0.1 },
+  { key: "layerMm", label: "積層ピッチ (mm)", step: 0.02 },
+  { key: "firstLayerMm", label: "初層の高さ (mm)", step: 0.02 },
 ];
 </script>
 
@@ -72,6 +83,20 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
       <ul v-if="warnings.length" class="warnings">
         <li v-for="w in warnings" :key="w">{{ w }}</li>
       </ul>
+      <ExportPanel
+        :ready="exportable"
+        :has-logo="colorChange !== undefined"
+        :exporting="exporting"
+        :error="exportError && coreErrorMessage(exportError)"
+        @export="(format) => exportFile(format, logo?.name)"
+      />
+      <ColorChangeGuide
+        v-if="colorChange"
+        :height-mm="colorChange.heightMm"
+        :thin="result?.warnings.includes('raise_below_layer') ?? false"
+        :gcode="colorChange.gcode"
+        :ready="current"
+      />
       <p class="meta">
         core {{ version ?? "読み込み中…" }}<span
           v-if="version === undefined && loadedBytes !== undefined"
@@ -90,7 +115,7 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
 <style scoped>
 .layout {
   display: grid;
-  grid-template-columns: 260px 1fr;
+  grid-template: minmax(0, 1fr) / 260px 1fr;
   height: 100vh;
 }
 .panel {
@@ -100,6 +125,11 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
   gap: 12px;
   border-right: 1px solid #d0d7de;
   background: #fff;
+  overflow-y: auto;
+}
+/* 高さが足りないときは、縮めずにスクロールさせる */
+.panel > * {
+  flex-shrink: 0;
 }
 .panel h1 {
   font-size: 1.25rem;
@@ -142,8 +172,11 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
 }
 @media (max-width: 640px) {
   .layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    grid-template: auto 1fr / 1fr;
+  }
+  /* 縦に並べたときは、ページ全体でスクロールする */
+  .panel {
+    overflow-y: visible;
   }
 }
 </style>

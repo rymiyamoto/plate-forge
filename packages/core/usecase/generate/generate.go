@@ -16,6 +16,8 @@ type Result struct {
 	Warnings []string
 	// ロゴを受け取ったが、塗りの面積が残らず部品にできなかった
 	LogoEmpty bool
+	// ロゴの部品がなければ nil
+	ColorChange *params.ColorChange
 }
 
 type Logo struct {
@@ -70,5 +72,8 @@ func Plate(p params.Params, logo *Logo) (Result, error) {
 		return Result{}, fmt.Errorf("extrude logo: %w", err)
 	}
 	res.Parts = append(res.Parts, plate.Part{Name: plate.PartLogo, Filament: filamentLogo, Positions: positions})
+	change, layerWarnings := p.ColorChange()
+	res.ColorChange = &change
+	res.Warnings = append(res.Warnings, layerWarnings...)
 	return res, nil
 }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { crc32 } from "node:zlib";
 
 import { pngOf } from "./png.mjs";
 
@@ -94,6 +95,9 @@ function expectParts(r, wantWarnings, wantFirstVertex, logo) {
   if (logo) {
     expectLogo(r.parts[1], logo);
   }
+  // 土台の厚さと層の高さは、どの例でも既定のまま
+  const gcode = "{if layer_z > 2.7 and layer_z < 2.9}M400 U1{endif}";
+  assert.deepEqual(r.colorChange, logo && { heightMm: 2.8, gcode });
 }
 
 function expectError(r, pattern) {
@@ -197,6 +201,13 @@ const okCases = [
     first: [-100, -50, 0],
     logo: squareLogo,
   },
+  {
+    name: "盛り上げが積層ピッチより薄い",
+    args: ['{"raiseMm":0.1}', svgOf(square)],
+    warnings: ["raise_below_layer"],
+    first: [-85, -50, 0],
+    logo: { min: [-40, -40, 2.6], max: [40, 40, 2.7], volume: 80 * 80 * 0.1 },
+  },
   { name: "盛り上げが 0", args: ['{"raiseMm":0}', svgOf(square)], warnings: [], first: [-85, -50, 0] },
   { name: "図形のない SVG", args: ["{}", svgOf("")], warnings: ["svg_no_shapes"], first: [-85, -50, 0] },
   {
@@ -214,6 +225,91 @@ const okCases = [
 ];
 for (const { name, args, warnings, first, logo } of okCases) {
   check(name, () => expectParts(pf.generate(...args), warnings, first.map(Math.fround), logo));
+}
+
+function exported(format, args) {
+  const r = pf.export(format, ...args);
+  assert.equal(r.error, undefined, `error: ${r.error}`);
+  assert.ok(r.data instanceof Uint8Array);
+  // positions と同じ理由で、ビューであってはいけない
+  assert.ok(r.data.buffer !== memory.buffer, "data.buffer が WASM のメモリと同じ");
+  assert.equal(r.data.byteOffset, 0);
+  assert.equal(r.data.buffer.byteLength, r.data.length);
+  return r.data;
+}
+
+// 三角形の頂点の、部品の順の並び
+function readSTL(data) {
+  const view = new DataView(data.buffer);
+  const facets = view.getUint32(80, true);
+  assert.equal(data.length, 84 + 50 * facets);
+  return Float32Array.from({ length: facets * 9 }, (_, i) =>
+    view.getFloat32(84 + 50 * Math.floor(i / 9) + 12 + 4 * (i % 9), true),
+  );
+}
+
+// 無圧縮の zip を終端と中央の一覧からたどり、一覧とローカルヘッダーが中身に合うかを確かめる
+function readZip(data) {
+  const zip = Buffer.from(data.buffer);
+  const end = zip.length - 22;
+  assert.equal(zip.toString("latin1", end, end + 4), "PK\x05\x06");
+  const count = zip.readUInt16LE(end + 10);
+  const start = zip.readUInt32LE(end + 16);
+  assert.equal(start + zip.readUInt32LE(end + 12), end, "中央の一覧の長さと場所");
+  const files = new Map();
+  let entry = start;
+  let local = 0;
+  for (let i = 0; i < count; i++) {
+    assert.equal(zip.toString("latin1", entry, entry + 4), "PK\x01\x02");
+    assert.equal(zip.readUInt32LE(entry + 42), local, "ローカルヘッダーの場所");
+    assert.equal(zip.toString("latin1", local, local + 4), "PK\x03\x04");
+    const nameLength = zip.readUInt16LE(entry + 28);
+    // 版から名前の長さまでは、どちらのヘッダーにも同じ並びで入る
+    assert.deepEqual(zip.subarray(local + 4, local + 30), zip.subarray(entry + 6, entry + 32));
+    const name = zip.toString("latin1", entry + 46, entry + 46 + nameLength);
+    assert.equal(zip.toString("latin1", local + 30, local + 30 + nameLength), name);
+    const size = zip.readUInt32LE(entry + 24);
+    assert.equal(zip.readUInt32LE(entry + 20), size, `${name} の圧縮後の長さ`);
+    const body = zip.subarray(local + 30 + nameLength, local + 30 + nameLength + size);
+    assert.equal(crc32(body), zip.readUInt32LE(entry + 16), `${name} の CRC`);
+    files.set(name, body.toString("latin1"));
+    entry += 46 + nameLength;
+    local += 30 + nameLength + size;
+  }
+  assert.equal(entry, end);
+  assert.equal(local, start);
+  return files;
+}
+
+function read3MF(data) {
+  const files = readZip(data);
+  assert.deepEqual(
+    [...files.keys()],
+    ["[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model", "Metadata/model_settings.config"],
+  );
+  const positions = [...files.get("3D/3dmodel.model").matchAll(/<mesh>.*?<\/mesh>/gs)].flatMap(([mesh]) => {
+    const vertices = [...mesh.matchAll(/<vertex x="(.*?)" y="(.*?)" z="(.*?)"\/>/g)].map((m) => m.slice(1).map(Number));
+    const triangles = [...mesh.matchAll(/<triangle v1="(.*?)" v2="(.*?)" v3="(.*?)"\/>/g)];
+    return triangles.flatMap((m) => m.slice(1).flatMap((n) => vertices[n]));
+  });
+  const settings = files.get("Metadata/model_settings.config");
+  const extruders = [...settings.matchAll(/<part id="(\d+)".*?key="extruder" value="(\d+)"/gs)].map((m) => m.slice(1).map(Number));
+  return { positions: Float32Array.from(positions), extruders };
+}
+
+const exportCases = [
+  { name: "土台だけ", args: ["{}"], extruders: [[1, 1]] },
+  { name: "丸い穴が 400 個のロゴ", args: okCases.find((c) => c.name === "丸い穴が 400 個").args, extruders: [[1, 1], [2, 2]] },
+];
+for (const { name, args, extruders } of exportCases) {
+  check(`書き出し: ${name}`, () => {
+    const positions = pf.generate(...args).parts.flatMap((p) => Array.from(p.positions));
+    const want = Float32Array.from(positions);
+    assert.ok(Buffer.from(readSTL(exported("stl", args)).buffer).equals(Buffer.from(want.buffer)), "STL の三角形が違う");
+    const got = read3MF(exported("3mf", args));
+    assert.ok(Buffer.from(got.positions.buffer).equals(Buffer.from(want.buffer)), "3MF の三角形が違う");
+    assert.deepEqual(got.extruders, extruders);
+  });
 }
 
 check("positions は WASM のメモリのビューではない", () => {
@@ -311,6 +407,22 @@ const errorCases = [
 ];
 for (const { name, args, pattern } of errorCases) {
   check(name, () => expectError(pf.generate(...args), pattern));
+}
+const exportErrorCases = [
+  { name: "引数なし", args: [], pattern: /^generate: format \(string\) is required/ },
+  { name: "形式が文字列でない", args: [1, "{}"], pattern: /^generate: format \(string\) is required/ },
+  { name: "知らない形式", args: ["obj", "{}"], pattern: /^generate: unknown format "obj"/ },
+  { name: "寸法なし", args: ["stl"], pattern: /^generate: paramsJSON/ },
+  { name: "誤った寸法", args: ["3mf", '{"layerMm":0}'], pattern: /^generate: invalid params: layerMm must be between/ },
+  { name: "読めない SVG", args: ["stl", "{}", new Uint8Array([60])], pattern: /^generate: invalid svg: / },
+  { name: "svg に文字列", args: ["stl", "{}", "<svg/>"], pattern: /must be a Uint8Array/ },
+];
+for (const { name, args, pattern } of exportErrorCases) {
+  check(`書き出しのエラー: ${name}`, () => {
+    const r = pf.export(...args);
+    assert.equal(r.data, undefined);
+    expectError(r, pattern);
+  });
 }
 
 check("エラーを返したあとも使える（panic のあとは見ていない）", () => expectParts(pf.generate("{}"), [], [-85, -50, 0]));

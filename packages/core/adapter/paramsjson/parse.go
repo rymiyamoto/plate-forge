@@ -21,6 +21,9 @@ func Parse(data []byte) (params.Params, error) {
 		"heightMm": &p.HeightMM,
 		"baseMm":   &p.BaseMM,
 		"raiseMm":  &p.RaiseMM,
+
+		"layerMm":      &p.LayerMM,
+		"firstLayerMm": &p.FirstLayerMM,
 	}
 	r := reader{data: data}
 	setField := func(key string) error {

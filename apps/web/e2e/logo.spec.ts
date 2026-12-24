@@ -1,37 +1,26 @@
 import type { Page } from "@playwright/test";
 
 import {
+  chooseButton,
+  chooseLogo,
   defaultPlate,
   expect,
   expectReady,
   field,
+  goodSvg,
+  logoSize,
   preview,
+  shape,
   staleNote,
   stalePreviewName,
   test,
   warningTexts,
+  wrap,
 } from "./support";
 
-// 円弧とベジェの輪郭に、丸い穴と曲がった穴が 1 つずつ。外側は 160 × 80 なので、
-// 既定のプレート（余白を除いて 150 × 80 mm）では 150 × 75 mm になる
-const shape = `<path fill="#2b6cb0" fill-rule="evenodd" d="M60 10A40 40 0 0 0 60 90H140A40 40 0 0 0 140 10Z
-  M60 30A20 20 0 0 1 60 70A20 20 0 0 1 60 30Z M100 60C115 20 135 80 155 40C160 75 120 85 100 60Z"/>`;
-const wrap = (body: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">\n${body}\n</svg>`;
-const goodSvg = wrap(shape);
-const logoSize = "150 × 75 × 1.6";
 const noLogo = "選んでいません（土台だけ）";
 
-const chooseButton = (page: Page) => page.getByRole("button", { name: "ファイルを選ぶ" });
 const logoStatus = (page: Page) => page.getByRole("status");
-
-async function chooseLogo(page: Page, name: string, svg: string | Buffer) {
-  const opened = page.waitForEvent("filechooser");
-  // キーボードだけでも選べる
-  await chooseButton(page).press("Enter");
-  const chooser = await opened;
-  await chooser.setFiles({ name, mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
-}
 
 test("SVG を選ぶとロゴが 2 つ目の部品になり、寸法を変えても残り、外すと土台だけに戻る", async ({
   page,
@@ -76,7 +65,8 @@ test("盛り上げが 0 mm なら、ロゴが出ないことを知らせる", as
 
   await field(page, "raiseMm").fill("0.1");
   await expectReady(page, defaultPlate, "150 × 75 × 0.1");
-  await expect(page.getByRole("listitem")).toHaveCount(0);
+  await expect(page.getByRole("listitem")).toHaveText([warningTexts.raiseBelowLayer]);
+  await expect(page.getByText("ロゴが刷られず、次の行でも止まらないことがあります")).toBeVisible();
 });
 
 test("壊れた SVG は理由と場所を示し、同じ名前の直した SVG を選ぶと戻る", async ({ page }) => {

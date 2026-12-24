@@ -1,14 +1,14 @@
-import type { GenerateResult } from "../model/plate";
+import type { ExportFormat, GenerateResult } from "../model/plate";
 
 export interface CoreInput {
   paramsJSON: string;
   svg?: Uint8Array;
 }
 
-export interface WorkerRequest extends CoreInput {
-  kind: "generate";
-  id: number;
-}
+export type WorkerRequest = CoreInput & { id: number } & (
+    | { kind: "generate" }
+    | { kind: "export"; format: ExportFormat }
+  );
 
 export type WorkerResponse =
   | { kind: "ready"; version: string }
@@ -17,8 +17,9 @@ export type WorkerResponse =
   | { kind: "init-error"; message: string }
   // Worker の中のタイマーは同期の WASM 呼び出しの間は発火しないので、メインスレッドはこれを受けてからタイマーを張る
   | { kind: "started"; id: number }
-  // memoryBytes は生成のあとの WASM のメモリの大きさ
+  // memoryBytes は要求を終えたあとの WASM のメモリの大きさ
   | { kind: "result"; id: number; result: GenerateResult; memoryBytes: number }
+  | { kind: "exported"; id: number; data: Uint8Array<ArrayBuffer>; memoryBytes: number }
   | { kind: "input-error"; id: number; message: string; memoryBytes: number }
   // 入力エラー以外の失敗。WASM の状態が壊れているかもしれないので Worker を作り直す
   | { kind: "panic"; id: number; message: string };
