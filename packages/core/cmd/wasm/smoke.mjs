@@ -139,6 +139,19 @@ const okCases = [
     logo: { ...squareLogo, volume: (80 * 80 - 40 * 40) * 1.6 },
   },
   {
+    // 土台のままの白の上に、穴を白で描いた「ロ」の形。白の余白は大きさに入らない
+    name: "白い背景に、穴のある文字",
+    args: [
+      "{}",
+      svgOf(
+        '<rect width="100" height="100" fill="#fff"/><path d="M10 10H50V50H10Z"/><path fill="#fefefe" d="M20 20H40V40H20Z"/>',
+      ),
+    ],
+    warnings: [],
+    first: [-85, -50, 0],
+    logo: { ...squareLogo, volume: (80 * 80 - 40 * 40) * 1.6 },
+  },
+  {
     name: "丸い穴が 400 個",
     args: ["{}", svgOf(`<path fill-rule="evenodd" d="M0 0H100V100H0Z${holes.join("")}"/>`)],
     warnings: [],

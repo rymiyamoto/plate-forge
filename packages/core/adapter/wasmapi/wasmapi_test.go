@@ -3,6 +3,7 @@ package wasmapi_test
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/svg"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/wasmapi"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/plate"
 	"github.com/rymiyamoto/plate-forge/packages/core/usecase/generate"
@@ -82,6 +84,7 @@ func TestGenerate(t *testing.T) {
 		square  = `<rect x="10" y="10" width="20" height="20"/>`
 		text    = `<text>a</text>`
 		outside = `<rect x="200" y="0" width="20" height="20"/>`
+		white   = `<rect width="100" height="100" fill="#fff"/>`
 	)
 	doc := func(body string) string { return `<svg viewBox="0 0 100 100">` + body + `</svg>` }
 	const def, wide, flat = `{}`, `{"widthMm":200}`, `{"raiseMm":0}`
@@ -115,6 +118,12 @@ func TestGenerate(t *testing.T) {
 			name: "outside the viewBox", params: def, svg: doc(outside + text),
 			wantParts: base, wantWarn: []string{svg.WarnText, wasmapi.WarnSVGNoShapes},
 		},
+		{name: "white background", params: def, svg: doc(white + square), wantParts: both, wantWarn: []string{}},
+		{name: "white only", params: def, svg: doc(white), wantParts: both, wantWarn: []string{}},
+		{
+			name: "white covers everything", params: def, svg: doc(square + white),
+			wantParts: base, wantWarn: []string{wasmapi.WarnSVGNoShapes},
+		},
 		{name: "not closed", params: def, svg: "<svg>", wantErr: "invalid svg: line 1: <svg> is not closed"},
 		{
 			name: "invalid params and svg", params: `{"widthMm":0}`, svg: "<",
@@ -141,6 +150,170 @@ func TestGenerate(t *testing.T) {
 				t.Errorf("Generate() warnings = %#v, want %#v", res.Warnings, tt.wantWarn)
 			}
 		})
+	}
+}
+
+// 白と下の塗りが曲線を共有しても、折れ線のずれが残って縮んだり片寄ったりしない
+func TestGenerateSharedCurve(t *testing.T) {
+	t.Parallel()
+	const (
+		// 余白を除いて 100×100 mm
+		size   = `{"widthMm":125,"heightMm":125}`
+		circle = `<circle cx="50" cy="50" r="40"/>`
+		square = `<rect x="45" y="45" width="10" height="10"/>`
+	)
+	tests := []struct {
+		name          string
+		svg           string
+		width, height float64
+	}{
+		{
+			name: "pie", width: 70.711, height: 100,
+			svg: circle + `<path fill="#fff" d="M50 50L21.716 21.716A40 40 0 1 1 21.716 78.284Z"/>`,
+		},
+		{
+			name: "chord", width: 28.868, height: 100,
+			svg: circle + `<path fill="#fff" d="M30 15.359A40 40 0 1 1 30 84.641Z"/>`,
+		},
+		{
+			name: "turned circle", width: 100, height: 100,
+			svg: circle + `<circle cx="50" cy="50" r="40" fill="#fff" transform="rotate(10 50 50)"/>` + square,
+		},
+		{
+			name: "turned ellipse", width: 100, height: 100,
+			svg: `<ellipse cx="50" cy="50" rx="40" ry="20"/>` +
+				`<path fill="#fff" d="M50 30A40 20 0 0 1 50 70A40 20 0 0 1 50 30Z" transform="rotate(180 50 50)"/>` + square,
+		},
+		// 左の 1/4 が残る。外は半径 40、内は半径 20
+		{
+			name: "part of a donut", width: 45.711, height: 100,
+			svg: `<path fill-rule="evenodd" d="M90 50A40 40 0 0 1 10 50A40 40 0 0 1 90 50Z` +
+				`M70 50A20 20 0 0 1 30 50A20 20 0 0 1 70 50Z"/>` +
+				`<path fill="#fff" d="M21.716 21.716A40 40 0 1 1 21.716 78.284L35.858 64.142A20 20 0 1 0 35.858 35.858Z"/>`,
+		},
+		{
+			name: "rounded corners", width: 50, height: 100,
+			svg: `<rect x="20" y="20" width="60" height="60" rx="10"/>` +
+				`<path fill="#fff" d="M50 20H70A10 10 0 0 1 78.66 25A10 10 0 0 1 80 30` +
+				`V70A10 10 0 0 1 75 78.66A10 10 0 0 1 70 80H50Z"/>`,
+		},
+		// 角の弧を、直線とのつなぎ目のすぐ近くで分ける
+		{
+			name: "arc split near its end", width: 89.822, height: 100,
+			svg: `<rect x="18.112859" y="18.539656" width="67.847971" height="28.960392" rx="12.5328"/>` +
+				`<path fill="#fff" d="M44.12625 18.539656H73.42803A12.5328 12.5328 0 0 1 78.176992 19.474248` +
+				`A12.5328 12.5328 0 0 1 85.96083 31.072456` +
+				`V34.967247A12.5328 12.5328 0 0 1 85.026238 39.71621A12.5328 12.5328 0 0 1 73.42803 47.500047H44.12625Z"/>`,
+		},
+		// 尖った先では、向かいの弧もすぐ近くにある
+		{
+			name: "crescent under the same one", width: 100, height: 60,
+			svg: `<path d="M73.286817 54.55236A27.068502 27.068502 0 0 1 30.555156 75.706542` +
+				`C44.700195 73.000616 62.558427 64.159951 73.286817 54.55236Z"/>` +
+				`<path fill="#fff" d="M73.286817 54.55236A27.068502 27.068502 0 0 1 42.209228 80.408659` +
+				`A27.068502 27.068502 0 0 1 30.555156 75.706542` +
+				`C40.02878 73.894251 51.168006 69.33014 60.715318 63.626834` +
+				`C65.423069 60.81455 69.743754 57.725278 73.286817 54.55236Z"/>` +
+				`<rect x="45" y="45" width="10" height="6"/>`,
+		},
+		// t = 1/3 で分けた右側を切り抜く
+		{
+			name: "bezier", width: 38.889, height: 100,
+			svg: `<path d="M5 10C5 100 95 100 95 10Z"/>` +
+				`<path fill="#fff" d="M28.3333 70C55 90 95 70 95 10H28.3333Z"/>`,
+		},
+		{
+			name: "thin line", width: 100, height: 0.125,
+			svg: `<rect x="10" y="50" width="80" height="0.1"/><circle cx="50" cy="20" r="10" fill="#fff"/>`,
+		},
+		// 直径 0.125 mm
+		{
+			name: "dot", width: 100, height: 0.125,
+			svg: circle + `<circle cx="50" cy="50" r="41" fill="#fff"/>` +
+				`<circle cx="10.05" cy="50" r="0.05"/><circle cx="89.95" cy="50" r="0.05"/>`,
+		},
+		// 弧に沿って 0.125 mm の線を残す
+		{
+			name: "thin rim", width: 100, height: 100,
+			svg: circle + `<circle cx="50" cy="50" r="39.9" fill="#fff"/>` + square,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			res, err := wasmapi.Generate(size, []byte(`<svg viewBox="0 0 100 100">`+tt.svg+`</svg>`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Parts) != 2 {
+				t.Fatalf("parts = %v, want the base and the logo", partNames(res))
+			}
+			for axis, want := range []float64{tt.width, tt.height} {
+				lo, hi := math.Inf(1), math.Inf(-1)
+				for i := axis; i < len(res.Parts[1].Positions); i += 3 {
+					v := float64(res.Parts[1].Positions[i])
+					lo, hi = min(lo, v), max(hi, v)
+				}
+				// 曲線と折れ線のずれは、広げたあとで 0.02 mm ほどになりうる
+				if math.Abs(hi-want/2) > 0.02 || math.Abs(lo+want/2) > 0.02 {
+					t.Errorf("axis %d: from %g to %g, want ±%g", axis, lo, hi, want/2)
+				}
+			}
+		})
+	}
+}
+
+// 置く大きさを変えても、かけらの有無で形が変わらない
+func TestPlaceSharedCurveSizes(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		svg      string
+		polygons int
+		// 幅に対する高さ
+		ratio float64
+	}{
+		// 小数 2 桁で書き出した、区切りの違う同じ楕円
+		{
+			name: "two decimals", polygons: 1, ratio: 0.8296,
+			svg: `<path d="M50.43 63.72A18.65 8.18 94.77 0 1 43.84 44.45A18.65 8.18 94.77 0 1 53.54 26.54` +
+				`A18.65 8.18 94.77 0 1 60.13 45.81A18.65 8.18 94.77 0 1 50.43 63.72Z"/>` +
+				`<path fill="#fff" d="M45.37 36.28A18.65 8.18 94.77 0 1 56.99 28.78A18.65 8.18 94.77 0 1 58.60 53.99` +
+				`A18.65 8.18 94.77 0 1 46.98 61.49A18.65 8.18 94.77 0 1 45.37 36.28Z"/>` +
+				`<rect x="55.61" y="48.49" width="6.16" height="5.11"/>`,
+		},
+		{
+			name: "turned circle", polygons: 1, ratio: 0.5,
+			svg: `<circle cx="50" cy="50" r="40"/><circle cx="50" cy="50" r="40" fill="#fff" transform="rotate(10 50 50)"/>` +
+				`<rect x="45" y="45" width="10" height="5"/>`,
+		},
+	}
+	for _, tt := range tests {
+		for _, size := range []float64{100, 170, 256, 1000} {
+			t.Run(fmt.Sprintf("%s, %g mm", tt.name, size), func(t *testing.T) {
+				t.Parallel()
+				doc, err := svg.Parse([]byte(`<svg viewBox="0 0 100 100">` + tt.svg + `</svg>`))
+				if err != nil {
+					t.Fatal(err)
+				}
+				region, err := outline.Place(doc.Fills, doc.ViewBox, size, size)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(region) != tt.polygons {
+					t.Errorf("polygons = %d, want %d", len(region), tt.polygons)
+				}
+				var right, top int64
+				for _, p := range region {
+					for _, q := range p.Outer {
+						right, top = max(right, q.X), max(top, q.Y)
+					}
+				}
+				if got := float64(top) / float64(right); math.Abs(got-tt.ratio) > 1e-4 {
+					t.Errorf("height / width = %g, want %g", got, tt.ratio)
+				}
+			})
+		}
 	}
 }
 

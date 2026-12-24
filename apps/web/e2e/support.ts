@@ -21,7 +21,8 @@ export const warningTexts = {
   exceedsBed: "プレートが A1 mini のベッド（180 mm）より大きいです",
   baseTooThin: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです",
   baseTooThick: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです",
-  strokeOnly: "線だけの図形は省きました。線をアウトライン化して（塗りのパスにして）ください",
+  strokeOnly:
+    "線だけの図形と、白い塗りに付いた線は省きました。線をアウトライン化して（塗りのパスにして）ください",
 } as const;
 
 export const staleNote = "前の入力の結果を表示しています";
