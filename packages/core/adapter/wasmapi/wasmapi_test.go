@@ -1,6 +1,7 @@
 package wasmapi_test
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -9,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/stl"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/svg"
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/threemf"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/wasmapi"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
@@ -158,6 +161,55 @@ func TestGenerate(t *testing.T) {
 			}
 			if res.Warnings == nil || !slices.Equal(res.Warnings, tt.wantWarn) {
 				t.Errorf("Generate() warnings = %#v, want %#v", res.Warnings, tt.wantWarn)
+			}
+		})
+	}
+}
+
+func TestExport(t *testing.T) {
+	t.Parallel()
+	const square = `<svg viewBox="0 0 100 100"><rect x="10" y="10" width="20" height="20"/></svg>`
+	const badParams = "invalid params: widthMm must be between 0.1 and 1000 mm: 0"
+	formats := map[string]func([]plate.Part) []byte{"stl": stl.Write, "3mf": threemf.Write}
+	tests := []struct {
+		name    string
+		format  string
+		params  string
+		svg     string
+		wantErr string
+	}{
+		{name: "stl of the base", format: "stl", params: `{}`},
+		{name: "3mf of the base", format: "3mf", params: `{}`},
+		{name: "stl with a logo", format: "stl", params: `{"widthMm":120}`, svg: square},
+		{name: "3mf with a logo", format: "3mf", params: `{"widthMm":120}`, svg: square},
+		{name: "invalid params", format: "stl", params: `{"widthMm":0}`, wantErr: badParams},
+		{name: "invalid svg", format: "3mf", params: `{}`, svg: "<", wantErr: "invalid svg: line 1: malformed tag"},
+		{name: "no format", format: "", params: `{}`, wantErr: `unknown format ""`},
+		{name: "upper case", format: "STL", params: `{}`, wantErr: `unknown format "STL"`},
+		{
+			name: "long format before invalid params", format: strings.Repeat("a", 33), params: `{"widthMm":0}`,
+			wantErr: `unknown format "` + strings.Repeat("a", 32) + `"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := wasmapi.Export(tt.format, tt.params, []byte(tt.svg))
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr || got != nil {
+					t.Errorf("Export() = %d bytes, %v, want %q", len(got), err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Export() error = %v, want nil", err)
+			}
+			res, err := wasmapi.Generate(tt.params, []byte(tt.svg))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := formats[tt.format](res.Parts); !bytes.Equal(got, want) {
+				t.Errorf("Export() = %d bytes, want the %d bytes of the generated parts", len(got), len(want))
 			}
 		})
 	}
