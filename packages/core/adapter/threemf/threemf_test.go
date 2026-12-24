@@ -238,6 +238,7 @@ func TestWriteTransform(t *testing.T) {
 	tests := []struct {
 		name          string
 		width, height float64
+		tab           bool
 		want          string
 	}{
 		{name: "default", width: 170, height: 100, want: "90 90"},
@@ -247,12 +248,15 @@ func TestWriteTransform(t *testing.T) {
 		{name: "wider than the bed", width: 180.1, height: 100, want: "90.05 90"},
 		{name: "taller than the bed", width: 100, height: 200.5, want: "90 100.25"},
 		{name: "largest", width: 1000, height: 1000, want: "500 500"},
+		{name: "tab", width: 170, height: 100, tab: true, want: "90 90"},
+		{name: "tab reaching the bed edge", width: 170, height: 160, tab: true, want: "90 90"},
+		{name: "tab beyond the bed edge", width: 170, height: 170, tab: true, want: "90 95"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
-			p.WidthMM, p.HeightMM = tt.width, tt.height
+			p.WidthMM, p.HeightMM, p.Tab = tt.width, tt.height, tt.tab
 			res, err := generate.Plate(p, nil)
 			if err != nil {
 				t.Fatal(err)
