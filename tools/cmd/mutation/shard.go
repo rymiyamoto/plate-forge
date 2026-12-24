@@ -242,7 +242,7 @@ func (r *runner) checkRan(mine []target) error {
 		}
 	}
 	if len(wrong) > 0 {
-		return fmt.Errorf("%w（コミットしていないファイルは分けて流せない）:\n%s", errRan, strings.Join(wrong, "\n"))
+		return fmt.Errorf("%w（gomu が変異を作れずに飛ばしたか、コミットしていない変更がある）:\n%s", errRan, strings.Join(wrong, "\n"))
 	}
 
 	return nil

@@ -206,7 +206,7 @@ func TestCheckRan(t *testing.T) {
 	const (
 		a        = "{root}/packages/core/a.go"
 		b        = "{root}/tools/b.go"
-		mismatch = "流した変異が担当と違う（コミットしていないファイルは分けて流せない）:\n"
+		mismatch = "流した変異が担当と違う（gomu が変異を作れずに飛ばしたか、コミットしていない変更がある）:\n"
 	)
 	tests := []struct {
 		name, report string
@@ -460,23 +460,23 @@ func TestShardOutput(t *testing.T) {
 	}{
 		{
 			name: "担当を流す", part: "2/2",
-			wantOut: split + "report\n[4/4] OK gomu（2/2 台目の担当）\nOK ミューテーションテストの門を通った\n",
+			wantOut: split + "report\n[4/4] OK gomu（2/2 台目の担当）\nOK ミューテーションテストの門を通った（2/2 台目の担当だけ）\n",
 		},
 		{
 			name: "差分版", part: "1/2", sub: subDiff,
 			wantOut: strings.ReplaceAll(prepared, "/4]", "/5]") + "[3/5] OK " + ignoreTitle +
 				"\n対象は 1 ファイル。台ごとの変異の数: 4・0\n1/2 台目の担当は 1 ファイル\n  tools/c.go (4)\n[4/5] OK " + splitTitle +
-				"\nreport\n[5/5] OK gomu（1/2 台目の担当）\nOK ミューテーションテストの門を通った\n",
+				"\nreport\n[5/5] OK gomu（1/2 台目の担当）\nOK ミューテーションテストの門を通った（1/2 台目の担当だけ）\n",
 		},
 		{
 			name: "担当が無い", part: "5/5",
 			wantOut: prepared + "対象は 4 ファイル。台ごとの変異の数: 5・4・3・1・0\n5/5 台目の担当は 0 ファイル\n[3/4] OK " + splitTitle +
-				"\nこの台の担当は無いので流さない\n[4/4] OK gomu（5/5 台目の担当）\nOK ミューテーションテストの門を通った\n",
+				"\nこの台の担当は無いので流さない\n[4/4] OK gomu（5/5 台目の担当）\nOK ミューテーションテストの門を通った（5/5 台目の担当だけ）\n",
 		},
 		{
 			name: "gomu が黙って飛ばしたら落とす", part: "2/2", edit: func(g *fakeGomu, _ context.CancelFunc) { g.skip = "tools/c.go" },
 			wantCode: 1, wantOut: split + "report\n[4/4] NG gomu（2/2 台目の担当）\n",
-			wantErr: "      流した変異が担当と違う（コミットしていないファイルは分けて流せない）:\n" +
+			wantErr: "      流した変異が担当と違う（gomu が変異を作れずに飛ばしたか、コミットしていない変更がある）:\n" +
 				"        tools/c.go: 担当 4 件・流した 0 件\n" + failed,
 		},
 		{
