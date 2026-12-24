@@ -756,6 +756,11 @@ func TestParseImageLimits(t *testing.T) {
 				`<rect width="20" height="20" fill="url(#p)"/>`, "##/##", []string{svg.WarnImageTooLarge},
 		},
 		{
+			"omitted twice before cut by a pattern", almost + `<image id="b" ` + stripes + `/><use href="#b"/>` +
+				`<pattern id="p" width="1" height="1" viewBox="24 0 4 4"><use href="#b"/></pattern>` +
+				`<rect width="20" height="20" fill="url(#p)"/>`, "##/##", []string{svg.WarnImageTooLarge},
+		},
+		{
 			"cut by a pattern before placed", shape + busy + apart(66, dots) + tiled + direct, "#.#",
 			[]string{svg.WarnImageTooLarge},
 		},
