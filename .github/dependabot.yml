@@ -1,4 +1,5 @@
-# actions を上げる PR では actions.lock も再生成されるので、GitHub Actions だけを見る。ほかは renovate.json
+# actions を上げる PR では actions.lock も再生成されるので、通常の更新は GitHub Actions だけを見る。ほかは renovate.json。
+# npm と gomod は、脆弱性の修正の PR にも接頭辞を付けるために置き、通常の更新は open-pull-requests-limit: 0 で止める
 # PR のタイトルに type のラベルが付くよう、コミットの接頭辞を「type: 要約」の形にする（英字で終わる prefix には「: 」が足される）
 version: 2
 updates:
@@ -10,3 +11,23 @@ updates:
       default-days: 7
     commit-message:
       prefix: ci
+  - package-ecosystem: npm
+    directory: /apps/web
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: chore
+  - package-ecosystem: gomod
+    directories:
+      - /packages/core
+      - /tools
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: chore

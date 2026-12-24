@@ -26,14 +26,15 @@ Renovate の PR では、CI のほかに次を見る。
 - npm: 新しい install スクリプトがあると CI の `make web-install` が止まる。[中身を見て承認する](development.md#npm-の-install-スクリプト)
 - Go の依存: go.mod の go 行が動いていないか
 
-GitHub の設定は、Dependabot alerts を有効にし（Renovate も読む）、Dependabot security updates を切る（Renovate の PR と重なる）。
+GitHub の設定は、Dependabot alerts（Renovate も読む）と Dependabot security updates を有効のままにする。直接の依存の脆弱性の修正は Renovate と PR が重なりうるので、片方を閉じる。
 
 ## 待ち期間
 
 公開から 7 日たっていない版は取り込まない。Renovate は `renovate.json` の `minimumReleaseAge`、手元の npm は `apps/web/.npmrc` の `min-release-age`（単位は日）で止める。
 `npm ci` はロックのとおりに入れるので掛からない。`npm install` で若い版を指すと、`ETARGET` で落ちるか、終わらなくなる。
 
-脆弱性の修正は、Renovate が待たずに PR を出す。待ちを外すのは直すパッケージだけなので、一緒に上がる依存も若いと、ロックを直せないか、OS ごとの本体（`@oxlint/binding-*` など）がロックから黙って抜ける。
+脆弱性の修正は待たずに PR が出る。直接の依存は Renovate、間接の npm の依存と GitHub Actions は Dependabot が出す。
+Renovate が npm で待ちを外すのは直すパッケージだけなので、一緒に上がる依存も若いと、ロックを直せないか、OS ごとの本体（`@oxlint/binding-*` など）がロックから黙って抜ける。
 そのときと、手で急ぐときは、package.json の版を直してから待ちを外して流す（間接の依存なら `npm install` を `npm audit fix` にする）。
 
 ```sh
