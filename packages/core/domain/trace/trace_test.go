@@ -396,6 +396,32 @@ func TestTraceRoundedSquare(t *testing.T) {
 	}
 }
 
+// 角が 1 つだけの形。輪のどこから始まっても、その角を残す
+func TestTraceOneCorner(t *testing.T) {
+	t.Parallel()
+	const center, r = 30, 20
+	for _, to := range []outline.Point{{X: 1, Y: 1}, {X: -1, Y: 1}, {X: -1, Y: -1}, {X: 1, Y: -1}} {
+		// 円に、中心から 1 辺が半径の四角を足す
+		img := shade(center*2, center*2, func(x, y float64) bool {
+			dx, dy := (x-center)*to.X, (y-center)*to.Y
+			return math.Hypot(dx, dy) < r || (dx > 0 && dy > 0 && dx < r && dy < r)
+		})
+		got := mustTrace(t, img).Dark
+		if len(got) != 1 {
+			t.Fatalf("%v: rings = %v", to, got)
+		}
+		corner := outline.Point{X: center + r*to.X, Y: center + r*to.Y}
+		near := func(p outline.Point) bool { return math.Hypot(p.X-corner.X, p.Y-corner.Y) < .1 }
+		if !slices.ContainsFunc(got[0], near) {
+			t.Errorf("%v: no point at %v: %v", to, corner, got[0])
+		}
+		// 円の 4 分の 3 と四角の 1 つ
+		if a, want := area(got), r*r*(math.Pi*.75+1); math.Abs(a-want) > want*.01 || len(got[0]) > 24 {
+			t.Errorf("%v: area = %g with %d points, want %g", to, a, len(got[0]), want)
+		}
+	}
+}
+
 func TestTraceToned(t *testing.T) {
 	t.Parallel()
 	const size = 20
