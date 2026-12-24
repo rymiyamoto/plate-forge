@@ -62,9 +62,9 @@ func (f *format) channels() int {
 
 func (f *format) bits() int { return f.depth * f.channels() }
 
-func (f *format) transparent() bool {
-	return f.hasKey || f.color == colorGrayAlpha || f.color == colorRGBA
-}
+func (f *format) hasAlpha() bool { return f.color == colorGrayAlpha || f.color == colorRGBA }
+
+func (f *format) transparent() bool { return f.hasKey || f.hasAlpha() }
 
 func (f *format) passes() []pass {
 	if !f.interlaced {
@@ -100,6 +100,8 @@ func (f *format) checkPalette() error {
 func (f *format) readTransparency(data []byte) error {
 	const size = 2
 	switch {
+	case f.hasAlpha():
+		return nil // 仕様は禁じているが、ブラウザは無視して表示する
 	case f.color == colorPalette && f.entries > 0 && len(data) <= f.entries:
 		copy(f.paletteAlpha[:], data)
 	case (f.color == colorGray || f.color == colorRGB) && len(data) == f.channels()*size:
