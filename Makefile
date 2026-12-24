@@ -31,8 +31,9 @@ endif
 export MUTATION_BASE
 # 複数台で分けて流すときの「何台目/台数」。MUTATION_BASE と同じく環境変数として渡す
 export MUTATION_SHARD
-# 外から渡ると web-mutation が全体でなくその一覧だけを流すので、web-mutation-diff の中でだけ置く
-unexport STRYKER_MUTATE
+# 外から渡ると web-mutation が全体でなくその一覧だけを流したり、static な変異を外したりするので、
+# web-mutation-diff の中でだけ置く
+unexport STRYKER_MUTATE STRYKER_IGNORE_STATIC
 
 # 守りの補助は引数や make -e で差し替えられないよう override にする
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)

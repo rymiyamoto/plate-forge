@@ -1,7 +1,8 @@
 // make web-mutation・web-mutation-diff の中身。Stryker を流し、mutation-per-file.ts でファイルごとの点を確かめる。
 // 使い方: node apps/web/scripts/web-mutation.ts <all|diff> <npm のコマンド...>（リポジトリの最上位で流す）。
 // diff を渡すと、環境変数 MUTATION_BASE と HEAD の分かれ目から HEAD までのコミット済みの差分にある apps/web/src の
-// .ts・.vue だけを流す（MUTATION_BASE が進んでもその変更は入らず、コミットしていない変更は見ない）
+// .ts・.vue だけを流す（MUTATION_BASE が進んでもその変更は入らず、コミットしていない変更は見ない）。
+// diff では、web 全体を流すときも static な変異を外す（理由は stryker.config.ts の ignoreStaticFrom）
 import { realpathSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 
@@ -149,21 +150,29 @@ function removeReport(root: string): string[] {
   return [];
 }
 
-// files を渡したときはその一覧だけを、渡さなければ web 全体を流す
-function runStryker(
-  { npm, files, steps }: { npm: string[]; files?: string[]; steps: Steps },
-  d: Deps,
-): number {
+interface StrykerRun {
+  npm: string[];
+  // 渡したときはその一覧だけを、渡さなければ web 全体を流す
+  files?: string[];
+  ignoreStatic: boolean;
+  steps: Steps;
+}
+
+function runStryker({ npm, files, ignoreStatic, steps }: StrykerRun, d: Deps): number {
   // 前のレポートが残っていると今回のものと取り違えるので、流す前に消す
   if (!steps.report("前のレポートを消す", removeReport(d.root))) {
     return 1;
   }
-  // 外から渡ると全体でなくその一覧だけを流すので、ここで置くとき以外は外す。
+  // 外から渡ると流す範囲が変わるので、ここで置くとき以外は外す。
   // Stryker と、流した一覧を確かめるファイルごとの検査の両方に同じものを渡す
   const env = { ...d.env };
   delete env.STRYKER_MUTATE;
   if (files !== undefined) {
     env.STRYKER_MUTATE = files.join("\n");
+  }
+  delete env.STRYKER_IGNORE_STATIC;
+  if (ignoreStatic) {
+    env.STRYKER_IGNORE_STATIC = "true";
   }
   const stryker = d.exec([...npm, "run", "mutation", "--prefix", "./apps/web"], env);
   if (!steps.report("Stryker を流す", stryker.ok ? [] : [stryker.why])) {
@@ -215,7 +224,7 @@ export function main(args: string[], d: Deps): number {
     return exitUsage;
   }
   if (mode === "all") {
-    return runStryker({ npm, steps: d.printer.steps(stryker) }, d);
+    return runStryker({ npm, ignoreStatic: false, steps: d.printer.steps(stryker) }, d);
   }
   const base = d.env.MUTATION_BASE ?? "";
   if (base === "") {
@@ -237,7 +246,7 @@ export function main(args: string[], d: Deps): number {
   switch (p.kind) {
     case "all": {
       d.printer.say("テスト・設定・流し方を変えたので web 全体を流す");
-      return runStryker({ npm, steps }, d);
+      return runStryker({ npm, ignoreStatic: true, steps }, d);
     }
     case "none": {
       // 途中で落ちたように見えないよう、省いた手順を言う
@@ -250,7 +259,7 @@ export function main(args: string[], d: Deps): number {
       for (const f of p.files) {
         d.printer.say(`流す: ${f}`);
       }
-      return runStryker({ npm, files: p.files, steps }, d);
+      return runStryker({ npm, files: p.files, ignoreStatic: true, steps }, d);
     }
   }
 }

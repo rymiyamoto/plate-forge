@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { check } from "../scripts/mutation-per-file.ts";
 import type { Report } from "../scripts/mutation-per-file.ts";
-import { canary, mutateFrom } from "../stryker.config.ts";
+import { canary, ignoreStaticFrom, mutateFrom } from "../stryker.config.ts";
 
 // 検出 killed 件と生き残り survived 件、ほかの状態を others に並べる
 function file(killed: number, survived: number, others: string[] = []) {
@@ -114,6 +114,66 @@ describe(check, () => {
     expect(errors[0]).toMatch(/^src\/main\.ts: 変異が 0 件（すべて無効）。canary は/u);
   });
 
+  // Stryker 10 の実物のレポートにある Ignored の変異の形
+  const isStatic = {
+    status: "Ignored",
+    statusReason: 'Static mutant (and "ignoreStatic" was enabled)',
+  };
+  const disabled = { status: "Ignored", statusReason: "Ignored using a comment" };
+  const killed = { status: "Killed" };
+  const survived = { status: "Survived" };
+  const staticNote = "static のほかに有効な変異が 0 件（static は毎晩の全体で確かめる）";
+
+  describe.each([
+    {
+      target: "ふつうのファイル",
+      name: "src/a.ts",
+      others: { [canary]: file(1, 0) } as Report["files"],
+    },
+    { target: "canary", name: canary, others: {} as Report["files"] },
+  ])("差分で流した$target", ({ name, others }) => {
+    it.each([
+      { mix: "static だけ", mutants: [isStatic], errors: [], notes: [`${name}: ${staticNote}`] },
+      {
+        mix: "static と無効化コメント",
+        mutants: [disabled, isStatic],
+        errors: [],
+        notes: [`${name}: ${staticNote}`],
+      },
+      { mix: "static と検出", mutants: [isStatic, killed], errors: [], notes: [] },
+      {
+        mix: "static と生き残り",
+        mutants: [isStatic, survived],
+        errors: [`${name}: 0.00（0/1）が break の 85 を下回る`],
+        notes: [],
+      },
+      {
+        mix: "無効化コメントだけ",
+        mutants: [disabled],
+        errors: [expect.stringContaining(`${name}: 変異が 0 件（すべて無効）。`)],
+        notes: [],
+      },
+      {
+        // Ignored でなければ理由の文言が同じでも static とみなさない
+        mix: "理由だけ static と同じエラー",
+        mutants: [{ ...isStatic, status: "CompileError" }],
+        errors: [expect.stringContaining(`${name}: 変異が 0 件（すべて無効）。`)],
+        notes: [],
+      },
+    ])("変異が$mix の場合", ({ mutants, errors, notes }) => {
+      expect(check(report({ ...others, [name]: { mutants } }), 85, [name])).toStrictEqual({
+        errors,
+        notes,
+      });
+    });
+  });
+
+  it("差分で web 全体を流したとき、static だけのファイルは落とさずに知らせる", () => {
+    expect(
+      check(report({ "src/a.ts": file(1, 0), "src/b.ts": { mutants: [isStatic] } }), 85),
+    ).toStrictEqual({ errors: [], notes: [`src/b.ts: ${staticNote}`] });
+  });
+
   it.each([
     {
       name: "状態の無い変異がある",
@@ -168,6 +228,36 @@ describe(mutateFrom, () => {
     { name: ". で始まるディレクトリ", raw: ".x/a.ts", want: "glob の記号か" },
   ])("一覧が $name なら止める", ({ raw, want }) => {
     expect(() => mutateFrom(raw)).toThrow(want);
+  });
+});
+
+describe(ignoreStaticFrom, () => {
+  it.each([
+    { raw: undefined, want: false },
+    { raw: "true", want: true },
+  ])("$raw なら $want", ({ raw, want }) => {
+    expect(ignoreStaticFrom(raw)).toBe(want);
+  });
+
+  it.each(["", "false", "1", "TRUE"])("%j なら止める", (raw) => {
+    expect(() => ignoreStaticFrom(raw)).toThrow("STRYKER_IGNORE_STATIC は true だけ");
+  });
+});
+
+describe("Stryker の設定", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it.each([
+    { raw: undefined, want: false },
+    { raw: "true", want: true },
+  ])("STRYKER_IGNORE_STATIC が $raw なら ignoreStatic は $want", async ({ raw, want }) => {
+    vi.stubEnv("STRYKER_IGNORE_STATIC", raw);
+    vi.resetModules();
+    const { default: config } = await import("../stryker.config.ts");
+    expect(config.ignoreStatic).toBe(want);
   });
 });
 
