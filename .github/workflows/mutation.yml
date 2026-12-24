@@ -44,8 +44,8 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-    # ふだんは変えたファイルだけだが、.gomuignore を変えると packages/core と tools/ の全体
-    # （1 台なら 70 分ほど）を分けて流すので、その 1 台分の倍ほど取る
+    # ふだんは 4〜6 分。.gomuignore を変えると packages/core と tools/ の全体を流す。
+    # full の 8 台分（合わせて 105 分ほど）を 4 台で流すので、それが収まる長さを取る
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
@@ -68,6 +68,14 @@ jobs:
             echo "HEAD がマージコミットでない（checkout の ref を確かめる）" >&2
             exit 1
           }
+      # 前の push で流したファイルは、結果を左右するものが同じなら流し直さない。台ごとに違うものを
+      # 読んでも、割り当ては記録を見ずに決めるので抜けない。読めなければ全部流す
+      - uses: actions/cache/restore@v6.1.0
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/mutation-records.json
+          key: mutation-pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mutation-pr-${{ github.event.pull_request.number }}-
       # .gomuignore や生成コードの印で門から外れるファイルが増える PR は、mutation-ignore-reviewed の
       # ラベルを付けている間は通す（後の push でも効く）。後の push で外すファイルを増やすときは
       # レビューで見る（気になるならラベルを外す）
@@ -75,6 +83,19 @@ jobs:
         env:
           MUTATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           MUTATION_ALLOW_IGNORE: ${{ contains(github.event.pull_request.labels.*.name, 'mutation-ignore-reviewed') }}
+          MUTATION_OUT: ${{ runner.temp }}/mutation
+          MUTATION_RECORDS: ${{ runner.temp }}/mutation-records.json
+      # 落ちた台も、割り当ての突き合わせと次の回の記録のために結果を渡す
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mutation-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/mutation/
+          # テストで落ちた台は結果を書かない。足りない台は summary で落とす
+          if-no-files-found: ignore
+          # 落ちた台だけの流し直しで、前の回の結果を置き換える
+          overwrite: true
+          retention-days: 7
 
   full:
     name: gomu (all files, ${{ matrix.shard }}/${{ strategy.job-total }})
@@ -84,7 +105,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
-    # 全体（1 台なら 70 分ほど）の 1 台分の倍ほど取る
+    # 1 台に 9〜19 分かかる
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
@@ -96,6 +117,74 @@ jobs:
           check-latest: true
           cache: false
       - run: go version
+      # 記録に頼った見逃しをここで見つけるので、MUTATION_RECORDS は渡さず全部流す
       - run: make mutation
         env:
           MUTATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          MUTATION_OUT: ${{ runner.temp }}/mutation
+      # 落ちた台も、割り当ての突き合わせと次の回の記録のために結果を渡す
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mutation-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/mutation/
+          # テストで落ちた台は結果を書かない。足りない台は summary で落とす
+          if-no-files-found: ignore
+          # 落ちた台だけの流し直しで、前の回の結果を置き換える
+          overwrite: true
+          retention-days: 7
+
+  summary:
+    name: gomu (summary)
+    needs: [diff, full]
+    # 台が落ちても取り消されても走らせて落とす（skipped だと必須のチェックを通ってしまう）。
+    # 両方とも skip されるのは、関係ないラベルの付け外しの回だけ
+    if: ${{ always() && !(needs.diff.result == 'skipped' && needs.full.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: packages/core/go.mod
+          check-latest: true
+          cache: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: mutation-shard-*
+          path: ${{ runner.temp }}/mutation
+          merge-multiple: true
+      # 落ちた台の担当は、前の回の記録を引き継ぐ
+      - uses: actions/cache/restore@v6.1.0
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/mutation-records.json
+          key: mutation-pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mutation-pr-${{ github.event.pull_request.number }}-
+      - run: make mutation-merge
+        env:
+          MUTATION_OUT: ${{ runner.temp }}/mutation
+          MUTATION_RECORDS: ${{ github.event_name == 'pull_request' && format('{0}/mutation-records.json', runner.temp) || '' }}
+      # PR で保存したものはその PR からしか読めない（main の毎晩には届かない）。
+      # 突き合わせで落ちても、流せた分は次の回で使う
+      - uses: actions/cache/save@v6.1.0
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/mutation-records.json
+          key: mutation-pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Check every shard passed
+        if: always()
+        env:
+          RESULTS: ${{ needs.diff.result }}/${{ needs.full.result }}
+        run: |
+          case "$RESULTS" in
+            success/skipped | skipped/success) ;;
+            *)
+              echo "通っていない台がある（diff/full の結果は $RESULTS）" >&2
+              exit 1
+              ;;
+          esac
