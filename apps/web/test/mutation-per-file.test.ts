@@ -1,8 +1,18 @@
-import { existsSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { check } from "../scripts/mutation-per-file.ts";
+import { check, noMutants, sourcesIn } from "../scripts/mutation-per-file.ts";
 import type { Mode, Report } from "../scripts/mutation-per-file.ts";
 import { canary, ignoreStaticFrom, incrementalFrom, mutateFrom } from "../stryker.config.ts";
 
@@ -88,14 +98,6 @@ describe(check, () => {
     expect(notes).toStrictEqual([]);
   });
 
-  it("差分で canary があれば、レポートに無いファイルは変異が 0 件として通す", () => {
-    const { errors, notes } = check(report({ [canary]: file(1, 0), "src/a.ts": file(1, 0) }), 85, {
-      files: ["src/a.ts", "src/types-only.ts"],
-    });
-    expect(errors).toStrictEqual([]);
-    expect(notes).toStrictEqual(["src/types-only.ts: 変異が 0 件"]);
-  });
-
   it("差分でも break を下回るファイルは落とす", () => {
     const { errors } = check(report({ [canary]: file(1, 0), "src/a.ts": file(1, 1) }), 85, {
       files: ["src/a.ts"],
@@ -123,9 +125,8 @@ describe(check, () => {
   });
 
   it("差分で canary の変異がすべて無効なら、canary を確かめるよう落とす", () => {
-    const { errors } = check(report({ [canary]: file(0, 0, ["Ignored"]) }), 85, {
-      files: ["src/a.ts"],
-    });
+    const files = { [canary]: file(0, 0, ["Ignored"]), "src/a.ts": file(1, 0) };
+    const { errors } = check(report(files), 85, { files: ["src/a.ts"] });
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatch(/^src\/main\.ts: 変異が 0 件（すべて無効）。canary は/u);
   });
@@ -233,8 +234,9 @@ describe(check, () => {
     },
   );
 
-  it("web 全体を流した差分で、変えたファイルがレポートに無ければ知らせる", () => {
-    const mode = { changed: ["src/a.ts", "src/types.ts"], ignoreStatic: true };
+  it("web 全体を流した差分で、変異が無くてよいファイルを変えたら知らせる", () => {
+    const files = ["src/a.ts", "src/types.ts"];
+    const mode = { changed: files, sources: files, exempt: ["src/types.ts"], ignoreStatic: true };
     expect(check(report({ "src/a.ts": file(1, 0) }), 85, mode)).toStrictEqual({
       errors: [],
       notes: ["src/types.ts: 変異が 0 件"],
@@ -327,6 +329,184 @@ describe(check, () => {
     expect(errors).toStrictEqual([
       "src/a.ts: 知らない状態 Pending・Gone があり、数え方が決まらない",
     ]);
+  });
+});
+
+const missing = (...names: string[]) =>
+  `変異が 0 件のファイルがある:\n${names.map((n) => `  ${n}\n`).join("")}` +
+  "対象から抜けたのなら、stryker.config.ts の mutate・除外の設定と、ファイルの名前（. で始まるものは拾われない）を直す。" +
+  "型だけのファイルなら、scripts/mutation-per-file.ts の noMutants に理由を付けて足す";
+const hasSome = (name: string) =>
+  `${name}: 変異があるので、scripts/mutation-per-file.ts の noMutants から外す`;
+const notFound = (name: string) =>
+  `${name}: ファイルが無いので、scripts/mutation-per-file.ts の noMutants から外す`;
+
+describe("門に掛かるはずのファイル", () => {
+  const one = file(1, 0);
+  const types = "src/types.ts";
+
+  it.each([
+    { name: "抜けなし", files: { "src/a.ts": one, "scripts/b.ts": one }, errors: [] },
+    { name: "1 つ抜け", files: { "src/a.ts": one }, errors: [missing("scripts/b.ts")] },
+    {
+      name: "複数抜け",
+      files: { "src/c.ts": one },
+      errors: [missing("src/a.ts", "scripts/b.ts")],
+    },
+    {
+      name: "変異が空のまま載る",
+      files: { "src/a.ts": one, "scripts/b.ts": file(0, 0) },
+      errors: [missing("scripts/b.ts")],
+      notes: ["scripts/b.ts: 変異が 0 件（すべて無効）"],
+    },
+    {
+      name: "一覧のファイルに変異がある",
+      files: { "src/a.ts": one, "scripts/b.ts": one, [types]: one },
+      errors: [hasSome(types)],
+    },
+  ] as { name: string; files: Report["files"]; errors: string[]; notes?: string[] }[])(
+    "全体で$name",
+    ({ files, errors, notes = [] }) => {
+      const mode = { sources: ["src/a.ts", "scripts/b.ts", types], exempt: [types] };
+      expect(check(report(files), 85, mode)).toStrictEqual({ errors, notes });
+    },
+  );
+
+  it("全体で、変えていないファイルの抜けも落とし、変えたファイルに絞らない", () => {
+    const mode = { sources: ["src/a.ts", "src/b.ts"], changed: ["src/a.ts"], ignoreStatic: true };
+    expect(check(report({ "src/a.ts": one }), 85, mode)).toStrictEqual({
+      errors: [missing("src/b.ts")],
+      notes: [],
+    });
+  });
+
+  it("全体で、一覧のファイルが無ければ落とす", () => {
+    const mode = { sources: ["src/a.ts"], exempt: ["src/gone.ts"] };
+    expect(check(report({ "src/a.ts": one }), 85, mode).errors).toStrictEqual([
+      notFound("src/gone.ts"),
+    ]);
+  });
+
+  it.each([
+    { name: "変異が 1 つも無い", files: {}, reused: false, want: /^変異が 0 件。/u },
+    {
+      name: "canary が無い",
+      files: { "src/a.ts": one },
+      reused: true,
+      want: /^src\/main\.ts がレポートに無い/u,
+    },
+  ] as { name: string; files: Report["files"]; reused: boolean; want: RegExp }[])(
+    "全体で$name なら、抜けたファイルは並べない",
+    ({ files, reused, want }) => {
+      const mode = { sources: ["src/a.ts", "src/b.ts"], reused };
+      expect(check(report(files), 85, mode).errors).toStrictEqual([expect.stringMatching(want)]);
+    },
+  );
+
+  it.each([
+    { name: "抜けなし", listed: ["src/a.ts"], files: { "src/a.ts": one }, errors: [] },
+    {
+      name: "1 つ抜け",
+      listed: ["src/a.ts", "src/b.ts"],
+      files: { "src/a.ts": one },
+      errors: [missing("src/b.ts")],
+    },
+    {
+      name: "複数抜け",
+      listed: ["src/a.ts", "src/b.ts"],
+      files: {},
+      errors: [missing("src/a.ts", "src/b.ts")],
+    },
+    {
+      name: "一覧にあるファイルを流した",
+      listed: [types],
+      files: {},
+      errors: [],
+      notes: [`${types}: 変異が 0 件`],
+    },
+    {
+      name: "一覧にあるファイルに変異がある",
+      listed: [types],
+      files: { [types]: one },
+      errors: [hasSome(types)],
+    },
+    {
+      name: "流していない一覧のファイルに前の結果がある",
+      listed: ["src/a.ts"],
+      files: { "src/a.ts": one, [types]: one },
+      errors: [],
+    },
+  ] as {
+    name: string;
+    listed: string[];
+    files: Report["files"];
+    errors: string[];
+    notes?: string[];
+  }[])("差分で$name", ({ listed, files, errors, notes = [] }) => {
+    // src/other.ts は流していないので、レポートに無くてもよい
+    const mode = { files: listed, sources: [...listed, "src/other.ts"], exempt: [types] };
+    expect(check(report({ [canary]: one, ...files }), 85, mode)).toStrictEqual({ errors, notes });
+  });
+});
+
+describe(sourcesIn, () => {
+  let web: string;
+
+  beforeEach(() => {
+    web = mkdtempSync(path.join(tmpdir(), "sources-in-"));
+  });
+
+  afterEach(() => {
+    rmSync(web, { recursive: true, force: true });
+  });
+
+  function put(name: string) {
+    mkdirSync(path.dirname(path.join(web, name)), { recursive: true });
+    writeFileSync(path.join(web, name), "");
+  }
+
+  it("サブディレクトリと隠しファイルを含む .ts・.vue だけを、名前の順に返す", () => {
+    const want = [
+      "scripts/.hidden/b.ts",
+      "scripts/a.ts",
+      "src/.hidden.ts",
+      "src/App.vue",
+      "src/a [1].ts",
+      "src/d.ts",
+      "src/deep/er/x.vue",
+    ];
+    for (const name of [
+      ...want,
+      "src/go.d.ts",
+      "src/deep/env.d.ts",
+      "src/style.css",
+      "src/a.tsx",
+      "src/ts",
+      "src/dir.ts/readme.md",
+      "test/a.test.ts",
+      "vite.config.ts",
+    ]) {
+      put(name);
+    }
+    expect(sourcesIn(web)).toStrictEqual(want);
+  });
+
+  it("リンクのファイルも返す", () => {
+    put("scripts/a.ts");
+    put("src/a.ts");
+    symlinkSync("a.ts", path.join(web, "src/link.ts"));
+    expect(sourcesIn(web)).toStrictEqual(["scripts/a.ts", "src/a.ts", "src/link.ts"]);
+  });
+
+  it("src か scripts が無ければ止める", () => {
+    put("src/a.ts");
+    expect(() => sourcesIn(web)).toThrow("ENOENT");
+  });
+
+  it("このリポジトリの一覧のファイルと canary が在る", () => {
+    expect(sourcesIn(path.join(import.meta.dirname, ".."))).toStrictEqual(
+      expect.arrayContaining([...noMutants, canary]),
+    );
   });
 });
 

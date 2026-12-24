@@ -1,4 +1,4 @@
-import type { readFileSync } from "node:fs";
+import type { readFileSync, readdirSync } from "node:fs";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -209,11 +209,27 @@ describe("mutation-per-file.ts の入口", () => {
       err: "src/b.ts: 変異が 0 件（すべて無効）\nsrc/a.ts: 50.00（1/2）が break の 85 を下回る\n",
     },
     {
-      name: "差分で変異が 0 件のファイルがある",
+      name: "全体で、ディスクにあるファイルがレポートに無い",
+      files: { "src/a.ts": mutants("Killed") },
+      listed: {},
+      status: 1,
+      err: expect.stringMatching(/^変異が 0 件のファイルがある:\n {2}src\/b\.ts\n対象/u) as string,
+    },
+    {
+      name: "差分で、流したファイルがレポートに無い",
       files: { "src/main.ts": mutants("Killed") },
       listed: { STRYKER_MUTATE: "src/types.ts" },
+      status: 1,
+      err: expect.stringMatching(
+        /^変異が 0 件のファイルがある:\n {2}src\/types\.ts\n対象/u,
+      ) as string,
+    },
+    {
+      name: "差分で、変異が無くてよいファイルを流した",
+      files: { "src/main.ts": mutants("Killed") },
+      listed: { STRYKER_MUTATE: "src/core/protocol.ts" },
       status: 0,
-      err: "src/types.ts: 変異が 0 件\n",
+      err: "src/core/protocol.ts: 変異が 0 件\n",
     },
     {
       name: "static を外した差分で static が生き残る",
@@ -234,14 +250,25 @@ describe("mutation-per-file.ts の入口", () => {
       err: "src/b.ts: 変異が 0 件（すべて無効）。差分のファイルの変異をすべて外すと門から外れるので、外す理由を見直す\n",
     },
   ])("$name なら $status で終わる", async ({ files, changed = [], listed, status, err }) => {
-    // レポートの場所はスクリプトからの相対で決まり、手元の本物のレポートと重なるので、読むところだけ差し替える
+    // レポートと src・scripts の場所はスクリプトからの相対で決まり、手元の本物と重なるので、読むところだけ差し替える
     const read: string[] = [];
+    const web = path.dirname(import.meta.dirname);
+    const onDisk = ["src/a.ts", "src/b.ts", "src/core/protocol.ts"];
     vi.doMock(import("node:fs"), async (importOriginal) => ({
       ...(await importOriginal()),
       readFileSync: ((url: URL, encoding: string) => {
         read.push(`${url.href} ${encoding}`);
         return JSON.stringify({ files });
       }) as typeof readFileSync,
+      readdirSync: ((dir: string) =>
+        onDisk
+          .map((f) => path.join(web, f))
+          .filter((p) => p.startsWith(`${dir}/`))
+          .map((p) => ({
+            name: path.basename(p),
+            parentPath: path.dirname(p),
+            isDirectory: () => false,
+          }))) as unknown as typeof readdirSync,
     }));
     const name = "mutation-per-file.ts";
     await expect(load(name, [script(name), ...changed], listed)).resolves.toStrictEqual({
