@@ -3,6 +3,7 @@ package trace
 
 import (
 	"errors"
+	"math"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
@@ -10,11 +11,13 @@ import (
 // 点が多すぎて、後段の時間とメモリが見込めない
 var ErrTooComplex = errors.New("image is too complex to trace")
 
-// 行ごとに上から並べた画素。どちらも長さは Width×Height
+// 行ごとに上から並べた画素。どれも長さは Width×Height
 type Image struct {
 	Width, Height int
-	// 0 が黒、255 が白
-	Luma []uint8
+	// RGB の最小の成分。白だけが 255 に近く、黄色や水色のような明るい色も濃い側に入る
+	Light []uint8
+	// 灰色だけなら nil
+	Colors []Color
 	// すべて不透明なら nil
 	Alpha []uint8
 }
@@ -25,23 +28,24 @@ type Shapes struct {
 	Dark []outline.Ring
 	// 不透明な所。Dark に重なる所も含む。明るい所がなければ nil
 	Opaque []outline.Ring
-	// 白でも黒でもない所が多く、2 つに分けると見た目と違う形になりうる
+	// 白のほかに 2 色以上か濃淡があり、2 つに分けると見た目と違う形になりうる
 	Toned bool
 	// 透明な所のない絵で、暗い所はあるが、どれも細かすぎて Dark に残らなかった
 	Specks bool
 }
 
-// 不透明度と明るさの中間（127.5）。値は整数なので、ちょうど境目の画素はない
+// 不透明度と濃さの中間（127.5）。値は整数なので、ちょうど境目の画素はない
 const threshold = 128
 
 // 輪の点の合計が maxPoints を超えるか、画像が細かすぎれば ErrTooComplex
 func Trace(img Image, maxPoints int) (Shapes, error) {
-	dark := img.dark()
+	deepest := img.deepest()
+	dark := img.dark(peak(deepest))
 	t := tracer{width: img.Width, height: img.Height, points: maxPoints, level: dark}
 	if err := t.trace(); err != nil {
 		return Shapes{}, err
 	}
-	out := Shapes{Dark: t.rings, Toned: img.toned(), Specks: t.rings == nil && img.speckled(dark)}
+	out := Shapes{Dark: t.rings, Toned: img.toned(deepest), Specks: t.rings == nil && img.speckled(dark)}
 	if !img.hasLight(dark) {
 		return out, nil
 	}
@@ -58,12 +62,38 @@ func Trace(img Image, maxPoints int) (Shapes, error) {
 	return out, nil
 }
 
-// 濃さ。透明な画素の色は見えないので、不透明度を超えないようにする。明るさに不透明度を掛けると、
-// 透明な縁で Opaque との間に細い隙間が残る
-func (img Image) dark() []uint8 {
-	out := make([]uint8, len(img.Luma))
-	for i, v := range img.Luma {
-		out[i] = ^v
+// 見える画素の濃さ（255 から Light を引いた値）の最大
+func (img Image) deepest() int {
+	out := 0
+	for i, v := range img.Light {
+		if img.visible(i) {
+			out = max(out, int(^v))
+		}
+	}
+	return out
+}
+
+// 引き伸ばして最大（255）にする濃さ。その半分からを盛り上げる。淡い絵では、いちばん濃い所にする
+func peak(deepest int) int {
+	const (
+		// 中間の濃さの絵が、JPEG の雑音で中間を少し超えた画素だけを残して消えないよう、中間より濃くする
+		strong = threshold + threshold/4
+		// 白とみなす画素は、どんなに淡い絵でも盛り上げない。JPEG の雑音で白い背景がざらつくため
+		faintest = 2*(math.MaxUint8-white) + 1
+	)
+	if deepest >= strong {
+		return math.MaxUint8
+	}
+	return max(deepest, faintest)
+}
+
+// 引き伸ばした濃さ。透明な画素の色は見えないので、不透明度を超えないようにする。
+// 濃さに不透明度を掛けると、透明な縁で Opaque との間に細い隙間が残る
+func (img Image) dark(peak int) []uint8 {
+	const half = 2
+	out := make([]uint8, len(img.Light))
+	for i, v := range img.Light {
+		out[i] = uint8(min((int(^v)*math.MaxUint8+peak/half)/peak, math.MaxUint8) & math.MaxUint8)
 		if img.Alpha != nil {
 			out[i] = min(out[i], img.Alpha[i])
 		}
@@ -93,46 +123,4 @@ func (img Image) speckled(dark []uint8) bool {
 		found = found || v >= threshold
 	}
 	return found
-}
-
-func (img Image) toned() bool {
-	// 縁のぼかしではなく面で塗ったものだけを数え、白でない画素の 1 割を超えたら多いとみなす
-	const share = 10
-	colored, flat := 0, 0
-	for y := range img.Height {
-		for x := range img.Width {
-			i := y*img.Width + x
-			if !img.visible(i) || img.Luma[i] >= white {
-				continue
-			}
-			colored++
-			if img.Luma[i] >= black && img.flat(x, y) {
-				flat++
-			}
-		}
-	}
-	// 画素数は 2^31 に遠いが、TinyGo の int は 32 ビットなので、掛けずに割る
-	return flat > colored/share
-}
-
-const (
-	// これより暗ければ黒とみなす
-	black = 64
-	// これ以上明るければ、白い塗り（adapter/svg の white）と同じく白とみなす
-	white = 240
-)
-
-// まわりの 8 画素とほとんど同じ明るさか。縁のぼかしは、8 倍に引き伸ばした絵でも、隣の画素と 32 ほど違う
-func (img Image) flat(x, y int) bool {
-	const step = 32
-	center := int(img.Luma[y*img.Width+x])
-	for v := max(y-1, 0); v <= min(y+1, img.Height-1); v++ {
-		for u := max(x-1, 0); u <= min(x+1, img.Width-1); u++ {
-			i := v*img.Width + u
-			if d := int(img.Luma[i]) - center; !img.visible(i) || max(d, -d) >= step {
-				return false
-			}
-		}
-	}
-	return true
 }

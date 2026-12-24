@@ -18,7 +18,7 @@ func picture(rows ...string) trace.Image {
 	img := trace.Image{Width: len(rows[0]), Height: len(rows)}
 	text := strings.Join(rows, "")
 	for _, c := range []byte(text) {
-		img.Luma = append(img.Luma, map[byte]uint8{'#': 0, '.': 255, ' ': 0}[c])
+		img.Light = append(img.Light, map[byte]uint8{'#': 0, '.': 255, ' ': 0}[c])
 		img.Alpha = append(img.Alpha, map[byte]uint8{'#': 255, '.': 255, ' ': 0}[c])
 	}
 	if !strings.Contains(text, " ") {
@@ -30,8 +30,8 @@ func picture(rows ...string) trace.Image {
 // 画素の中で黒が占める割合を濃さにする
 func shade(width, height int, inside func(x, y float64) bool) trace.Image {
 	const fine = 16
-	img := trace.Image{Width: width, Height: height, Luma: make([]uint8, width*height)}
-	for i := range img.Luma {
+	img := trace.Image{Width: width, Height: height, Light: make([]uint8, width*height)}
+	for i := range img.Light {
 		count := 0
 		for k := range fine * fine {
 			x := float64(i%width) + (float64(k%fine)+.5)/fine
@@ -40,17 +40,17 @@ func shade(width, height int, inside func(x, y float64) bool) trace.Image {
 				count++
 			}
 		}
-		img.Luma[i] = uint8(255 - math.Round(255*float64(count)/(fine*fine)))
+		img.Light[i] = uint8(255 - math.Round(255*float64(count)/(fine*fine)))
 	}
 	return img
 }
 
 // 階調をなくし、画素の真ん中だけで決める
 func harden(img trace.Image) trace.Image {
-	for i, v := range img.Luma {
-		img.Luma[i] = 0
+	for i, v := range img.Light {
+		img.Light[i] = 0
 		if v >= 128 {
-			img.Luma[i] = 255
+			img.Light[i] = 255
 		}
 	}
 	return img
@@ -190,7 +190,7 @@ func TestTraceOnlySpecks(t *testing.T) {
 	t.Parallel()
 	center := func(luma uint8) trace.Image {
 		img := picture("...", "...", "...")
-		img.Luma[4] = luma
+		img.Light[4] = luma
 		return img
 	}
 	// アルファの付いた形式で、左上の 1 画素だけの不透明度を変えたもの
@@ -208,7 +208,9 @@ func TestTraceOnlySpecks(t *testing.T) {
 		{"white", picture("...", "...", "..."), false},
 		{"speck", center(0), true},
 		{"lightest dark speck", center(127), true},
-		{"darkest light speck", center(128), false},
+		// 濃い所のない絵では、淡い点が盛り上げる所になる
+		{"pale speck", center(239), true},
+		{"white speck", center(240), false},
 		{"specks", picture(".......", ".#...#.", ".......", "...#..."), true},
 		{"speck in the last corner", picture("...", "...", "..#"), true},
 		{"two pixels", picture("....", ".##.", "...."), false},
@@ -235,14 +237,14 @@ func TestTraceDiagonal(t *testing.T) {
 	diagonal := func(between uint8) trace.Image {
 		img := picture("......", ".##...", ".##...", "...##.", "...##.", "......")
 		for _, i := range []int{2*6 + 3, 3*6 + 2} {
-			img.Luma[i] = between
+			img.Light[i] = between
 		}
 		return img
 	}
 	// 触れる角の画素を明るくする。白 2 つとの平均が中間を下回れば離れる
 	grayer := func(luma uint8) trace.Image {
 		img := diagonal(255)
-		img.Luma[2*6+2] = luma
+		img.Light[2*6+2] = luma
 		return img
 	}
 	tests := []struct {
@@ -268,14 +270,13 @@ func TestTraceDiagonal(t *testing.T) {
 func TestTraceThreshold(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name        string
-		luma, alpha uint8
-		dark        bool
-		opaque      bool
+		name         string
+		light, alpha uint8
+		dark         bool
+		opaque       bool
 	}{
 		{"black", 0, 255, true, false},
-		{"darkest light", 127, 255, true, false},
-		{"lightest dark", 128, 255, false, true},
+		{"darkest white", 240, 255, false, true},
 		{"white", 255, 255, false, true},
 		{"faint black", 0, 128, true, false},
 		{"fainter black", 0, 127, false, false},
@@ -287,10 +288,52 @@ func TestTraceThreshold(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got := mustTrace(t, trace.Image{
-				Width: 2, Height: 2, Luma: slices.Repeat([]uint8{tt.luma}, 4), Alpha: slices.Repeat([]uint8{tt.alpha}, 4),
+				Width: 2, Height: 2, Light: slices.Repeat([]uint8{tt.light}, 4), Alpha: slices.Repeat([]uint8{tt.alpha}, 4),
 			})
 			if (len(got.Dark) > 0) != tt.dark || (len(got.Opaque) > 0) != tt.opaque {
 				t.Errorf("dark = %v, opaque = %v", got.Dark, got.Opaque)
+			}
+		})
+	}
+}
+
+// いちばん濃い所が中間より十分に濃ければ中間で、淡ければその半分の濃さで分ける
+func TestTracePale(t *testing.T) {
+	t.Parallel()
+	// 左から、いちばん濃い所・調べる明るさ・白を 4 列ずつ
+	bands := func(darkest, light int) trace.Image {
+		return shadeBy(12, 4, func(x, _ int) int { return []int{darkest, light, 255}[x/4] })
+	}
+	hidden := bands(209, 233)
+	hidden.Alpha = slices.Repeat([]uint8{255}, len(hidden.Light))
+	// 見えない黒は、いちばん濃い所に数えない
+	hidden.Light[11], hidden.Alpha[11] = 0, 127
+	tests := []struct {
+		name string
+		in   trace.Image
+		// 盛り上がる帯の数
+		want int
+	}{
+		{"below the middle", bands(0, 127), 2},
+		{"above the middle", bands(0, 128), 1},
+		{"darkest pale", bands(96, 175), 2},
+		{"darkest pale and a lighter one", bands(96, 176), 1},
+		{"lightest strong", bands(95, 127), 2},
+		{"lightest strong and a lighter one", bands(95, 128), 1},
+		{"pastel", bands(209, 232), 2},
+		{"pastel and a lighter one", bands(209, 233), 1},
+		{"pastel and hidden black", hidden, 1},
+		{"next to the faintest", bands(224, 239), 2},
+		{"next to the faintest and white", bands(224, 240), 1},
+		{"faintest", bands(239, 240), 1},
+		{"darkest white", bands(240, 255), 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := area(mustTrace(t, tt.in).Dark) / (4 * 4)
+			if math.Abs(got-float64(tt.want)) > .15 {
+				t.Errorf("%.2f bands are dark, want %d", got, tt.want)
 			}
 		})
 	}
@@ -300,13 +343,13 @@ func TestTraceThreshold(t *testing.T) {
 func TestTraceSoftAlpha(t *testing.T) {
 	t.Parallel()
 	mask := shade(20, 20, func(x, y float64) bool { return math.Hypot(x-10, y-10) < 7.3 })
-	img := trace.Image{Width: 20, Height: 20, Luma: make([]uint8, 400), Alpha: make([]uint8, 400)}
-	for i, v := range mask.Luma {
+	img := trace.Image{Width: 20, Height: 20, Light: make([]uint8, 400), Alpha: make([]uint8, 400)}
+	for i, v := range mask.Light {
 		img.Alpha[i] = 255 - v
 	}
 	// 明るい所を 1 つ置いて、不透明な所の輪郭も取らせる
 	for _, i := range []int{190, 191, 210, 211} {
-		img.Luma[i] = 255
+		img.Light[i] = 255
 	}
 	got := mustTrace(t, img)
 	if len(got.Dark) != 2 || len(got.Opaque) != 1 {
@@ -510,7 +553,7 @@ func TestTraceToned(t *testing.T) {
 	visible.Alpha = slices.Repeat([]uint8{128}, size*size)
 	// 列を選んで透明にする
 	partly := func(img trace.Image, hide func(x int) bool) trace.Image {
-		for i := range img.Luma {
+		for i := range img.Light {
 			img.Alpha = append(img.Alpha, map[bool]uint8{false: 255}[hide(i%size)])
 		}
 		return img
@@ -521,9 +564,9 @@ func TestTraceToned(t *testing.T) {
 		want bool
 	}{
 		{"white", filled(255, size), false},
-		{"lightest tone", filled(239, size), true},
+		{"only the lightest tone", filled(239, size), false},
 		{"darkest white", filled(240, size), false},
-		{"darkest tone", filled(64, size), true},
+		{"only the darkest tone", filled(64, size), false},
 		{"lightest black", filled(63, size), false},
 		// 端の 1 列は隣が黒いので、面には数えない
 		{"a tenth", filled(150, 3), false},
@@ -534,20 +577,20 @@ func TestTraceToned(t *testing.T) {
 			return 0
 		}), true},
 		{"more than a tenth", filled(150, 4), true},
-		{"tone to the right of white", shadeBy(size, size, func(x, _ int) int { return 255 - x/10*105 }), true},
-		{"tone next to transparent black", partly(filled(150, 3), func(x int) bool { return x >= 3 }), true},
+		{"tone to the right of white", shadeBy(size, size, func(x, _ int) int { return 255 - x/10*105 }), false},
+		{"tone next to transparent black", partly(filled(150, 3), func(x int) bool { return x >= 3 }), false},
 		{"two columns between transparent ones", partly(filled(150, size), func(x int) bool { return x%3 == 1 }), false},
 		{"hidden", hidden, false},
-		{"visible", visible, true},
+		{"visible", visible, false},
 		{"gentle gradient", shadeBy(size, size, func(x, _ int) int { return x * 12 }), true},
-		{"steps below the limit", shadeBy(size, size, func(x, _ int) int { return 100 + x%2*31 }), true},
+		{"steps below the limit", shadeBy(size, size, func(x, _ int) int { return 100 + x%2*31 }), false},
 		{"steps at the limit", shadeBy(size, size, func(x, _ int) int { return 100 + x%2*32 }), false},
 		{"steps down the rows", shadeBy(size, size, func(_, y int) int { return 100 + y%2*32 }), false},
 		// 左右か上下の隣の片方だけが違う
 		{"two flat columns", shadeBy(size, size, func(x, _ int) int { return 100 + max(x%3-1, 0)*50 }), false},
-		{"three flat columns", shadeBy(size, size, func(x, _ int) int { return 100 + max(x%4-2, 0)*50 }), true},
+		{"three flat columns", shadeBy(size, size, func(x, _ int) int { return 100 + max(x%4-2, 0)*50 }), false},
 		{"two flat rows", shadeBy(size, size, func(_, y int) int { return 100 + max(y%3-1, 0)*50 }), false},
-		{"three flat rows", shadeBy(size, size, func(_, y int) int { return 100 + max(y%4-2, 0)*50 }), true},
+		{"three flat rows", shadeBy(size, size, func(_, y int) int { return 100 + max(y%4-2, 0)*50 }), false},
 		{"two different columns", shadeBy(2, size, func(x, _ int) int { return 100 + x*50 }), false},
 		{"two different rows", shadeBy(size, 2, func(_, y int) int { return 100 + y*50 }), false},
 		{"small tone on white", shadeBy(size, size, func(x, y int) int {
@@ -555,8 +598,119 @@ func TestTraceToned(t *testing.T) {
 				return 150
 			}
 			return 255
-		}), true},
+		}), false},
 		{"blurred line", shade(40, 40, func(x, y float64) bool { return math.Abs(x-y) < 2 }), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := mustTrace(t, tt.in).Toned; got != tt.want {
+				t.Errorf("Toned = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
+type rgb [3]uint8
+
+const paintHeight = 20
+
+func paint(width int, color func(x, y int) rgb) trace.Image {
+	const height = paintHeight
+	img := trace.Image{Width: width, Height: height}
+	for i := range width * height {
+		c := color(i%width, i/width)
+		img.Light = append(img.Light, min(c[0], c[1], c[2]))
+		img.Colors = append(img.Colors, trace.NewColor(c[0], c[1], c[2]))
+	}
+	return img
+}
+
+func TestTraceTonedColors(t *testing.T) {
+	t.Parallel()
+	const size = paintHeight
+	var (
+		white, black = rgb{255, 255, 255}, rgb{}
+		yellow       = rgb{255, 220, 0}
+		red          = rgb{231, 76, 60}
+		pure         = rgb{255, 0, 0}
+		gray         = rgb{100, 100, 100}
+	)
+	// 左から columns 列だけ別の色にする
+	split := func(left, right rgb, columns int) trace.Image {
+		return paint(size, func(x, _ int) rgb {
+			if x < columns {
+				return left
+			}
+			return right
+		})
+	}
+	// 右下の角に w×h の四角を置く
+	corner := func(back, front rgb, w, h int) trace.Image {
+		return paint(size, func(x, y int) rgb {
+			if x >= size-w && y >= size-h {
+				return front
+			}
+			return back
+		})
+	}
+	// 離れた 1 画素を count 個置く
+	scattered := func(back, front rgb, count int) trace.Image {
+		return paint(size, func(x, y int) rgb {
+			if x%3 == 1 && y%3 == 1 && x/3+y/3*7 < count {
+				return front
+			}
+			return back
+		})
+	}
+	bars := func(colors ...rgb) trace.Image {
+		return paint(len(colors), func(x, _ int) rgb { return colors[x] })
+	}
+	tests := []struct {
+		name string
+		in   trace.Image
+		want bool
+	}{
+		{"yellow", split(yellow, yellow, 0), false},
+		{"yellow on white", split(yellow, white, 9), false},
+		{"yellow and black", split(yellow, black, 10), true},
+		{"a hundredth in black on yellow", corner(yellow, black, 2, 2), false},
+		{"more than a hundredth in black on yellow", corner(yellow, black, 5, 1), true},
+		{"red and orange", split(red, rgb{230, 126, 34}, 10), true},
+		{"blue and green", split(rgb{52, 152, 219}, rgb{46, 204, 113}, 10), true},
+		{"black and navy", split(black, rgb{0, 0, 96}, 10), true},
+		{"similar blues", split(rgb{52, 152, 219}, rgb{60, 140, 210}, 10), false},
+		{"black and nearly black", split(black, rgb{20, 30, 40}, 10), false},
+		{"two pastels", split(rgb{255, 209, 220}, rgb{200, 240, 220}, 10), true},
+		{"similar pastels", split(rgb{255, 209, 220}, rgb{250, 212, 226}, 10), false},
+		{"pastel and a paler one", split(rgb{209, 209, 209}, rgb{232, 232, 232}, 10), true},
+
+		// 色みだけが薄まった画素
+		{"weaker red", split(red, rgb{181, 104, 96}, 10), false},
+		{"red and gray as light", split(red, rgb{121, 121, 121}, 10), false},
+		{"red and lighter gray", split(red, rgb{200, 200, 200}, 10), true},
+		{"red and lighter red", split(pure, rgb{255, 128, 128}, 10), true},
+		{"a tenth in lighter red", split(rgb{255, 128, 128}, pure, 3), false},
+
+		{"scattered twentieth", scattered(yellow, rgb{60, 60, 255}, 20), false},
+		{"more than a scattered twentieth", scattered(yellow, rgb{60, 60, 255}, 21), true},
+
+		{"a hundredth in black on gray", corner(gray, black, 3, 3), false},
+		{"more than a hundredth in black on gray", corner(gray, black, 4, 3), true},
+		// 面が半分に満たなければ、濃い所はぼけた線の芯とみなす
+		{"dark core of a blurred line", bars(gray, gray, gray, gray, black, black, black, rgb{200, 200, 200}, gray,
+			rgb{200, 200, 200}, gray, rgb{200, 200, 200}, gray, rgb{200, 200, 200}, gray), false},
+
+		// 白い背景につく、JPEG の雑音の色
+		{"nearly white tint", split(pure, rgb{255, 255, 192}, 10), false},
+		{"tint", split(pure, rgb{255, 255, 191}, 10), true},
+		{"nearly white tint is more", split(pure, rgb{255, 255, 200}, 4), false},
+		{"nearly white gray", split(pure, rgb{230, 230, 230}, 10), true},
+
+		{"only thin lines in one color", paint(size, func(x, _ int) rgb { return []rgb{red, white}[x%2] }), false},
+		{"only thin lines in two colors", paint(size, func(x, _ int) rgb {
+			return []rgb{red, white, {52, 152, 219}, white}[x%4]
+		}), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -571,7 +725,7 @@ func TestTraceToned(t *testing.T) {
 func shadeBy(width, height int, luma func(x, y int) int) trace.Image {
 	img := trace.Image{Width: width, Height: height}
 	for i := range width * height {
-		img.Luma = append(img.Luma, uint8(luma(i%width, i/width)&0xff))
+		img.Light = append(img.Light, uint8(luma(i%width, i/width)&0xff))
 	}
 	return img
 }

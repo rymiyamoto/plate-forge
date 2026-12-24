@@ -76,7 +76,7 @@ func TestDecode(t *testing.T) {
 		name  string
 		in    string
 		width int
-		luma  []uint8
+		light []uint8
 		alpha []uint8
 	}{
 		{
@@ -96,22 +96,21 @@ func TestDecode(t *testing.T) {
 			2, []uint8{8, 8}, []uint8{0, 255},
 		},
 		{"gray and alpha", file(2, 1, 8, grayAlpha, 0, "", none, 1, 2, 3, 4), 2, []uint8{1, 3}, []uint8{2, 4}},
-		// 0.299・0.587・0.114 倍
 		{
 			"rgb", file(4, 1, 8, rgb, 0, "", none, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255),
-			4, []uint8{76, 150, 29, 255}, nil,
+			4, []uint8{0, 0, 0, 255}, nil,
 		},
 		{
-			"rgb with a transparent color", file(2, 1, 8, rgb, 0, chunk("tRNS", 0, 1, 0, 2, 0, 3), none, 1, 2, 3, 1, 2, 4),
-			2, []uint8{2, 2}, []uint8{0, 255},
+			"rgb with a transparent color", file(2, 1, 8, rgb, 0, chunk("tRNS", 0, 3, 0, 1, 0, 2), none, 3, 1, 2, 3, 1, 4),
+			2, []uint8{1, 1}, []uint8{0, 255},
 		},
-		{"rgba", file(2, 1, 8, rgba, 0, "", none, 255, 0, 0, 7, 9, 9, 9, 255), 2, []uint8{76, 9}, []uint8{7, 255}},
-		{"palette", file(4, 1, 2, palette, 0, colors, none, 0b00011011), 4, []uint8{0, 255, 76, 0}, nil},
+		{"rgba", file(2, 1, 8, rgba, 0, "", none, 255, 0, 0, 7, 9, 9, 9, 255), 2, []uint8{0, 9}, []uint8{7, 255}},
+		{"palette", file(4, 1, 2, palette, 0, colors, none, 0b00011011), 4, []uint8{0, 255, 0, 0}, nil},
 		{
 			"palette with alpha", file(4, 1, 2, palette, 0, colors+chunk("tRNS", 5, 6), none, 0b00011011),
-			4, []uint8{0, 255, 76, 0}, []uint8{5, 6, 255, 255},
+			4, []uint8{0, 255, 0, 0}, []uint8{5, 6, 255, 255},
 		},
-		{"palette of 8 bits", file(3, 1, 8, palette, 0, colors, none, 2, 1, 255), 3, []uint8{76, 255, 0}, nil},
+		{"palette of 8 bits", file(3, 1, 8, palette, 0, colors, none, 2, 1, 255), 3, []uint8{0, 255, 0}, nil},
 		{"suggested palette", file(1, 1, 8, rgb, 0, chunk("PLTE", 1), none, 9, 9, 9), 1, []uint8{9}, nil},
 		{"sub", file(3, 1, 8, gray, 0, "", sub, 250, 10, 1), 3, []uint8{250, 4, 5}, nil},
 		{"sub by pixels", file(2, 1, 8, grayAlpha, 0, "", sub, 1, 2, 3, 4), 2, []uint8{1, 4}, []uint8{2, 6}},
@@ -169,9 +168,46 @@ func TestDecode(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.Width != tt.width || got.Height != len(tt.luma)/tt.width ||
-				!slices.Equal(got.Luma, tt.luma) || !slices.Equal(got.Alpha, tt.alpha) {
-				t.Errorf("got %v, want %d wide, luma %v, alpha %v", got, tt.width, tt.luma, tt.alpha)
+			if got.Width != tt.width || got.Height != len(tt.light)/tt.width ||
+				!slices.Equal(got.Light, tt.light) || !slices.Equal(got.Alpha, tt.alpha) {
+				t.Errorf("got %v, want %d wide, light %v, alpha %v", got, tt.width, tt.light, tt.alpha)
+			}
+		})
+	}
+}
+
+// 5 ビットに丸めても見分けられる色で、成分の順を確かめる
+func TestDecodeColors(t *testing.T) {
+	t.Parallel()
+	const none = 0
+	first, second := trace.NewColor(8, 16, 24), trace.NewColor(240, 80, 160)
+	tests := []struct {
+		name string
+		in   string
+		want []trace.Color
+	}{
+		{"gray", file(2, 1, 8, 0, 0, "", none, 8, 16), nil},
+		{"rgb", file(2, 1, 8, 2, 0, "", none, 8, 16, 24, 240, 80, 160), []trace.Color{first, second}},
+		{
+			"rgb 16", file(2, 1, 16, 2, 0, "", none, 8, 8, 16, 16, 24, 24, 240, 240, 80, 80, 160, 160),
+			[]trace.Color{first, second},
+		},
+		{
+			"palette", file(3, 1, 8, 3, 0, chunk("PLTE", 8, 16, 24, 240, 80, 160), none, 1, 0, 2),
+			[]trace.Color{second, first, 0},
+		},
+		{"gray and alpha", file(1, 1, 8, 4, 0, "", none, 8, 255), nil},
+		{"rgba", file(2, 1, 8, 6, 0, "", none, 8, 16, 24, 1, 240, 80, 160, 2), []trace.Color{first, second}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := decode(tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got.Colors, tt.want) || (got.Colors == nil) != (tt.want == nil) {
+				t.Errorf("Colors = %v, want %v", got.Colors, tt.want)
 			}
 		})
 	}
@@ -321,7 +357,7 @@ func TestDecodeInterlaced(t *testing.T) {
 		if err != nil {
 			t.Fatalf("size %d: %v", size, err)
 		}
-		for i, v := range img.Luma {
+		for i, v := range img.Light {
 			if int(v) != i&0xff {
 				t.Fatalf("size %d: pixel %d = %d", size, i, v)
 			}
@@ -384,7 +420,7 @@ func TestDecodeEncoded(t *testing.T) {
 
 func checkPixels(t *testing.T, got trace.Image, want image.Image) {
 	t.Helper()
-	for i, luma := range got.Luma {
+	for i, light := range got.Light {
 		c, ok := color.NRGBAModel.Convert(want.At(i%got.Width, i/got.Width)).(color.NRGBA)
 		if !ok {
 			t.Fatal("not an NRGBA color")
@@ -394,9 +430,8 @@ func checkPixels(t *testing.T, got trace.Image, want image.Image) {
 			alpha = got.Alpha[i]
 		}
 		// 見えない画素の色は、標準ライブラリでは黒になる
-		wantLuma := .299*float64(c.R) + .587*float64(c.G) + .114*float64(c.B)
-		if alpha != c.A || (alpha > 0 && math.Abs(float64(luma)-wantLuma) > 2) {
-			t.Fatalf("pixel %d = %d, alpha %d, want %v", i, luma, alpha, c)
+		if alpha != c.A || (alpha > 0 && math.Abs(float64(light)-float64(min(c.R, c.G, c.B))) > 2) {
+			t.Fatalf("pixel %d = %d, alpha %d, want %v", i, light, alpha, c)
 		}
 	}
 }
