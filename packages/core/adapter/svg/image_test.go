@@ -441,6 +441,10 @@ func TestParsePattern(t *testing.T) {
 			"/.#/.##",
 		},
 		{
+			"viewBox centered in a wide shape", `<pattern id="p" width="1" height="1" viewBox="0 0 8 8">` + def +
+				`</pattern><rect x="10" y="10" width="40" height="20" fill="url(#p)"/>`, "/..#/..##",
+		},
+		{
 			"viewBox above the origin",
 			`<pattern id="p" width="1" height="1" viewBox="0 -8 8 16" preserveAspectRatio="xMinYMax ` +
 				`slice">` + def + `</pattern>` + rect,
@@ -828,6 +832,7 @@ func TestParseImageWarnings(t *testing.T) {
 			fill(one+` patternTransform="`+strings.Repeat("scale(1e9)", 40)+`"`, def), omitted, []string{svg.WarnImage},
 		},
 		{"flat pattern", fill(one+` patternTransform="scale(0)"`, def), omitted, nil},
+		{"flat mirrored pattern", fill(one+` patternTransform="scale(-1 0)"`, def), omitted, nil},
 		{
 			"line around the pattern", strings.Replace(fill(one+` viewBox="0 0 8 8"`, def), ` fill="url(#p)"`, ` `+
 				`stroke="red" fill="url(#p)"`, 1),
