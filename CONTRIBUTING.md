@@ -1,7 +1,8 @@
 # コントリビュートの手引き
 
 不具合の報告と修正、機能の提案と追加、ドキュメントの直しを受け付けている。
-脆弱性は公開の Issue に書かず、GitHub の Security タブの「Report a vulnerability」から非公開で報告してほしい。
+不具合と要望は [Issue](https://github.com/rymiyamoto/plate-forge/issues/new/choose) に書く。
+脆弱性は公開の Issue に書かず、[脆弱性の報告](SECURITY.md)に沿って送る。
 
 ## 動かす
 
