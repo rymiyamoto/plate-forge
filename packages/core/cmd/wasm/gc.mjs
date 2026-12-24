@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import { pngOf } from "./png.mjs";
+import { dataURI, pngOf } from "./png.mjs";
 
 async function load(execJs, wasmPath) {
   globalThis.plateForge = undefined;
@@ -42,14 +42,15 @@ const ripple = pngOf(200, 200, (x, y) => {
   return Math.min(Math.max((off - 2.5) * 255, 0), 255);
 });
 const image = () =>
-  `<defs><pattern id="p" width=".5" height=".5" viewBox="0 0 200 200"><image href="${ripple}"/></pattern></defs>` +
+  `<defs><pattern id="p" width=".5" height=".5" viewBox="0 0 200 200"><image href="${dataURI(ripple)}"/></pattern></defs>` +
   `<circle cx="500" cy="500" r="480" fill="url(#p)"/>`;
 const cases = [
-  { name: "円が 1 個", svg: svgOf(1, circle) },
-  { name: "円が 100 個", svg: svgOf(100, circle) },
-  { name: "円が 300 個", svg: svgOf(300, circle) },
-  { name: "曲線・穴・白い塗り・円が 40 個ずつ", svg: svgOf(160, (at, points, i) => shapes[i % 4](at, points)) },
-  { name: "画像を 4 枚並べた模様", svg: svgOf(1, image) },
+  { name: "円が 1 個", logo: svgOf(1, circle) },
+  { name: "円が 100 個", logo: svgOf(100, circle) },
+  { name: "円が 300 個", logo: svgOf(300, circle) },
+  { name: "曲線・穴・白い塗り・円が 40 個ずつ", logo: svgOf(160, (at, points, i) => shapes[i % 4](at, points)) },
+  { name: "画像を 4 枚並べた模様", logo: svgOf(1, image) },
+  { name: "PNG", logo: ripple },
 ];
 
 const [execJs, wasm, stdExecJs, stdWasm] = process.argv.slice(2);
@@ -57,14 +58,14 @@ const checked = await load(execJs, wasm);
 const std = await load(stdExecJs, stdWasm);
 const summary = (r) => r.error ?? `三角形 ${r.parts.map((p) => p.positions.length / 9).join("・")} 枚`;
 let failed = 0;
-for (const { name, svg } of cases) {
-  const want = std.core.generate("{}", svg);
+for (const { name, logo } of cases) {
+  const want = std.core.generate("{}", logo);
   assert.equal(want.parts?.length, 2, `${name}: 標準の Go でロゴができない`);
-  const got = checked.core.generate("{}", svg);
+  const got = checked.core.generate("{}", logo);
   const files = ["stl", "3mf"].filter((format) => {
-    const file = std.core.export(format, "{}", svg);
+    const file = std.core.export(format, "{}", logo);
     assert.ok(file.data?.length > 0, `${name}: 標準の Go で ${format} ができない`);
-    return !isDeepStrictEqual(checked.core.export(format, "{}", svg), file);
+    return !isDeepStrictEqual(checked.core.export(format, "{}", logo), file);
   });
   const same = isDeepStrictEqual(got, want) && files.length === 0;
   failed += same ? 0 : 1;

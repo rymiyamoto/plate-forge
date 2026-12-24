@@ -2,19 +2,20 @@
 
 // Web Worker で動かす前提。
 //
-//	generate(paramsJSON: string, svg?: Uint8Array) =>
+//	generate(paramsJSON: string, logo?: Uint8Array) =>
 //	  { parts: { name: string, filament: number, positions: Float32Array }[], warnings: string[],
 //	    colorChange?: { heightMm: number, gcode: string } }
 //	  | { error: string }
-//	export(format: "stl" | "3mf" | "stand", paramsJSON: string, svg?: Uint8Array) =>
+//	export(format: "stl" | "3mf" | "stand", paramsJSON: string, logo?: Uint8Array) =>
 //	  { data: Uint8Array } | { error: string }
 //	version(): string
 //
 // paramsJSON で省略した項目は既定値になり、null・知らないキーなどはエラーになる。
 // colorChange は単色機で 2 色目に替える層で、部品 logo がなければ付かない。
 // paramsJSON の tab（true か false）を true にすると、下辺に台座へ差すタブが付き、部品 tab が最後に加わる。
-// 形式 stand はその台座の STL で、中身は寸法と svg に左右されない（寸法の誤りはエラーになり、svg は読まない）。
-// svg の塗りの図形は土台の上の部品 logo になる。図形がなければ警告を付けて土台だけを返し、読めなければエラーになる。
+// 形式 stand はその台座の STL で、中身は寸法と logo に左右されない（寸法の誤りはエラーになり、logo は読まない）。
+// logo は SVG か PNG のファイルの中身で、先頭のバイトで見分ける。塗りの図形か画像の濃い所が、
+// 土台の上の部品 logo になる。なければ警告を付けて土台だけを返し、読めなければエラーになる。
 // TinyGo の panic と、JS 側で投げる入力（Object.create(Uint8Array.prototype) など）は例外になる。
 // 例外のあとはメモリの状態を保証しないので、呼び出し側は Worker を作り直す
 package main
@@ -52,11 +53,11 @@ func exportFunc(_ js.Value, args []js.Value) any {
 }
 
 func generateJS(args []js.Value) any {
-	paramsJSON, svg, err := inputArgs(args)
+	paramsJSON, logo, err := inputArgs(args)
 	if err != nil {
 		return generateError(err.Error())
 	}
-	res, err := wasmapi.Generate(paramsJSON, svg)
+	res, err := wasmapi.Generate(paramsJSON, logo)
 	if err != nil {
 		return generateError(err.Error())
 	}
@@ -67,11 +68,11 @@ func exportJS(args []js.Value) any {
 	if len(args) < 1 || args[0].Type() != js.TypeString {
 		return generateError("format (string) is required")
 	}
-	paramsJSON, svg, err := inputArgs(args[1:])
+	paramsJSON, logo, err := inputArgs(args[1:])
 	if err != nil {
 		return generateError(err.Error())
 	}
-	data, err := wasmapi.Export(args[0].String(), paramsJSON, svg)
+	data, err := wasmapi.Export(args[0].String(), paramsJSON, logo)
 	if err != nil {
 		return generateError(err.Error())
 	}
@@ -84,31 +85,31 @@ func inputArgs(args []js.Value) (string, []byte, error) {
 	if len(args) < 1 || args[0].Type() != js.TypeString {
 		return "", nil, errors.New("paramsJSON (string) is required")
 	}
-	svg, err := svgArg(args[1:])
+	logo, err := logoArg(args[1:])
 	if err != nil {
 		return "", nil, err
 	}
-	return args[0].String(), svg, nil
+	return args[0].String(), logo, nil
 }
 
-// 省略・undefined・null は SVG なし
-func svgArg(rest []js.Value) ([]byte, error) {
+// 省略・undefined・null はロゴなし
+func logoArg(rest []js.Value) ([]byte, error) {
 	if len(rest) == 0 || rest[0].IsUndefined() || rest[0].IsNull() {
 		return nil, nil
 	}
 	v := rest[0]
 	// Uint8Array 以外を CopyBytesToGo に渡すと panic する
 	if !v.InstanceOf(js.Global().Get("Uint8Array")) {
-		return nil, errors.New("svg must be a Uint8Array")
+		return nil, errors.New("logo must be a Uint8Array")
 	}
 	// 送り出し済み（detached）の配列は長さ 0 で、CopyBytesToGo に渡すと例外になる
 	n := v.Get("length").Int()
 	if n <= 0 {
 		return nil, nil
 	}
-	svg := make([]byte, n)
-	js.CopyBytesToGo(svg, v)
-	return svg, nil
+	logo := make([]byte, n)
+	js.CopyBytesToGo(logo, v)
+	return logo, nil
 }
 
 func resultJS(res generate.Result) js.Value {

@@ -5,11 +5,14 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	goimage "image"
+	"image/png"
 	"math"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/raster"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/stl"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/svg"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/threemf"
@@ -81,6 +84,24 @@ func TestParseParams(t *testing.T) {
 	}
 }
 
+// 20×20 画素の列を、渡した明るさの順に並べる。渡さなければ透明
+func image(t *testing.T, levels ...uint8) string {
+	t.Helper()
+	const size = 20
+	img := goimage.NewNRGBA(goimage.Rect(0, 0, max(len(levels), 1)*size, size))
+	if len(levels) > 0 {
+		for i := range len(img.Pix) / 4 {
+			v := levels[i%img.Rect.Dx()/size]
+			copy(img.Pix[i*4:], []uint8{v, v, v, 255})
+		}
+	}
+	var b strings.Builder
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
 func TestGenerate(t *testing.T) {
 	t.Parallel()
 	const (
@@ -94,68 +115,83 @@ func TestGenerate(t *testing.T) {
 		speck = dots + `EElEQVR42mP4wLCB4QPDBwANyAOBKOpTvgAAAABJRU5ErkJggg=="/>`
 		dot   = dots + `D0lEQVR42mP4wDABCD8AAAwIAwE7zApNAAAAAElFTkSuQmCC"/>`
 	)
+	const signature = "\x89PNG\r\n\x1a\n"
 	doc := func(body string) string { return `<svg viewBox="0 0 100 100">` + body + `</svg>` }
 	const def, wide, flat, tab = `{}`, `{"widthMm":200}`, `{"raiseMm":0}`, `{"tab":true}`
 	base, both := []string{plate.PartBase}, []string{plate.PartBase, plate.PartLogo}
 	tests := []struct {
 		name      string
 		params    string
-		svg       string
+		logo      string
 		wantParts []string
 		wantWarn  []string
 		wantErr   string
 	}{
 		{name: "no svg", params: def, wantParts: base, wantWarn: []string{}},
-		{name: "one byte", params: def, svg: "<", wantErr: "invalid svg: line 1: malformed tag"},
-		{name: "square", params: def, svg: doc(square), wantParts: both, wantWarn: []string{}},
-		{name: "no raise", params: flat, svg: doc(square), wantParts: base, wantWarn: []string{}},
+		{name: "image", params: def, logo: image(t, 0, 255), wantParts: both, wantWarn: []string{}},
 		{
-			name: "part of the svg is not read", params: def, svg: doc(square + text),
+			name: "image of two tones", params: wide, logo: image(t, 0, 100),
+			wantParts: both, wantWarn: []string{params.WarnExceedsBed, raster.WarnTones},
+		},
+		{
+			name: "transparent image", params: def, logo: image(t),
+			wantParts: base, wantWarn: []string{wasmapi.WarnImageNoShapes},
+		},
+		{name: "only the signature", params: def, logo: signature, wantErr: "invalid image: open: png is truncated"},
+		{
+			name: "cut signature", params: def, logo: signature[:len(signature)-1],
+			wantErr: "invalid svg: line 1: not an SVG: text outside the root element",
+		},
+		{name: "one byte", params: def, logo: "<", wantErr: "invalid svg: line 1: malformed tag"},
+		{name: "square", params: def, logo: doc(square), wantParts: both, wantWarn: []string{}},
+		{name: "no raise", params: flat, logo: doc(square), wantParts: base, wantWarn: []string{}},
+		{
+			name: "part of the svg is not read", params: def, logo: doc(square + text),
 			wantParts: both, wantWarn: []string{svg.WarnText},
 		},
 		{
-			name: "warnings about the size come first", params: wide, svg: doc(square + text),
+			name: "warnings about the size come first", params: wide, logo: doc(square + text),
 			wantParts: both, wantWarn: []string{params.WarnExceedsBed, svg.WarnText},
 		},
-		{name: "no shapes", params: def, svg: doc(""), wantParts: base, wantWarn: []string{wasmapi.WarnSVGNoShapes}},
+		{name: "no shapes", params: def, logo: doc(""), wantParts: base, wantWarn: []string{wasmapi.WarnSVGNoShapes}},
 		{
-			name: "no shapes with the reason", params: wide, svg: doc(text),
+			name: "no shapes with the reason", params: wide, logo: doc(text),
 			wantParts: base, wantWarn: []string{params.WarnExceedsBed, svg.WarnText, wasmapi.WarnSVGNoShapes},
 		},
 		{
-			name: "outside the viewBox", params: def, svg: doc(outside + text),
+			name: "outside the viewBox", params: def, logo: doc(outside + text),
 			wantParts: base, wantWarn: []string{svg.WarnText, wasmapi.WarnSVGNoShapes},
 		},
 		{name: "tab", params: tab, wantParts: []string{plate.PartBase, plate.PartTab}, wantWarn: []string{}},
 		{
-			name: "tab with a logo", params: tab, svg: doc(square),
+			name: "tab with a logo", params: tab, logo: doc(square),
 			wantParts: []string{plate.PartBase, plate.PartLogo, plate.PartTab}, wantWarn: []string{},
 		},
 		{
 			name: "tab that is not a boolean", params: `{"tab":1}`,
 			wantErr: "invalid params: tab must be true or false",
 		},
-		{name: "white background", params: def, svg: doc(white + square), wantParts: both, wantWarn: []string{}},
-		{name: "white only", params: def, svg: doc(white), wantParts: both, wantWarn: []string{}},
+		{name: "white background", params: def, logo: doc(white + square), wantParts: both, wantWarn: []string{}},
+		{name: "white only", params: def, logo: doc(white), wantParts: both, wantWarn: []string{}},
 		{
-			name: "white covers everything", params: def, svg: doc(square + white),
+			name: "white covers everything", params: def, logo: doc(square + white),
 			wantParts: base, wantWarn: []string{wasmapi.WarnSVGNoShapes},
 		},
 		{
-			name: "image of a speck", params: def, svg: doc(speck),
+			name: "image of a speck", params: def, logo: doc(speck),
 			wantParts: base, wantWarn: []string{wasmapi.WarnSVGNoShapes},
 		},
-		{name: "image of a dot", params: def, svg: doc(dot), wantParts: both, wantWarn: []string{}},
-		{name: "not closed", params: def, svg: "<svg>", wantErr: "invalid svg: line 1: <svg> is not closed"},
+		{name: "image of a dot", params: def, logo: doc(dot), wantParts: both, wantWarn: []string{}},
+		{name: "not closed", params: def, logo: "<svg>", wantErr: "invalid svg: line 1: <svg> is not closed"},
 		{
-			name: "invalid params and svg", params: `{"widthMm":0}`, svg: "<",
+			name: "invalid params and svg", params: `{"widthMm":0}`, logo: "<",
 			wantErr: "invalid params: widthMm must be between 0.1 and 1000 mm: 0",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			res, err := wasmapi.Generate(tt.params, []byte(tt.svg))
+			res, err := wasmapi.Generate(tt.params, []byte(tt.logo))
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
 					t.Errorf("Generate() error = %v, want %q", err, tt.wantErr)
@@ -184,15 +220,16 @@ func TestExport(t *testing.T) {
 		name    string
 		format  string
 		params  string
-		svg     string
+		logo    string
 		wantErr string
 	}{
 		{name: "stl of the base", format: "stl", params: `{}`},
 		{name: "3mf of the base", format: "3mf", params: `{}`},
-		{name: "stl with a logo", format: "stl", params: `{"widthMm":120}`, svg: square},
-		{name: "3mf with a logo", format: "3mf", params: `{"widthMm":120}`, svg: square},
+		{name: "stl with a logo", format: "stl", params: `{"widthMm":120}`, logo: square},
+		{name: "3mf with a logo", format: "3mf", params: `{"widthMm":120}`, logo: square},
+		{name: "3mf with an image", format: "3mf", params: `{}`, logo: image(t, 0, 255)},
 		{name: "invalid params", format: "stl", params: `{"widthMm":0}`, wantErr: badParams},
-		{name: "invalid svg", format: "3mf", params: `{}`, svg: "<", wantErr: "invalid svg: line 1: malformed tag"},
+		{name: "invalid svg", format: "3mf", params: `{}`, logo: "<", wantErr: "invalid svg: line 1: malformed tag"},
 		{name: "no format", format: "", params: `{}`, wantErr: `unknown format ""`},
 		{name: "upper case", format: "STL", params: `{}`, wantErr: `unknown format "STL"`},
 		{
@@ -203,7 +240,7 @@ func TestExport(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := wasmapi.Export(tt.format, tt.params, []byte(tt.svg))
+			got, err := wasmapi.Export(tt.format, tt.params, []byte(tt.logo))
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr || got != nil {
 					t.Errorf("Export() = %d bytes, %v, want %q", len(got), err, tt.wantErr)
@@ -213,7 +250,7 @@ func TestExport(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Export() error = %v, want nil", err)
 			}
-			res, err := wasmapi.Generate(tt.params, []byte(tt.svg))
+			res, err := wasmapi.Generate(tt.params, []byte(tt.logo))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -234,13 +271,13 @@ func TestExportStand(t *testing.T) {
 	tests := []struct {
 		name    string
 		params  string
-		svg     string
+		logo    string
 		wantErr string
 	}{
 		{name: "default", params: `{}`},
 		{name: "with tab", params: `{"tab":true}`},
 		{name: "another size", params: `{"tab":true,"widthMm":60,"baseMm":3}`},
-		{name: "svg is not read", params: `{"tab":true}`, svg: "<"},
+		{name: "logo is not read", params: `{"tab":true}`, logo: "<"},
 		{
 			name: "invalid params", params: `{"tab":true,"widthMm":0}`,
 			wantErr: "invalid params: widthMm must be between 0.1 and 1000 mm: 0",
@@ -249,7 +286,7 @@ func TestExportStand(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := wasmapi.Export("stand", tt.params, []byte(tt.svg))
+			got, err := wasmapi.Export("stand", tt.params, []byte(tt.logo))
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr || got != nil {
 					t.Errorf("Export() = %d bytes, %v, want %q", len(got), err, tt.wantErr)
