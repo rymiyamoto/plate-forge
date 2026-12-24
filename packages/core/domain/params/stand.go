@@ -9,7 +9,7 @@ const (
 // タブを差す台座と、その上面のスロット。遊びは計算の値で、実機では確かめていない
 const (
 	slotEndGapMM = 0.5
-	// タブより深くして、プレートの下辺が台座の上面に載るようにする
+	// スロットの長さより広いプレートの下辺が台座の上面に載るよう、タブより深くする
 	slotBottomGapMM = 0.5
 
 	SlotLengthMM = TabWidthMM + slotEndGapMM + slotEndGapMM
