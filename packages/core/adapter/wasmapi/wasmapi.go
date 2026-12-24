@@ -8,8 +8,11 @@ import (
 	"math"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/paramsjson"
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/stl"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/svg"
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/threemf"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/plate"
 	"github.com/rymiyamoto/plate-forge/packages/core/usecase/generate"
 )
 
@@ -50,6 +53,29 @@ func Generate(paramsJSON string, svgData []byte) (generate.Result, error) {
 		res.Warnings = append(res.Warnings, WarnSVGNoShapes)
 	}
 	return res, nil
+}
+
+const (
+	FormatSTL = "stl"
+	Format3MF = "3mf"
+)
+
+// 画面の表示と食い違わないよう、部品を受け取らずに同じ入力から作り直す
+func Export(format, paramsJSON string, svgData []byte) ([]byte, error) {
+	var write func([]plate.Part) []byte
+	switch format {
+	case FormatSTL:
+		write = stl.Write
+	case Format3MF:
+		write = threemf.Write
+	default:
+		return nil, fmt.Errorf("unknown format %.32q", format)
+	}
+	res, err := Generate(paramsJSON, svgData)
+	if err != nil {
+		return nil, err
+	}
+	return write(res.Parts), nil
 }
 
 func parseLogo(svgData []byte) (*generate.Logo, []string, error) {

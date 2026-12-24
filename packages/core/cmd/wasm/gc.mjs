@@ -18,7 +18,7 @@ async function load(execJs, wasmPath) {
     await new Promise((r) => setTimeout(r, 10));
   }
   assert.ok(globalThis.plateForge, `${wasmPath}: plateForge が置かれていない`);
-  return { generate: globalThis.plateForge.generate, exports: instance.exports };
+  return { core: globalThis.plateForge, exports: instance.exports };
 }
 
 // 流すたびに同じ形になるよう、種を決めた乱数を使う
@@ -58,12 +58,17 @@ const std = await load(stdExecJs, stdWasm);
 const summary = (r) => r.error ?? `三角形 ${r.parts.map((p) => p.positions.length / 9).join("・")} 枚`;
 let failed = 0;
 for (const { name, svg } of cases) {
-  const want = std.generate("{}", svg);
+  const want = std.core.generate("{}", svg);
   assert.equal(want.parts?.length, 2, `${name}: 標準の Go でロゴができない`);
-  const got = checked.generate("{}", svg);
-  const same = isDeepStrictEqual(got, want);
+  const got = checked.core.generate("{}", svg);
+  const files = ["stl", "3mf"].filter((format) => {
+    const file = std.core.export(format, "{}", svg);
+    assert.ok(file.data?.length > 0, `${name}: 標準の Go で ${format} ができない`);
+    return !isDeepStrictEqual(checked.core.export(format, "{}", svg), file);
+  });
+  const same = isDeepStrictEqual(got, want) && files.length === 0;
   failed += same ? 0 : 1;
-  console.log(`${same ? "ok  " : "FAIL"} ${name}: ${summary(got)}（標準の Go は ${summary(want)}）`);
+  console.log(`${same ? "ok  " : "FAIL"} ${name}: ${summary(got)}（標準の Go は ${summary(want)}）${files.map((f) => `・${f} が違う`).join("")}`);
 }
 const { gcRuns, gcProbe } = checked.exports;
 assert.ok(gcRuns && gcProbe, `${wasm}: gcRuns か gcProbe が無い。make wasm-gc で作ったものか確かめる`);

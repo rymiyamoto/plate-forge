@@ -3,6 +3,12 @@ export const warningMessages: Record<string, string> = {
   exceeds_bed: "プレートが A1 mini のベッド（180 mm）より大きいです",
   base_too_thin: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです",
   base_too_thick: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです",
+  base_off_layers:
+    "土台の厚さが層の境目にそろわないので、色の境目がずれます。土台の厚さから初層の高さを引いた値が、積層ピッチで割り切れるようにしてください（例: 初層もピッチも 0.2 mm なら 2.4・2.6・2.8 mm）",
+  base_below_first_layer:
+    "土台が初層より薄いので、色の境目がずれます。土台の厚さを初層の高さ以上にしてください",
+  raise_below_layer:
+    "盛り上げが積層ピッチより薄いので、ロゴが 1 層も刷られないことがあります。盛り上げを積層ピッチ以上にしてください（目安は 1.6 mm）",
   svg_multiple_colors:
     "SVG の色の違いは反映しません。白は土台のまま残し、ほかの色はどれも同じ 1 色で盛り上げます",
   svg_style_element:

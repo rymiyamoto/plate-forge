@@ -20,6 +20,7 @@ type Generate = (paramsJSON: string, svg?: Uint8Array) => unknown;
 interface Env {
   posted: { msg: WorkerResponse; transfer: Transferable[] }[];
   generate: Generate;
+  export: (format: string, paramsJSON: string, svg?: Uint8Array) => unknown;
   exited: boolean;
   memory?: WebAssembly.Memory;
   importScripts: () => void;
@@ -59,6 +60,7 @@ beforeEach(() => {
     posted: [],
     exited: false,
     generate: () => plate(new Float32Array([1, 2, 3])),
+    export: () => ({ data: new Uint8Array([1, 2, 3]) }),
     importScripts: () => {
       g.Go = class {
         importObject = {};
@@ -79,6 +81,7 @@ beforeEach(() => {
           g.plateForge = {
             version: () => "test",
             generate: (j: string, s?: Uint8Array) => env.generate(j, s),
+            export: (f: string, j: string, s?: Uint8Array) => env.export(f, j, s),
           };
           return Promise.withResolvers<never>().promise;
         }
@@ -504,6 +507,21 @@ describe("生成", () => {
   });
 
   it.each([
+    { name: "あれば写す", colorChange: { heightMm: 2.8, gcode: "G" }, extra: { x: 1 } },
+    { name: "なければ付けない", colorChange: undefined, extra: {} },
+  ])("色替えが$name", async ({ colorChange, extra }) => {
+    await load();
+    const ret = plate(new Float32Array(3));
+    env.generate = () =>
+      colorChange ? { ...ret, colorChange: { ...colorChange, ...extra } } : ret;
+    const [, res] = send();
+    expect(res?.kind === "result" && res.result).toStrictEqual({
+      ...ret,
+      ...(colorChange && { colorChange }),
+    });
+  });
+
+  it.each([
     {
       name: "戻り値の error は入力エラー",
       generate: () => ({ error: "generate: invalid params: widthMm must be a number" }),
@@ -658,4 +676,89 @@ describe("生成", () => {
       expect(send()[1]).toMatchObject({ kind, memoryBytes: after });
     },
   );
+});
+
+function sendExport(svg?: Uint8Array) {
+  env.posted = [];
+  const data = { kind: "export", id: 8, format: "3mf", paramsJSON: "{}", svg };
+  (g.onmessage as (ev: { data: unknown }) => void)({ data });
+  return env.posted.map((p) => p.msg);
+}
+
+describe("書き出し", () => {
+  const wrongShape = "書き出したファイルが Uint8Array ではありません";
+
+  it("形式と入力をコアに渡し、バイト列を写さずに転送する", async () => {
+    await load();
+    const data = new Uint8Array([1, 2, 3]);
+    const svg = new Uint8Array([9]);
+    const got: unknown[][] = [];
+    env.export = (...args) => {
+      got.push(args);
+      return { data };
+    };
+    expect(sendExport(svg)).toStrictEqual([
+      { kind: "started", id: 8 },
+      { kind: "exported", id: 8, data, memoryBytes: 0 },
+    ]);
+    expect(got).toStrictEqual([["3mf", "{}", svg]]);
+    expect(env.posted.map((p) => p.transfer)).toStrictEqual([[], [data.buffer]]);
+    const res = env.posted[1]?.msg;
+    expect(res?.kind === "exported" && res.data).toBe(data);
+  });
+
+  it("WASM のメモリのビューはコピーして転送し、メモリの大きさを付ける", async () => {
+    env.fetch = async () => new Response(withMemory);
+    await load();
+    new Uint8Array(memoryBuffer()).set([4, 5, 6]);
+    env.export = () => ({ data: new Uint8Array(memoryBuffer(), 0, 3) });
+    const [, res] = sendExport();
+    expect(res).toStrictEqual({
+      kind: "exported",
+      id: 8,
+      data: new Uint8Array([4, 5, 6]),
+      memoryBytes: 64 * 1024,
+    });
+    expect(res?.kind === "exported" && res.data.buffer).not.toBe(memoryBuffer());
+    expect(env.posted[1]?.transfer).not.toContain(memoryBuffer());
+  });
+
+  it.each([
+    {
+      name: "戻り値の error は入力エラー",
+      run: () => ({ error: "generate: x" }),
+      want: { kind: "input-error", message: "generate: x", memoryBytes: 0 },
+    },
+    {
+      name: "内部エラーは panic",
+      run: () => ({ error: "generate: internal error: x" }),
+      want: { kind: "panic", message: "generate: internal error: x" },
+    },
+    {
+      name: "例外は panic",
+      run: () => {
+        throw new WebAssembly.RuntimeError("unreachable");
+      },
+      want: { kind: "panic", message: "RuntimeError: unreachable" },
+    },
+    {
+      name: "go.exited なら panic",
+      run: exitedWith({ data: new Uint8Array(1) }),
+      want: { kind: "panic", message: expect.stringContaining("Go のプログラムが終了しました") },
+    },
+    { name: "null は panic", run: () => null, want: { kind: "panic", message: wrongShape } },
+    { name: "data なしは panic", run: () => ({}), want: { kind: "panic", message: wrongShape } },
+    {
+      name: "data が配列なら panic",
+      run: () => ({ data: [1] }),
+      want: { kind: "panic", message: wrongShape },
+    },
+  ])("$name", async ({ run, want }) => {
+    await load();
+    env.export = run;
+    expect(sendExport()).toStrictEqual([
+      { kind: "started", id: 8 },
+      { ...want, id: 8 },
+    ]);
+  });
 });

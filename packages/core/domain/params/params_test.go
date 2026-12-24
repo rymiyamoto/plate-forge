@@ -69,6 +69,19 @@ func TestValidate(t *testing.T) {
 		{name: "raise in middle", mod: func(p *params.Params) { p.RaiseMM = 500 }},
 		{name: "raise at max", mod: func(p *params.Params) { p.RaiseMM = 1000 }},
 		{name: "raise above max", mod: func(p *params.Params) { p.RaiseMM = above(1000) }, wantErr: true},
+		{name: "NaN layer", mod: func(p *params.Params) { p.LayerMM = nan }, wantErr: true},
+		{name: "zero layer", mod: func(p *params.Params) { p.LayerMM = 0 }, wantErr: true},
+		{name: "layer below min", mod: func(p *params.Params) { p.LayerMM = below(0.05) }, wantErr: true},
+		{name: "layer at min", mod: func(p *params.Params) { p.LayerMM = 0.05 }},
+		{name: "layer in middle", mod: func(p *params.Params) { p.LayerMM = 0.5 }},
+		{name: "layer at max", mod: func(p *params.Params) { p.LayerMM = 1 }},
+		{name: "layer above max", mod: func(p *params.Params) { p.LayerMM = above(1) }, wantErr: true},
+		{name: "NaN first layer", mod: func(p *params.Params) { p.FirstLayerMM = nan }, wantErr: true},
+		{name: "first layer below min", mod: func(p *params.Params) { p.FirstLayerMM = below(0.05) }, wantErr: true},
+		{name: "first layer at min", mod: func(p *params.Params) { p.FirstLayerMM = 0.05 }},
+		{name: "first layer in middle", mod: func(p *params.Params) { p.FirstLayerMM = 0.5 }},
+		{name: "first layer at max", mod: func(p *params.Params) { p.FirstLayerMM = 1 }},
+		{name: "first layer above max", mod: func(p *params.Params) { p.FirstLayerMM = above(1) }, wantErr: true},
 		{name: "fits bed exactly", mod: func(p *params.Params) { p.WidthMM, p.HeightMM = 180, 180 }},
 		{name: "fits bed with room", mod: func(p *params.Params) { p.WidthMM, p.HeightMM = 90, 90 }},
 		{
@@ -141,8 +154,18 @@ func TestValidateErrorMessages(t *testing.T) {
 		},
 		{
 			name: "raise",
-			p:    params.Params{WidthMM: 1, HeightMM: 1, BaseMM: 1, RaiseMM: -1},
+			p:    params.Params{WidthMM: 1, HeightMM: 1, BaseMM: 1, RaiseMM: -1, LayerMM: 1, FirstLayerMM: 1},
 			want: "raiseMm must be 0 or between 0.1 and 1000 mm: -1",
+		},
+		{
+			name: "layer",
+			p:    params.Params{WidthMM: 1, HeightMM: 1, BaseMM: 1, LayerMM: 0.04, FirstLayerMM: 1},
+			want: "layerMm must be between 0.05 and 1 mm: 0.04",
+		},
+		{
+			name: "first layer",
+			p:    params.Params{WidthMM: 1, HeightMM: 1, BaseMM: 1, LayerMM: 1, FirstLayerMM: 1.1},
+			want: "firstLayerMm must be between 0.05 and 1 mm: 1.1",
 		},
 	}
 	for _, tt := range tests {
@@ -159,7 +182,7 @@ func TestValidateErrorMessages(t *testing.T) {
 // 画面の初期値と警告の文言の対応がこの値に依存するので固定する
 func TestContractValues(t *testing.T) {
 	t.Parallel()
-	want := params.Params{WidthMM: 170, HeightMM: 100, BaseMM: 2.6, RaiseMM: 1.6}
+	want := params.Params{WidthMM: 170, HeightMM: 100, BaseMM: 2.6, RaiseMM: 1.6, LayerMM: 0.2, FirstLayerMM: 0.2}
 	if got := params.Default(); got != want {
 		t.Errorf("Default() = %+v, want %+v", got, want)
 	}
@@ -167,6 +190,9 @@ func TestContractValues(t *testing.T) {
 		{name: "exceeds bed", got: params.WarnExceedsBed, want: "exceeds_bed"},
 		{name: "base too thin", got: params.WarnBaseTooThin, want: "base_too_thin"},
 		{name: "base too thick", got: params.WarnBaseTooThick, want: "base_too_thick"},
+		{name: "base off layers", got: params.WarnBaseOffLayers, want: "base_off_layers"},
+		{name: "base below first layer", got: params.WarnBaseBelowFirstLayer, want: "base_below_first_layer"},
+		{name: "raise below layer", got: params.WarnRaiseBelowLayer, want: "raise_below_layer"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

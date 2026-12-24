@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/internal/checksum"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/trace"
 )
 
@@ -33,29 +34,9 @@ type chunk struct {
 	data []byte
 }
 
-// CRC-32 の、1 バイトごとの表。hash/crc32 は WASM を約 4 KB 増やす
-type chunkReader [1 << byteBits]uint32
+type chunkReader struct{ crc *checksum.Table }
 
-func newChunkReader() *chunkReader {
-	const polynomial = 0xedb88320
-	var r chunkReader
-	for i := range r {
-		v := uint32(i)
-		for range byteBits {
-			v = v>>1 ^ -(v&1)&polynomial
-		}
-		r[i] = v
-	}
-	return &r
-}
-
-func (r *chunkReader) checksum(data []byte) uint32 {
-	sum := ^uint32(0)
-	for _, b := range data {
-		sum = r[byte(sum&math.MaxUint8)^b] ^ sum>>byteBits
-	}
-	return ^sum
-}
+func newChunkReader() *chunkReader { return &chunkReader{crc: checksum.NewTable()} }
 
 func (r *chunkReader) next(rest []byte) (chunk, []byte, error) {
 	const (
@@ -70,7 +51,7 @@ func (r *chunkReader) next(rest []byte) (chunk, []byte, error) {
 		return chunk{}, nil, errTruncated
 	}
 	end := head + int(n)
-	if r.checksum(rest[size:end]) != binary.BigEndian.Uint32(rest[end:]) {
+	if r.crc.Sum(rest[size:end]) != binary.BigEndian.Uint32(rest[end:]) {
 		// 補助チャンク（名前が小文字で始まる）は、ブラウザと同じく捨てて読み進める
 		if first := rest[size]; 'a' <= first && first <= 'z' {
 			return chunk{}, rest[end+size:], nil

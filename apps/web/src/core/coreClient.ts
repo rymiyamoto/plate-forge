@@ -1,4 +1,4 @@
-import type { GenerateResult } from "../model/plate";
+import type { ExportFormat, GenerateResult } from "../model/plate";
 import { setDeadline } from "./deadline";
 import type { Deadline } from "./deadline";
 import type { CoreInput, WorkerRequest, WorkerResponse } from "./protocol";
@@ -7,10 +7,12 @@ import type { CoreInput, WorkerRequest, WorkerResponse } from "./protocol";
 const initIdleTimeoutMs = 15_000;
 // 約 50 kbit/s でも 5 分で約 1.8 MiB 読める
 const initTotalTimeoutMs = 5 * 60_000;
-// Worker は onmessage の最初で started を送るので、遅れるのは Worker のイベントループが generate の外で塞がっているとき
+// Worker は onmessage の最初で started を送るので、遅れるのは Worker のイベントループがコアの呼び出しの外で塞がっているとき
 const startTimeoutMs = 5000;
 // started から数える（Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）
 const generateTimeoutMs = 10_000;
+// 書き出しは、生成し直したうえに頂点の並べ替えと XML の組み立てがある。Node で測ると、生成が 9.95 秒の SVG で 3MF は 11.7〜14.5 秒
+const exportTimeoutMs = 20_000;
 // TinyGo の GC は数 MiB の確保を回収し損ねることがあり、WASM のメモリは縮まないので、超えたら Worker ごと捨てる。
 // メモリは倍々に増えるので、作り直すのは 1 GiB になったとき。TinyGo 0.42.0 で測ると、点が 20,000 個の SVG は 200 回でも
 // 512 MiB に収まって作り直さず、59,000 個だと 5 回目で 1 GiB になり、放っておくと 78 回目に 4 GiB で落ちた
@@ -19,13 +21,23 @@ const maxMemoryBytes = 512 * 1024 * 1024;
 const reloadHint =
   "新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください";
 const crashHint = "入力を変えるか、再試行してください";
+const stoppedMessage = "コアが止まっているため、書き出せませんでした";
+const exportHint = "もう一度ダウンロードするか、入力を変えてください";
 // 土台だけなら一瞬で終わるので、ロゴがあるときの時間切れは SVG のせいとみてよい
 const slowLogoHint =
   "SVG が複雑すぎるかもしれません。図形を減らすか単純にして選び直すか、ロゴを外してください";
 
+export interface ExportJob {
+  input: CoreInput;
+  format: ExportFormat;
+  fileName: string;
+}
+
 interface Running {
   id: number;
   input: CoreInput;
+  // 生成でなく、このファイルの書き出し
+  file?: ExportJob;
   timer?: Deadline;
 }
 
@@ -34,16 +46,25 @@ export function sameInput(a: CoreInput | undefined, b: CoreInput | undefined): b
   return a?.paramsJSON === b?.paramsJSON && a?.svg === b?.svg;
 }
 
+function workName({ file }: Running): string {
+  return file ? "書き出し" : "生成";
+}
+
 export interface CoreEvents {
   starting: () => void;
   // core.wasm の読み込んだバイト数
   progress: (loaded: number) => void;
   ready: (version: string) => void;
   sent: () => void;
-  // メモリを空けるための作り直しのあいだ、要求を待たせている。作り直しは知らせないので、生成中として見せる
+  // メモリを空けるための作り直しか書き出しのあいだ、生成の要求を待たせている。作り直しは知らせないので、生成中として見せる
   waiting: () => void;
+  // 待たせていた生成を、落ちる原因になった入力と同じなので送らずに捨てた
+  dropped: () => void;
   result: (input: CoreInput, result: GenerateResult) => void;
   inputError: (input: CoreInput, message: string) => void;
+  exported: (job: ExportJob, data: Uint8Array<ArrayBuffer>) => void;
+  // 書き出しが終わらずに止まったときも、始められなかったときも知らせる
+  exportFailed: (message: string) => void;
   // 生成中に止まった。このあと自動で作り直す
   crashed: (input: CoreInput, message: string) => void;
   // 止めてある。自動では作り直さず、start を待つ
@@ -57,18 +78,22 @@ export interface CoreClient {
   send: (input: CoreInput) => void;
   // 落ちる原因になった入力でも送り直す
   resend: (input: CoreInput) => void;
+  // 前の書き出しの exported か exportFailed が届いてから呼ぶ
+  exportFile: (job: ExportJob) => void;
 }
 
-// 送る要求は同時に 1 件、未着手は最新の 1 件だけ持つ。実行中の要求はタイムアウトのときだけ止める
+// 送る要求は同時に 1 件、未着手は生成の最新の 1 件と書き出しの 1 件だけ持つ。実行中の要求はタイムアウトのときだけ止める
 export function createCoreClient(events: CoreEvents): CoreClient {
   let worker: Worker | undefined;
   let ready = false;
-  // いまの Worker は、メモリを空けるために作り直したもの
+  // いまの Worker は、メモリを空けるためか書き出しの失敗で、生成の失敗とは関係なく作り直したもの
   let recycled = false;
   let initTimer: Deadline | undefined;
   let initTotalTimer: Deadline | undefined;
   let running: Running | undefined;
   let pending: CoreInput | undefined;
+  // 頼まれてから終わるまでの書き出し。生成に上書きされないよう pending と分ける
+  let exportJob: ExportJob | undefined;
   // 同じ panic やタイムアウトを繰り返さないよう、作り直しの原因になった入力は送り直さない
   let crashedInput: CoreInput | undefined;
   let lastId = 0;
@@ -138,14 +163,17 @@ export function createCoreClient(events: CoreEvents): CoreClient {
   function fail(message: string) {
     stop();
     events.fatal(message);
+    if (exportJob) {
+      failExport(stoppedMessage);
+    }
   }
 
-  // 要求を終えたあとに呼ぶ
-  function proceed(memoryBytes: number) {
-    if (memoryBytes <= maxMemoryBytes) {
-      sendNext();
-      return;
-    }
+  function failExport(message: string) {
+    exportJob = undefined;
+    events.exportFailed(message);
+  }
+
+  function recycle() {
     stop();
     start();
     recycled = true;
@@ -154,16 +182,32 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     }
   }
 
-  // 生成していないときに落ちたら、作り直しても同じように落ちて際限なく繰り返しうるので retry を待つ
-  function crash(message: string, hint = crashHint) {
+  // 要求を終えたあとに呼ぶ
+  function proceed(memoryBytes: number) {
+    if (memoryBytes <= maxMemoryBytes) {
+      sendNext();
+    } else {
+      recycle();
+    }
+  }
+
+  // 生成も書き出しもしていないときに落ちたら、作り直しても同じように落ちて際限なく繰り返しうるので retry を待つ
+  function crash(message: string, hint?: string) {
     if (!running) {
       fail(`${message}（生成していないときにコアが止まったため、自動では作り直しません）`);
       return;
     }
-    const { input } = running;
+    const { input, file } = running;
+    const text = `${message.replace(/[。.]$/u, "")}。`;
+    if (file) {
+      // プレビューの結果は正しいままなので、生成の失敗にはしない
+      recycle();
+      failExport(text + (hint ?? exportHint));
+      return;
+    }
     crashedInput = input;
     stop();
-    events.crashed(input, `${message.replace(/[。.]$/u, "")}。${hint}`);
+    events.crashed(input, text + (hint ?? crashHint));
     start();
   }
 
@@ -181,8 +225,9 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         clearInitTimers();
         ready = true;
         events.ready(msg.version);
-        if (sameInput(pending, crashedInput)) {
+        if (pending && sameInput(pending, crashedInput)) {
           pending = undefined;
+          events.dropped();
         }
         crashedInput = undefined;
         sendNext();
@@ -196,28 +241,44 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         if (!running || msg.id !== running.id) {
           return;
         }
-        const hint = running.input.svg ? slowLogoHint : crashHint;
+        const hint = running.input.svg ? slowLogoHint : undefined;
+        const work = workName(running);
+        const limitMs = running.file ? exportTimeoutMs : generateTimeoutMs;
         running.timer?.cancel();
-        running.timer = setDeadline(generateTimeoutMs, () =>
-          crash(`生成が ${generateTimeoutMs / 1000} 秒で終わらなかったため止めました`, hint),
+        running.timer = setDeadline(limitMs, () =>
+          crash(`${work}が ${limitMs / 1000} 秒で終わらなかったため止めました`, hint),
         );
         return;
       }
       case "result": {
-        const input = finish(msg.id);
-        if (!input) {
+        const done = running?.file ? undefined : finish(msg.id);
+        if (!done) {
           return;
         }
-        events.result(input, msg.result);
+        events.result(done.input, msg.result);
+        proceed(msg.memoryBytes);
+        return;
+      }
+      case "exported": {
+        const file = running?.file && finish(msg.id)?.file;
+        if (!file) {
+          return;
+        }
+        exportJob = undefined;
+        events.exported(file, msg.data);
         proceed(msg.memoryBytes);
         return;
       }
       case "input-error": {
-        const input = finish(msg.id);
-        if (!input) {
+        const done = finish(msg.id);
+        if (!done) {
           return;
         }
-        events.inputError(input, msg.message);
+        if (done.file) {
+          failExport(msg.message);
+        } else {
+          events.inputError(done.input, msg.message);
+        }
         proceed(msg.memoryBytes);
         return;
       }
@@ -239,25 +300,36 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     }
   }
 
-  // 終えた要求の入力を返す。実行中のものでなければ undefined
-  function finish(id: number): CoreInput | undefined {
+  // 終えた要求を返す。実行中のものでなければ undefined
+  function finish(id: number): Running | undefined {
     if (!running || id !== running.id) {
       return undefined;
     }
-    const { input, timer } = running;
-    timer?.cancel();
+    const done = running;
+    done.timer?.cancel();
     running = undefined;
-    return input;
+    return done;
   }
 
   function sendNext() {
-    if (!worker || !ready || running || pending === undefined) {
+    if (!worker || !ready || running) {
       return;
     }
-    running = { id: ++lastId, input: pending };
-    pending = undefined;
-    events.sent();
-    const msg: WorkerRequest = { kind: "generate", id: running.id, ...running.input };
+    const id = ++lastId;
+    let msg: WorkerRequest;
+    // 押したときのプレビューのファイルなので、後から来た生成より先に送る
+    if (exportJob) {
+      const { input, format } = exportJob;
+      running = { id, input, file: exportJob };
+      msg = { kind: "export", id, format, ...input };
+    } else if (pending) {
+      running = { id, input: pending };
+      msg = { kind: "generate", id, ...pending };
+      pending = undefined;
+      events.sent();
+    } else {
+      return;
+    }
     // 寸法だけの変更や再試行でまた送るので、SVG は転送（transfer）せずに写しを渡す
     try {
       worker.postMessage(msg);
@@ -266,14 +338,15 @@ export function createCoreClient(events: CoreEvents): CoreClient {
       crash(`コアに入力を渡せませんでした: ${String(error_)}`);
       return;
     }
+    const work = workName(running);
     running.timer = setDeadline(startTimeoutMs, () =>
-      crash(`コアが ${startTimeoutMs / 1000} 秒たっても生成を始めなかったため作り直しました`),
+      crash(`コアが ${startTimeoutMs / 1000} 秒たっても${work}を始めなかったため作り直しました`),
     );
   }
 
   function send(input: CoreInput) {
     pending = input;
-    if (recycled) {
+    if (recycled || exportJob) {
       events.waiting();
     }
     sendNext();
@@ -284,5 +357,14 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     send(input);
   }
 
-  return { start, stop, send, resend };
+  function exportFile(job: ExportJob) {
+    exportJob = job;
+    if (worker) {
+      sendNext();
+    } else {
+      failExport(stoppedMessage);
+    }
+  }
+
+  return { start, stop, send, resend, exportFile };
 }

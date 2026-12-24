@@ -3,11 +3,14 @@
 // Web Worker で動かす前提。
 //
 //	generate(paramsJSON: string, svg?: Uint8Array) =>
-//	  { parts: { name: string, filament: number, positions: Float32Array }[], warnings: string[] }
+//	  { parts: { name: string, filament: number, positions: Float32Array }[], warnings: string[],
+//	    colorChange?: { heightMm: number, gcode: string } }
 //	  | { error: string }
+//	export(format: "stl" | "3mf", paramsJSON: string, svg?: Uint8Array) => { data: Uint8Array } | { error: string }
 //	version(): string
 //
 // paramsJSON で省略した項目は既定値になり、null・知らないキーなどはエラーになる。
+// colorChange は単色機で 2 色目に替える層で、部品 logo がなければ付かない。
 // svg の塗りの図形は土台の上の部品 logo になる。図形がなければ警告を付けて土台だけを返し、読めなければエラーになる。
 // TinyGo の panic と、JS 側で投げる入力（Object.create(Uint8Array.prototype) など）は例外になる。
 // 例外のあとはメモリの状態を保証しないので、呼び出し側は Worker を作り直す
@@ -20,6 +23,7 @@ import (
 	"errors"
 	"syscall/js"
 
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/gcode"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/wasmapi"
 	"github.com/rymiyamoto/plate-forge/packages/core/usecase/generate"
 )
@@ -29,30 +33,59 @@ const version = "0.0.0"
 func main() {
 	api := newObject()
 	api.Set("generate", js.FuncOf(generateFunc))
+	api.Set("export", js.FuncOf(exportFunc))
 	api.Set("version", js.FuncOf(func(js.Value, []js.Value) any { return version }))
 	js.Global().Set("plateForge", api)
 	select {}
 }
 
+// TinyGo 0.42 は wasm で recover できず、panic はそのまま例外になる
 func generateFunc(_ js.Value, args []js.Value) any {
-	// TinyGo 0.42 は wasm で recover できず、panic はそのまま例外になる
 	return wasmapi.Recover(func() any { return generateJS(args) }, generateError)
 }
 
+func exportFunc(_ js.Value, args []js.Value) any {
+	return wasmapi.Recover(func() any { return exportJS(args) }, generateError)
+}
+
 func generateJS(args []js.Value) any {
-	if len(args) < 1 || args[0].Type() != js.TypeString {
-		return generateError("paramsJSON (string) is required")
-	}
-	svg, err := svgArg(args[1:])
+	paramsJSON, svg, err := inputArgs(args)
 	if err != nil {
 		return generateError(err.Error())
 	}
-
-	res, err := wasmapi.Generate(args[0].String(), svg)
+	res, err := wasmapi.Generate(paramsJSON, svg)
 	if err != nil {
 		return generateError(err.Error())
 	}
 	return resultJS(res)
+}
+
+func exportJS(args []js.Value) any {
+	if len(args) < 1 || args[0].Type() != js.TypeString {
+		return generateError("format (string) is required")
+	}
+	paramsJSON, svg, err := inputArgs(args[1:])
+	if err != nil {
+		return generateError(err.Error())
+	}
+	data, err := wasmapi.Export(args[0].String(), paramsJSON, svg)
+	if err != nil {
+		return generateError(err.Error())
+	}
+	out := newObject()
+	out.Set("data", uint8Array(data))
+	return out
+}
+
+func inputArgs(args []js.Value) (string, []byte, error) {
+	if len(args) < 1 || args[0].Type() != js.TypeString {
+		return "", nil, errors.New("paramsJSON (string) is required")
+	}
+	svg, err := svgArg(args[1:])
+	if err != nil {
+		return "", nil, err
+	}
+	return args[0].String(), svg, nil
 }
 
 // 省略・undefined・null は SVG なし
@@ -91,10 +124,16 @@ func resultJS(res generate.Result) js.Value {
 	out := newObject()
 	out.Set("parts", parts)
 	out.Set("warnings", warnings)
+	if c := res.ColorChange; c != nil {
+		change := newObject()
+		change.Set("heightMm", c.TopMM())
+		change.Set("gcode", gcode.PauseLine(*c))
+		out.Set("colorChange", change)
+	}
 	return out
 }
 
-// Worker と smoke は "generate: " で始まる文言でエラーの種類を見分ける
+// Worker と画面と smoke は "generate: " で始まる文言でエラーの種類を見分けるので、書き出しでも同じにする
 func generateError(msg string) any {
 	o := newObject()
 	o.Set("error", "generate: "+msg)
@@ -105,10 +144,13 @@ func newObject() js.Value {
 	return js.Global().Get("Object").New()
 }
 
-// WASM のメモリのビューでなく、転送できる新しい配列を返す
 func float32Array(v []float32) js.Value {
-	b := wasmapi.Float32Bytes(v)
+	return js.Global().Get("Float32Array").New(uint8Array(wasmapi.Float32Bytes(v)).Get("buffer"))
+}
+
+// WASM のメモリのビューでなく、転送できる新しい配列を返す
+func uint8Array(b []byte) js.Value {
 	u8 := js.Global().Get("Uint8Array").New(len(b))
 	js.CopyBytesToJS(u8, b)
-	return js.Global().Get("Float32Array").New(u8.Get("buffer"))
+	return u8
 }

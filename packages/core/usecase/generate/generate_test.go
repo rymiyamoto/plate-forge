@@ -15,13 +15,19 @@ import (
 
 func TestPlateBase(t *testing.T) {
 	t.Parallel()
+	// 盛り上げず、土台は層の境目にそろわない
+	sized := func(width, height, base float64) params.Params {
+		return params.Params{WidthMM: width, HeightMM: height, BaseMM: base, LayerMM: 0.7, FirstLayerMM: 0.3}
+	}
 	tests := []struct {
 		name string
 		p    params.Params
+		// 層の高さは、色を替えないので警告しない
+		warnings int
 	}{
 		{name: "default", p: params.Default()},
-		{name: "narrow and thin", p: params.Params{WidthMM: 1, HeightMM: 179.5, BaseMM: 0.2}},
-		{name: "wide and thick", p: params.Params{WidthMM: 300, HeightMM: 0.5, BaseMM: 10, RaiseMM: 0}},
+		{name: "narrow and thin", p: sized(1, 179.5, 0.2), warnings: 1},
+		{name: "wide and thick", p: sized(300, 0.5, 10), warnings: 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -31,8 +37,8 @@ func TestPlateBase(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Plate(%+v) error = %v, want nil", p, err)
 			}
-			if len(res.Parts) != 1 || res.LogoEmpty {
-				t.Fatalf("Plate(%+v) = %+v, want 1 part and no empty logo", p, res)
+			if len(res.Parts) != 1 || res.LogoEmpty || res.ColorChange != nil || len(res.Warnings) != tt.warnings {
+				t.Fatalf("Plate(%+v) = %+v, want 1 part, %d warnings, no empty logo and no color change", p, res, tt.warnings)
 			}
 			base := res.Parts[0]
 			if base.Name != plate.PartBase || base.Filament != 1 {
@@ -140,7 +146,9 @@ func TestPlateLogo(t *testing.T) {
 	t.Parallel()
 	square := []outline.Fill{rect(3, 4, 13, 14)}
 	plateOf := func(width, height, base, raise float64) params.Params {
-		return params.Params{WidthMM: width, HeightMM: height, BaseMM: base, RaiseMM: raise}
+		return params.Params{
+			WidthMM: width, HeightMM: height, BaseMM: base, RaiseMM: raise, LayerMM: 0.1, FirstLayerMM: 0.1,
+		}
 	}
 	tests := []struct {
 		name string
@@ -239,8 +247,8 @@ func TestPlateWithoutLogoPart(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
-			// 寸法の警告は、ロゴを部品にできないときも残す
-			p.WidthMM, p.RaiseMM = 200, tt.raise
+			// 寸法の警告は、ロゴを部品にできないときも残す。色を替えないので、層の高さの警告は出さない
+			p.WidthMM, p.RaiseMM, p.LayerMM = 200, tt.raise, 0.7
 			res, err := generate.Plate(p, &tt.logo)
 			if err != nil {
 				t.Fatalf("Plate() error = %v, want nil", err)
@@ -251,8 +259,50 @@ func TestPlateWithoutLogoPart(t *testing.T) {
 			if res.LogoEmpty != tt.empty {
 				t.Errorf("Plate() LogoEmpty = %t, want %t", res.LogoEmpty, tt.empty)
 			}
+			if res.ColorChange != nil {
+				t.Errorf("Plate() ColorChange = %+v, want nil", *res.ColorChange)
+			}
 			if want := []string{params.WarnExceedsBed}; !slices.Equal(res.Warnings, want) {
 				t.Errorf("Plate() warnings = %v, want %v", res.Warnings, want)
+			}
+		})
+	}
+}
+
+func TestPlateColorChange(t *testing.T) {
+	t.Parallel()
+	off := params.WarnBaseOffLayers
+	tests := []struct {
+		name  string
+		width float64
+		layer float64
+		want  params.ColorChange
+		warn  []string
+	}{
+		{name: "on a layer", width: 170, layer: 0.2, want: params.ColorChange{TopUM: 2800, PitchUM: 200}, warn: []string{}},
+		{
+			name: "off layers", width: 170, layer: 0.7,
+			want: params.ColorChange{TopUM: 3000, PitchUM: 700}, warn: []string{off},
+		},
+		{
+			name: "after the warning about the size", width: 200, layer: 0.7,
+			want: params.ColorChange{TopUM: 3000, PitchUM: 700}, warn: []string{params.WarnExceedsBed, off},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := params.Default()
+			p.WidthMM, p.LayerMM = tt.width, tt.layer
+			res, err := generate.Plate(p, &generate.Logo{Fills: []outline.Fill{rect(0, 0, 1, 1)}})
+			if err != nil {
+				t.Fatalf("Plate() error = %v, want nil", err)
+			}
+			if res.ColorChange == nil || *res.ColorChange != tt.want {
+				t.Errorf("Plate() ColorChange = %+v, want %+v", res.ColorChange, tt.want)
+			}
+			if res.Warnings == nil || !slices.Equal(res.Warnings, tt.warn) {
+				t.Errorf("Plate() warnings = %#v, want %#v", res.Warnings, tt.warn)
 			}
 		})
 	}

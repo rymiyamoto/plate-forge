@@ -3,7 +3,8 @@ import type { ComputedRef, Ref, ShallowRef } from "vue";
 
 import { createCoreClient, sameInput } from "../core/coreClient";
 import type { CoreInput } from "../core/protocol";
-import type { GenerateResult, PlateParams } from "../model/plate";
+import type { ExportFormat, GenerateResult, PlateParams } from "../model/plate";
+import { exportFileName, saveFile } from "./saveFile";
 
 export interface Core {
   version: Ref<string | undefined>;
@@ -15,6 +16,13 @@ export interface Core {
   retryable: ComputedRef<boolean>;
   retrying: Ref<boolean>;
   loadedBytes: Ref<number | undefined>;
+  // 結果が、いまの入力から作ったもの
+  current: ComputedRef<boolean>;
+  exportable: ComputedRef<boolean>;
+  // 書き出しているファイルの名前
+  exporting: Ref<string | undefined>;
+  exportError: Ref<string | undefined>;
+  exportFile: (format: ExportFormat, logoName?: string) => void;
   generate: (params: PlateParams, svg?: Uint8Array) => void;
   retry: () => void;
 }
@@ -53,6 +61,17 @@ export function useCore(): Core {
       (crashed.value && !busy.value && Boolean(lastError.value) && failedLatest.value),
   );
 
+  const current = computed(
+    () =>
+      result.value !== undefined &&
+      sameInput(resultInput.value, latestInput.value) &&
+      !busy.value &&
+      !stale.value,
+  );
+  const exporting = ref<string>();
+  const exportError = ref<string>();
+  const exportable = computed(() => current.value && !fatal.value && !exporting.value);
+
   const client = createCoreClient({
     starting() {
       fatal.value = undefined;
@@ -70,6 +89,9 @@ export function useCore(): Core {
     waiting() {
       busy.value = true;
     },
+    dropped() {
+      busy.value = false;
+    },
     result(input, r) {
       busy.value = false;
       lastError.value = undefined;
@@ -83,6 +105,19 @@ export function useCore(): Core {
       lastError.value = message;
       crashed.value = false;
       retrying.value = false;
+    },
+    exported(job, data) {
+      exporting.value = undefined;
+      // 投げたままにすると、コアの失敗とみなして止めてしまう
+      try {
+        saveFile(job.fileName, data);
+      } catch (error_) {
+        exportError.value = `ファイルを保存できませんでした: ${String(error_)}`;
+      }
+    },
+    exportFailed(message) {
+      exporting.value = undefined;
+      exportError.value = message;
     },
     crashed(input, message) {
       failedInput.value = input;
@@ -105,7 +140,18 @@ export function useCore(): Core {
     const input = svg ? { paramsJSON, svg } : { paramsJSON };
     latestInput.value = input;
     retrying.value = false;
+    exportError.value = undefined;
     client.send(input);
+  }
+
+  function exportFile(format: ExportFormat, logoName?: string) {
+    if (!exportable.value || !latestInput.value) {
+      return;
+    }
+    exportError.value = undefined;
+    const fileName = exportFileName(logoName, format);
+    exporting.value = fileName;
+    client.exportFile({ input: latestInput.value, format, fileName });
   }
 
   function retry() {
@@ -134,6 +180,11 @@ export function useCore(): Core {
     retryable,
     retrying,
     loadedBytes,
+    current,
+    exportable,
+    exporting,
+    exportError,
+    exportFile,
     generate,
     retry,
   };

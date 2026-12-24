@@ -99,7 +99,7 @@ func (r *reader) member(seen map[string]bool, value func(key string) error) erro
 	return value(key)
 }
 
-// キーは 4 つの固定の ASCII なので、エスケープは受け付けない
+// キーは固定の ASCII なので、エスケープは受け付けない
 func (r *reader) string() (string, error) {
 	if b, ok := r.peek(); !ok || b != '"' {
 		return "", r.errorf("expected a string")
