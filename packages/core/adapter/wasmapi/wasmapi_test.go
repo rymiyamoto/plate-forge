@@ -85,6 +85,11 @@ func TestGenerate(t *testing.T) {
 		text    = `<text>a</text>`
 		outside = `<rect x="200" y="0" width="20" height="20"/>`
 		white   = `<rect width="100" height="100" fill="#fff"/>`
+		// 白地の 4×4 画素に、黒い 1 画素か 2×2 画素
+		dots = `<image width="100" height="100" href="data:image/png;base64,` +
+			`iVBORw0KGgoAAAANSUhEUgAAAAQAAAAEAQAAAACBiqPTAAAA`
+		speck = dots + `EElEQVR42mP4wLCB4QPDBwANyAOBKOpTvgAAAABJRU5ErkJggg=="/>`
+		dot   = dots + `D0lEQVR42mP4wDABCD8AAAwIAwE7zApNAAAAAElFTkSuQmCC"/>`
 	)
 	doc := func(body string) string { return `<svg viewBox="0 0 100 100">` + body + `</svg>` }
 	const def, wide, flat = `{}`, `{"widthMm":200}`, `{"raiseMm":0}`
@@ -124,6 +129,11 @@ func TestGenerate(t *testing.T) {
 			name: "white covers everything", params: def, svg: doc(square + white),
 			wantParts: base, wantWarn: []string{wasmapi.WarnSVGNoShapes},
 		},
+		{
+			name: "image of a speck", params: def, svg: doc(speck),
+			wantParts: base, wantWarn: []string{wasmapi.WarnSVGNoShapes},
+		},
+		{name: "image of a dot", params: def, svg: doc(dot), wantParts: both, wantWarn: []string{}},
 		{name: "not closed", params: def, svg: "<svg>", wantErr: "invalid svg: line 1: <svg> is not closed"},
 		{
 			name: "invalid params and svg", params: `{"widthMm":0}`, svg: "<",

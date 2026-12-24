@@ -26,7 +26,7 @@ function sizeError(name: string, size: number): string | undefined {
     return `${name} は空のファイルです。書き出し直してから選んでください`;
   }
   if (size > maxSvgBytes) {
-    return `${name} は大きすぎます（上限は ${maxSvgBytes / 1024 / 1024} MiB）。埋め込んだ画像や編集用のデータを除いて書き出してください`;
+    return `${name} は大きすぎます（上限は ${maxSvgBytes / 1024 / 1024} MiB）。埋め込んだ画像を小さくするか、編集用のデータを除いて書き出してください`;
   }
   return undefined;
 }

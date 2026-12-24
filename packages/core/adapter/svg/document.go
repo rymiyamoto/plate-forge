@@ -56,6 +56,8 @@ type shape struct {
 	cutout bool
 	// 下が透けて見えるので、下を切り抜かない
 	faint bool
+	// 暗い所が細かすぎて落ちた画像の、明るい所。地の色なので、白しかなくても盛り上げない
+	specks bool
 	// 線の色。見える線がなければ none
 	stroke  string
 	clipped bool
@@ -559,7 +561,7 @@ func (d *document) flatten(limits precision, points *budget) ([]outline.Fill, er
 
 func (d *document) flattenImages(out []outline.Fill, limits precision, points *budget) bool {
 	for i, s := range d.shapes {
-		if !s.image {
+		if !s.image || (s.specks && !d.baseWhite) {
 			continue
 		}
 		var err error

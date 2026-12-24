@@ -71,6 +71,10 @@ func (r *chunkReader) next(rest []byte) (chunk, []byte, error) {
 	}
 	end := head + int(n)
 	if r.checksum(rest[size:end]) != binary.BigEndian.Uint32(rest[end:]) {
+		// 補助チャンク（名前が小文字で始まる）は、ブラウザと同じく捨てて読み進める
+		if first := rest[size]; 'a' <= first && first <= 'z' {
+			return chunk{}, rest[end+size:], nil
+		}
 		return chunk{}, nil, errors.New("png checksum does not match")
 	}
 	return chunk{kind: string(rest[size:head]), data: rest[head:end]}, rest[end+size:], nil

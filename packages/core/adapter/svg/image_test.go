@@ -184,6 +184,74 @@ func TestParseImage(t *testing.T) {
 	})
 }
 
+// 20×20 画素。黒い点の大きさは size で、3 画素おきに置く
+func dots(size int, background string) string {
+	const width = 20
+	rows := make([]string, width)
+	for y := range rows {
+		row := []byte(strings.Repeat(background, width))
+		for x := range row {
+			if y%(size+3) >= 3 && x%(size+3) >= 3 {
+				row[x] = '#'
+			}
+		}
+		rows[y] = string(row)
+	}
+	return uri(draw(1, rows...))
+}
+
+// 盛り上がる所が残るか。白しかなければ、白が盛り上がる
+func TestParseSpecks(t *testing.T) {
+	t.Parallel()
+	const (
+		black = `<path d="M0 0H60V40H0Z"/>`
+		white = `<path fill="#fff" d="M40 0H60V20H40Z"/>`
+	)
+	img := func(attrs, href string) string {
+		return `<image width="20" height="20" ` + attrs + ` href="` + href + `"/>`
+	}
+	specks := dots(1, ".")
+	tests := []struct {
+		name string
+		body string
+		// 描く順の、切り抜く塗りか
+		want []bool
+	}{
+		{"specks", img("", specks), nil},
+		{"faint specks", img(`opacity=".4"`, specks), nil},
+		{"specks in a pattern", `<pattern id="p" width="1" height="1" viewBox="0 0 20 20">` + img("", specks) +
+			`</pattern><path d="M0 0H40V20Z" fill="url(#p)"/>`, []bool{true}},
+		{
+			"specks in a cut image", `<image width="40" height="20" preserveAspectRatio="xMinYMin slice" href="` +
+				specks + `"/>`, nil,
+		},
+		{"use of specks", `<defs>` + img(`id="a"`, specks) + `</defs><use href="#a"/>`, nil},
+		{"specks and a white shape", img("", specks) + white, []bool{true}},
+		{"specks over a black shape", black + img("", specks), []bool{false, true}},
+		{"specks under a black shape", img("", specks) + black, []bool{true, false}},
+		{"specks and a white image", img("", specks) + img(`x="30"`, uri(pixels(".."))), []bool{true}},
+		{"white image", img("", uri(pixels(".."))), []bool{true}},
+		{"specks on a transparent background", img("", dots(1, " ")), nil},
+		{"dots of 2×2 pixels", img("", dots(2, ".")), []bool{true, false}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(drawImages(tt.body)))
+			if (len(tt.want) == 0) != errors.Is(err, svg.ErrNoShapes) || (len(tt.want) > 0 && err != nil) {
+				t.Fatalf("err = %v, want fills %v", err, tt.want)
+			}
+			var cutouts []bool
+			for _, f := range got.Fills {
+				cutouts = append(cutouts, f.Cutout)
+			}
+			if !slices.Equal(cutouts, tt.want) || len(got.Warnings) > 0 {
+				t.Errorf("cutouts = %v, want %v, warnings %v", cutouts, tt.want, got.Warnings)
+			}
+		})
+	}
+}
+
 func TestParseUseOfImage(t *testing.T) {
 	t.Parallel()
 	const def = `<defs><image id="a" x="10" width="20" height="20" href="@"/></defs>`

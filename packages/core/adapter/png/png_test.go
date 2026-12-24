@@ -28,6 +28,13 @@ func chunk(kind string, data ...byte) string {
 	return string(binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE([]byte(body))))
 }
 
+// CRC だけが違うチャンク
+func broken(kind string, data ...byte) string {
+	b := []byte(chunk(kind, data...))
+	b[len(b)-1] ^= 1
+	return string(b)
+}
+
 func header(w, h uint32, rest ...byte) string {
 	b := binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, w), h)
 	return signature + chunk("IHDR", append(b, rest...)...)
@@ -125,6 +132,23 @@ func TestDecode(t *testing.T) {
 				chunk("tIME") + chunk("IEND") + "tail",
 			1, []uint8{7}, nil,
 		},
+		{
+			"gray and alpha with a transparent value", file(1, 1, 8, grayAlpha, 0, chunk("tRNS", 0, 1), none, 1, 9),
+			1, []uint8{1}, []uint8{9},
+		},
+		{
+			"rgba with a transparent color", file(1, 1, 8, rgba, 0, chunk("tRNS", 0, 9, 0, 9, 0, 9), none, 9, 9, 9, 7),
+			1, []uint8{9}, []uint8{7},
+		},
+		{
+			"broken transparency", file(2, 1, 8, gray, 0, broken("tRNS", 0, 9), none, 9, 10),
+			2, []uint8{9, 10}, nil,
+		},
+		{
+			"broken transparency before a good one",
+			file(2, 1, 8, gray, 0, broken("tRNS", 0, 10)+chunk("tRNS", 0, 9), none, 9, 10),
+			2, []uint8{9, 10}, []uint8{0, 255},
+		},
 		{"interlaced pixel", file(1, 1, 8, gray, 1, "", none, 7), 1, []uint8{7}, nil},
 		{
 			"interlaced", file(5, 5, 8, gray, 1, "",
@@ -195,6 +219,18 @@ func TestDecodeErrors(t *testing.T) {
 		{"huge chunk", signature + "\xff\xff\xff\xffIHDR0000", "truncated"},
 		{"broken checksum", flip(valid, len(valid)-1), "checksum"},
 		{"broken header", flip(valid, len(signature)+11), "checksum"},
+		{"broken data", plain + broken("IDAT", data...) + chunk("IEND"), "checksum"},
+		{"broken palette", palette(broken("PLTE", 1, 2, 3)), "checksum"},
+		{"broken suggested palette", file(1, 1, 8, 2, 0, broken("PLTE", 1, 2, 3), 0, 7, 7, 7), "checksum"},
+		{"broken chunk before a", file(1, 1, 8, 0, 0, broken("`EXt"), 0, 7), "checksum"},
+		{"broken chunk from a", file(1, 1, 8, 0, 0, broken("aEXt"), 0, 7), ""},
+		{"broken chunk in the middle", file(1, 1, 8, 0, 0, broken("tEXt", 1), 0, 7), ""},
+		{"broken chunk to z", file(1, 1, 8, 0, 0, broken("zEXt"), 0, 7), ""},
+		{"broken chunk after z", file(1, 1, 8, 0, 0, broken("{EXt"), 0, 7), "checksum"},
+		{"broken chunk after the data", plain + chunk("IDAT", data...) + broken("tEXt", 1) + chunk("IEND"), ""},
+		{"broken chunk before the header", signature + broken("tEXt") + valid[len(signature):], "no header"},
+		{"cut broken chunk", plain + broken("tEXt", 1)[:12], "truncated"},
+		{"ancillary chunk longer than the rest", plain + "\x00\x00\x00\x02tEXt\x01" + "0000", "truncated"},
 		{"other first chunk", signature + chunk("IDAT", make([]byte, 13)...), "no header"},
 		{"short header", signature + chunk("IHDR", make([]byte, 12)...), "no header"},
 		{"long header", signature + chunk("IHDR", make([]byte, 14)...), "no header"},
@@ -216,7 +252,6 @@ func TestDecodeErrors(t *testing.T) {
 		{"palette alpha first", palette(chunk("tRNS") + chunk("PLTE", 1, 2, 3)), transparency},
 		{"short gray transparency", file(1, 1, 8, 0, 0, chunk("tRNS", 1), 0, 7), transparency},
 		{"long gray transparency", file(1, 1, 8, 0, 0, chunk("tRNS", 0, 1, 0), 0, 7), transparency},
-		{"transparency with alpha", file(1, 1, 8, 4, 0, chunk("tRNS", 0, 1), 0, 7, 7), transparency},
 		{"no data", plain + chunk("IEND"), bad},
 		{"empty data", with(), bad},
 		{"filter at the limit", file(1, 1, 8, 0, 0, "", 4, 7), ""},
