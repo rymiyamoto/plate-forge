@@ -8,11 +8,11 @@ description: PR を出す前に、変えた場所に合う検査を選んで流�
 決まりは `docs/conventions.md`、変えた場所ごとの検査は `CONTRIBUTING.md` にある。先に両方を読む。
 
 1. 変えたものを見る
-   - `git fetch origin main`
+   - `git fetch https://github.com/rymiyamoto/plate-forge.git main`（fork でも本家の main と比べるため、origin は使わない）
    - `git status --short`（コミットしていない変更があれば、入れるかをユーザーに聞く）
-   - `git diff --stat origin/main...HEAD` と `git log --oneline origin/main..HEAD`
+   - `git diff --stat FETCH_HEAD...HEAD` と `git log --oneline FETCH_HEAD..HEAD`
 2. `CONTRIBUTING.md` の表から、変えた場所に当たる検査を選ぶ
-3. 選んだ検査を 1 つずつ流す（並べて流さない）
+3. 選んだ検査を流す
    - 落ちたら直して流し直す。直すのに頼まれた範囲を越えるなら、ユーザーに聞く
    - ミューテーションテストと e2e は流さず、CI に任せる
 4. 差分を `docs/conventions.md` と照らす。lint が見ない、コメント・ライセンスの表示・ドキュメントの直し漏れを見る

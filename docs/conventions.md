@@ -8,7 +8,7 @@
 - コミットは 1 つの意味ごとに分ける
 - PR の本文は「## 概要」と「## 補足」に分ける
 - squash でマージする
-- type と領域のラベルは、CI がタイトルと変わったパスから付ける（`.github/labeler.yml`）
+- ラベルは CI が付ける。type はタイトルから（`.github/scripts/pr-type-label.sh`）、領域は変わったパスから（`.github/labeler.yml`）決まる。fork からの PR には付かない
 
 ## 置き場所
 
@@ -30,7 +30,7 @@
 
 - テーブル駆動で書く（Go は `[]struct` と `t.Run`、web は `it.each`・`test.each`）
 - ミューテーションテストのしきい値は 85%。流した合計とファイルごとの両方に掛ける
-- `.gomuignore` か生成コードの印で変異のあるファイルを外すには、`tools/cmd/mutation/scope.go` の `noMutantFiles` に理由を付けて足し、レビューのうえで PR に `mutation-ignore-reviewed` のラベルを付ける
+- `.gomuignore` か生成コードの印で変異のあるファイルを外すには、`tools/cmd/mutation/scope.go` の `noMutantFiles` に理由を付けて足す。加えて、メンテナーがレビューで認めて PR に `mutation-ignore-reviewed` のラベルを付ける
 - 型や定数だけで変異の無いファイルは、理由を付けて Go は `noMutantFiles`、web は `apps/web/scripts/mutation-per-file.ts` の `noMutants` に足す
 
 ## lint

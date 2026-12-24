@@ -15,7 +15,7 @@ mise install
 mise exec -- make dev       # http://localhost:5173/ で開く
 ```
 
-commit と push の前に検査を流すフックは、`mise exec -- lefthook install` で入る。
+commit と push の前に検査を流すフックは、`mise exec -- lefthook install` で入る。シェルで mise を有効にしていなければ、そのあとは `mise exec -- git commit`・`mise exec -- git push` で流す。
 詳しくは[開発](docs/development.md)にある。
 
 ## 変えた場所ごとの検査
@@ -27,9 +27,11 @@ web の検査の前に `make web-install` を流す。シェルで mise を有�
 | `packages/core`・`tools` | `make lint go-build test` |
 | `packages/core` の警告のコード | 上に加えて `make web-test`（画面の文言とそろっているかを見る） |
 | `apps/web` | `make web-fmt-check web-lint web-typecheck web-test` |
-| `.github/workflows` の `uses:` | `gh actions-lock` でロックを作り直す |
+| `.github/workflows` の `uses:` | `gh actions-lock` でロックを作り直す（gh と拡張の入れ方は[準備](docs/development.md#準備)） |
+| `.github/scripts/pr-type-label*.sh` | `sh .github/scripts/pr-type-label_test.sh` |
+| `.golangci.yml` | `make golangci` |
 | `mise.toml`・`mise.lock`・`.node-version`・`lefthook.yml`・`Makefile`・`go.mod`・`.github` | `make test` と `go -C tools run ./cmd/check-mise-versions` |
-| ドキュメントだけ | なし |
+| `.gomuignore`、ドキュメントだけ | なし（`.gomuignore` は CI のミューテーションテストが見る） |
 
 WASM のビルドの確かめ、e2e、ミューテーションテストは CI で流れるので、手元で流さなくてもよい。
 

@@ -17,15 +17,5 @@ argument-hint: "<道具> [版]"
 2. `docs/tool-versions.md` の「上げ方」を上から順に進める。上げるのは 1 度に 1 つの道具だけ
 3. 同じ文書の「ほかに直すもの」のうち、その道具の節を 1 つずつ済ませる
 4. `git diff mise.lock` で、頼まれていない道具の版が動いていないか、URL が公式の配布元のままかを見る
-5. 検査を 1 つずつ流す
-
-   | 道具 | 流すもの |
-   | --- | --- |
-   | すべて | `go -C tools run ./cmd/check-mise-versions` |
-   | TinyGo | `make wasm smoke wasm-size`、`make wasm-std wasm-gc check-gc` |
-   | Go | `make lint go-build test`、`make wasm smoke` |
-   | golangci-lint | `make golangci` |
-   | Node.js | `make web-install web-typecheck web-lint web-test`、`make wasm smoke` |
-   | lefthook | `lefthook validate` |
-
+5. 「上げ方」の表から、「すべて」の行とその道具の行の検査を流す
 6. 上げた版、効く変更、流した検査、確かめられなかったことをユーザーに伝える。PR にするときは `pre-pr` のスキルで進める

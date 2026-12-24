@@ -12,7 +12,7 @@
 
 ## 手元で動かす
 
-まだ公開していないので、手元で動かして使う。[mise](https://mise.jdx.dev/) と GNU Make が要る。
+Web アプリとしてはまだ公開していないので、手元で動かして使う。[mise](https://mise.jdx.dev/) と GNU Make が要る。
 
 ```sh
 mise trust               # 初回だけ。mise.toml を読んでから流す

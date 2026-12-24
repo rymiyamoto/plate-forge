@@ -16,7 +16,16 @@ CI は mise を使わず、`.github/scripts/tool-pin.sh` で mise.toml と mise.
 1. mise.toml（Node.js は `.node-version`）の版を直す
 2. `mise lock` で mise.lock を作り直す。系列の中のパッチだけを上げるときは `mise lock --bump <道具>`
 3. mise.lock に linux-x64・linux-arm64・macos-x64・macos-arm64 の URL と sha256 がそろっているかを見て、`mise install` で入れる
-4. 下の「ほかに直すもの」を済ませ、`go -C tools run ./cmd/check-mise-versions` を流す
+4. 下の「ほかに直すもの」を済ませ、検査を流す
+
+| 道具 | 流すもの |
+| --- | --- |
+| すべて | `make test` と `go -C tools run ./cmd/check-mise-versions` |
+| TinyGo | `make wasm smoke wasm-size`、`make wasm-std wasm-gc check-gc` |
+| Go | `make lint go-build`、`make wasm smoke` |
+| golangci-lint | `make golangci` |
+| Node.js | `make web-install web-fmt-check web-lint web-typecheck web-test`、`make wasm smoke` |
+| lefthook | `lefthook validate` |
 
 ## ほかに直すもの
 
