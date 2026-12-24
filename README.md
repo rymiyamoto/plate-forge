@@ -3,7 +3,7 @@
 ロゴから 3D プリント用の 2 色プレート（土台＋盛り上げた線と文字）を作るブラウザツール。
 生成はすべてブラウザの中で、Go のコアを TinyGo で WebAssembly にしたものが行う。画面は Vue＋three.js で、Cloudflare Workers の静的アセットとして配信する。
 
-> まだ骨組みの段階。今は SVG のロゴを載せたプレートを 2 色でプレビューできるだけで、文字入れや STL / 3MF の書き出しはこれから作る。
+> まだ骨組みの段階。今は SVG のロゴを載せたプレートを 2 色でプレビューし、STL / 3MF で保存できる。文字入れはこれから作る。
 
 ## 構成
 
@@ -13,7 +13,7 @@
 apps/web/                 Vue＋three.js のプレビュー画面。コアは src/worker/ の Web Worker の中で動かす
 packages/core/domain/     寸法の決まり（既定値、範囲、警告）、部品、三角形の組み立て
 packages/core/usecase/    寸法からプレートの部品を作る
-packages/core/adapter/    外の形式との変換（寸法の JSON、WASM の入口の補助）
+packages/core/adapter/    外の形式との変換（寸法の JSON、SVG、STL、3MF、WASM の入口の補助）
 packages/core/cmd/wasm/   JS 向けの入口（globalThis.plateForge）と Node での確認（smoke.mjs・gc.mjs）
 ```
 
@@ -41,7 +41,7 @@ make dev            # シェルで mise を有効にしていなければ mise e
 - [構成と依存の向き](docs/architecture.md): 層の分け方、依存の向き、これから足すものの置き場所
 - [手元で動かす準備](docs/setup.md): 必要なもの、mise の入れ方、mise.lock の対応 OS、mise の安全について
 - [make のターゲット](docs/commands.md): ビルド・検査・テストのコマンド一覧
-- [A1 mini での色替え](docs/printing.md): 予定している使い方
+- [A1 mini での色替え](docs/printing.md): AMS lite があるときとないときの使い方
 - [開発](docs/development.md): actions-lock、golangci-lint、npm の install スクリプトの承認、e2e、ミューテーションテスト、vize
 - [道具の版](docs/tool-versions.md): 版の出どころ、CI の検査、版の上げ方
 - [技術選定メモ](docs/tech-selection.md)
