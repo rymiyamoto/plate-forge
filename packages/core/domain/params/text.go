@@ -2,7 +2,7 @@ package params
 
 import (
 	"fmt"
-	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -25,5 +25,36 @@ func (p Params) ValidateText() error {
 	return nil
 }
 
-// 空白と改行だけなら、文字がないものとして扱う
-func (p Params) HasText() bool { return strings.TrimSpace(p.Text) != "" }
+func (p Params) HasText() bool { return !Blank(p.Text) }
+
+// 空白・改行と目に見えない文字だけなら、文字がないものとして扱う。
+// 画面（apps/web/src/model/text.ts）も同じ判定で、フォントを渡すかを決める
+func Blank(text string) bool {
+	for _, c := range text {
+		if !unicode.IsSpace(c) && !Invisible(c) {
+			return false
+		}
+	}
+	return true
+}
+
+// 字形の選び方や並べ方を指定するだけの文字か。unicode の表を使うと WASM が太るので、範囲で見る
+func Invisible(c rune) bool {
+	ranges := [...]struct{ first, last rune }{
+		{0x00ad, 0x00ad},   // ソフトハイフン
+		{0x034f, 0x034f},   // 結合書記素結合子
+		{0x200b, 0x200f},   // 幅のない空白・結合の指定・書字方向の印
+		{0x202a, 0x202e},   // 書字方向の埋め込みと上書き
+		{0x2060, 0x2064},   // 単語結合子・見えない演算子
+		{0x2066, 0x2069},   // 書字方向の分離
+		{0xfe00, 0xfe0f},   // 異体字セレクタ
+		{0xfeff, 0xfeff},   // BOM
+		{0xe0100, 0xe01ef}, // 異体字セレクタの追加
+	}
+	for _, r := range ranges {
+		if c >= r.first && c <= r.last {
+			return true
+		}
+	}
+	return false
+}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/internal/curve"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
 )
 
 // 1 回の Draw のあいだだけ使う
@@ -26,6 +27,8 @@ type reader struct {
 	points int
 	// 字形のない文字があった
 	missing bool
+	// 異体字の指定のある文字を、普通の字形で描いた
+	varied bool
 }
 
 func newReader(f *sfnt.Font) *reader {
@@ -45,6 +48,8 @@ type line struct {
 type glyph struct {
 	index sfnt.GlyphIndex
 	x     fixed.Int26_6
+	// 異体字の指定が付いていた
+	varied bool
 }
 
 // 字形の番号 0 は、字形のない文字の代わりに出す箱（.notdef）
@@ -65,21 +70,48 @@ func (r *reader) origin(l line, g glyph, y float64) outline.Point {
 // 上の空行は落とす。下の空行には描くものがなく、ほかの行の位置も変えない
 func (r *reader) lines(text string) ([]line, error) {
 	rows := strings.Split(text, "\n")
-	for len(rows) > 0 && strings.TrimSpace(rows[0]) == "" {
+	for len(rows) > 0 && params.Blank(rows[0]) {
 		rows = rows[1:]
 	}
 	out := make([]line, len(rows))
 	for i, row := range rows {
-		for _, c := range row {
-			if c == '\r' {
-				continue
-			}
-			if err := r.put(&out[i], c); err != nil {
-				return nil, err
-			}
+		l, err := r.line(row)
+		if err != nil {
+			return nil, err
 		}
+		out[i] = l
 	}
 	return out, nil
+}
+
+func (r *reader) line(row string) (line, error) {
+	var l line
+	// 直前の文字を字形にした。異体字の指定は、直前の文字にだけ効く
+	drawn := false
+	for _, c := range row {
+		if c == '\r' {
+			continue
+		}
+		// フォントに字形があっても、送りやカーニングに効かせない
+		if params.Invisible(c) {
+			if drawn && selectsVariant(c) {
+				l.glyphs[len(l.glyphs)-1].varied = true
+			}
+			drawn = false
+			continue
+		}
+		before := len(l.glyphs)
+		if err := r.put(&l, c); err != nil {
+			return line{}, err
+		}
+		drawn = len(l.glyphs) > before
+	}
+	return l, nil
+}
+
+// 漢字などの異体字の指定か。U+FE0E と U+FE0F は絵文字の見た目の指定なので含めない
+func selectsVariant(c rune) bool {
+	return (c >= 0xfe00 && c <= 0xfe0d) || (c >= 0xe0100 && c <= 0xe01ef)
 }
 
 // c を行の終わりに足す

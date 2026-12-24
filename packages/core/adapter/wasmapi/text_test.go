@@ -105,6 +105,19 @@ func TestGenerateText(t *testing.T) {
 	}{
 		{name: "text", params: `{"text":"Go"}`, parts: []string{base, text}},
 		{name: "blank", params: `{"text":" \n\u3000"}`, parts: []string{base}},
+		{name: "invisible", params: `{"text":"\ufe00 \u200b\n\udb40\udd00"}`, parts: []string{base}},
+		{
+			name: "invisible with a logo", params: `{"text":"\ufeff"}`, logo: square,
+			parts: []string{base, logo}, warn: []string{svg.WarnText},
+		},
+		{
+			name: "variation", params: `{"text":"G\udb40\udd00o"}`,
+			parts: []string{base, text}, warn: []string{font.WarnVariationIgnored},
+		},
+		{
+			name: "variation of a missing glyph", params: `{"text":"\u845b\udb40\udd00"}`,
+			parts: []string{base}, warn: []string{font.WarnMissingGlyphs},
+		},
 		{
 			name: "blank with a logo", params: `{"text":" "}`, logo: square,
 			parts: []string{base, logo}, warn: []string{svg.WarnText},
@@ -157,7 +170,10 @@ func TestGenerateTextWithoutShapes(t *testing.T) {
 		"@":       {none},
 		`@\u3042`: {missing, none},
 		"a":       {none},
-		`\u3042`:  {missing},
+		// 盛り上げていないので、異体字の指定のことは知らせない
+		`@\ufe00`:       {none},
+		`@\ufe00\u3042`: {missing, none},
+		`\u3042`:        {missing},
 	} {
 		res, err := c.Generate(`{"text":"`+text+`"}`, nil)
 		if err != nil {
@@ -182,6 +198,7 @@ func TestGenerateTextError(t *testing.T) {
 	}{
 		{name: "no font", params: `{"text":"a"}`, want: noFont},
 		{name: "no font for a blank", params: `{"text":" \t\n"}`},
+		{name: "no font for invisible characters", params: `{"text":"\u200b \ufe0f"}`},
 		{name: "no font after the logo", params: `{"text":"a"}`, logo: "<", want: "invalid svg: line 1: malformed tag"},
 		{
 			name: "too long", font: gobold.TTF, params: `{"text":"` + strings.Repeat("a", 201) + `"}`,

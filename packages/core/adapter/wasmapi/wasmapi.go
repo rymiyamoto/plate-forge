@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/font"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/paramsjson"
@@ -75,6 +76,10 @@ func (c *Core) Generate(paramsJSON string, logoData []byte) (generate.Result, er
 	res.Warnings = append(res.Warnings, warnings...)
 	if res.LogoEmpty {
 		res.Warnings = append(res.Warnings, source.noShapes)
+	}
+	if res.TextEmpty {
+		// 何も盛り上げていないので、普通の字形にしたとは知らせない
+		text.warnings = slices.DeleteFunc(text.warnings, func(w string) bool { return w == font.WarnVariationIgnored })
 	}
 	res.Warnings = append(res.Warnings, text.warnings...)
 	if res.TextEmpty && !text.unreadable() {

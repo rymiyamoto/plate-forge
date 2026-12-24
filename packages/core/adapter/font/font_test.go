@@ -23,7 +23,10 @@ func square() []byte {
 		testGlyph{char: 'V', advance: 800, contours: [][]vertex{box(0, -200, 800, 700)}},
 		// 空白にも形のあるフォント
 		testGlyph{char: ' ', advance: 300, contours: [][]vertex{box(0, 0, 300, 300)}},
-		testGlyph{char: '\u200b', advance: 0},
+		testGlyph{char: '\u2800', advance: 0},
+		// 読み飛ばす文字にも字形のあるフォント
+		testGlyph{char: '\u200b', advance: 500, contours: [][]vertex{box(0, 0, 500, 500)}},
+		testGlyph{char: '\U000e0100', advance: 500, contours: [][]vertex{box(0, 0, 500, 500)}},
 	)
 }
 
@@ -90,7 +93,7 @@ func TestDrawLayout(t *testing.T) {
 		{name: "carriage return in a line", text: "A\rV", want: []outline.Rect{a(-0.8, 0), v(0, 0)}},
 		{name: "control character", text: "\x01A", want: []outline.Rect{a(-0.5, 0)}, warn: missing},
 		{name: "only blank lines", text: " \n\n\u3000"},
-		{name: "glyph without a shape", text: "\u200b"},
+		{name: "glyph without a shape", text: "\u2800"},
 		{name: "missing glyphs are skipped", text: "\u3042A\u3044\u3046", want: []outline.Rect{a(-0.5, 0)}, warn: missing},
 		{name: "only missing glyphs", text: "\u3042", warn: missing},
 	}
@@ -115,6 +118,68 @@ func TestDrawLayout(t *testing.T) {
 				if fill.Rule != outline.NonZero || fill.Cutout {
 					t.Errorf("fill %d = %+v, want it painted with nonzero", i, fill)
 				}
+			}
+		})
+	}
+}
+
+func TestDrawInvisible(t *testing.T) {
+	t.Parallel()
+	missing, varied := []string{"text_missing_glyphs"}, []string{"text_variation_ignored"}
+	tests := []struct {
+		name string
+		text string
+		// 同じ形になる文字
+		same string
+		warn []string
+	}{
+		{name: "before the variations", text: "A\ufdffV", same: "AV", warn: missing},
+		{name: "first variation", text: "A\ufe00V", same: "AV", warn: varied},
+		{name: "middle variation", text: "A\ufe07V", same: "AV", warn: varied},
+		{name: "last variation", text: "A\ufe0dV", same: "AV", warn: varied},
+		{name: "text style", text: "A\ufe0eV", same: "AV"},
+		{name: "emoji style", text: "A\ufe0fV", same: "AV"},
+		{name: "after the variations", text: "A\ufe10V", same: "AV", warn: missing},
+		{name: "before the ideographic variations", text: "A\U000e00ffV", same: "AV", warn: missing},
+		{name: "first ideographic variation", text: "A\U000e0100V", same: "AV", warn: varied},
+		{name: "middle ideographic variation", text: "A\U000e0177V", same: "AV", warn: varied},
+		{name: "last ideographic variation", text: "A\U000e01efV", same: "AV", warn: varied},
+		{name: "after the ideographic variations", text: "A\U000e01f0V", same: "AV", warn: missing},
+		{name: "zero width space", text: "A\u200bV", same: "AV"},
+		{name: "byte order mark", text: "\ufeffAV", same: "AV"},
+		{name: "warned once", text: "A\ufe00V\ufe00\nA\ufe00", same: "AV\nA", warn: varied},
+		{name: "variation of the last letter", text: "AV\ufe00", same: "AV", warn: varied},
+		{name: "variation before a letter", text: "\ufe00AV", same: "AV"},
+		{name: "variation on the next line", text: "A\n\ufe00V", same: "A\nV"},
+		{name: "variation after a space", text: "A \ufe00V", same: "A V"},
+		{name: "variation after a space without a glyph", text: "A\u3000\ufe00V", same: "A\u3000V"},
+		{name: "variation after an invisible character", text: "A\u200b\ufe00V", same: "AV"},
+		{name: "variation of a missing glyph", text: "A?\ufe00V", same: "AV", warn: missing},
+		{name: "variation of a glyph without a shape", text: "A\u2800\ufe00", same: "A\u2800"},
+		{
+			name: "variation and a missing glyph", text: "?A\ufe00V", same: "AV",
+			warn: slices.Concat(missing, varied),
+		},
+		{name: "only invisible characters", text: "\ufe00\u200b\n \U000e0100"},
+		{name: "invisible line at the top", text: "\u200b\n \ufeff\nA", same: "A"},
+	}
+	f := parse(t, square())
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := f.Draw(tt.text, roomy())
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := f.Draw(tt.same, roomy())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.Fills, want.Fills) {
+				t.Errorf("fills = %v, want %v", got.Fills, want.Fills)
+			}
+			if !slices.Equal(got.Warnings, tt.warn) {
+				t.Errorf("warnings = %v, want %v", got.Warnings, tt.warn)
 			}
 		})
 	}

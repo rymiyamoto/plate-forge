@@ -65,12 +65,47 @@ func TestHasText(t *testing.T) {
 		{name: "ideographic space", text: "\u3000\n"},
 		{name: "letter", text: "a", want: true},
 		{name: "letter among spaces", text: "\n \u3000a\n", want: true},
+		{name: "invisible character", text: "\u200b"},
+		{name: "invisible characters among spaces", text: " \ufeff\n\U000e0100\u3000"},
+		{name: "letter among invisible characters", text: "\u200ba\ufe00", want: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			if got := (params.Params{Text: tt.text}).HasText(); got != tt.want {
 				t.Errorf("HasText(%q) = %t, want %t", tt.text, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestInvisible(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		outside []rune
+		inside  []rune
+	}{
+		{name: "soft hyphen", outside: []rune{0xac, 0xae}, inside: []rune{0xad}},
+		{name: "grapheme joiner", outside: []rune{0x34e, 0x350}, inside: []rune{0x34f}},
+		{name: "zero width", outside: []rune{0x200a, 0x2010}, inside: []rune{0x200b, 0x200d, 0x200f}},
+		{name: "direction", outside: []rune{0x2029, 0x202f}, inside: []rune{0x202a, 0x202c, 0x202e}},
+		{name: "word joiner", outside: []rune{0x205f, 0x2065}, inside: []rune{0x2060, 0x2062, 0x2064}},
+		{name: "isolate", outside: []rune{0x2065, 0x206a}, inside: []rune{0x2066, 0x2067, 0x2069}},
+		{name: "variation", outside: []rune{0xfdff, 0xfe10}, inside: []rune{0xfe00, 0xfe07, 0xfe0d, 0xfe0e, 0xfe0f}},
+		{name: "byte order mark", outside: []rune{0xfefe, 0xff00}, inside: []rune{0xfeff}},
+		{name: "more variations", outside: []rune{0xe00ff, 0xe01f0}, inside: []rune{0xe0100, 0xe0177, 0xe01ef}},
+		{name: "letters", outside: []rune{0, ' ', 'a', 0x845b, 0x10ffff}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			for want, chars := range map[bool][]rune{false: tt.outside, true: tt.inside} {
+				for _, c := range chars {
+					if got := params.Invisible(c); got != want {
+						t.Errorf("Invisible(%U) = %t, want %t", c, got, want)
+					}
+				}
 			}
 		})
 	}
