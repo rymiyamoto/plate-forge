@@ -26,8 +26,9 @@ func lower(s string) string {
 	return string(b)
 }
 
-// 同じ色かを文字列で比べられる形にする。16 進・rgb()・CSS 2 の 17 色の名前は #rrggbb に、
-// 透明は none に、グラデーションなどの参照は url になる。ほかの色は書き方が同じときだけ同じになる
+// 同じ色かを文字列で比べられる形にする。16 進・rgb()・CSS 2 の 17 色と白に近い色の名前は #rrggbb に、
+// 透明は none に、グラデーションなどの参照は url になる。ほかの色は書き方が同じときだけ同じになる。
+// 不透明度のある書き方では、splitPaint で分ける値を後ろに付ける
 func normalizePaint(v string) (string, bool) {
 	const reference = "url("
 	if len(v) >= len(reference) && lower(v[:len(reference)]) == reference {
@@ -78,6 +79,17 @@ func namedColor(v string) (string, bool) {
 		{"teal", "#008080"},
 		{"aqua", "#00ffff"},
 		{"orange", "#ffa500"},
+		// 白とみなす明るさの名前。ほかの名前と違い、色の値が要る
+		{"snow", "#fffafa"},
+		{"ghostwhite", "#f8f8ff"},
+		{"whitesmoke", "#f5f5f5"},
+		{"mintcream", "#f5fffa"},
+		{"ivory", "#fffff0"},
+		{"floralwhite", "#fffaf0"},
+		{"lavenderblush", "#fff0f5"},
+		{"honeydew", "#f0fff0"},
+		{"azure", "#f0ffff"},
+		{"aliceblue", "#f0f8ff"},
 	} {
 		if c.name == v {
 			return c.hex, true
@@ -111,16 +123,20 @@ func hexColor(hex string) (string, bool) {
 		hex = string(double)
 	}
 	switch {
-	case len(hex) == alpha && hex[full:] == "00":
-		return paintNone, true
-	case len(hex) == full, len(hex) == alpha:
-		return "#" + hex[:full], true
+	case len(hex) == alpha:
+		return withAlpha("#"+hex[:full], lowestHex(hex[full:])), true
+	case len(hex) == full:
+		return "#" + hex, true
 	default:
 		return "", false
 	}
 }
 
-const colorChannels = 3
+const (
+	colorFunction = "color"
+	colorChannels = 3
+	maxChannel    = 255
+)
 
 func functionColor(name, args string) (string, bool) {
 	parts, alpha := splitAlpha(name, args)
@@ -128,13 +144,28 @@ func functionColor(name, args string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	if v.value <= 0 {
-		return paintNone, true
+	color := name + "(" + strings.Join(parts, " ") + ")"
+	if v.value > 0 && (name == "rgb" || name == "rgba") {
+		color, ok = rgbColor(parts)
 	}
-	if name == "rgb" || name == "rgba" {
-		return rgbColor(parts)
+	return withAlpha(color, v.value), ok
+}
+
+const alphaMark = "/"
+
+func withAlpha(color string, alpha float64) string {
+	if alpha <= 0 {
+		return paintNone
 	}
-	return name + "(" + strings.Join(parts, " ") + ")", true
+	return color + alphaMark + formatOpacity(alpha)
+}
+
+func splitPaint(paint string) (string, float64) {
+	color, alpha, found := strings.Cut(paint, alphaMark)
+	if !found {
+		return color, 1
+	}
+	return color, parseOpacity(alpha)
 }
 
 // 不透明度は / の後ろか、rgba(0, 0, 0, 0.5) のような 4 つ目。なければ 1
@@ -145,7 +176,7 @@ func splitAlpha(name, args string) ([]string, string) {
 	case slashed:
 		return parts, alpha
 	// color() の 1 つ目は色空間の名前
-	case len(parts) == colorChannels+1 && name != "color":
+	case len(parts) == colorChannels+1 && name != colorFunction:
 		return parts[:colorChannels], parts[colorChannels]
 	default:
 		return parts, "1"
@@ -153,10 +184,7 @@ func splitAlpha(name, args string) ([]string, string) {
 }
 
 func rgbColor(parts []string) (string, bool) {
-	const (
-		most   = 255
-		digits = "0123456789abcdef"
-	)
+	const digits = "0123456789abcdef"
 	if len(parts) != colorChannels {
 		return "", false
 	}
@@ -167,13 +195,89 @@ func rgbColor(parts []string) (string, bool) {
 			return "", false
 		}
 		if s.percent {
-			s.value *= most
+			s.value *= maxChannel
 		}
-		n := int(math.Round(min(max(s.value, 0), most)))
+		n := int(math.Round(min(max(s.value, 0), maxChannel)))
 		out = append(out, digits[n/len(digits)], digits[n%len(digits)])
 	}
 	return string(out), true
 }
+
+// 土台のままにする白か。色が付くほど小さくなる、RGB の最小の成分で見る。背景によくある #f5f5f5〜#fefefe は含め、
+// 図形に使う薄い灰色（#e5e5e5 や、Figma の既定の #d9d9d9 など）は含めない
+func white(color string) bool {
+	const darkest = 240
+	low, ok := lowestChannel(color)
+	return ok && math.Round(low*maxChannel) >= darkest
+}
+
+// color は normalizePaint が返したもの。結果は 0〜1 で、RGB に直せない書き方なら偽
+func lowestChannel(color string) (float64, bool) {
+	if hex, ok := strings.CutPrefix(color, "#"); ok {
+		return lowestHex(hex), true
+	}
+	name, args, _ := strings.Cut(strings.TrimSuffix(color, ")"), "(")
+	parts := strings.Fields(args)
+	if name == colorFunction && len(parts) > 0 {
+		name, parts = parts[0], parts[1:]
+	}
+	if len(parts) != colorChannels {
+		return 0, false
+	}
+	switch name {
+	// Figma は fill に、sRGB の色のあとへ同じ色の display-p3 を並べて書く。白の近くでは値がほとんど変わらない
+	case "srgb", "display-p3":
+		return lowestScalar(parts)
+	case "hsl", "hsla":
+		return lowestHSL(parts[1], parts[2])
+	default:
+		return 0, false
+	}
+}
+
+func lowestHex(hex string) float64 {
+	const (
+		digits = len("ff")
+		base   = 16
+		bits   = 8
+	)
+	low := uint64(maxChannel)
+	for i := 0; i < len(hex); i += digits {
+		v, _ := strconv.ParseUint(hex[i:i+digits], base, bits)
+		low = min(low, v)
+	}
+	return float64(low) / maxChannel
+}
+
+func lowestScalar(parts []string) (float64, bool) {
+	low := 1.0
+	for _, p := range parts {
+		s, ok := parseScalar(p)
+		if !ok {
+			return 0, false
+		}
+		low = min(low, s.value)
+	}
+	return low, true
+}
+
+func lowestHSL(saturation, lightness string) (float64, bool) {
+	s, okS := parsePercent(saturation)
+	l, okL := parsePercent(lightness)
+	return l - s*min(l, 1-l), okS && okL
+}
+
+// % は省ける。CSS の決まりどおり、範囲の外は 0〜100% に丸める
+func parsePercent(v string) (float64, bool) {
+	const hundred = 100
+	s, ok := parseScalar(v)
+	if !s.percent {
+		s.value /= hundred
+	}
+	return clampUnit(s.value), ok
+}
+
+func clampUnit(v float64) float64 { return min(max(v, 0), 1) }
 
 // 100% は 1 にする
 type scalar struct {

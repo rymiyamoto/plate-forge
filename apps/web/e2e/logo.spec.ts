@@ -96,6 +96,14 @@ test("線だけの図形は省いたことを知らせ、残りの形でロゴ�
   await expect(page.getByRole("listitem")).toHaveText([warningTexts.strokeOnly]);
 });
 
+test("白い背景は盛り上げず、警告も出さずに、残りの形でロゴを作る", async ({ page }) => {
+  await page.goto("/");
+  const background = `<rect width="200" height="100" fill="white"/>`;
+  await chooseLogo(page, "background.svg", wrap(background + shape));
+  await expectReady(page, defaultPlate, logoSize);
+  await expect(page.getByRole("listitem")).toHaveCount(0);
+});
+
 // 上限は packages/core/adapter/svg の 10 MiB。上限ちょうどはコアも受け付ける
 const maxBytes = 10 * 1024 * 1024;
 

@@ -60,31 +60,63 @@ func apart(a, b outline.Rect) bool {
 	return r.MaxX < r.MinX || r.MaxY < r.MinY
 }
 
+func flat(r outline.Rect) bool { return r.MaxX <= r.MinX || r.MaxY <= r.MinY }
+
+// 曲線は制御点の凸包から出ない
+func (s subpath) points() outline.Ring {
+	points := outline.Ring{s.start}
+	for _, seg := range s.segs {
+		if seg.curve {
+			points = append(points, seg.c1, seg.c2)
+		}
+		points = append(points, seg.end)
+	}
+	return points
+}
+
+// 軸に沿った四角なら、その範囲
+func (s subpath) box() (outline.Rect, bool) {
+	var box bounds
+	box.addSubpath(s)
+	double, from := 0.0, s.start
+	for _, seg := range s.segs {
+		if seg.curve {
+			return outline.Rect{}, false
+		}
+		// 桁落ちしないよう、始点からの差で測る
+		double += (from.X-s.start.X)*(seg.end.Y-s.start.Y) - (seg.end.X-s.start.X)*(from.Y-s.start.Y)
+		from = seg.end
+	}
+	const (
+		sides    = 2
+		rounding = 1e-9
+	)
+	full := (box.MaxX - box.MinX) * (box.MaxY - box.MinY) * sides
+	return box.Rect, math.Abs(double) >= full*(1-rounding)
+}
+
 type precision struct {
 	// 折れ線と曲線のずれの上限
 	tolerance float64
-	// 後段は viewBox で切り取るので、その外だけを通る曲線は粗くてよい。viewBox がなければ nil
-	view    *outline.Rect
+	// 後段に残る範囲。その外だけを通る曲線は粗くてよい
+	shown   outline.Rect
 	outside float64
 	// これより細い輪は線とみなす
 	thin float64
 }
 
-// whole は図形の全体、visible はそのうち viewBox で切り取って残る範囲。後段は残った範囲を広げる
-func newPrecision(whole, visible outline.Rect, view *outline.Rect) precision {
+// whole は図形の全体、shown はそのうち後段に残る範囲。後段は残った範囲を広げる
+func newPrecision(whole, shown outline.Rect) precision {
 	const (
 		// 長辺を 170 mm にしても 1e-6 mm に満たず、刷れる図形を消すことはない
 		thinRatio = 1e-9
 		// 原点から遠い図形では座標の丸め（float64 で 1.1e-16 倍）が上の幅を超える。変換を重ねたぶんの余裕を見る
 		rounding = 1e-14
 	)
-	size := longSide(visible)
-	if size == 0 {
-		size = longSide(whole)
-	}
+	size := longSide(shown)
 	far := max(math.Abs(whole.MinX), math.Abs(whole.MaxX), math.Abs(whole.MinY), math.Abs(whole.MaxY))
 	return precision{
-		tolerance: tolerance(size), view: view, outside: tolerance(longSide(whole)),
+		tolerance: tolerance(size), shown: shown, outside: tolerance(longSide(whole)),
 		thin: max(size*thinRatio, far*rounding),
 	}
 }
@@ -107,12 +139,12 @@ func (p precision) straight(ring outline.Ring) bool {
 }
 
 func (p precision) at(from outline.Point, s segment) float64 {
-	if p.view == nil || !s.curve {
+	if !s.curve {
 		return p.tolerance
 	}
 	var hull bounds
 	hull.addSubpath(subpath{start: from, segs: []segment{s}})
-	if apart(hull.Rect, *p.view) {
+	if apart(hull.Rect, p.shown) {
 		return p.outside
 	}
 	return p.tolerance

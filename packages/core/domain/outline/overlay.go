@@ -6,20 +6,36 @@ import (
 	"sort"
 )
 
-// 線分の両側のうち、rule で塗られる側と塗られない側の境になるものをつないで領域にする
-func overlay(segs []segment, rule FillRule) (Region, error) {
+// label が 0 の側と 1 の側の境をつないで、1 の側の領域にする。label は巻き数を 0 か 1 に置き換える
+func overlay(segs []segment, label func(winding int) int) (Region, error) {
 	segs, err := node(segs)
 	if err != nil {
 		return nil, err
 	}
-	return trace(sweep(segs, rule)), nil
+	return trace(sweep(segs, label)), nil
 }
 
-func (r FillRule) filled(winding int) bool {
-	if r == EvenOdd {
-		return winding%2 != 0
+// どこでも巻き数が元の巻き数の label になる線分を返す
+func relabel(segs []segment, label func(winding int) int) ([]segment, error) {
+	segs, err := node(segs)
+	if err != nil {
+		return nil, err
 	}
-	return winding != 0
+	out := make([]segment, 0, len(segs))
+	for _, e := range sweep(segs, label) {
+		if e.step != 0 {
+			out = append(out, segment{from: e.from, to: e.to, weight: e.step})
+		}
+	}
+	return out, nil
+}
+
+// 塗られるなら 1、塗られないなら 0
+func (r FillRule) label(winding int) int {
+	if winding == 0 || (r == EvenOdd && winding%2 == 0) {
+		return 0
+	}
+	return 1
 }
 
 type edge struct {
@@ -27,28 +43,29 @@ type edge struct {
 
 	// すぐ上の巻き数
 	above int
-	// 塗られる側と塗られない側の境か。塗られるのが上なら from から to へ、下なら逆へ進む
-	boundary, fillsAbove bool
+	// 上の label から下の label を引いたもの。0 でなければ境
+	step int
 	// from のすぐ下にある境の辺の番号。なければ -1
 	under int
 }
 
+// 塗られる側を左に見て、塗られるのが上なら from から to へ、下なら逆へ進む
 func (e edge) start() GridPoint {
-	if e.fillsAbove {
+	if e.step > 0 {
 		return e.from
 	}
 	return e.to
 }
 
 func (e edge) end() GridPoint {
-	if e.fillsAbove {
+	if e.step > 0 {
 		return e.to
 	}
 	return e.from
 }
 
 // 左から右へ頂点を見ていき、縦に並ぶ線分を下から順に持って巻き数を数える。segs は node を通したもの
-func sweep(segs []segment, rule FillRule) []edge {
+func sweep(segs []segment, label func(winding int) int) []edge {
 	edges := make([]edge, len(segs))
 	points := make([]GridPoint, 0, len(segs)+len(segs))
 	for i, s := range segs {
@@ -79,8 +96,7 @@ func sweep(segs []segment, rule FillRule) []edge {
 		for ; next < len(edges) && edges[next].from == p; next++ {
 			e := &edges[next]
 			e.above, e.under = winding+e.weight, under
-			e.fillsAbove = rule.filled(e.above)
-			e.boundary = e.fillsAbove != rule.filled(winding)
+			e.step = label(e.above) - label(winding)
 			winding = e.above
 			starts = append(starts, next)
 		}
@@ -91,7 +107,7 @@ func sweep(segs []segment, rule FillRule) []edge {
 
 func nearestBoundary(edges []edge, active []int) int {
 	for _, i := range slices.Backward(active) {
-		if edges[i].boundary {
+		if edges[i].step != 0 {
 			return i
 		}
 	}
@@ -106,14 +122,14 @@ func trace(edges []edge) Region {
 	polygonOf := make([]int, len(edges))
 	for i, e := range edges {
 		polygonOf[i] = unseen
-		if e.boundary {
+		if e.step != 0 {
 			leaving = append(leaving, i)
 		}
 	}
 	slices.SortFunc(leaving, func(i, j int) int { return edges[i].start().compare(edges[j].start()) })
 	var region Region
 	for i, e := range edges {
-		if polygonOf[i] != unseen || !e.boundary {
+		if polygonOf[i] != unseen || e.step == 0 {
 			continue
 		}
 		members := loop(edges, leaving, i)

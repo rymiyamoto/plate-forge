@@ -2,6 +2,7 @@ package svg
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -70,7 +71,19 @@ func zeroOrNot(v float64) string {
 
 func normalizeOpacity(v string) (string, bool) {
 	s, ok := parseScalar(v)
-	return zeroOrNot(s.value), ok
+	return formatOpacity(s.value), ok
+}
+
+func formatOpacity(v float64) string {
+	const bits = 64
+	return strconv.FormatFloat(clampUnit(v), 'g', -1, bits)
+}
+
+// v は formatOpacity が返したもの
+func parseOpacity(v string) float64 {
+	const bits = 64
+	f, _ := strconv.ParseFloat(v, bits)
+	return f
 }
 
 func normalizeWidth(v string) (string, bool) {
@@ -162,22 +175,30 @@ func (s *style) set(p property, r propertyRule, inherited, value string) {
 	}
 }
 
-func (s *style) fillColor() string {
+// 不透明度は、塗りの色と fill-opacity を合わせたもの
+func (s *style) fill() (string, float64) {
 	return s.visibleColor(propFill, propFillOpacity)
 }
 
-func (s *style) stroked() bool {
-	return s[propStrokeWidth] != valueZero && s.visibleColor(propStroke, propStrokeOpacity) != paintNone
-}
-
-func (s *style) visibleColor(paint, opacity property) string {
-	if s[opacity] == valueZero || s[propVisibility] == valueHidden {
+// 見えなければ none
+func (s *style) strokeColor() string {
+	if s[propStrokeWidth] == valueZero {
 		return paintNone
 	}
-	if s[paint] == paintCurrent {
-		return s[propColor]
+	color, _ := s.visibleColor(propStroke, propStrokeOpacity)
+	return color
+}
+
+func (s *style) visibleColor(paint, opacity property) (string, float64) {
+	if s[opacity] == valueZero || s[propVisibility] == valueHidden {
+		return paintNone, 0
 	}
-	return s[paint]
+	v := s[paint]
+	if v == paintCurrent {
+		v = s[propColor]
+	}
+	color, alpha := splitPaint(v)
+	return color, alpha * parseOpacity(s[opacity])
 }
 
 func eachDeclaration(css string, apply func(name, value string)) {

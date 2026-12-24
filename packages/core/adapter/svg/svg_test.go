@@ -569,13 +569,21 @@ func chordOff(r outline.Ring, off func(outline.Point) float64) float64 {
 // 細かさは viewBox でなく、図形全体の大きさに合わせる
 func TestParseFlatness(t *testing.T) {
 	t.Parallel()
-	const small = `<circle cx="5" cy="5" r="1"/>`
+	const (
+		small       = `<circle cx="5" cy="5" r="1"/>`
+		square      = `<rect width="90" height="90"/>`
+		whiteSquare = `<rect width="90" height="90" fill="#fff"/>`
+	)
 	count := func(in string) int {
 		got, err := svg.Parse([]byte(in))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return len(rings(got)[0])
+		most := 0
+		for _, r := range rings(got) {
+			most = max(most, len(r))
+		}
+		return most
 	}
 	want := count(wrap(`<circle cx="50" cy="50" r="40"/>`))
 	tests := []struct {
@@ -587,6 +595,47 @@ func TestParseFlatness(t *testing.T) {
 		{"scaled up", wrap(`<g transform="scale(1000)">` + small + `</g>`), true},
 		{"moves without lines do not count", wrap(small + `<path d="M900 900M5 5h.1v.1M900 900"/>`), true},
 		{"invisible shapes do not count", wrap(small + `<rect width="900" height="900" fill="none"/>`), true},
+		{"white neighbor does not count", wrap(whiteSquare + small), true},
+		{"white neighbor without a viewBox", `<svg>` + whiteSquare + small + `</svg>`, true},
+		{"shape under a white background", wrap(square + whiteSquare + small), true},
+		{"shape under a white path", wrap(square + `<path fill="#fff" d="M0 0H9H90V90H0Z"/>` + small), true},
+		{"shape under a counterclockwise white path", wrap(square + `<path fill="#fff" d="M0 0V90H90V0Z"/>` + small), true},
+		{
+			"shape under white in the viewBox",
+			wrap(`<rect width="900" height="900"/><rect width="100" height="100" fill="#fff"/>` + small), true,
+		},
+		{"shape above a white background", wrap(whiteSquare + square + small), false},
+		{"shape larger than white", wrap(square + `<rect width="89" height="90" fill="#fff"/>` + small), false},
+		{"shape under faint white", wrap(square + `<rect width="90" height="90" fill="#fff" opacity=".4"/>` + small), false},
+		{"shape under a color", wrap(square + `<rect width="90" height="90" fill="red"/>` + small), false},
+		{"shape under a white triangle", wrap(square + `<path fill="#fff" d="M0 0H90V90Z"/>` + small), false},
+		{
+			"shape under white with a hole",
+			wrap(square + `<path fill="#fff" d="M0 0H90V90H0ZM20 20V80H80V20Z"/>` + small), false,
+		},
+		{"shape under a white curve", wrap(square + `<path fill="#fff" d="M0 0H90V90C80 80 10 80 0 90Z"/>` + small), false},
+		{"line and white", wrap(`<path d="M0 9H90"/><g fill="#fff">` + small + `</g>`), true},
+		{"slanted line and white", wrap(`<path d="M0 0L90 90"/><g fill="#fff">` + small + `</g>`), true},
+		{"straight curve and white", wrap(`<path d="M0 0C10 10 20 20 90 90"/><g fill="#fff">` + small + `</g>`), true},
+		{"white line and white", wrap(`<g fill="#fff"><path d="M0 0L90 90"/>` + small + `</g>`), true},
+		{
+			"shape touching the viewBox and white",
+			wrap(`<rect x="100" width="9" height="90"/><g fill="#fff">` + small + `</g>`), true,
+		},
+		{
+			"shape touching below the viewBox and white",
+			wrap(`<rect y="100" width="90" height="9"/><g fill="#fff">` + small + `</g>`), true,
+		},
+		{"line without white", wrap(`<path d="M0 9H90"/>` + small), false},
+		{
+			"white neighbor of white outside the viewBox",
+			wrap(`<g fill="#fff">` + small + `<rect x="200" width="900" height="900"/></g>`), true,
+		},
+		{"white neighbor of white", wrap(`<g fill="#fff">` + small + `<rect width="900" height="900"/></g>`), false},
+		{
+			"white neighbor of shapes outside the viewBox",
+			wrap(`<g fill="#fff">` + small + `<rect width="90" height="90"/></g><rect x="200" width="1" height="1"/>`), false,
+		},
 		{"larger neighbor", wrap(small + `<rect width="900" height="900"/>`), false},
 		{"taller neighbor", wrap(small + `<rect y="-900" width="1" height="900"/>`), false},
 		{"neighbor with a far first control point", wrap(small + `<path d="M5 5C900 5 5 5.5 5 5.5"/>`), false},
@@ -620,6 +669,7 @@ func TestParseVisibility(t *testing.T) {
 		{"long hex alpha zero", with(`fill="#12345600"`), false},
 		{"hex alpha", with(`fill="#12345601"`), true},
 		{"rgba alpha zero", with(`fill="rgba(1, 2, 3, 0)"`), false},
+		{"rgba alpha zero with an invalid channel", with(`fill="rgba(1, 2, x, 0)"`), false},
 		{"rgba alpha", with(`fill="rgba(1, 2, 3, .1)"`), true},
 		{"rgb slash alpha zero", with(`fill="rgb(1 2 3 / 0%)"`), false},
 		{"hsla alpha zero", with(`fill="hsla(1, 2%, 3%, 0)"`), false},
@@ -841,7 +891,12 @@ func TestParseWarnings(t *testing.T) {
 		{"same unknown color in upper case", fills("azure", "AZURE"), nil},
 		{"same opaque hex", fills("#fff", "#ffffffff"), nil},
 		{"same function color", fills("hsl(1, 2%, 3%)", "HSL(1 2% 3%)"), nil},
-		{"two colors", fills("#000", "#fff"), []string{svg.WarnMultipleColors}},
+		{"two colors", fills("#000", "#0f0"), []string{svg.WarnMultipleColors}},
+		{"white and a color", fills("#fff", "#000", "#fff", "#000"), nil},
+		{"white only", fills("#fff", "#fefefe"), nil},
+		{"white and two colors", fills("#fff", "#000", "#fff", "red"), []string{svg.WarnMultipleColors}},
+		{"white and a gradient", fills("#fff", "url(#a)"), []string{svg.WarnPaintServer}},
+		{"clipped white", `<g clip-path="url(#a)">` + fills("#fff") + `</g>`, []string{svg.WarnClip}},
 		{"two colors, once", fills("#000", "#fff", "#000", "red"), []string{svg.WarnMultipleColors}},
 		{"last digit differs", fills("#000000", "#000001"), []string{svg.WarnMultipleColors}},
 		{"channels split differently", fills("lab(1 23 4)", "lab(12 3 4)"), []string{svg.WarnMultipleColors}},
@@ -856,6 +911,29 @@ func TestParseWarnings(t *testing.T) {
 		{"foreign style element", `<x:style xmlns:x="urn:x"/>` + shape, nil},
 		{"stroke only", `<path d="M0 0H1V1Z" fill="none" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
 		{"stroke with fill", `<path d="M0 0H1V1Z" stroke="red"/>`, nil},
+		{"stroke of white", shape + `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/>`, []string{svg.WarnStrokeOnly}},
+		{"stroke of white below", `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
+		{
+			"gradient stroke of faint white",
+			`<path d="M0 0H1V1Z" fill="#fff" fill-opacity=".1" stroke="url(#a)"/>` + shape, []string{svg.WarnStrokeOnly},
+		},
+		{"white stroke of white", `<path d="M0 0H1V1Z" fill="#fff" stroke="#f0f0f0"/>` + shape, nil},
+		{"gray stroke of white", `<path d="M0 0H1V1Z" fill="#fff" stroke="#efefef"/>` + shape, []string{svg.WarnStrokeOnly}},
+		{"no stroke width of white", `<path d="M0 0H1V1Z" fill="#fff" stroke="red" stroke-width="0"/>` + shape, nil},
+		{
+			"stroke of white and one curve",
+			`<path d="M0 0H1V1Z" fill="#fff" stroke="red"/><path d="M0 0C0 9 9 9 9 0"/>`, []string{svg.WarnStrokeOnly},
+		},
+		{"stroke of white only", `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/>`, nil},
+		{"stroke of white and a line", `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/><path d="M0 0L9 9"/>`, nil},
+		{
+			"stroke of white and a color outside the viewBox",
+			`<path d="M0 0H1V1Z" fill="#fff" stroke="red"/><path d="M200 0H201V1Z"/>`, nil,
+		},
+		{
+			"stroke of white over a hidden shape",
+			shape + `<rect width="9" height="9" fill="#fff" stroke="red"/>`, []string{svg.WarnStrokeOnly},
+		},
 		{"line", `<line x1="1" y1="2" x2="3" y2="4" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
 		{"line without stroke", `<line x1="1" y1="2" x2="3" y2="4"/>` + shape, nil},
 		{"stroke width zero", `<path d="M0 0H1V1Z" fill="none" stroke="red" stroke-width="0px"/>` + shape, nil},
@@ -984,6 +1062,168 @@ func TestParseWarningCodes(t *testing.T) {
 			}
 			if want := []string{tt.want}; !slices.Equal(got.Warnings, want) {
 				t.Errorf("Warnings = %v, want %v", got.Warnings, want)
+			}
+		})
+	}
+}
+
+// 先に描いた黒を切り抜く塗り（白）になる色。境目は RGB の最小の成分が 240
+func TestParseCutout(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		color string
+		want  bool
+	}{
+		{"#fff", true},
+		{"white", true},
+		{"#fefefe", true},
+		{"#f8f8f8", true},
+		{"#f1f1f1", true},
+		{"#f0f0f0", true},
+		{"#efefef", false},
+		{"#dddddd", false},
+		{"#808080", false},
+		{"#000", false},
+		{"#efffff", false},
+		{"#ffefff", false},
+		{"#ffffef", false},
+		{"#ff0", false},
+		{"#ffffff80", true},
+		{"#ffffff7f", false},
+		{"#ffffff01", false},
+		{"rgb(240 240 240)", true},
+		{"rgb(239 240 240)", false},
+		{"rgba(255, 255, 255, .5)", true},
+		{"rgba(255, 255, 255, .49)", false},
+		{"rgba(255, 255, 255, .1)", false},
+		{"currentColor", false},
+		{"url(#a)", false},
+		{"tomato", false},
+		{"gainsboro", false},
+		{"snow", true},
+		{"ghostwhite", true},
+		{"whitesmoke", true},
+		{"mintcream", true},
+		{"ivory", true},
+		{"floralwhite", true},
+		{"lavenderblush", true},
+		{"honeydew", true},
+		{"azure", true},
+		{"aliceblue", true},
+		{"color(display-p3 1 1 1)", true},
+		{"color(display-p3 1 1 1 / 0.5)", true},
+		{"color(srgb 100% 100% 94%)", true},
+		// 0.9392 × 255 = 239.496、0.9393 × 255 = 239.52
+		{"color(srgb 1 1 0.9393)", true},
+		{"color(srgb 1 0.9392 1)", false},
+		{"color(srgb 0.9392 1 1)", false},
+		{"color(srgb 2 2 2)", true},
+		{"color(srgb 1 1)", false},
+		{"color(srgb none 1 1)", false},
+		{"color(xyz 1 1 1)", false},
+		{"color()", false},
+		{"lab(100 0 0)", false},
+		{"hsl(0, 0%, 100%)", true},
+		{"hsla(0, 0%, 100%, 0.5)", true},
+		{"hsl(120deg 0 100)", true},
+		{"hsl(0 0% 94%)", true},
+		{"hsl(0 0% 93%)", false},
+		// 最小の成分は 0.97 - s × 0.03
+		{"hsl(0 100% 97%)", true},
+		{"hsl(0 100% 96%)", false},
+		{"hsl(0 0% 96%)", true},
+		{"hsl(0 100% 50%)", false},
+		{"hsl(0 100% 10%)", false},
+		// 彩度と明度は 0〜100% に丸める
+		{"hsl(0 -50% 90%)", false},
+		{"hsl(0 -50% 95%)", true},
+		{"hsl(0 200% 97%)", true},
+		{"hsl(0 200% 96%)", false},
+		{"hsl(0 100% 150%)", true},
+		{"hsl(0 -100% -100%)", false},
+		{"hsl(0 none 100%)", false},
+		{"hsl(0 0% none)", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.color, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(wrap(`<path d="M0 0H9V9Z"/><path d="M0 0H1V1Z" fill="` + tt.color + `"/>`)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Fills) != 2 || got.Fills[1].Cutout != tt.want {
+				t.Errorf("fills = %v, want two and Cutout %t for the last", got.Fills, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseTolerance(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, body string
+		curved     bool
+	}{
+		{"lines", `<path d="M0 0H85V9Z"/>`, false},
+		{"curve in the last part", `<path d="M0 0H85V9ZM0 0H85V9C85 9 0 9 0 0"/>`, true},
+		{"circle", `<circle cx="50" cy="50" r="42.5"/>`, true},
+		{"next to a curve outside the viewBox", `<circle cx="50" cy="50" r="42.5"/><circle cx="900" cy="50" r="99"/>`, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(wrap(tt.body)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := 0.0
+			if tt.curved {
+				want = 85 * 0.01 / 170
+			}
+			if len(got.Fills) == 0 || math.Abs(got.Fills[0].Tolerance-want) > 1e-12 {
+				t.Errorf("fills = %v, want Tolerance %g for the first", got.Fills, want)
+			}
+		})
+	}
+}
+
+// 薄い白は、何も切り抜かないよう最初に描いたことにする
+func TestParseFaintWhite(t *testing.T) {
+	t.Parallel()
+	const black, d = `<path d="M0 0H9V9Z"/>`, ` d="M0 0H1V1Z"/>`
+	tests := []struct {
+		name string
+		in   string
+		want bool
+	}{
+		{"opaque", `<path fill="#fff"` + d, false},
+		{"fill-opacity at the limit", `<path fill="#fff" fill-opacity=".5"` + d, false},
+		{"fill-opacity below the limit", `<path fill="#fff" fill-opacity=".499"` + d, true},
+		{"fill-opacity in percent", `<path fill="#fff" fill-opacity="50%"` + d, false},
+		{"lower fill-opacity in percent", `<path fill="#fff" fill-opacity="49%"` + d, true},
+		{"opacity at the limit", `<path fill="#fff" opacity=".5"` + d, false},
+		{"opacity below the limit", `<path fill="#fff" opacity=".499"` + d, true},
+		{"product above the limit", `<path fill="#fff" opacity=".71" fill-opacity=".71"` + d, false},
+		{"product below the limit", `<path fill="#fff" opacity=".7" fill-opacity=".7"` + d, true},
+		{"product with the alpha", `<path fill="rgba(255,255,255,.7)" fill-opacity=".7"` + d, true},
+		{"product with the group", `<g opacity=".7"><g><path fill="#fff" opacity=".7"` + d + `</g></g>`, true},
+		{"group does not stay", `<g opacity=".1"/><path fill="#fff"` + d, false},
+		{"above one", `<path fill="#fff" opacity="3" fill-opacity=".4"` + d, true},
+		{"alpha above one", `<path fill="rgba(255,255,255,3)" fill-opacity=".4"` + d, true},
+		{"display-p3", `<path fill="color(display-p3 1 1 1 / .4)"` + d, true},
+		{"currentColor", `<path color="#ffffff66" fill="currentColor"` + d, true},
+		{"not white", `<path fill="#000" opacity=".1"` + d, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(wrap(black + tt.in)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			// 黒は x が 9 まで、もう一方は 1 まである
+			if len(got.Fills) != 2 || (got.Fills[0].Rings[0][1].X == 1) != tt.want || got.Fills[0].Cutout != tt.want {
+				t.Errorf("fills = %v, want the small one first: %t", got.Fills, tt.want)
 			}
 		})
 	}

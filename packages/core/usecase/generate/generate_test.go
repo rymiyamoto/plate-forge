@@ -118,6 +118,11 @@ func rect(x0, y0, x1, y1 float64) outline.Fill {
 	return outline.Fill{Rings: []outline.Ring{{{X: x0, Y: y0}, {X: x1, Y: y0}, {X: x1, Y: y1}, {X: x0, Y: y1}}}}
 }
 
+func cutout(f outline.Fill) outline.Fill {
+	f.Cutout = true
+	return f
+}
+
 type box struct{ minX, minY, minZ, maxX, maxY, maxZ float32 }
 
 func bounds(positions []float32) box {
@@ -171,6 +176,13 @@ func TestPlateLogo(t *testing.T) {
 			want: box{-40, -20, 2.5, 40, 20, 4},
 		},
 		{
+			name: "around a cutout", p: plateOf(100, 100, 2.5, 1.5),
+			logo: generate.Logo{Fills: []outline.Fill{
+				cutout(rect(0, 0, 90, 90)), rect(10, 10, 30, 20), cutout(rect(20, 0, 90, 90)),
+			}},
+			want: box{-40, -40, 2.5, 40, 40, 4},
+		},
+		{
 			name: "smallest plate", p: plateOf(0.1, 0.1, 0.1, 0.1), logo: generate.Logo{Fills: square},
 			want: box{-0.04, -0.04, 0.1, 0.04, 0.04, 0.2},
 		},
@@ -216,6 +228,10 @@ func TestPlateWithoutLogoPart(t *testing.T) {
 	}{
 		{name: "no raise", raise: 0, logo: generate.Logo{Fills: []outline.Fill{rect(0, 0, 1, 1)}}},
 		{name: "no fills", raise: 0.1, empty: true},
+		{
+			name: "covered by a cutout", raise: 0.1, empty: true,
+			logo: generate.Logo{Fills: []outline.Fill{rect(0, 0, 1, 1), cutout(rect(0, 0, 2, 2))}},
+		},
 		{name: "outside the clip", raise: 0.1, logo: outside, empty: true},
 		{name: "no raise and outside the clip", raise: 0, logo: outside, empty: true},
 	}
