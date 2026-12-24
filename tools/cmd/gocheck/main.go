@@ -1,4 +1,5 @@
-// make fmt・vet・golangci・go-build・test の中身。packages/core と tools/ の Go を検査する。
+// make fmt・vet・golangci・go-build・test と、make ci-lint・sh-fmt の中身。
+// packages/core と tools/ の Go、GitHub Actions の workflow、シェルスクリプトを検査する。
 // make でも手で流す go -C tools run でも tools/ で動くので、
 // tools/ の親をリポジトリの最上位として扱う
 package main
@@ -52,7 +53,8 @@ func cli(ctx context.Context, args []string, stdout, stderr *os.File, getenv fun
 // flag と同じく、使い方の誤りは 2 で終わる
 const exitUsage = 2
 
-const usageLine = "使い方: go -C tools run ./cmd/gocheck <fmt|vet|golangci|build|test> [フラグ] [-- go test に足すフラグ]" +
+const usageLine = "使い方: go -C tools run ./cmd/gocheck " +
+	"<fmt|vet|golangci|build|test|actionlint|shellcheck|shfmt|shfmt-write|zizmor> [フラグ] [-- go test に足すフラグ]" +
 	"（ふだんは make fmt などから呼ぶ）\n"
 
 const (
@@ -108,11 +110,16 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, usage io.Wri
 	}
 	sub := args[0]
 	check, ok := map[string]func(*checker, context.Context, options) int{
-		"fmt":       (*checker).fmt,
-		"vet":       (*checker).vet,
-		subGolangci: (*checker).golangci,
-		"build":     (*checker).build,
-		subTest:     (*checker).test,
+		"fmt":         (*checker).fmt,
+		"vet":         (*checker).vet,
+		subGolangci:   (*checker).golangci,
+		"build":       (*checker).build,
+		subTest:       (*checker).test,
+		subActionlint: (*checker).actionlint,
+		subShellcheck: (*checker).shellcheck,
+		subShfmt:      (*checker).shfmt,
+		subShfmtWrite: (*checker).shfmtWrite,
+		subZizmor:     (*checker).zizmor,
 	}[sub]
 	if !ok {
 		_, _ = fmt.Fprintf(usage, "知らない検査: %s\n%s", sub, usageLine)

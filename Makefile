@@ -64,13 +64,13 @@ unexport CDPATH
 # smoke・check-gc・wasm-size は成果物を読むので、-j でも書いた順に動かす
 .NOTPARALLEL:
 
-.PHONY: lint fmt vet golangci go-build test wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
+.PHONY: lint fmt vet golangci go-build test ci-lint actionlint shellcheck sh-fmt-check sh-fmt zizmor wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
 	web-e2e-install web-e2e web-clean mutation mutation-diff mutation-merge
 
 lint: fmt vet golangci
 
-# Go の検査・ミューテーションテストと WASM のビルド・確かめは tools/ の Go に書いている
+# Go・workflow・シェルの検査、ミューテーションテスト、WASM のビルド・確かめは tools/ の Go に書いている
 # （tools/cmd/gocheck・tools/cmd/mutation・tools/cmd/wasmtool）。
 # 道具は PATH の go で一時の場所にビルドし（初回は tools/ の依存を取ってくる）、tools/ に移ってから動かす
 # （道具は tools/ の親を最上位とみなす）。最上位かはビルドの前に確かめる（別の場所の tools/ を作って動かさないため）。
@@ -126,6 +126,30 @@ go-build:
 test:
 	$(call require,GO)
 	@$(GOCHECK) test -go $(call sq,$(GO)) -- $(GO_TEST_FLAGS)
+
+ci-lint: actionlint shellcheck sh-fmt-check zizmor
+
+# 検査を弱められる環境変数は引き継がない
+unexport SHELLCHECK_OPTS ZIZMOR_CONFIG
+actionlint:
+	$(call require,GO)
+	@$(GOCHECK) actionlint -go $(call sq,$(GO))
+
+shellcheck:
+	$(call require,GO)
+	@$(GOCHECK) shellcheck -go $(call sq,$(GO))
+
+sh-fmt-check:
+	$(call require,GO)
+	@$(GOCHECK) shfmt -go $(call sq,$(GO))
+
+sh-fmt:
+	$(call require,GO)
+	@$(GOCHECK) shfmt-write -go $(call sq,$(GO))
+
+zizmor:
+	$(call require,GO)
+	@$(GOCHECK) zizmor -go $(call sq,$(GO))
 
 # 流し方（gomu を一時の場所に入れる・先にテストを流す・ファイルごとの点を確かめる）は tools/cmd/mutation にある。
 # packages/core と tools/ の Go を流す。MUTATION_SHARD=1/4 のように渡すと、分けた 1 台分だけを流す（mutation-diff も）
