@@ -9,14 +9,14 @@ import (
 
 var (
 	errRange       = errors.New("outline is outside the grid limit")
-	errHeight      = errors.New("extrusion needs finite heights with z0 below z1")
+	errHeight      = errors.New("extrusion needs finite heights in ascending order")
 	errTriangulate = errors.New("outline could not be split into triangles")
 )
 
 // region を z0 から z1 まで押し出す。並びは Box と同じ。z の単位は mm
 func Extrude(region outline.Region, z0, z1 float64) ([]float32, error) {
 	lo, hi := float32(z0), float32(z1)
-	if math.IsInf(float64(lo), 0) || math.IsInf(float64(hi), 0) || !(lo < hi) {
+	if !ascending(lo, hi) {
 		return nil, errHeight
 	}
 	var out []float32
@@ -38,6 +38,19 @@ func Extrude(region outline.Region, z0, z1 float64) ([]float32, error) {
 		}
 	}
 	return out, nil
+}
+
+// どれも有限で、前から順に高くなるか。NaN との比較は偽になる
+func ascending(heights ...float32) bool {
+	below := math.Inf(-1)
+	for _, z := range heights {
+		height := float64(z)
+		if !(below < height) || math.IsInf(height, 1) {
+			return false
+		}
+		below = height
+	}
+	return true
 }
 
 func inRange(p outline.Polygon) bool {
