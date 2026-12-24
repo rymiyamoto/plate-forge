@@ -246,32 +246,34 @@ for (const { name, args, warnings, first, logo } of okCases) {
   check(name, () => expectParts(pf.generate(...args), warnings, first.map(Math.fround), logo));
 }
 
-// 既定のプレートに、下辺の中央から -Y へ伸びる 80×10 のタブが付く。タブは盛り上げの分も重ねて 4.2 mm の厚さになる
+// 既定のプレートに、下辺の中央から -Y へ伸びる 80×10 のタブが付く。タブは土台の厚さで、盛り上げに左右されない
 const tabbedBase = { name: "base", filament: 1, min: [-50, -60, 0], max: [50, 50, 2.6], volume: (100 * 100 + 80 * 10) * 2.6 };
-const tabPart = { name: "tab", min: [-40, -60, 2.6], max: [40, -50, 4.2], volume: 80 * 10 * 1.6 };
 const tabCases = [
-  { name: "タブ", args: ['{"tab":true}'], warnings: [], parts: [tabbedBase, { ...tabPart, filament: 1 }] },
+  { name: "タブ", args: ['{"tab":true}'], warnings: [], parts: [tabbedBase] },
   {
     name: "ロゴとタブ",
     args: ['{"tab":true}', svgOf(square)],
     warnings: [],
-    parts: [tabbedBase, { name: "logo", filament: 2, ...squareLogo }, { ...tabPart, filament: 2 }],
+    parts: [tabbedBase, { name: "logo", filament: 2, ...squareLogo }],
   },
   {
     name: "幅がタブと同じ",
     args: ['{"tab":true,"widthMm":80}'],
     warnings: [],
-    parts: [
-      { ...tabbedBase, min: [-40, -60, 0], max: [40, 50, 2.6], volume: 80 * 110 * 2.6 },
-      { ...tabPart, filament: 1 },
-    ],
+    parts: [{ ...tabbedBase, min: [-40, -60, 0], max: [40, 50, 2.6], volume: 80 * 110 * 2.6 }],
   },
-  { name: "盛り上げが 0 のタブ", args: ['{"tab":true,"raiseMm":0}'], warnings: ["tab_too_loose"], parts: [tabbedBase] },
+  { name: "盛り上げが 0 のタブ", args: ['{"tab":true,"raiseMm":0}'], warnings: [], parts: [tabbedBase] },
+  {
+    name: "薄すぎるタブ",
+    args: ['{"tab":true,"baseMm":2.3}'],
+    warnings: ["base_too_thin", "tab_too_loose"],
+    parts: [{ ...tabbedBase, max: [50, 50, 2.3], volume: (100 * 100 + 80 * 10) * 2.3 }],
+  },
   {
     name: "厚すぎるタブ",
-    args: ['{"tab":true,"raiseMm":2.3}'],
-    warnings: ["tab_too_thick"],
-    parts: [tabbedBase, { ...tabPart, filament: 1, max: [40, -50, 4.9], volume: 80 * 10 * 2.3 }],
+    args: ['{"tab":true,"baseMm":3.3}'],
+    warnings: ["base_too_thick", "tab_too_thick"],
+    parts: [{ ...tabbedBase, max: [50, 50, 3.3], volume: (100 * 100 + 80 * 10) * 3.3 }],
   },
 ];
 for (const { name, args, warnings, parts } of tabCases) {
@@ -345,6 +347,22 @@ const textCases = [
     args: [JSON.stringify({ text: `${"回".repeat(20)}\u{1f600}` })],
     warnings: ["text_shrunk", "text_too_small", "text_missing_glyphs"],
     parts: [flatBase, { name: "text", min: [-40, -2, 2.6], max: [40, 2, 4.2], volume: 20 * (4 * 4 - 2 * 2) * 1.6 }],
+  },
+  {
+    name: "文字とタブ",
+    args: [JSON.stringify({ text: "□□", tab: true })],
+    warnings: [],
+    parts: [tabbedBase, { name: "text", min: [-10, -5, 2.6], max: [10, 5, 4.2], volume: 20 * 10 * 1.6 }],
+  },
+  {
+    name: "ロゴと文字とタブ",
+    args: [JSON.stringify({ text: "回", textMm: 10, tab: true }), svgOf(square)],
+    warnings: [],
+    parts: [
+      tabbedBase,
+      { name: "logo", min: [-32.5, -25, 2.6], max: [32.5, 40, 4.2], volume: 65 * 65 * 1.6 },
+      { name: "text", min: [-5, -40, 2.6], max: [5, -30, 4.2], volume: (10 * 10 - 5 * 5) * 1.6 },
+    ],
   },
   { name: "字形のない文字だけ", args: ['{"text":"x"}'], warnings: ["text_missing_glyphs"], parts: [flatBase] },
   { name: "空白だけ", args: ['{"text":" \\n"}'], warnings: [], parts: [flatBase] },
@@ -455,7 +473,7 @@ check("書き出し: 台座は、寸法・文字・ロゴによらず同じ形�
   const data = exported("stand", ['{"tab":true}']);
   const positions = readSTL(data);
   assert.equal(positions.length, 28 * 9);
-  expectSolid(positions, { min: [-50, -20, 0], max: [50, 20, 13.5], volume: 100 * 40 * 13.5 - 81 * 5 * 10.5 });
+  expectSolid(positions, { min: [-50, -20, 0], max: [50, 20, 13.5], volume: 100 * 40 * 13.5 - 81 * 3.4 * 10.5 });
   assert.deepEqual(exported("stand", ['{"widthMm":60,"text":"□"}', svgOf(square)]), data);
 });
 

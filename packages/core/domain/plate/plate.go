@@ -12,6 +12,4 @@ const (
 	PartBase = "base"
 	PartLogo = "logo"
 	PartText = "text"
-	// 台座に差すタブの、土台の上に重ねる分
-	PartTab = "tab"
 )

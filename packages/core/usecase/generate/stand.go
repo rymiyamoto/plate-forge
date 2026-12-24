@@ -8,23 +8,7 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/mesh"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
-	"github.com/rymiyamoto/plate-forge/packages/core/domain/plate"
 )
-
-// 土台だけではスロットに緩いので、タブを盛り上げと同じ高さまで厚くする
-func (res *Result) addTab(p params.Params) error {
-	positions, err := mesh.Extrude(outline.Region{{Outer: tabOutline(p)}}, p.BaseMM, p.BaseMM+p.RaiseMM)
-	if err != nil {
-		return fmt.Errorf("extrude tab: %w", err)
-	}
-	// ロゴと同じ層にあるので、ロゴがあれば同じ色にして、色を替える回数を増やさない
-	filament := filamentBase
-	if res.ColorChange != nil {
-		filament = filamentLogo
-	}
-	res.Parts = append(res.Parts, plate.Part{Name: plate.PartTab, Filament: filament, Positions: positions})
-	return nil
-}
 
 // プレートの下辺の中央から -Y へ伸びるタブ
 func tabOutline(p params.Params) []outline.GridPoint {

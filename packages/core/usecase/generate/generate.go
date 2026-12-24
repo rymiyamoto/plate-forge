@@ -54,11 +54,6 @@ func PlateWithText(p params.Params, logo *Logo, text *Text) (Result, error) {
 			return Result{}, err
 		}
 	}
-	if p.Tab && p.RaiseMM != 0 {
-		if err := res.addTab(p); err != nil {
-			return Result{}, err
-		}
-	}
 	return res, nil
 }
 

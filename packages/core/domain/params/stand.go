@@ -13,7 +13,7 @@ const (
 	slotBottomGapMM = 0.5
 
 	SlotLengthMM = TabWidthMM + slotEndGapMM + slotEndGapMM
-	SlotWidthMM  = 5.0
+	SlotWidthMM  = 3.4
 	SlotDepthMM  = TabLengthMM + slotBottomGapMM
 
 	StandWidthMM  = 100.0
@@ -38,8 +38,8 @@ func (p Params) tabWarnings() []string {
 	if !p.Tab {
 		return nil
 	}
-	// タブの厚さは土台と盛り上げの合計。mm の浮動小数点の和は端の値からずれるので、µm の整数で比べる
-	thickness := toUM(p.BaseMM + p.RaiseMM)
+	// 刷り上がりに出ない 1 µm 未満の端数で警告しないよう、µm に丸めて比べる
+	thickness := toUM(p.BaseMM)
 	switch {
 	case thickness > toUM(SlotWidthMM-minSlotGapMM):
 		return []string{WarnTabTooThick}

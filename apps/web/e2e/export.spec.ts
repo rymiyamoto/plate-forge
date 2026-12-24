@@ -178,29 +178,26 @@ const tabCheckbox = (page: Page) =>
   page.getByRole("checkbox", { name: "スタンド用のタブを付ける", exact: true });
 
 test("スタンド用のタブを付けたプレートと、差す台座を、別々に保存する", async ({ page }) => {
-  const base = "土台・フィラメント 1: 100 × 110 × 2.6 mm";
+  // タブは土台とひと続きで、縦に 10 mm 伸びる
+  const tabbedPlate = { ...defaultPlate, heightMm: 110 };
   await page.goto("/");
   await expectReady(page);
   await tabCheckbox(page).press("Space");
-  await expect(preview(page)).toHaveAccessibleName(
-    `プレートのプレビュー（${base}、タブ・フィラメント 1: 80 × 10 × 1.6 mm）`,
-  );
+  await expect(preview(page)).toHaveAccessibleName(previewName(tabbedPlate));
   await expect(page.getByRole("listitem")).toHaveCount(0);
   const stl = await download(page, "stl");
   const tabbed = readStl(stl.data);
-  expect(tabbed.facets).toBe(28 + 12);
+  expect(tabbed.facets).toBe(28);
   expectRanges(tabbed.ranges, [
     [-50, 50],
     [-60, 50],
-    [0, 4.2],
+    [0, 2.6],
   ]);
 
   await chooseLogo(page, "ring.svg", goodSvg);
-  await expect(preview(page)).toHaveAccessibleName(
-    `プレートのプレビュー（${base}、ロゴ・フィラメント 2: ${logoSize} mm、タブ・フィラメント 2: 80 × 10 × 1.6 mm）`,
-  );
+  await expect(preview(page)).toHaveAccessibleName(previewName(tabbedPlate, logoSize));
   const threemf = await download(page, "3mf");
-  expect(read3mf(threemf.data).extruders).toStrictEqual(["1", "2", "2"]);
+  expect(read3mf(threemf.data).extruders).toStrictEqual(["1", "2"]);
   await expect(button(page, "stand")).toHaveAccessibleDescription(
     /プレートとは別に刷ってください。.*その行を消してください。/u,
   );
@@ -224,10 +221,15 @@ test("タブが台座に合わない寸法と、タブを足してベッドを�
   await expectReady(page);
   await tabCheckbox(page).check();
   for (const { key, value, warnings } of [
-    { key: "raiseMm", value: "1.3", warnings: [warningTexts.tabTooLoose] },
-    { key: "raiseMm", value: "1.4", warnings: [] },
-    { key: "raiseMm", value: "2.3", warnings: [warningTexts.tabTooThick] },
-    { key: "raiseMm", value: "2.2", warnings: [] },
+    { key: "baseMm", value: "2.3", warnings: [warningTexts.baseTooThin, warningTexts.tabTooLoose] },
+    {
+      key: "baseMm",
+      value: "3.3",
+      warnings: [warningTexts.baseTooThick, warningTexts.tabTooThick],
+    },
+    { key: "baseMm", value: "3.2", warnings: [warningTexts.baseTooThick] },
+    { key: "baseMm", value: "2.4", warnings: [] },
+    { key: "raiseMm", value: "0", warnings: [] },
     { key: "heightMm", value: "170.1", warnings: [warningTexts.exceedsBed] },
     { key: "heightMm", value: "170", warnings: [] },
   ] as const) {

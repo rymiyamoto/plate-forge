@@ -147,8 +147,13 @@ func TestPlateWithTextArrangement(t *testing.T) {
 
 func checkOneChange(t *testing.T, p params.Params, res generate.Result) {
 	t.Helper()
+	// 盛り上げは余白の内側に収まるので、下辺（y=-50）より先のタブには載らない
 	for _, part := range res.Parts[1:] {
-		if b := bounds(part.Positions); part.Filament != 2 || b.minZ != 2.6 || b.maxZ != 4.2 {
+		b := bounds(part.Positions)
+		if b.minY < -40 {
+			t.Errorf("%s is down to y=%g, want within -40", part.Name, b.minY)
+		}
+		if part.Filament != 2 || b.minZ != 2.6 || b.maxZ != 4.2 {
 			t.Errorf("%s is on filament %d from z=%g to %g, want 2 from 2.6 to 4.2",
 				part.Name, part.Filament, b.minZ, b.maxZ)
 		}
@@ -163,7 +168,7 @@ func checkOneChange(t *testing.T, p params.Params, res generate.Result) {
 func TestPlateWithTextColorChange(t *testing.T) {
 	t.Parallel()
 	off := params.WarnBaseOffLayers
-	const base, logo, text, tab = plate.PartBase, plate.PartLogo, plate.PartText, plate.PartTab
+	const base, logo, text = plate.PartBase, plate.PartLogo, plate.PartText
 	tests := []struct {
 		name  string
 		raise float64
@@ -185,11 +190,11 @@ func TestPlateWithTextColorChange(t *testing.T) {
 		},
 		{
 			name: "with a tab", raise: 1.6, layer: 0.2, tab: true, logo: logoOf(1), text: textOf(1, 1),
-			parts: []string{base, logo, text, tab},
+			parts: []string{base, logo, text},
 		},
 		{
 			name: "text with a tab", raise: 1.6, layer: 0.2, tab: true, text: textOf(1, 1),
-			parts: []string{base, text, tab},
+			parts: []string{base, text},
 		},
 		{
 			name: "empty logo", raise: 1.6, layer: 0.2, logo: &generate.Logo{}, text: textOf(1, 1),
@@ -219,6 +224,9 @@ func TestPlateWithTextColorChange(t *testing.T) {
 				t.Fatalf("parts = %v, want %v", got, tt.parts)
 			}
 			checkOneChange(t, p, res)
+			if top := bounds(res.Parts[0].Positions).maxZ; top != 2.6 {
+				t.Errorf("base is up to z=%g, want 2.6", top)
+			}
 			if !slices.Equal(res.Warnings, tt.warn) {
 				t.Errorf("warnings = %v, want %v", res.Warnings, tt.warn)
 			}
