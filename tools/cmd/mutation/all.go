@@ -43,6 +43,8 @@ func (r *runner) all(ctx context.Context) bool {
 type gomuRun struct {
 	title, rel string
 	flags      []string
+	// 対象に無ければ落とすファイル（最上位からのパス）
+	want []string
 }
 
 func moduleRuns() []gomuRun {
@@ -73,6 +75,14 @@ func (r *runner) gomuEach(ctx context.Context, progress *ui.Steps, runs []gomuRu
 	for _, g := range runs {
 		if ctx.Err() != nil {
 			break
+		}
+		if len(g.want) > 0 {
+			if _, err := r.mutantCounts(ctx, g); err != nil {
+				progress.Report(g.title, []string{err.Error()})
+				failed++
+
+				continue
+			}
 		}
 		wrote, problems := r.gomuIn(ctx, g.rel, g.flags...)
 		ran = ran || wrote

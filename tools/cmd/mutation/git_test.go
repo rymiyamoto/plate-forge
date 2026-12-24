@@ -91,6 +91,7 @@ const (
 	revParse = ": git rev-parse --verify --quiet --end-of-options main^{commit}"
 	lsBase   = ": git ls-tree -r -z --name-only abc"
 	lsHead   = ": git ls-tree -r -z --name-only HEAD"
+	lsTree   = ": git ls-tree -r -z HEAD"
 	diffKey  = ": git diff -z --no-renames --name-only abc HEAD"
 	renKey   = ": git diff -z --raw --no-abbrev -M90% --diff-filter=R abc HEAD"
 )

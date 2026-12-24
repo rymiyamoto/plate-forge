@@ -197,7 +197,7 @@ func TestAll(t *testing.T) {
 
 func TestDiff(t *testing.T) {
 	t.Parallel()
-	gitCalls := []string{revParse, lsBase, lsHead, diffKey}
+	gitCalls := []string{revParse, lsBase, lsHead, diffKey, lsTree}
 	ignoreFail := map[string]reply{renKey: {Err: commandtest.ErrExit}}
 	tests := []struct {
 		name string
@@ -334,6 +334,9 @@ func TestDiffRuns(t *testing.T) {
 			git(t, f.root, "init", "-q")
 			base := commit(t, f.root, withMods(map[string]string{"packages/core/a.go": "package x\n"}))
 			commit(t, f.root, tt.head)
+			f.fake.Replies[": "+gomuEnvKey+" "+gomuBin+" run . --dry-run --base-sha "+base] = reply{
+				Out: "packages/core/a.go (1 mutants)\n\nTotal: 1 mutant(s) across 1 file(s)\n",
+			}
 			if tt.replies != nil {
 				f.fake.Replies[gomuKey(".", " --base-sha "+base)] = reply{Err: commandtest.ErrExit}
 			}

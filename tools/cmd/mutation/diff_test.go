@@ -63,6 +63,10 @@ func TestGomuRuns(t *testing.T) {
 	}{
 		{name: "流すものが無い"},
 		{name: "差分", pl: plan{diff: true}, want: []gomuRun{diffRun}},
+		{
+			name: "対象にあるはずのファイル", pl: plan{diff: true, targets: []string{"tools/a.go"}},
+			want: []gomuRun{{title: diffRun.title, rel: ".", flags: diffRun.flags, want: []string{"tools/a.go"}}},
+		},
 		{name: "モジュールごと", pl: plan{modules: true}, want: []gomuRun{coreRun, toolsRun}},
 		{name: "差分とモジュールごと", pl: plan{diff: true, modules: true}, want: []gomuRun{diffRun, coreRun, toolsRun}},
 	}
@@ -80,7 +84,7 @@ func TestDiffPlan(t *testing.T) {
 	t.Parallel()
 	ok := map[string]reply{
 		revParse: {Out: "abc\n"}, lsBase: {Out: "a.go\x00"}, lsHead: {Out: "a.go\x00"},
-		diffKey: {Out: "packages/core/a.go\x00"},
+		diffKey: {Out: "packages/core/a.go\x00"}, lsTree: {Out: "100644 blob aa\tpackages/core/a.go\x00"},
 	}
 	with := func(k string, r reply) map[string]reply {
 		m := maps.Clone(ok)
@@ -96,7 +100,7 @@ func TestDiffPlan(t *testing.T) {
 		want    plan
 		wantErr string
 	}{
-		{name: "差分を読む", base: "main", replies: ok, want: plan{diff: true}},
+		{name: "差分を読む", base: "main", replies: ok, want: plan{diff: true, targets: []string{"packages/core/a.go"}}},
 		{name: "MUTATION_BASE が空", wantErr: "MUTATION_BASE が空（make mutation-diff MUTATION_BASE=<ref>）"},
 		{name: ".git が無い", base: "main", noGit: true, wantErr: ".git が無いと gomu が差分でなくすべてを流す"},
 		{
@@ -106,6 +110,15 @@ func TestDiffPlan(t *testing.T) {
 		{
 			name: "改行を含む名前", base: "main", replies: with(lsHead, reply{Out: "a\nb\x00"}),
 			wantErr: "HEAD の木に改行を含むファイル名があり、移動や門から外れたファイルを名前で突き合わせられない: \"a\\nb\"",
+		},
+		{
+			name: "HEAD の木を読めない", base: "main", replies: with(lsTree, reply{Err: commandtest.ErrExit}),
+			wantErr: "HEAD の木を読めない: exit status 1",
+		},
+		{
+			name: ".gomuignore も変えたらモジュールごと流すので、最上位からの対象は見ない", base: "main",
+			replies: with(diffKey, reply{Out: ".gomuignore\x00packages/core/a.go\x00x.go\x00"}),
+			want:    plan{diff: true, modules: true},
 		},
 		{
 			name: "差分を読めない", base: "main", replies: with(diffKey, reply{Err: commandtest.ErrExit}),

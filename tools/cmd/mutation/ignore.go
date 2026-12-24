@@ -135,7 +135,7 @@ func (r *runner) checkout(ctx context.Context, commit, index string, dirs ...str
 
 // base の .gomuignore を、HEAD の木の同じ場所に置く（その場所が HEAD に無ければ置かない）
 func (r *runner) copyBaseIgnores(ctx context.Context, base, tree string) error {
-	out, err := r.git(ctx, nil, "ls-tree", "-r", "-z", base)
+	out, err := r.git(ctx, nil, lsTreeCmd, "-r", "-z", base)
 	if err != nil {
 		return fmt.Errorf("base の木を読めない: %w", err)
 	}

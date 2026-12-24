@@ -206,7 +206,7 @@ func TestCheckRan(t *testing.T) {
 	const (
 		a        = "{root}/packages/core/a.go"
 		b        = "{root}/tools/b.go"
-		mismatch = "流した変異が担当と違う（gomu が変異を作れずに飛ばしたか、コミットしていない変更がある）:\n"
+		mismatch = "流した変異が担当と違う（gomu が変異を作れずに飛ばした、最上位から流すと .gomuignore に当たる、コミットしていない変更がある、のどれか）:\n"
 	)
 	want := map[string]record{"packages/core/a.go": {Total: 2, NotViable: 1}, "tools/b.go": {Total: 3, Killed: 3}}
 	tests := []struct {
@@ -281,6 +281,8 @@ type fakeGomu struct {
 	mutants map[string]int
 	// 流すときだけ黙って飛ばすファイル
 	skip string
+	// 最上位から差分だけを流すときに、対象から外れるファイル
+	lostAtRoot string
 	// 生き残らせる変異の数
 	survived map[string]int
 	// 流したファイルごとの回数
@@ -309,7 +311,7 @@ func (g *fakeGomu) targets(ctx context.Context, c command.Call) []string {
 		g.t.Fatal(err)
 	}
 
-	return strings.Split(out, "\n")
+	return slices.DeleteFunc(strings.Split(out, "\n"), func(name string) bool { return name == g.lostAtRoot })
 }
 
 func (g *fakeGomu) command(ctx context.Context, c command.Call) (string, error) {
@@ -496,7 +498,7 @@ func TestShardOutput(t *testing.T) {
 		{
 			name: "gomu が黙って飛ばしたら落とす", part: "2/2", edit: func(g *fakeGomu, _ context.CancelFunc) { g.skip = "tools/c.go" },
 			wantCode: 1, wantOut: split + "report\n[5/5] NG gomu（2/2 台目の担当）\n",
-			wantErr: "      流した変異が担当と違う（gomu が変異を作れずに飛ばしたか、コミットしていない変更がある）:\n" +
+			wantErr: "      流した変異が担当と違う（gomu が変異を作れずに飛ばした、最上位から流すと .gomuignore に当たる、コミットしていない変更がある、のどれか）:\n" +
 				"        tools/c.go: 担当 4 件・流した 0 件\n" + failed,
 		},
 		{

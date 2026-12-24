@@ -199,7 +199,7 @@ func (p goPackage) addFiles(files map[string]bool) error {
 		files[filepath.Join(p.Dir, filepath.FromSlash(name))] = true
 	}
 	// 下の package は、使っていれば go list が別に返す。testdata だけは下まで入れる
-	testdata := filepath.Join(p.Dir, "testdata")
+	testdata := filepath.Join(p.Dir, testdataDir)
 	if !slices.Contains(dirs, testdata) {
 		return nil
 	}

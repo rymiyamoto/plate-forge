@@ -11,7 +11,10 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 )
 
-const head = "HEAD"
+const (
+	head      = "HEAD"
+	lsTreeCmd = "ls-tree"
+)
 
 func (r *runner) git(ctx context.Context, env []string, args ...string) (string, error) {
 	return r.command(ctx, command.Call{Dir: r.root, Env: env, Name: "git", Args: args})
@@ -44,7 +47,7 @@ var errNewline = errors.New("の木に改行を含むファイル名があり、
 // base か HEAD の木に改行を含む名前があると別のファイルと取り違える。そうなる前に止める
 func (r *runner) noNewlineNames(ctx context.Context, base string) error {
 	for _, c := range []string{base, head} {
-		out, err := r.git(ctx, nil, "ls-tree", "-r", "-z", "--name-only", c)
+		out, err := r.git(ctx, nil, lsTreeCmd, "-r", "-z", "--name-only", c)
 		if err != nil {
 			return fmt.Errorf("%s の木のファイル名を読めない: %w", c, err)
 		}
