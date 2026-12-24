@@ -27,6 +27,12 @@ pre-commit:
     - name: 🔍 web の lint
       glob: "apps/web/**"
       run: make -s -f Makefile web-lint
+    - name: 🔍 workflow とシェルの検査
+      glob:
+        - ".github/**"
+        - "*.sh"
+        - "**/*.sh"
+      run: make -s -f Makefile ci-lint
 
 # 絞らずに毎回すべて流す。lefthook の絞りは HEAD と @{push} の差で決まり、消したファイルも数えないので、
 # 消すだけの push や別のブランチを名前で push したときに検査が飛ぶ。
@@ -42,6 +48,8 @@ pre-push:
       run: ": {files} && make -s -f Makefile golangci"
     - name: 🧪 Go のテスト
       run: ": {files} && make -s -f Makefile test"
+    - name: 🔍 workflow とシェルの検査
+      run: ": {files} && make -s -f Makefile ci-lint"
     - name: 🔤 web の型検査
       run: ": {files} && make -s -f Makefile web-typecheck"
     - name: 🧪 web のテスト
