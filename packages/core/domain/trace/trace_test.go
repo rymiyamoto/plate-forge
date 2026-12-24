@@ -334,27 +334,17 @@ func shapes() []shape {
 	}
 }
 
-// ぼかした縁は、画素より細かい位置に置き、角も鈍らせない
-func TestTraceSoftEdges(t *testing.T) {
+func TestTraceEdges(t *testing.T) {
 	t.Parallel()
 	for _, s := range shapes() {
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
-			got := mustTrace(t, shade(s.width, s.height, s.inside)).Dark
-			checkShape(t, s, got, .25, .035)
-		})
-	}
-}
-
-// 階調のない縁でも、段を残さない
-func TestTraceHardEdges(t *testing.T) {
-	t.Parallel()
-	for _, s := range shapes() {
-		t.Run(s.name, func(t *testing.T) {
-			t.Parallel()
+			img := shade(s.width, s.height, s.inside)
+			// ぼかした縁は、画素より細かい位置に置き、角も鈍らせない
+			checkShape(t, s, mustTrace(t, img).Dark, .25, .035)
+			// 階調のない縁でも、段を残さない
 			s.points *= 3
-			got := mustTrace(t, harden(shade(s.width, s.height, s.inside))).Dark
-			checkShape(t, s, got, 1, .12)
+			checkShape(t, s, mustTrace(t, harden(img)).Dark, 1, .12)
 		})
 	}
 }
@@ -541,9 +531,9 @@ func TestTraceLimits(t *testing.T) {
 	comb := func(width, height int) trace.Image {
 		return shadeBy(width, height, func(x, y int) int { return min(x, y%2) * 255 })
 	}
-	// 2 画素ずつ離して並べたもの。1 つで 6 回渡る
-	dots := func(width, height int) trace.Image {
-		return shadeBy(width, height, func(x, y int) int { return 255 * min(1, x%4/2+y%2) })
+	// 1 画素の点を、間と縁を 1 画素ずつ空けて並べたもの。1 つで 4 回渡るので、1,024×512 個で上限の 2^21 回にちょうど届く
+	dots := func(columns, rows int) trace.Image {
+		return shadeBy(columns*2+1, rows*2+1, func(x, y int) int { return 255 * (1 - x%2*(y%2)) })
 	}
 	tests := []struct {
 		name string
@@ -557,8 +547,8 @@ func TestTraceLimits(t *testing.T) {
 		{"points of the opaque part over the limit", ringed, points(ringed) - 1, trace.ErrTooComplex},
 		{"long ring", comb(1000, 1000), plenty, nil},
 		{"too long ring", comb(1050, 1050), plenty, trace.ErrTooComplex},
-		{"many rings", dots(1600, 1600), plenty * 2, nil},
-		{"too many rings", dots(1800, 1800), plenty * 2, trace.ErrTooComplex},
+		{"rings at the limit", dots(1024, 512), plenty, nil},
+		{"rings over the limit", dots(1024, 513), plenty, trace.ErrTooComplex},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

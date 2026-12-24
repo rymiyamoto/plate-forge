@@ -20,9 +20,18 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
-// 1 文字を 4×4 画素とする。# は黒、. は白、o は灰色、空白は透明
-func pixels(rows ...string) []byte {
-	const scale = 4
+// 1 文字を 4×4 画素とする
+func pixels(rows ...string) []byte { return draw(4, rows...) }
+
+// 縦に 2 画素の黒い点を、間を空けて並べた絵。点と外の縁は、輪郭がどれも 4 点になる
+func dotted(columns, rows int) string {
+	line := strings.Repeat(".#", columns) + "."
+	blank := strings.Repeat(".", len(line))
+	return uri(draw(1, append(slices.Repeat([]string{blank, line, line}, rows), blank)...))
+}
+
+// 1 文字を scale×scale 画素とする。# は黒、. は白、o は灰色、空白は透明
+func draw(scale int, rows ...string) []byte {
 	img := image.NewNRGBA(image.Rect(0, 0, len(rows[0])*scale, len(rows)*scale))
 	colors := map[byte]color.NRGBA{
 		'#': {A: 255}, '.': {R: 255, G: 255, B: 255, A: 255}, 'o': {R: 128, G: 128, B: 128, A: 255},
@@ -224,35 +233,37 @@ func nest(n int) string {
 	return b.String()
 }
 
-// 2 回復号すると画素の上限を超える大きさの画像。1 枚につき 1 回しか復号しない
+// 中身のない大きな画像で先に画素を使い、残りを 4,096 画素にする。中身がないので WarnImage が 1 つ出る
+func fewPixels() string { return `<image href="` + sized(4096, 4095) + `"/>` }
+
+// 2 回数えると残りの画素を超える大きさの画像。1 枚につき 1 回しか数えない
 func TestParseImageOnce(t *testing.T) {
 	t.Parallel()
-	var b bytes.Buffer
-	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 4096, 2049))); err != nil {
-		t.Fatal(err)
-	}
 	const size = `width="10" height="10" preserveAspectRatio="none" `
-	img := `<image id="a" ` + size + `href="` + uri(b.Bytes()) + `"/>`
+	img := `<image id="a" ` + size + `href="` + uri(pixels(slices.Repeat([]string{"########"}, 17)...)) + `"/>`
 	fill := func(x, id string) string {
 		return `<rect x="` + x + `" width="10" height="10" fill="url(#` + id + `)"/>`
 	}
 	const one = `width="1" height="1"`
-	checkImages(t, []imageCase{
-		{"image and use", img + `<use href="#a" x="20"/>`, "#.#"},
-		{"use and image", `<use href="#a" x="20"/>` + img, "#.#"},
-		{
-			"image and pattern", img + `<pattern id="p" ` + one + `><use href="#a"/></pattern>` + fill("20", "p"), "#.#",
-		},
-		{"same pattern", `<pattern id="p" ` + one + `>` + img + `</pattern>` + fill("0", "p") + fill("20", "p"), "#.#"},
+	tests := []struct{ name, body string }{
+		{"image and use", img + `<use href="#a" x="20"/>`},
+		{"use and image", `<use href="#a" x="20"/>` + img},
+		{"image and pattern", img + `<pattern id="p" ` + one + `><use href="#a"/></pattern>` + fill("20", "p")},
+		{"same pattern", `<pattern id="p" ` + one + `>` + img + `</pattern>` + fill("0", "p") + fill("20", "p")},
 		{
 			"patterns with the content of another", `<pattern id="q" ` + one + `>` + strings.Replace(img, `id="a" `, "", 1) +
-				`</pattern><pattern id="p" href="#q"/><pattern id="r" href="#q"/>` + fill("0", "p") + fill("20", "r"), "#.#",
+				`</pattern><pattern id="p" href="#q"/><pattern id="r" href="#q"/>` + fill("0", "p") + fill("20", "r"),
 		},
 		{
 			"patterns using an image", `<defs>` + img + `</defs><pattern id="p" ` + one + `><use href="#a"/></pattern>` +
-				`<pattern id="r" ` + one + `><use href="#a"/></pattern>` + fill("0", "p") + fill("20", "r"), "#.#",
+				`<pattern id="r" ` + one + `><use href="#a"/></pattern>` + fill("0", "p") + fill("20", "r"),
 		},
-	})
+	}
+	cases := make([]warningCase, len(tests))
+	for i, tt := range tests {
+		cases[i] = warningCase{tt.name, fewPixels() + tt.body, "#.#", []string{svg.WarnImage}}
+	}
+	checkWarnings(t, cases)
 }
 
 // 壊れて止まらなくなったとき、メモリを使い切る前にテストごと落とす
@@ -673,8 +684,6 @@ func TestParseImageLimits(t *testing.T) {
 	const omitted = "#"
 	img := func(href string) string { return shape + `<image width="20" height="20" href="` + href + `"/>` }
 	const cut = `<image id="a" width="20" height="20" preserveAspectRatio="xMaxYMid slice" href="^"/>`
-	// 3,600 点あまりの絵
-	dots := `href="` + uri(pixels(slices.Repeat([]string{strings.Repeat("#.", 30), strings.Repeat(".", 60)}, 30)...)) + `"`
 	almost := `<image id="a" y="99" width="20" height="20" href="@"/>` + strings.Repeat(`<use href="#a"/>`, 5998)
 	stripes := `href="` + uri(pixels("#..#..#")) + `"`
 	// 点の多い絵の左上に、黒い四角がある。a は直接、q は 20×20 のタイルで置く
@@ -685,29 +694,24 @@ func TestParseImageLimits(t *testing.T) {
 	busy := `<defs><image id="a" width="20" height="20" href="` + uri(pixels(block...)) + `"/>` +
 		`<pattern id="q" width="1" height="1" viewBox="0 0 20 20"><use href="#a"/></pattern></defs>`
 	const direct, tiled = `<use href="#a" x="20"/>`, `<rect x="40" width="20" height="20" fill="url(#q)"/>`
-	// 2 回数えると画素の上限を超える大きさで、縦の線が 4 本
-	large := image.NewGray(image.Rect(0, 0, 4096, 2049))
-	for i := range large.Pix {
-		large.Pix[i] = map[bool]uint8{true: 255}[i%4096/512%2 != 0]
-	}
-	var lines bytes.Buffer
-	if err := png.Encode(&lines, large); err != nil {
-		t.Fatal(err)
-	}
-	// 999 個の四角と外の縁で 4,000 点なので、60 枚で切り取る画像の上限にちょうど届く
-	full := `href="` + uri(pixels(slices.Repeat([]string{strings.Repeat("#.", 37), strings.Repeat(".", 74)}, 27)...)) + `"`
-	// 違う画像を、タイルの外に置く
-	apart := func(n int, dots string) string {
+	// 違う画像を、タイルの外に置く。切り取る画像の輪郭は、合わせて 240,000 点まで取れる
+	apart := func(n int, data string) string {
 		var b strings.Builder
 		for i := range n {
-			fmt.Fprintf(&b, `<pattern id="p%d" width="1" height="1"><image x="100" %s/></pattern>`+
-				`<rect x="20" width="20" height="20" fill="url(#p%d)"/>`, i, dots, i)
+			fmt.Fprintf(&b, `<pattern id="p%d" width="1" height="1"><image x="100" href="%s"/></pattern>`+
+				`<rect x="20" width="20" height="20" fill="url(#p%d)"/>`, i, data, i)
 		}
 		return b.String()
 	}
-	away := func(n int) string {
-		return `<pattern id="p" width="1" height="1"><image x="100" ` + dots + `/></pattern>` +
-			strings.Repeat(`<rect x="20" width="20" height="20" fill="url(#p)"/>`, n)
+	// 460 点を残すものと、使い切るもの
+	most, all := apart(59, dotted(26, 39)), apart(60, dotted(27, 37))
+	// 1 枚 4,096 点なので、切り取るために見る輪郭の上限の 2^23 点には 2,048 枚でちょうど届く。
+	// 見えるのは右の端の白い所だけで、タイルには何も残らない
+	cuts := func(images, tiles int) string {
+		return shape + `<defs><image id="a" x="20" width=".1" height="20" preserveAspectRatio="xMaxYMid slice" href="` +
+			dotted(31, 33) + `"/></defs>` + strings.Repeat(`<use href="#a"/>`, images) +
+			`<pattern id="p" width="1" height="1"><use href="#a" x="50"/></pattern>` +
+			strings.Repeat(`<rect x="20" width="20" height="20" fill="url(#p)"/>`, tiles)
 	}
 	checkWarnings(t, []warningCase{
 		{"too wide", img(sized(4097, 4096)), omitted, []string{svg.WarnImageTooLarge}},
@@ -717,9 +721,12 @@ func TestParseImageLimits(t *testing.T) {
 		{"huge", img(sized(1<<31-1, 1<<31-1)), omitted, []string{svg.WarnImageTooLarge}},
 		{"no pixels left", img(sized(4096, 4096)) + def, omitted, []string{svg.WarnImage, svg.WarnImageTooLarge}},
 		{
-			"just enough pixels left",
-			shape + `<image href="` + sized(4096, 4095) + `"/><image width="20" height="20" href="@"/>`, "#/##",
-			[]string{svg.WarnImage},
+			"just enough pixels left", shape + fewPixels() + `<image width="20" height="20" href="` +
+				uri(pixels(slices.Repeat([]string{strings.Repeat("#", 16)}, 16)...)) + `"/>`, "##/##", []string{svg.WarnImage},
+		},
+		{
+			"one pixel short", shape + fewPixels() + `<image href="` + sized(4097, 1) + `"/>`, omitted,
+			[]string{svg.WarnImage, svg.WarnImageTooLarge},
 		},
 		{
 			"same image many times", shape + `<defs><image id="a" width="20" height="20" href="@"/>` +
@@ -739,16 +746,9 @@ func TestParseImageLimits(t *testing.T) {
 			"cut image too many times", shape + `<defs>` + cut + `</defs>` + strings.Repeat(`<use href="#a"/>`, 7501), "##/##",
 			[]string{svg.WarnImageTooLarge},
 		},
-		{"tiles cut away", shape + away(2000), omitted, nil},
-		{"too many tiles cut away", shape + away(2600), omitted, []string{svg.WarnImageTooLarge}},
-		// 見えるのは右の端の白い所だけ
-		{
-			"image cut too many times", shape + `<defs><image id="a" x="20" width=".1" height="20" ` +
-				`preserveAspectRatio="xMaxYMid slice" ` + dots + `/></defs>` + strings.Repeat(`<use href="#a"/>`, 2600),
-			omitted, []string{svg.WarnImageTooLarge},
-		},
-		{"many images to cut", shape + apart(66, dots), omitted, nil},
-		{"too many images to cut", shape + apart(67, dots), omitted, []string{svg.WarnImageTooLarge}},
+		{"cut contours at the limit", cuts(2047, 1), omitted, nil},
+		{"image over the limit of cut contours", cuts(2049, 0), omitted, []string{svg.WarnImageTooLarge}},
+		{"tile over the limit of cut contours", cuts(2048, 1), omitted, []string{svg.WarnImageTooLarge}},
 		// 残りの 10 点では全体の 16 点を置けないが、右端の 8 点だけなら置ける
 		{
 			"omitted image cut by a pattern", almost + `<image id="b" ` + stripes + `/>` +
@@ -761,19 +761,20 @@ func TestParseImageLimits(t *testing.T) {
 				`<rect width="20" height="20" fill="url(#p)"/>`, "##/##", []string{svg.WarnImageTooLarge},
 		},
 		{
-			"cut by a pattern before placed", shape + busy + apart(66, dots) + tiled + direct, "#.#",
+			"cut by a pattern before placed", shape + busy + most + tiled + direct, "#.#",
 			[]string{svg.WarnImageTooLarge},
 		},
 		{
-			"cut with no points left before placed", shape + busy + apart(60, full) + tiled + direct, "#.#",
+			"cut with no points left before placed", shape + busy + all + tiled + direct, "#.#",
 			[]string{svg.WarnImageTooLarge},
 		},
-		{"placed before cut by a pattern", shape + busy + apart(66, dots) + direct + tiled, "#.#.#", nil},
+		{"placed before cut by a pattern", shape + busy + most + direct + tiled, "#.#.#", nil},
 		{
-			"pixels counted once", almost + `<image id="b" href="` + uri(lines.Bytes()) + `"/>` +
-				`<pattern id="p" width="1" height="1" viewBox="3072 0 512 2049" preserveAspectRatio="none">` +
+			"pixels counted once", fewPixels() + almost + `<image id="b" href="` +
+				uri(pixels(slices.Repeat([]string{"#.#.#.#."}, 16)...)) + `"/>` +
+				`<pattern id="p" width="1" height="1" viewBox="24 0 4 64" preserveAspectRatio="none">` +
 				`<use href="#b"/></pattern><rect width="20" height="20" fill="url(#p)"/>`,
-			"##/##", []string{svg.WarnImageTooLarge},
+			"##/##", []string{svg.WarnImage, svg.WarnImageTooLarge},
 		},
 		{
 			"few points left for a cut image", almost + `<image width="20" height="20" preserveAspectRatio="xMaxYMid slice" ` +

@@ -50,13 +50,18 @@ func compress(tb testing.TB, data []byte, level int) []byte {
 	if err != nil {
 		tb.Fatal(err)
 	}
+	writeAll(tb, w, data)
+	return b.Bytes()
+}
+
+func writeAll(tb testing.TB, w io.WriteCloser, data []byte) {
+	tb.Helper()
 	if _, err := w.Write(data); err != nil {
 		tb.Fatal(err)
 	}
 	if err := w.Close(); err != nil {
 		tb.Fatal(err)
 	}
-	return b.Bytes()
 }
 
 // 前に出たものの繰り返しと乱数を混ぜる
@@ -292,11 +297,23 @@ func TestInflateCorrupted(t *testing.T) {
 	t.Parallel()
 	//nolint:gosec // 同じ種から同じ形を作り直すためで、秘密の値には使わない
 	random := rand.New(rand.NewPCG(5, 6))
+	// 書き手は 1 つで 1 MB ほど使うので、使い回す
 	levels := []int{flate.NoCompression, flate.BestSpeed, flate.BestCompression, flate.HuffmanOnly}
+	writers := make([]*zlib.Writer, len(levels))
+	for i, level := range levels {
+		var err error
+		if writers[i], err = zlib.NewWriterLevel(nil, level); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for range 3000 {
 		size := random.IntN(600)
 		original := sample(random, size, 1+random.IntN(256), 1+random.IntN(50))
-		data := compress(t, original, levels[random.IntN(len(levels))])
+		var b bytes.Buffer
+		w := writers[random.IntN(len(writers))]
+		w.Reset(&b)
+		writeAll(t, w, original)
+		data := b.Bytes()
 		for range random.IntN(4) {
 			data[random.IntN(len(data))] ^= 1 << random.IntN(8)
 		}
