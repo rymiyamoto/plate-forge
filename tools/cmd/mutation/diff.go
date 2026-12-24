@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// 差分版で gomu の前に流す手順（gomu を入れる・テスト・外れるファイルの確かめ）の数
+// 差分版で gomu の前に流す手順（prepare の手順・外れるファイルの確かめ）の数
 const diffSteps = prepareSteps + 1
 
 // MUTATION_BASE からの差分を gomu にかける。

@@ -109,6 +109,7 @@ func TestGoVersion(t *testing.T) {
 func TestAll(t *testing.T) {
 	t.Parallel()
 	core, tools := gomuKey("packages/core", " "+notIncremental), gomuKey("tools", " "+notIncremental)
+	scopeCore, scopeTools := scopeKey("packages/core"), scopeKey("tools")
 	effects := map[string]effect{
 		installKey: installEffect,
 		core:       reportEffect("packages/core", "core report\n"),
@@ -127,47 +128,52 @@ func TestAll(t *testing.T) {
 	}{
 		{
 			name: "通る", effects: effects,
-			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, core, tools},
-			wantOut: "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] OK gomu（packages/core）\n" +
-				"tools report\n[4/4] OK gomu（tools）\nOK ミューテーションテストの門を通った\n",
+			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, scopeCore, scopeTools,
+				core, tools},
+			wantOut: preparedOut + "core report\n[4/5] OK gomu（packages/core）\n" +
+				"tools report\n[5/5] OK gomu（tools）\nOK ミューテーションテストの門を通った\n",
 		},
 		{
 			name: "gomu が落ちても残りを流す", effects: effects, replies: map[string]reply{core: {Err: commandtest.ErrExit}},
-			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, core, tools},
-			wantOut: "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] NG gomu（packages/core）\n" +
-				"tools report\n[4/4] OK gomu（tools）\n",
+			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, scopeCore, scopeTools,
+				core, tools},
+			wantOut: preparedOut + "core report\n[4/5] NG gomu（packages/core）\n" +
+				"tools report\n[5/5] OK gomu（tools）\n",
 			wantErr: "      exit status 1\nNG ミューテーションテストの門で落ちた\n", wantCode: 1,
 		},
 		{
 			name: "テストが落ちたら gomu は流さない", effects: effects, replies: map[string]reply{testToolsKey: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey},
-			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] NG " + testTitle + "\n",
+			wantOut:   "[1/5] OK " + installTitle + "\n[2/5] NG " + testTitle + "\n",
 			wantErr:   "      tools: exit status 1\nNG テストが落ちたので gomu は流さない\n", wantCode: 1,
 		},
 		{
 			name: "1 つ目の gomu で止められたら残りを流さない", effects: effects, cancelAt: core,
-			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, core},
-			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] OK gomu（packages/core）\n",
-			wantErr:   "NG 止められた\n", wantCode: 1,
+			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, scopeCore, scopeTools,
+				core},
+			wantOut: preparedOut + "core report\n[4/5] OK gomu（packages/core）\n",
+			wantErr: "NG 止められた\n", wantCode: 1,
 		},
 		{
 			name: "最後の gomu で止められる", effects: effects, cancelAt: tools,
-			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, core, tools},
-			wantOut: "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] OK gomu（packages/core）\n" +
-				"tools report\n[4/4] OK gomu（tools）\n",
+			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, scopeCore, scopeTools,
+				core, tools},
+			wantOut: preparedOut + "core report\n[4/5] OK gomu（packages/core）\n" +
+				"tools report\n[5/5] OK gomu（tools）\n",
 			wantErr: "NG 止められた\n", wantCode: 1,
 		},
 		{
 			name: "止められた gomu が落ちたら、その手順の理由は残し門で落ちたとは出さない", effects: effects, cancelAt: core,
-			replies:   map[string]reply{core: {Err: commandtest.ErrExit}},
-			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, core},
-			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\ncore report\n[3/4] NG gomu（packages/core）\n",
-			wantErr:   "      exit status 1\nNG 止められた\n", wantCode: 1,
+			replies: map[string]reply{core: {Err: commandtest.ErrExit}},
+			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, scopeCore, scopeTools,
+				core},
+			wantOut: preparedOut + "core report\n[4/5] NG gomu（packages/core）\n",
+			wantErr: "      exit status 1\nNG 止められた\n", wantCode: 1,
 		},
 		{
 			name: "gomu を入れられなければテストも流さない", replies: map[string]reply{installKey: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goVersion, installKey},
-			wantOut:   "[1/4] NG " + installTitle + "\n",
+			wantOut:   "[1/5] NG " + installTitle + "\n",
 			wantErr:   "      exit status 1\nNG gomu を入れられないので止めた\n", wantCode: 1,
 		},
 	}
@@ -213,8 +219,8 @@ func TestDiff(t *testing.T) {
 			name: "外れるファイルを確かめられなければ gomu は流さない", names: "packages/core/x.go\x00", replies: ignoreFail,
 			effects: map[string]effect{installKey: installEffect},
 			wantCalls: append(append([]string{goVersion}, gitCalls...),
-				installKey, goFlagsKey, testCoreKey, testToolsKey, renKey),
-			wantOut: "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\n[3/4] NG " + ignoreTitle + "\n",
+				installKey, goFlagsKey, testCoreKey, testToolsKey, scopeKey("packages/core"), scopeKey("tools"), renKey),
+			wantOut: preparedOut + "[4/5] NG " + ignoreTitle + "\n",
 			wantErr: "      MUTATION_BASE から HEAD への移動を読めない: exit status 1\n" +
 				"NG 門から外れるファイルが増えたので gomu は流さない\n",
 			wantCode: 1,
@@ -224,7 +230,7 @@ func TestDiff(t *testing.T) {
 			replies:   map[string]reply{testCoreKey: {Err: commandtest.ErrExit}},
 			effects:   map[string]effect{installKey: installEffect},
 			wantCalls: append(append([]string{goVersion}, gitCalls...), installKey, goFlagsKey, testCoreKey, testToolsKey),
-			wantOut:   "[1/4] OK " + installTitle + "\n[2/4] NG " + testTitle + "\n",
+			wantOut:   "[1/5] OK " + installTitle + "\n[2/5] NG " + testTitle + "\n",
 			wantErr:   "      packages/core: exit status 1\nNG テストが落ちたので gomu は流さない\n", wantCode: 1,
 		},
 	}
@@ -273,14 +279,14 @@ func TestDiffRuns(t *testing.T) {
 				}
 			},
 			wantOut: []string{
-				"[3/4] OK " + ignoreTitle, "diff report", "[4/4] OK gomu（差分のファイル）", "OK ミューテーションテストの門を通った",
+				"[4/5] OK " + ignoreTitle, "diff report", "[5/5] OK gomu（差分のファイル）", "OK ミューテーションテストの門を通った",
 			},
 		},
 		{
 			name: "テストだけを変えたら流さない", head: map[string]string{"tools/b/b_test.go": "package b\n"},
 			effects: func(string) map[string]effect { return map[string]effect{installKey: installEffect} },
 			wantOut: []string{
-				"[3/3] OK " + ignoreTitle, "差分に変異の対象の Go ファイルがないので流さない", "OK ミューテーションテストの門を通った",
+				"[4/4] OK " + ignoreTitle, "差分に変異の対象の Go ファイルがないので流さない", "OK ミューテーションテストの門を通った",
 			},
 		},
 		{
@@ -294,29 +300,29 @@ func TestDiffRuns(t *testing.T) {
 				}
 			},
 			wantOut: []string{
-				"[3/5] OK " + ignoreTitle, "core report", "[4/5] OK gomu（packages/core）", "tools report",
-				"[5/5] OK gomu（tools）", "OK ミューテーションテストの門を通った",
+				"[4/6] OK " + ignoreTitle, "core report", "[5/6] OK gomu（packages/core）", "tools report",
+				"[6/6] OK gomu（tools）", "OK ミューテーションテストの門を通った",
 			},
 		},
 		{
 			name: "止められた gomu が対象なしでも流さなかったとは言わない", head: map[string]string{"packages/core/a.go": "package x // 1\n"},
 			effects:  func(string) map[string]effect { return map[string]effect{installKey: installEffect} },
 			cancelAt: func(base string) string { return gomuKey(".", " --base-sha "+base) },
-			wantOut:  []string{"[3/4] OK " + ignoreTitle, "[4/4] OK gomu（差分のファイル）"},
+			wantOut:  []string{"[4/5] OK " + ignoreTitle, "[5/5] OK gomu（差分のファイル）"},
 			wantErr:  "NG 止められた\n", wantCode: 1,
 		},
 		{
 			name: "Go のファイルを変えていなければ流さない", head: map[string]string{"README.md": "x\n"},
 			effects: func(string) map[string]effect { return map[string]effect{installKey: installEffect} },
 			wantOut: []string{
-				"[3/3] OK " + ignoreTitle, "差分に変異の対象の Go ファイルがないので流さない", "OK ミューテーションテストの門を通った",
+				"[4/4] OK " + ignoreTitle, "差分に変異の対象の Go ファイルがないので流さない", "OK ミューテーションテストの門を通った",
 			},
 		},
 		{
 			name: "対象が無くても落ちたら流さなかったとは言わない", head: map[string]string{"packages/core/a.go": "package x // 1\n"},
 			replies: map[string]reply{}, wantCode: 1,
 			effects: func(string) map[string]effect { return map[string]effect{installKey: installEffect} },
-			wantOut: []string{"[3/4] OK " + ignoreTitle, "[4/4] NG gomu（差分のファイル）"},
+			wantOut: []string{"[4/5] OK " + ignoreTitle, "[5/5] NG gomu（差分のファイル）"},
 			wantErr: "      exit status 1\nNG ミューテーションテストの門で落ちた\n",
 		},
 	}
@@ -424,7 +430,6 @@ func TestWithTempCannotRemove(t *testing.T) {
 func TestFailedOrCanceled(t *testing.T) {
 	t.Parallel()
 	fail := reply{Err: commandtest.ErrExit}
-	prepared := "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\n"
 	tests := []struct {
 		name     string
 		sub      string
@@ -436,27 +441,32 @@ func TestFailedOrCanceled(t *testing.T) {
 		{name: "go の版の確かめで落ちる", sub: "all", failAt: goVersion, wantErr: "NG GO: 版を読めない: exit status 1\n"},
 		{name: "go の版の確かめで止められる", sub: "all", failAt: goVersion, canceled: true, wantErr: "NG 止められた\n"},
 		{
-			name: "gomu を入れるところで落ちる", sub: "all", failAt: installKey, wantOut: "[1/4] NG " + installTitle + "\n",
+			name: "gomu を入れるところで落ちる", sub: "all", failAt: installKey, wantOut: "[1/5] NG " + installTitle + "\n",
 			wantErr: "      exit status 1\nNG gomu を入れられないので止めた\n",
 		},
 		{
 			name: "gomu を入れるところで止められる", sub: "all", failAt: installKey, canceled: true,
-			wantOut: "[1/4] NG " + installTitle + "\n", wantErr: "      exit status 1\nNG 止められた\n",
+			wantOut: "[1/5] NG " + installTitle + "\n", wantErr: "      exit status 1\nNG 止められた\n",
 		},
 		{
 			name: "GOFLAGS を読むところで落ちる", sub: "all", failAt: goFlagsKey,
-			wantOut: "[1/4] OK " + installTitle + "\n[2/4] NG " + testTitle + "\n",
+			wantOut: "[1/5] OK " + installTitle + "\n[2/5] NG " + testTitle + "\n",
 			wantErr: "      GOFLAGS を読めない: exit status 1\nNG テストが落ちたので gomu は流さない\n",
 		},
 		{
 			name: "テストで落ちる", sub: "all", failAt: testToolsKey,
-			wantOut: "[1/4] OK " + installTitle + "\n[2/4] NG " + testTitle + "\n",
+			wantOut: "[1/5] OK " + installTitle + "\n[2/5] NG " + testTitle + "\n",
 			wantErr: "      tools: exit status 1\nNG テストが落ちたので gomu は流さない\n",
 		},
 		{
 			name: "テストで止められる", sub: "all", failAt: testToolsKey, canceled: true,
-			wantOut: "[1/4] OK " + installTitle + "\n[2/4] NG " + testTitle + "\n",
+			wantOut: "[1/5] OK " + installTitle + "\n[2/5] NG " + testTitle + "\n",
 			wantErr: "      tools: exit status 1\nNG 止められた\n",
+		},
+		{
+			name: "対象の抜けの確かめで止められる", sub: "all", failAt: scopeKey("tools"), canceled: true,
+			wantOut: "[1/5] OK " + installTitle + "\n[2/5] OK " + testTitle + "\n[3/5] NG " + scopeTitle + "\n",
+			wantErr: "      gomu --dry-run: exit status 1\nNG 止められた\n",
 		},
 		{
 			name: "差分を読むところで落ちる", sub: subDiff, failAt: revParse,
@@ -464,13 +474,13 @@ func TestFailedOrCanceled(t *testing.T) {
 		},
 		{name: "差分を読むところで止められる", sub: subDiff, failAt: revParse, canceled: true, wantErr: "NG 止められた\n"},
 		{
-			name: "外れるファイルの確かめで落ちる", sub: subDiff, failAt: renKey, wantOut: prepared + "[3/4] NG " + ignoreTitle + "\n",
+			name: "外れるファイルの確かめで落ちる", sub: subDiff, failAt: renKey, wantOut: preparedOut + "[4/5] NG " + ignoreTitle + "\n",
 			wantErr: "      MUTATION_BASE から HEAD への移動を読めない: exit status 1\n" +
 				"NG 門から外れるファイルが増えたので gomu は流さない\n",
 		},
 		{
 			name: "外れるファイルの確かめで止められる", sub: subDiff, failAt: renKey, canceled: true,
-			wantOut: prepared + "[3/4] NG " + ignoreTitle + "\n",
+			wantOut: preparedOut + "[4/5] NG " + ignoreTitle + "\n",
 			wantErr: "      MUTATION_BASE から HEAD への移動を読めない: exit status 1\nNG 止められた\n",
 		},
 	}

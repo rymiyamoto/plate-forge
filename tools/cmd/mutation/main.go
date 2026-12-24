@@ -1,5 +1,5 @@
 // make mutation・mutation-diff の中身。packages/core と tools/ の Go を gomu にかけ、
-// ファイルごとの点としきい値、門から外れるファイルが増えていないかを確かめる。
+// ファイルごとの点としきい値、対象から抜けたファイルが無いか、門から外れるファイルが増えていないかを確かめる。
 // make でも手で流す go -C tools run でも tools/ で動くので、
 // tools/ の親をリポジトリの最上位として扱う
 package main
@@ -34,6 +34,7 @@ func main() {
 		// gomu の go install にも効くので、GOPROXY=direct で GIT_SSH_COMMAND などに頼る取得はできない
 		command:   command.New(command.WithoutGitEnv(os.Environ()), os.Stdout, os.Stderr),
 		mkdirTemp: os.MkdirTemp,
+		noMutants: noMutantFiles(),
 	})
 	stop()
 	os.Exit(code)
@@ -47,6 +48,8 @@ type deps struct {
 	lookPath  func(string) (string, error)
 	command   command.Func
 	mkdirTemp func(dir, pattern string) (string, error)
+	// 変異が無くてよいファイル（最上位からのパス）
+	noMutants []string
 }
 
 func cli(ctx context.Context, args []string, stdout, stderr *os.File, d deps) int {
@@ -187,6 +190,7 @@ type runner struct {
 	// 先に流すテストに渡す GOFLAGS（gomu には stopAtFirst を足す）と、その元の手元の値（limitTests で決める）
 	goFlags, userGoFlags string
 	shard                shard
+	noMutants            []string
 }
 
 type resultFiles struct {
@@ -237,7 +241,7 @@ func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, sub, g
 
 	return &runner{
 		root: root, goBin: goBin, getenv: d.getenv, command: d.command, mkdir: d.mkdirTemp, removeAll: os.RemoveAll,
-		p: p, out: out, shard: part, resultFiles: files,
+		p: p, out: out, shard: part, resultFiles: files, noMutants: d.noMutants,
 	}, nil
 }
 

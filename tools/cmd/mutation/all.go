@@ -6,21 +6,24 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
-// 両方の版で gomu の前に流す手順（gomu を入れる・テスト）の数
-const prepareSteps = 2
+// 両方の版で gomu の前に流す手順（gomu を入れる・テスト・対象の抜けの確かめ）の数
+const prepareSteps = 3
 
 const (
 	installTitle = "gomu を一時の場所に入れる（sum.golang.org と照らす）"
 	testTitle    = "go test（packages/core・tools）"
 )
 
-// gomu を入れてテストを流す。どちらかで落ちたら gomu は流さない
+// gomu を入れてテストを流し、対象が抜けていないかを確かめる。どれかで落ちたら gomu は流さない
 func (r *runner) prepare(ctx context.Context, progress *ui.Steps) bool {
 	if !progress.Report(installTitle, r.installGomu(ctx)) {
 		return r.stop(ctx, "gomu を入れられないので止めた")
 	}
 	if !progress.Report(testTitle, r.testModules(ctx)) {
 		return r.stop(ctx, "テストが落ちたので gomu は流さない")
+	}
+	if !progress.Report(scopeTitle, r.scopeCheck(ctx)) {
+		return r.stop(ctx, "門に掛かるファイルを確かめられないので gomu は流さない")
 	}
 
 	return true

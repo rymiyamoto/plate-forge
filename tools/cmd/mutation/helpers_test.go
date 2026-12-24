@@ -36,6 +36,9 @@ const (
 	gomuRunArgs  = " run . --ci-mode --threshold 85 --workers 4 --output text"
 )
 
+// 手順が 5 つのときに、gomu の前の手順がすべて通った出力
+const preparedOut = "[1/5] OK " + installTitle + "\n[2/5] OK " + testTitle + "\n[3/5] OK " + scopeTitle + "\n"
+
 // rel で gomu をかけるときの呼び出し
 func gomuKey(rel string, flags string) string {
 	dir := rel
@@ -85,13 +88,25 @@ type fixture struct {
 	// この呼び出しを答えたあとに cancel を呼ぶ（止められたことにする）
 	cancelAt string
 	cancel   context.CancelFunc
+	// 変異が無くてよいファイル
+	noMutants []string
 }
 
-// 既定の go の版だけを答えに入れておく
+// rel で対象の抜けを確かめるときの dry-run の呼び出し
+func scopeKey(rel string) string {
+	return rel + ": " + gomuEnvKey + " " + gomuBin + " run . --dry-run " + notIncremental
+}
+
+// どちらのモジュールも a.go だけが対象だと答える
+const scopeOut = "a.go (1 mutants)\n\nTotal: 1 mutant(s) across 1 file(s)\n"
+
+// 既定の go の版と、対象の抜けの確かめの答えだけを入れておく
 func newFixture(t *testing.T, replies map[string]reply, effects map[string]effect) *fixture {
 	t.Helper()
 	root := repotest.NewRoot(t)
-	all := map[string]reply{goVersion: {Out: goVersionOut}}
+	all := map[string]reply{
+		goVersion: {Out: goVersionOut}, scopeKey("packages/core"): {Out: scopeOut}, scopeKey("tools"): {Out: scopeOut},
+	}
 	maps.Copy(all, replies)
 
 	return &fixture{
@@ -127,6 +142,7 @@ func (f *fixture) deps() deps {
 
 			return p, os.Mkdir(p, 0o700)
 		},
+		noMutants: f.noMutants,
 	}
 }
 
@@ -138,8 +154,16 @@ type result struct {
 
 func (f *fixture) run(args ...string) result {
 	f.t.Helper()
+
+	return f.runWith(f.command, args...)
+}
+
+func (f *fixture) runWith(c command.Func, args ...string) result {
+	f.t.Helper()
+	d := f.deps()
+	d.command = c
 	var out, errOut bytes.Buffer
-	code := run(f.context(), args, f.deps(), ui.New(&out, &errOut, false), &out, &errOut)
+	code := run(f.context(), args, d, ui.New(&out, &errOut, false), &out, &errOut)
 
 	return result{code: code, out: out.String(), errOut: errOut.String(), calls: f.fake.Calls()}
 }
