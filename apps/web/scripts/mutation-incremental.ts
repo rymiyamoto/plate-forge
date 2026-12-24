@@ -13,7 +13,7 @@ interface Results {
   testFiles?: Record<string, { source?: unknown }>;
 }
 
-// 前の結果で済ませてよい状態。Timeout は、検出したテストが消えたり変わったりしても Stryker が使い回すので入れない
+// 前の結果で済ませてよい状態。Timeout は、検出したテストが消えても Stryker が使い回すので入れない
 // （同じテストが残っているかを見るのは Killed だけ）。エラーで確かめられなかった変異も流し直す
 const settled = new Set<unknown>(["Killed", "Survived", "NoCoverage"]);
 

@@ -108,8 +108,8 @@ func (r *runner) limitTests(ctx context.Context) error {
 
 func (r *runner) abs(rel string) string { return filepath.Join(r.root, filepath.FromSlash(rel)) }
 
-// gomu はこの環境のまま中の go test を流すので、先に流す go test と --dry-run にも、stopAtFirst のほかは
-// 同じものを渡して通り方と対象を揃える。
+// gomu はこの環境のまま中の go test を流すので、先に流す go test と --dry-run にも同じものを渡して
+// 通り方と対象を揃える。先に流す go test にだけは stopAtFirst を付けない。
 //
 // 揃うのは環境だけで、gomu は中の go build・go test を PATH の go で起こすので、GO に PATH と違う go を
 // 渡すと先に流すテストと go が揃わない。そのときビルドできない変異は not viable と数えられ、

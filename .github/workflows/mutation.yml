@@ -45,7 +45,8 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     # ふだんは 4〜6 分。.gomuignore を変えると packages/core と tools/ の全体を流す。
-    # full の 8 台分（合わせて 105 分ほど）を 4 台で流すので、それが収まる長さを取る
+    # full の 8 台分（合わせて 105 分ほど）を 4 台で流すので、それが収まる長さを取る。
+    # テストの重い package を変えた PR では、差分だけでも 1 台 35 分を超えた（-failfast を入れる前）
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
@@ -122,7 +123,7 @@ jobs:
         env:
           MUTATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           MUTATION_OUT: ${{ runner.temp }}/mutation
-      # 落ちた台も、割り当ての突き合わせと次の回の記録のために結果を渡す
+      # 落ちた台も、割り当ての突き合わせのために結果を渡す
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ !cancelled() }}
         with:
