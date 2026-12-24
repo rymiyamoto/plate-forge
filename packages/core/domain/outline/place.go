@@ -12,6 +12,7 @@ var ErrNoArea = errors.New("outline has no area")
 
 var (
 	errNotFinite = errors.New("outline has a coordinate that is not finite")
+	errScale     = errors.New("scale must be positive")
 	errPlateSize = errors.New("size to fit must be positive and at most twice the grid limit")
 )
 
@@ -19,29 +20,51 @@ var (
 // clip の外を捨て（nil なら切り取らない）、縦横比を保って widthMM×heightMM に収まる最大の大きさで、外接矩形の中心を原点に置く。
 // 置いたあとの大きさで格子（0.001 mm）より細かい部分は、つぶれて落ちる
 func Place(fills []Fill, clip *Rect, widthMM, heightMM float64) (Region, error) {
+	region, _, err := placeWithin(fills, clip, math.Inf(1), widthMM, heightMM)
+	return region, err
+}
+
+// Place と同じだが、元の座標の 1 が scaleMM になる大きさまでしか広げない。使った大きさも返し、
+// 縮めずに置けたときは scaleMM そのものになる
+func PlaceUpTo(fills []Fill, scaleMM, widthMM, heightMM float64) (Region, float64, error) {
+	if !(scaleMM > 0) {
+		return nil, 0, errScale
+	}
+	return placeWithin(fills, nil, scaleMM, widthMM, heightMM)
+}
+
+func placeWithin(fills []Fill, clip *Rect, scaleMM, widthMM, heightMM float64) (Region, float64, error) {
 	halfW, okW := halfGrid(widthMM)
 	halfH, okH := halfGrid(heightMM)
 	if !okW || !okH {
-		return nil, errPlateSize
+		return nil, 0, errPlateSize
 	}
 	if !finite(fills, clip) {
-		return nil, errNotFinite
+		return nil, 0, errNotFinite
 	}
-	merged, err := merge(dropFlat(narrow(clipFills(fills, clip))))
+	merged, unit, err := merge(dropFlat(narrow(clipFills(fills, clip))))
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if len(merged) == 0 {
-		return nil, ErrNoArea
+		return nil, 0, ErrNoArea
 	}
-	region, err := overlay(merged.fit(halfW, halfH), NonZero.label)
+	// 1 目盛りの細かい格子が、置いたあとに何目盛りになるか
+	perScale := unit * GridPerMM
+	scale := merged.fitScale(halfW, halfH)
+	if merged.fits(scaleMM*perScale, halfW, halfH) {
+		scale = scaleMM * perScale
+	} else {
+		scaleMM = scale / perScale
+	}
+	region, err := overlay(merged.centered(scale), NonZero.label)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if len(region) == 0 {
-		return nil, ErrNoArea
+		return nil, 0, ErrNoArea
 	}
-	return region, nil
+	return region, scaleMM, nil
 }
 
 // 中心を格子にのせたままはみ出さないよう、半端は切り捨てる
@@ -148,21 +171,23 @@ func (r Ring) flat() bool {
 
 const extent = 1 << 28
 
-// 元の座標の大きさによらず同じ細かさになるよう、全体がちょうど収まる整数の格子にのせてから重ねる
-func merge(fills []Fill) (Region, error) {
+// 元の座標の大きさによらず同じ細かさになるよう、全体がちょうど収まる整数の格子にのせてから重ねる。
+// その格子の 1 目盛りの、元の座標での長さも返す
+func merge(fills []Fill) (Region, float64, error) {
 	toFine, radius, ok := fineGrid(fills)
 	if !ok {
-		return nil, nil
+		return nil, 0, nil
 	}
 	var layers []layer
 	for _, f := range fills {
 		segs, err := f.segments(toFine)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		layers = appendLayer(layers, layer{segs: segs, tolerance: f.Tolerance / radius * extent, cutout: f.Cutout})
 	}
-	return stack(layers)
+	region, err := stack(layers)
+	return region, radius / extent, err
 }
 
 func (f Fill) segments(toFine func(Point) GridPoint) ([]segment, error) {
@@ -231,25 +256,33 @@ func fineGrid(fills []Fill) (func(Point) GridPoint, float64, bool) {
 	}, radius, true
 }
 
-// 外接矩形の中心を原点に移し、±halfW・±halfH に収まる最大の大きさにした輪を返す。
+// ±halfW・±halfH に収まる最大の倍率
+func (r Region) fitScale(halfW, halfH int64) float64 {
+	const double = 2
+	size := r.Bounds().size()
+	return double * min(float64(halfW)/float64(size.X), float64(halfH)/float64(size.Y))
+}
+
+// scale 倍して目盛りに丸めても、±halfW・±halfH に収まるか
+func (r Region) fits(scale float64, halfW, halfH int64) bool {
+	const half = 0.5
+	size := r.Bounds().size()
+	return math.Round(float64(size.X)*(scale*half)) <= float64(halfW) &&
+		math.Round(float64(size.Y)*(scale*half)) <= float64(halfH)
+}
+
+// 外接矩形の中心を原点に移し、scale 倍した輪を返す。
 // 格子に丸めると輪どうしが交わったりつぶれたりするので、もう一度 overlay に通すこと
-func (r Region) fit(halfW, halfH int64) []segment {
-	lo, hi := r[0].Outer[0], r[0].Outer[0]
-	for _, p := range r {
-		for _, q := range p.Outer {
-			lo = GridPoint{X: min(lo.X, q.X), Y: min(lo.Y, q.Y)}
-			hi = GridPoint{X: max(hi.X, q.X), Y: max(hi.Y, q.Y)}
-		}
-	}
-	size := hi.sub(lo)
-	scale := min(float64(halfW)/float64(size.X), float64(halfH)/float64(size.Y))
-	// 中心は格子の半分のところにもなるので、2 倍して引く。size と halfW が全体と半分の比なので、ちょうど打ち消し合う
-	place := func(v, lo, hi int64) int64 { return int64(math.Round(float64(2*v-lo-hi) * scale)) }
+func (r Region) centered(scale float64) []segment {
+	// 中心は格子の半分のところにもなるので、2 倍して引き、倍率を半分にする
+	const half = 0.5
+	box := r.Bounds()
+	place := func(v, lo, hi int64) int64 { return int64(math.Round(float64(2*v-lo-hi) * (scale * half))) }
 	var segs []segment
 	for ring := range r.rings() {
 		placed := make([]GridPoint, len(ring))
 		for i, p := range ring {
-			placed[i] = GridPoint{X: place(p.X, lo.X, hi.X), Y: place(p.Y, lo.Y, hi.Y)}
+			placed[i] = GridPoint{X: place(p.X, box.Min.X, box.Max.X), Y: place(p.Y, box.Min.Y, box.Max.Y)}
 		}
 		segs = appendRing(segs, placed)
 	}
