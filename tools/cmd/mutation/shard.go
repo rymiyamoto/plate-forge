@@ -1,0 +1,265 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
+)
+
+// 分けて流すときの手順（台に分ける・担当を流す）の数
+const shardSteps = 2
+
+const splitTitle = "対象のファイルを台に分ける"
+
+// total 台に分けたうちの index 台目（1 始まり）。1/1 は分けない
+type shard struct {
+	index, total int
+}
+
+func (s shard) String() string { return strconv.Itoa(s.index) + "/" + strconv.Itoa(s.total) }
+
+func (s shard) split() bool { return s.total > 1 }
+
+var (
+	errShard     = errors.New("MUTATION_SHARD は <何台目>/<台数>（1/4 など、1 始まり）で渡す")
+	shardPattern = regexp.MustCompile(`^([1-9][0-9]*)/([1-9][0-9]*)$`)
+)
+
+func parseShard(v string) (shard, error) {
+	if v == "" {
+		return shard{index: 1, total: 1}, nil
+	}
+	if m := shardPattern.FindStringSubmatch(v); m != nil {
+		index, indexErr := strconv.Atoi(m[1])
+		total, totalErr := strconv.Atoi(m[2])
+		if errors.Join(indexErr, totalErr) == nil && index <= total {
+			return shard{index: index, total: total}, nil
+		}
+	}
+
+	return shard{}, fmt.Errorf("%w（渡された値は %q）", errShard, v)
+}
+
+type target struct {
+	// リポジトリの最上位からのパス
+	name    string
+	mutants int
+}
+
+func sumMutants(targets []target) int {
+	sum := 0
+	for _, t := range targets {
+		sum += t.mutants
+	}
+
+	return sum
+}
+
+// gomu の時間は変異の数にほぼ比例するので、数の多いファイルから順に、いちばん軽い台へ割り当てる。
+// 台どうしは割り当てを伝え合わないので、同じ対象からはどの台でも同じ割り当てになるようにする
+func assign(counts map[string]int, total int) [][]target {
+	targets := make([]target, 0, len(counts))
+	for name, n := range counts {
+		targets = append(targets, target{name: name, mutants: n})
+	}
+	slices.SortFunc(targets, func(a, b target) int {
+		return cmp.Or(cmp.Compare(b.mutants, a.mutants), cmp.Compare(a.name, b.name))
+	})
+	parts, loads := make([][]target, total), make([]int, total)
+	for _, t := range targets {
+		i := slices.Index(loads, slices.Min(loads))
+		parts[i] = append(parts[i], t)
+		loads[i] += t.mutants
+	}
+
+	return parts
+}
+
+// runs の対象のうち、この台の担当だけを 1 回で流し、落ちた手順の数を返す
+func (r *runner) gomuShard(ctx context.Context, progress *ui.Steps, runs []gomuRun) int {
+	mine, err := r.shardTargets(ctx, runs)
+	var problems []string
+	if err != nil {
+		problems = []string{err.Error()}
+	}
+	if !progress.Report(splitTitle, problems) {
+		return 1
+	}
+	if ctx.Err() != nil {
+		return 0
+	}
+	if !progress.Report("gomu（"+r.shard.String()+" 台目の担当）", r.gomuTargets(ctx, mine)) {
+		return 1
+	}
+
+	return 0
+}
+
+func (r *runner) shardTargets(ctx context.Context, runs []gomuRun) ([]target, error) {
+	counts := map[string]int{}
+	for _, g := range runs {
+		found, err := r.mutantCounts(ctx, g)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(counts, found)
+	}
+	parts := assign(counts, r.shard.total)
+	loads := make([]string, len(parts))
+	for i, p := range parts {
+		loads[i] = strconv.Itoa(sumMutants(p))
+	}
+	mine := parts[r.shard.index-1]
+	_, _ = fmt.Fprintf(r.out, "対象は %d ファイル。台ごとの変異の数: %s\n%s 台目の担当は %d ファイル\n",
+		len(counts), strings.Join(loads, "・"), r.shard, len(mine))
+	for _, t := range mine {
+		_, _ = fmt.Fprintf(r.out, "  %s (%d)\n", t.name, t.mutants)
+	}
+
+	return mine, nil
+}
+
+var (
+	errUncounted = errors.New("gomu が変異を数えられないファイルがある")
+	errTotal     = errors.New("gomu --dry-run から読んだ数が、gomu の出した合計と合わない")
+	errNoTargets = errors.New("対象のファイルを読めない")
+
+	dryRunBroken = regexp.MustCompile(`(?m)^\S.* \(error: .*$`)
+	dryRunTotal  = regexp.MustCompile(`(?m)^Total: ([0-9]+) mutant\(s\) across ([0-9]+) file\(s\)$`)
+)
+
+// g の対象のうち変異のあるファイルと、その数を返す（変異が 0 件のファイルは gomu が出さず、流すものも無い）
+func (r *runner) mutantCounts(ctx context.Context, g gomuRun) (map[string]int, error) {
+	dir := r.abs(g.rel)
+	// 前の履歴が残っていると、--base-sha の dry-run が変わっていないファイルを飛ばす
+	if err := clearResults(dir); err != nil {
+		return nil, err
+	}
+	out, err := r.dryRunOutput(ctx, dir, g.flags...)
+	if err != nil {
+		return nil, err
+	}
+	found, err := parseCounts(out)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", g.rel, err)
+	}
+	if g.rel != "." && len(found) == 0 {
+		return nil, fmt.Errorf("%s: %w", g.rel, errNoTargets)
+	}
+	counts := map[string]int{}
+	for name, n := range found {
+		counts[path.Join(g.rel, name)] = n
+	}
+
+	return counts, nil
+}
+
+// 読み落としたファイルはどの台でも流れないので、gomu が出す合計と合わなければ止める
+func parseCounts(out string) (map[string]int, error) {
+	if broken := dryRunBroken.FindAllString(out, -1); len(broken) > 0 {
+		return nil, fmt.Errorf("%w:\n%s", errUncounted, strings.Join(broken, "\n"))
+	}
+	counts, sum := map[string]int{}, 0
+	for _, m := range dryRunFile.FindAllStringSubmatch(out, -1) {
+		n, err := strconv.Atoi(m[2])
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errTotal, err)
+		}
+		counts[m[1]] = n
+		sum += n
+	}
+	// 対象が無いと gomu は合計を出さない
+	want := []string{"", "0", "0"}
+	if m := dryRunTotal.FindStringSubmatch(out); m != nil {
+		want = m
+	}
+	if strconv.Itoa(sum) != want[1] || strconv.Itoa(len(counts)) != want[2] {
+		return nil, fmt.Errorf("%w: %d 件・%d ファイル（gomu は %s 件・%s ファイル）", errTotal, sum, len(counts), want[1], want[2])
+	}
+
+	return counts, nil
+}
+
+// gomu にはファイルを指定する口が無いので、HEAD から担当のファイルを除いた木を --base-sha に渡し、
+// 差分がちょうど担当のファイルになるようにする
+func (r *runner) gomuTargets(ctx context.Context, mine []target) []string {
+	if len(mine) == 0 {
+		_, _ = fmt.Fprintln(r.out, "この台の担当は無いので流さない")
+
+		return nil
+	}
+	base, err := r.treeWithout(ctx, mine)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	_, problems := r.gomuIn(ctx, ".", "--base-sha", base)
+	if err := r.checkRan(mine); err != nil {
+		problems = append(problems, err.Error())
+	}
+
+	return problems
+}
+
+var errRan = errors.New("流した変異が担当と違う")
+
+// gomu は対象が無いときも、変異を作れない・流せないファイルを飛ばしたときも 0 で終わるので、
+// レポートに載ったファイルと変異の数が担当と同じかを確かめる
+func (r *runner) checkRan(mine []target) error {
+	report, err := fs.ReadFile(os.DirFS(r.root), jsonReportFile)
+	if err != nil {
+		return fmt.Errorf("流したファイルを確かめられない: %w", err)
+	}
+	files, err := parseReport(report)
+	if err != nil {
+		return fmt.Errorf("流したファイルを確かめられない: %w", err)
+	}
+	want, ran, names := map[string]int{}, map[string]int{}, map[string]bool{}
+	for _, t := range mine {
+		want[t.name] = t.mutants
+		names[t.name] = true
+	}
+	for _, f := range files {
+		name := r.relToRoot(f.FilePath)
+		ran[name] = *f.TotalMutants
+		names[name] = true
+	}
+	var wrong []string
+	for _, name := range slices.Sorted(maps.Keys(names)) {
+		if want[name] != ran[name] {
+			wrong = append(wrong, fmt.Sprintf("  %s: 担当 %d 件・流した %d 件", name, want[name], ran[name]))
+		}
+	}
+	if len(wrong) > 0 {
+		return fmt.Errorf("%w（コミットしていないファイルは分けて流せない）:\n%s", errRan, strings.Join(wrong, "\n"))
+	}
+
+	return nil
+}
+
+// レポートのパスは絶対パスで、最上位までの途中にシンボリックリンクがあると、その先のパスになりうる。
+// 最上位の下のものと決められなければ元のまま返し、担当と違うものとして落とす
+func (r *runner) relToRoot(p string) string {
+	root, rootErr := filepath.EvalSymlinks(r.root)
+	dir, dirErr := filepath.EvalSymlinks(filepath.Dir(p))
+	if errors.Join(rootErr, dirErr) != nil {
+		return p
+	}
+	rel, err := filepath.Rel(root, filepath.Join(dir, filepath.Base(p)))
+	if err != nil {
+		return p
+	}
+
+	return filepath.ToSlash(rel)
+}

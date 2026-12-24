@@ -215,6 +215,16 @@ describe("mutation-per-file.ts の入口", () => {
       status: 0,
       err: "src/types.ts: 変異が 0 件\n",
     },
+    {
+      name: "static を外した差分で static が生き残る",
+      files: {
+        "src/main.ts": mutants("Killed"),
+        "src/a.ts": { mutants: [{ status: "Killed" }, { status: "Survived", static: true }] },
+      },
+      listed: { STRYKER_MUTATE: "src/a.ts", STRYKER_IGNORE_STATIC: "true" },
+      status: 0,
+      err: "src/a.ts: static な変異 1 件は点に数えない（毎晩の全体で確かめる）。ほかの有効な変異は 1 件\n",
+    },
   ])("$name なら $status で終わる", async ({ files, listed, status, err }) => {
     // レポートの場所はスクリプトからの相対で決まり、手元の本物のレポートと重なるので、読むところだけ差し替える
     const read: string[] = [];

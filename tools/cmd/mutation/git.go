@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -64,6 +65,25 @@ func (r *runner) diffNames(ctx context.Context, base string) ([]string, error) {
 	}
 
 	return splitNUL(out), nil
+}
+
+// HEAD から targets を除いた木を作る。手元の index と作業ツリーを変えないよう、一時の index で作る
+func (r *runner) treeWithout(ctx context.Context, targets []target) (string, error) {
+	env := []string{"GIT_INDEX_FILE=" + filepath.Join(r.tmp, "index.shard")}
+	names := make([]string, len(targets))
+	for i, t := range targets {
+		names[i] = t.name
+	}
+	remove := append([]string{"update-index", "--force-remove", "--"}, names...)
+	var out string
+	for _, args := range [][]string{{"read-tree", head}, remove, {"write-tree"}} {
+		var err error
+		if out, err = r.git(ctx, env, args...); err != nil {
+			return "", fmt.Errorf("HEAD から担当のファイルを除いた木を作れない: %w", err)
+		}
+	}
+
+	return command.TrimOutput(out), nil
 }
 
 var (

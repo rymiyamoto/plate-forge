@@ -24,13 +24,16 @@ else ifeq ($(value WASM_DIR),$(WASM_DIR_WEB))
 override WASM_OUT := $(WASM_DIR_WEB)
 endif
 # $ を含む値は展開すると別のコマンドが走りうるので、展開する前に止める
-ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value GOLANGCI_LINT)$(value TINYGO)$(value NODE)$(value NPM)$(value MUTATION_BASE)$(value MUTATION_ALLOW_IGNORE)),)
-$(error GO・GO_TEST_FLAGS・GOLANGCI_LINT・TINYGO・NODE・NPM・MUTATION_BASE・MUTATION_ALLOW_IGNORE に $$ は使えない)
+ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value GOLANGCI_LINT)$(value TINYGO)$(value NODE)$(value NPM)$(value MUTATION_BASE)$(value MUTATION_SHARD)$(value MUTATION_ALLOW_IGNORE)),)
+$(error GO・GO_TEST_FLAGS・GOLANGCI_LINT・TINYGO・NODE・NPM・MUTATION_BASE・MUTATION_SHARD・MUTATION_ALLOW_IGNORE に $$ は使えない)
 endif
 # 差分版で比べるコミット。値をレシピに展開せず、環境変数として道具（tools/cmd/mutation）に渡す
 export MUTATION_BASE
-# 外から渡ると web-mutation が全体でなくその一覧だけを流すので、web-mutation-diff の中でだけ置く
-unexport STRYKER_MUTATE
+# 複数台で分けて流すときの「何台目/台数」。MUTATION_BASE と同じく環境変数として渡す
+export MUTATION_SHARD
+# 外から渡ると web-mutation が全体でなくその一覧だけを流したり、static な変異を外したりするので、
+# web-mutation-diff の中でだけ置く
+unexport STRYKER_MUTATE STRYKER_IGNORE_STATIC
 
 # 守りの補助は引数や make -e で差し替えられないよう override にする
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
@@ -118,7 +121,7 @@ test:
 	@$(GOCHECK) test -go $(call sq,$(GO)) -- $(GO_TEST_FLAGS)
 
 # 流し方（gomu を一時の場所に入れる・先にテストを流す・ファイルごとの点を確かめる）は tools/cmd/mutation にある。
-# packages/core と tools/ の Go を流す
+# packages/core と tools/ の Go を流す。MUTATION_SHARD=1/4 のように渡すと、分けた 1 台分だけを流す（mutation-diff も）
 mutation:
 	$(call require,GO)
 	@$(MUTATION_TOOL) all -go $(call sq,$(GO))

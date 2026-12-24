@@ -61,7 +61,8 @@ const subDiff = "diff"
 const exitUsage = 2
 
 const usageLine = "使い方: go -C tools run ./cmd/mutation <all|diff> [-go go]" +
-	"（ふだんは make mutation・make mutation-diff から呼ぶ。diff は環境変数 MUTATION_BASE で比べるコミットを渡す）\n"
+	"（ふだんは make mutation・make mutation-diff から呼ぶ。diff は環境変数 MUTATION_BASE で比べるコミットを渡す。" +
+	"複数台で分けて流すときは環境変数 MUTATION_SHARD に 1/4 のように渡す）\n"
 
 func parse(sub string, args []string, usage io.Writer) (string, int, bool) {
 	var goName string
@@ -176,6 +177,7 @@ type runner struct {
 	tmp, gomu string
 	// gomu とその前のテストに渡す GOFLAGS（limitTests で決める）
 	goFlags string
+	shard   shard
 }
 
 func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName string) (*runner, error) {
@@ -187,6 +189,10 @@ func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName
 	if err != nil {
 		return nil, fmt.Errorf("最上位を決められない: %w", err)
 	}
+	part, err := parseShard(d.getenv("MUTATION_SHARD"))
+	if err != nil {
+		return nil, err
+	}
 	goBin, err := command.Resolve(goName, d.home, d.lookPath)
 	if err != nil {
 		return nil, fmt.Errorf("GO: %w", err)
@@ -197,7 +203,7 @@ func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, goName
 
 	return &runner{
 		root: root, goBin: goBin, getenv: d.getenv, command: d.command, mkdir: d.mkdirTemp, removeAll: os.RemoveAll,
-		p: p, out: out,
+		p: p, out: out, shard: part,
 	}, nil
 }
 

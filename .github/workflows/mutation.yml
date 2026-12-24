@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   diff:
-    name: gomu (changed files)
+    name: gomu (changed files, ${{ matrix.shard }}/${{ strategy.job-total }})
     # ほかのラベルの付け外しでは結果が変わらないので、labeled・unlabeled は mutation-ignore-reviewed の
     # ときだけ走らせる（外した回は、ラベルが無い状態で確かめ直す）
     if: >-
@@ -39,8 +39,14 @@ jobs:
       ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
       github.event.label.name == 'mutation-ignore-reviewed')
     runs-on: ubuntu-latest
-    # .gomuignore を変えると packages/core と tools/ の全体を流すので、full と同じだけ取る
-    timeout-minutes: 90
+    strategy:
+      # 1 台が落ちても、ほかの台の担当で生き残った変異が見えるように最後まで流す
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    # ふだんは変えたファイルだけだが、.gomuignore を変えると packages/core と tools/ の全体
+    # （1 台なら 70 分ほど）を分けて流すので、その 1 台分の倍ほど取る
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -67,14 +73,19 @@ jobs:
       # レビューで見る（気になるならラベルを外す）
       - run: make mutation-diff MUTATION_BASE=HEAD^1
         env:
+          MUTATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           MUTATION_ALLOW_IGNORE: ${{ contains(github.event.pull_request.labels.*.name, 'mutation-ignore-reviewed') }}
 
   full:
-    name: gomu (all files)
+    name: gomu (all files, ${{ matrix.shard }}/${{ strategy.job-total }})
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # packages/core と tools/ の 2 つのモジュールの全体を流すので余裕を取る（diff も .gomuignore を変えると同じだけ流す）
-    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    # 全体（1 台なら 70 分ほど）の 1 台分の倍ほど取る
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -86,3 +97,5 @@ jobs:
           cache: false
       - run: go version
       - run: make mutation
+        env:
+          MUTATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}

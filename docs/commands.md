@@ -15,11 +15,11 @@ make web-fmt-check  # 整形済みかを確かめる（CI）
 make web-test       # web の単体テスト（Vitest）
 make web-e2e-install  # e2e 用のブラウザ（Playwright の Chromium）を入れる（最初の 1 回と Playwright を上げたとき）
 make web-e2e        # WASM と配信用のビルドを作り直し、本物のコアで画面を試す（Playwright）
-make web-mutation   # web のミューテーションテスト（Stryker。apps/web の src と scripts の全体で数分）
-make web-mutation-diff MUTATION_BASE=main  # main との分かれ目からのコミット済みの差分の src だけを流す（テスト・設定・apps/web/scripts・Makefile・CI を変えたら全体。コミットしていない変更は見ない）
+make web-mutation   # web のミューテーションテスト（Stryker。apps/web の src と scripts の全体で数分。static な変異も流す）
+make web-mutation-diff MUTATION_BASE=main  # main との分かれ目からのコミット済みの差分の src だけを流す（テスト・設定・apps/web/scripts・Makefile・CI を変えたら全体。コミットしていない変更は見ない。static な変異は点に数えない）
 make lint go-build test  # Go の検査とテスト（lint・test は packages/core と tools/。中身は tools/cmd/gocheck）
 make mutation       # Go のミューテーションテスト（gomu。packages/core と tools/ の全体。中身は tools/cmd/mutation）
-make mutation-diff MUTATION_BASE=main  # main からの差分のファイルと、テストか testdata を変えたパッケージだけを流す（門から外れるファイルが増えたら落とす）
+make mutation-diff MUTATION_BASE=main  # main からの差分の Go ファイルだけを流す（テストだけの変更は流さない。.gomuignore を変えたら全体。門から外れるファイルが増えたら落とす）
 make wasm smoke     # TinyGo の WASM を bin/wasm に作り、入口を Node で確かめる（中身は tools/cmd/wasmtool）
 make wasm-size      # bin/wasm の core.wasm が上限の大きさを超えていないかを確かめる（ビルドはしない。make wasm の後に流す）
 make wasm-std smoke-std  # 標準の Go で bin/core-std.wasm を作り、入口を Node で確かめる

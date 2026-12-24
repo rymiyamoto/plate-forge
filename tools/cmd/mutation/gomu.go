@@ -125,16 +125,24 @@ const (
 	jsonReportFile = "mutation-report.json"
 )
 
+func clearResults(dir string) error {
+	for _, f := range []string{historyFile, textReportFile, jsonReportFile} {
+		if err := os.Remove(filepath.Join(dir, f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("前の結果を消せない: %w", err)
+		}
+	}
+
+	return nil
+}
+
 // rel で gomu を流し、レポートを書いたかと落ちた理由を返す。
 // --ci-mode を付けないと --threshold を見ずに 0 で終わる。console の出力は数だけなので、
 // 生き残った変異の場所が載る text のレポートも書かせ、門で落ちても見えるよう先に出す。
 // 対象が無いと gomu はレポートを書かずに 0 で終わるので、そのときは何も確かめない
 func (r *runner) gomuIn(ctx context.Context, rel string, flags ...string) (bool, []string) {
 	dir := r.abs(rel)
-	for _, f := range []string{historyFile, textReportFile, jsonReportFile} {
-		if err := os.Remove(filepath.Join(dir, f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return false, []string{"前の結果を消せない: " + err.Error()}
-		}
+	if err := clearResults(dir); err != nil {
+		return false, []string{err.Error()}
 	}
 	args := append([]string{
 		"run", ".", "--ci-mode", "--threshold", strconv.Itoa(threshold), "--workers", "4", "--output", "text",
@@ -235,24 +243,31 @@ func lowFiles(files []fileScore) []string {
 }
 
 // gomu --dry-run の出力の「<パス> (<数> mutants)」の行
-var dryRunFile = regexp.MustCompile(`^(.*) \([0-9]* mutants\)$`)
+var dryRunFile = regexp.MustCompile(`(?m)^(.*) \(([0-9]+) mutants\)$`)
 
 // 生成コードの印を見ずに数える
 const includeGenerated = "--include-generated"
 
 // dir で gomu --dry-run を流し、門に掛かるファイル（流した場所からの相対パス）を返す
 func (r *runner) dryRun(ctx context.Context, dir string, flags ...string) (map[string]bool, error) {
-	args := append([]string{"run", ".", "--dry-run", notIncremental}, flags...)
-	out, err := r.command(ctx, command.Call{Dir: dir, Env: r.gomuEnv(), Name: r.gomu, Args: args})
+	out, err := r.dryRunOutput(ctx, dir, append([]string{notIncremental}, flags...)...)
 	if err != nil {
-		return nil, fmt.Errorf("gomu --dry-run: %w", err)
+		return nil, err
 	}
 	files := map[string]bool{}
-	for l := range strings.SplitSeq(out, "\n") {
-		if m := dryRunFile.FindStringSubmatch(l); m != nil {
-			files[m[1]] = true
-		}
+	for _, m := range dryRunFile.FindAllStringSubmatch(out, -1) {
+		files[m[1]] = true
 	}
 
 	return files, nil
+}
+
+func (r *runner) dryRunOutput(ctx context.Context, dir string, flags ...string) (string, error) {
+	args := append([]string{"run", ".", "--dry-run"}, flags...)
+	out, err := r.command(ctx, command.Call{Dir: dir, Env: r.gomuEnv(), Name: r.gomu, Args: args})
+	if err != nil {
+		return "", fmt.Errorf("gomu --dry-run: %w", err)
+	}
+
+	return out, nil
 }

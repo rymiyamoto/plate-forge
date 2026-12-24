@@ -3,10 +3,17 @@
 // スコアの式は Stryker と同じ（検出 / (検出 + 生き残り + 未到達)、Ignored と型・実行のエラーは数えない）
 import { readFileSync, realpathSync } from "node:fs";
 
-import config, { canary, listed } from "../stryker.config.ts";
+import { canary, ignoreStatic, listed, minScore } from "../stryker.config.ts";
+
+interface Mutant {
+  status?: string;
+  statusReason?: string;
+  // モジュールの読み込み時に動いた変異。テスト中にも動いたものも含む
+  static?: boolean;
+}
 
 export interface Report {
-  files: Record<string, { mutants: { status?: string }[] }>;
+  files: Record<string, { mutants: Mutant[] }>;
 }
 
 export interface Checked {
@@ -20,16 +27,43 @@ const undetectedStatuses = ["Survived", "NoCoverage"];
 // スコアに数えない状態。版上げで知らない状態が増えたら、数え方を決めるまで落とす
 const invalidStatuses = ["Ignored", "CompileError", "RuntimeError"];
 
+// ignoreStatic で流れなかった変異に Stryker が付ける理由（@stryker-mutator/core の mutant-test-planner.js）。
+// 無効化コメントで外した変異も状態は同じ Ignored なので、理由で見分ける。
+// 版上げで文言が変わると、static だけのファイルを変えた差分版が落ちて気づく
+const staticReason = 'Static mutant (and "ignoreStatic" was enabled)';
+
+// ignoreStatic のときに点に数えない変異。static でもテスト中にも動いたものは、そのテストだけで流れる。
+// 読み込み時の動きを確かめるテストが流れずに生き残ることがあり、殺せたものだけ数えると点が甘くなるので、結果によらず外す
+function uncountedStatic(m: Mutant): boolean {
+  return (
+    m.static === true &&
+    (m.status === "Ignored"
+      ? m.statusReason === staticReason
+      : [...detectedStatuses, ...undetectedStatuses].includes(m.status ?? ""))
+  );
+}
+
 // 丸め上げて break ちょうどに見えないよう、小数 2 桁で切り捨てる。浮動小数の誤差を避けて件数の整数で割る
 function floor2(detected: number, valid: number): string {
   const hundredths = Math.floor((detected * 10_000) / valid);
   return `${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, "0")}`;
 }
 
-// 差分版では流したファイルの一覧を渡す。全体を流したときは渡さない
-export function check(report: Report, min: number, files?: string[]): Checked {
+export interface Mode {
+  // 差分版で流したファイルの一覧。全体を流したときは渡さない
+  files?: string[] | undefined;
+  // Stryker に渡した ignoreStatic
+  ignoreStatic?: boolean;
+}
+
+export function check(
+  report: Report,
+  min: number,
+  { files, ignoreStatic: withoutStatic = false }: Mode = {},
+): Checked {
   const errors: string[] = [];
   const notes: string[] = [];
+  let totalDetected = 0;
   let total = 0;
   let skipped = false;
   for (const [file, { mutants }] of Object.entries(report.files)) {
@@ -43,12 +77,24 @@ export function check(report: Report, min: number, files?: string[]): Checked {
       skipped = true;
       continue;
     }
+    const counted = withoutStatic ? mutants.filter((m) => !uncountedStatic(m)) : mutants;
+    const statics = mutants.length - counted.length;
     const count = (statuses: string[]) =>
-      mutants.filter((m) => statuses.includes(m.status ?? "")).length;
+      counted.filter((m) => statuses.includes(m.status ?? "")).length;
     const detected = count(detectedStatuses);
     const valid = detected + count(undetectedStatuses);
+    totalDetected += detected;
     total += valid;
+    if (statics > 0) {
+      notes.push(
+        `${file}: static な変異 ${statics} 件は点に数えない（毎晩の全体で確かめる）。ほかの有効な変異は ${valid} 件`,
+      );
+    }
     if (valid === 0) {
+      // static は毎晩の全体では数えるので門から外れていない。レポートに載っているので、canary でも当たったと分かる
+      if (statics > 0) {
+        continue;
+      }
       // 無効化のコメントなどで外したファイル。前は有効だったかは分からないので、差分版で流したものだけ落とす。
       // 無効化の書式そのものをコメントの頭に書くと、Stryker が効かせてこのファイルの変異が外れる
       const invalid = `${file}: 変異が 0 件（すべて無効）`;
@@ -70,6 +116,12 @@ export function check(report: Report, min: number, files?: string[]): Checked {
         `${file}: ${floor2(detected, valid)}（${detected}/${valid}）が break の ${min} を下回る`,
       );
     }
+  }
+  // Stryker の break を切っているので、合計もここで確かめる
+  if (withoutStatic && !skipped && total > 0 && (totalDetected / total) * 100 < min) {
+    errors.push(
+      `合計: ${floor2(totalDetected, total)}（${totalDetected}/${total}）が break の ${min} を下回る`,
+    );
   }
   if (files === undefined) {
     // 知らない状態で飛ばしたファイルがあれば、0 件はそのせいなので設定の案内は出さない
@@ -98,7 +150,7 @@ if (entry && realpathSync(entry) === realpathSync(import.meta.filename)) {
   const report = JSON.parse(
     readFileSync(new URL("../reports/mutation/mutation.json", import.meta.url), "utf8"),
   ) as Report;
-  const { errors, notes } = check(report, config.thresholds.break, listed);
+  const { errors, notes } = check(report, minScore, { files: listed, ignoreStatic });
   for (const line of [...notes, ...errors]) {
     console.error(line);
   }
