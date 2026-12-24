@@ -26,11 +26,15 @@ const (
 )
 
 const (
-	golangciURL = "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-"
-	lefthookURL = "https://github.com/evilmartians/lefthook/releases/download/v2.3.3/lefthook_2.3.3_"
-	tinygoURL   = "https://github.com/tinygo-org/tinygo/releases/download/v0.42.0/tinygo0.42.0."
-	goURL       = "https://dl.google.com/go/go1.27.3."
-	nodeURL     = "https://nodejs.org/dist/v26.4.1/node-v26.4.1-"
+	golangciURL   = "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-"
+	lefthookURL   = "https://github.com/evilmartians/lefthook/releases/download/v2.3.3/lefthook_2.3.3_"
+	actionlintURL = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_"
+	shellcheckURL = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0."
+	shfmtURL      = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_"
+	zizmorURL     = "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-"
+	tinygoURL     = "https://github.com/tinygo-org/tinygo/releases/download/v0.42.0/tinygo0.42.0."
+	goURL         = "https://dl.google.com/go/go1.27.3."
+	nodeURL       = "https://nodejs.org/dist/v26.4.1/node-v26.4.1-"
 )
 
 // CI のログの行頭に出るとワークフローコマンドになる。\n は改行でなく 2 文字で、シェルの echo によっては改行に変わる
@@ -43,6 +47,10 @@ go = "1.27"
 tinygo = "0.42.0"
 golangci-lint = "2.16.0"
 lefthook = "2.3.3"
+actionlint = "1.7.12"
+shellcheck = "0.12.0"
+shfmt = "3.15.0"
+zizmor = "1.33.1"
 jq = "1.8.2"
 
 [settings]
@@ -78,6 +86,10 @@ func tools() []tool {
 	}
 
 	return []tool{
+		newTool("actionlint", "1.7.12", "aqua:rhysd/actionlint", actionlintURL, map[string]string{
+			"linux-x64": "linux_amd64.tar.gz", "linux-arm64": "linux_arm64.tar.gz",
+			"macos-x64": "darwin_amd64.tar.gz", "macos-arm64": "darwin_arm64.tar.gz",
+		}),
 		newTool("go", "1.27.3", "core:go", goURL, golang),
 		newTool("golangci-lint", "2.16.0", "aqua:golangci/golangci-lint", golangciURL, golang),
 		newTool("jq", "1.8.2", "aqua:jqlang/jq", "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-", golang),
@@ -89,7 +101,18 @@ func tools() []tool {
 			"linux-x64": "linux-x64.tar.gz", "linux-arm64": "linux-arm64.tar.gz",
 			"macos-x64": "darwin-x64.tar.gz", "macos-arm64": "darwin-arm64.tar.gz",
 		}),
+		newTool("shellcheck", "0.12.0", "aqua:koalaman/shellcheck", shellcheckURL, map[string]string{
+			"linux-x64": "linux.x86_64.tar.xz", "linux-arm64": "linux.aarch64.tar.xz",
+			"macos-x64": "darwin.x86_64.tar.xz", "macos-arm64": "darwin.aarch64.tar.xz",
+		}),
+		newTool("shfmt", "3.15.0", "aqua:mvdan/sh", shfmtURL, map[string]string{
+			"linux-x64": "linux_amd64", "linux-arm64": "linux_arm64", "macos-x64": "darwin_amd64", "macos-arm64": "darwin_arm64",
+		}),
 		newTool("tinygo", "0.42.0", "aqua:tinygo-org/tinygo", tinygoURL, golang),
+		newTool("zizmor", "1.33.1", "aqua:zizmorcore/zizmor", zizmorURL, map[string]string{
+			"linux-x64": "x86_64-unknown-linux-gnu.tar.gz", "linux-arm64": "aarch64-unknown-linux-gnu.tar.gz",
+			"macos-x64": "x86_64-apple-darwin.tar.gz", "macos-arm64": "aarch64-apple-darwin.tar.gz",
+		}),
 	}
 }
 
@@ -501,6 +524,7 @@ func TestLockVersion(t *testing.T) {
 	)
 	defaults := map[string]string{
 		"go": "1.27", "node": "26", "tinygo": "0.42.0", "golangci-lint": "2.16.0", "lefthook": "2.3.3",
+		"actionlint": "1.7.12", "shellcheck": "0.12.0", "shfmt": "3.15.0", "zizmor": "1.33.1",
 	}
 	tests := []struct {
 		tool, version string
@@ -539,6 +563,10 @@ func TestLockVersion(t *testing.T) {
 		{tool: "golangci-lint", version: "2.16.0.1", want: mismatch},
 		{tool: "lefthook", version: "2.3.4", want: mismatch},
 		{tool: "lefthook", version: "2.3.3.1", want: mismatch},
+		{tool: "actionlint", version: "1.7.13", want: mismatch},
+		{tool: "shellcheck", version: "0.12.1", want: mismatch},
+		{tool: "shfmt", version: "3.15.1", want: mismatch},
+		{tool: "zizmor", version: "1.33.2", want: mismatch},
 		{tool: "go", version: "", want: malformed},
 		{tool: "go", version: "1.27.x", want: malformed},
 		{tool: "go", version: "1.27.", want: malformed},
@@ -635,6 +663,10 @@ func TestBackend(t *testing.T) {
 		{tool: "tinygo", backend: "ubi:tinygo-org/tinygo"},
 		{tool: "golangci-lint", backend: "aqua:evil/golangci-lint"},
 		{tool: "lefthook", backend: "aqua:evil/lefthook"},
+		{tool: "actionlint", backend: "aqua:evil/actionlint"},
+		{tool: "shellcheck", backend: "aqua:evil/shellcheck"},
+		{tool: "shfmt", backend: "aqua:evil/sh"},
+		{tool: "zizmor", backend: "aqua:evil/zizmor"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.tool+" "+tt.backend, func(t *testing.T) {

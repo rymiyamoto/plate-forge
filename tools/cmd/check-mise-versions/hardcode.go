@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// CI の TinyGo・golangci-lint・Go・Node は mise の版から読むので、CI のファイル・
+// CI の道具（pins.go の ciTools）は mise の版から読むので、CI のファイル・
 // Makefile・tools/ の Go のコードに版・sha256・URL を直書きしたものや、別の入れ方（go install・action・
 // GOTOOLCHAIN）、setup-go・setup-node に版を直に渡すものを落とす。行ごとに見る網なので、変数に分けて
 // 書いたものや apt で入れるものまでは追えない。Go のコードの GOTOOLCHAIN だけは
@@ -20,13 +20,15 @@ var (
 	inlineComment   = regexp.MustCompile(`[ \t]#.*$`)
 	goCommentLine   = regexp.MustCompile(`^[ \t]*//`)
 	goInlineComment = regexp.MustCompile(`[ \t]//.*$`)
-	pinVariable     = regexp.MustCompile(`(tinygo|golangci_lint)_(version|sha256)`)
-	pinnedTool      = regexp.MustCompile(`(tinygo|golangci)`)
+	pinVariable     = regexp.MustCompile(`(tinygo|golangci_lint|actionlint|shellcheck|shfmt|zizmor)_(version|sha256)`)
+	pinnedTool      = regexp.MustCompile(`(tinygo|golangci|actionlint|shellcheck|shfmt|zizmor)`)
 	semver          = regexp.MustCompile(`[0-9]+\.[0-9]+\.[0-9]+`)
 	notHex          = regexp.MustCompile(`[^0-9a-f]+`)
 	// このファイルも検査に掛かるので、[] で 1 文字を囲んで、式の行そのものには当てはまらないようにする
-	releaseURL   = regexp.MustCompile(`tinygo-org[/]tinygo|golangci[/]golangci-lint`)
-	otherInstall = regexp.MustCompile(`golangci-lint[@]|golangci-lint[-]action`)
+	releaseURL = regexp.MustCompile(
+		`tinygo-org[/]tinygo|golangci[/]golangci-lint|` +
+			`rhysd[/]actionlint|koalaman[/]shellcheck|mvdan[/]sh|zizmorcore[/]zizmor`)
+	otherInstall = regexp.MustCompile(`(golangci-lint|actionlint|shellcheck|shfmt|zizmor)([@]|[-]action)`)
 	toolchainEnv = regexp.MustCompile(`gotoolchai[n]`)
 	// local は go.mod による toolchain の取得を止める側の値なので、今使っている書き方に限って通す。
 	// 行で見る網なので、変数・$( ) を通して組み立てたものは追えない（意図して抜けるのは防げない）。
@@ -93,10 +95,10 @@ func pinReason(l string) string {
 	}
 	near := pinnedTool.MatchString(l)
 	if near && semver.MatchString(l) {
-		reason = "TinyGo・golangci-lint の近くに版がある"
+		reason = "mise で入れる道具の近くに版がある"
 	}
 	if near && hasSHA256(l) {
-		reason = "TinyGo・golangci-lint の近くに sha256 がある"
+		reason = "mise で入れる道具の近くに sha256 がある"
 	}
 	if releaseURL.MatchString(l) {
 		reason = "URL を直書きしている"
