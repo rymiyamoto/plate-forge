@@ -6,7 +6,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import config, { canary, listed } from "../stryker.config.ts";
 
 export interface Report {
-  files: Record<string, { mutants: { status?: string }[] }>;
+  files: Record<string, { mutants: { status?: string; statusReason?: string }[] }>;
 }
 
 export interface Checked {
@@ -19,6 +19,11 @@ const detectedStatuses = ["Killed", "Timeout"];
 const undetectedStatuses = ["Survived", "NoCoverage"];
 // スコアに数えない状態。版上げで知らない状態が増えたら、数え方を決めるまで落とす
 const invalidStatuses = ["Ignored", "CompileError", "RuntimeError"];
+
+// ignoreStatic で外れた変異に Stryker が付ける理由（@stryker-mutator/core の mutant-test-planner.js）。
+// 無効化コメントで外した変異も状態は同じ Ignored なので、理由で見分ける。
+// 版上げで文言が変わると、static だけのファイルを変えた差分版が落ちて気づく
+const staticReason = 'Static mutant (and "ignoreStatic" was enabled)';
 
 // 丸め上げて break ちょうどに見えないよう、小数 2 桁で切り捨てる。浮動小数の誤差を避けて件数の整数で割る
 function floor2(detected: number, valid: number): string {
@@ -49,6 +54,11 @@ export function check(report: Report, min: number, files?: string[]): Checked {
     const valid = detected + count(undetectedStatuses);
     total += valid;
     if (valid === 0) {
+      // 毎晩の全体では数えるので門から外れていない。レポートに載っているので、canary でも当たったと分かる
+      if (mutants.some((m) => m.status === "Ignored" && m.statusReason === staticReason)) {
+        notes.push(`${file}: static のほかに有効な変異が 0 件（static は毎晩の全体で確かめる）`);
+        continue;
+      }
       // 無効化のコメントなどで外したファイル。前は有効だったかは分からないので、差分版で流したものだけ落とす。
       // 無効化の書式そのものをコメントの頭に書くと、Stryker が効かせてこのファイルの変異が外れる
       const invalid = `${file}: 変異が 0 件（すべて無効）`;
