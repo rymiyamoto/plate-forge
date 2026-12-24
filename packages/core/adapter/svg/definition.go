@@ -91,6 +91,9 @@ func href(attrs []attribute) string {
 
 // 同じファイルの中への参照でなければ空
 func hrefID(attrs []attribute) string {
-	id, _ := strings.CutPrefix(href(attrs), "#")
+	id, ok := strings.CutPrefix(href(attrs), "#")
+	if !ok {
+		return ""
+	}
 	return id
 }
