@@ -27,12 +27,13 @@ const (
 	installKey = "> : GOENV=off GOSUMDB=sum.golang.org GONOSUMDB= GOPRIVATE= GOINSECURE= GOFLAGS= " +
 		"GOBIN={root}/tmp/bin " + tmpEnv + " /p/go install " + gomuPackage
 	goFlagsKey   = ": /p/go env GOFLAGS"
-	testCoreKey  = "> packages/core: " + gomuEnvKey + " /p/go test ./..."
-	testToolsKey = "> tools: " + gomuEnvKey + " /p/go test ./..."
+	testCoreKey  = "> packages/core: " + testEnvKey + " /p/go test ./..."
+	testToolsKey = "> tools: " + testEnvKey + " /p/go test ./..."
 	testFlags    = `-timeout=20s "-exec=sh '{root}/tmp/limit'"`
-	gomuEnvKey   = tmpEnv + " GOFLAGS=" + testFlags +
-		" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false"
-	gomuRunArgs = " run . --ci-mode --threshold 85 --workers 4 --output text"
+	testEnvKey   = tmpEnv + " GOFLAGS=" + testFlags + quotePathEnv
+	gomuEnvKey   = tmpEnv + " GOFLAGS=" + testFlags + " -failfast" + quotePathEnv
+	quotePathEnv = " GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=false"
+	gomuRunArgs  = " run . --ci-mode --threshold 85 --workers 4 --output text"
 )
 
 // rel で gomu をかけるときの呼び出し
@@ -156,7 +157,7 @@ func (f *fixture) context() context.Context {
 func (f *fixture) runner() (*runner, *bytes.Buffer) {
 	f.t.Helper()
 	var out bytes.Buffer
-	r, err := newRunner(f.t.Context(), f.deps(), ui.New(&out, &out, false), &out, "go")
+	r, err := newRunner(f.t.Context(), f.deps(), ui.New(&out, &out, false), &out, "all", "go")
 	if err != nil {
 		f.t.Fatal(err)
 	}

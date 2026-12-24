@@ -89,7 +89,7 @@ func assign(counts map[string]int, total int) [][]target {
 
 // runs の対象のうち、この台の担当だけを 1 回で流し、落ちた手順の数を返す
 func (r *runner) gomuShard(ctx context.Context, progress *ui.Steps, runs []gomuRun) int {
-	mine, err := r.shardTargets(ctx, runs)
+	d, err := r.divide(ctx, runs)
 	var problems []string
 	if err != nil {
 		problems = []string{err.Error()}
@@ -100,19 +100,51 @@ func (r *runner) gomuShard(ctx context.Context, progress *ui.Steps, runs []gomuR
 	if ctx.Err() != nil {
 		return 0
 	}
-	if !progress.Report("gomu（"+r.shard.String()+" 台目の担当）", r.gomuTargets(ctx, mine)) {
+	records, problems := r.runMine(ctx, d.mine)
+	if err := r.writeShard(d, records); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if !progress.Report("gomu（"+r.shard.String()+" 台目の担当）", problems) {
 		return 1
 	}
 
 	return 0
 }
 
-func (r *runner) shardTargets(ctx context.Context, runs []gomuRun) ([]target, error) {
+// 担当のうち記録で済まないものを流し、次の回に使える記録と、落ちた理由を返す
+func (r *runner) runMine(ctx context.Context, mine []target) (map[string]record, []string) {
+	rest, records, keys := r.fromRecords(ctx, mine)
+	if len(rest) == 0 && len(mine) > 0 {
+		_, _ = fmt.Fprintln(r.out, "この台の担当はすべて前の記録で済んだので流さない")
+
+		return records, nil
+	}
+	ran, problems := r.gomuTargets(ctx, rest)
+	// 止められたときは、巻き込まれて落ちたテストを killed と数えていることがある
+	if ctx.Err() != nil {
+		return records, problems
+	}
+	for name, rec := range ran {
+		if rec.Key = keys[name]; rec.Key != "" {
+			records[name] = rec
+		}
+	}
+
+	return records, problems
+}
+
+type division struct {
+	// 分ける前の対象のすべてと、その変異の数
+	counts map[string]int
+	mine   []target
+}
+
+func (r *runner) divide(ctx context.Context, runs []gomuRun) (division, error) {
 	counts := map[string]int{}
 	for _, g := range runs {
 		found, err := r.mutantCounts(ctx, g)
 		if err != nil {
-			return nil, err
+			return division{}, err
 		}
 		maps.Copy(counts, found)
 	}
@@ -128,7 +160,7 @@ func (r *runner) shardTargets(ctx context.Context, runs []gomuRun) ([]target, er
 		_, _ = fmt.Fprintf(r.out, "  %s (%d)\n", t.name, t.mutants)
 	}
 
-	return mine, nil
+	return division{counts: counts, mine: mine}, nil
 }
 
 var (
@@ -193,59 +225,57 @@ func parseCounts(out string) (map[string]int, error) {
 }
 
 // gomu にはファイルを指定する口が無いので、HEAD から担当のファイルを除いた木を --base-sha に渡し、
-// 差分がちょうど担当のファイルになるようにする
-func (r *runner) gomuTargets(ctx context.Context, mine []target) []string {
+// 差分がちょうど担当のファイルになるようにする。担当をちょうど流せたときだけ、流した数も返す
+func (r *runner) gomuTargets(ctx context.Context, mine []target) (map[string]record, []string) {
 	if len(mine) == 0 {
 		_, _ = fmt.Fprintln(r.out, "この台の担当は無いので流さない")
 
-		return nil
+		return nil, nil
 	}
 	base, err := r.treeWithout(ctx, mine)
 	if err != nil {
-		return []string{err.Error()}
+		return nil, []string{err.Error()}
 	}
 	_, problems := r.gomuIn(ctx, ".", "--base-sha", base)
-	if err := r.checkRan(mine); err != nil {
+	ran, err := r.checkRan(mine)
+	if err != nil {
 		problems = append(problems, err.Error())
 	}
 
-	return problems
+	return ran, problems
 }
 
 var errRan = errors.New("流した変異が担当と違う")
 
 // gomu は対象が無いときも、変異を作れない・流せないファイルを飛ばしたときも 0 で終わるので、
 // レポートに載ったファイルと変異の数が担当と同じかを確かめる
-func (r *runner) checkRan(mine []target) error {
+func (r *runner) checkRan(mine []target) (map[string]record, error) {
 	report, err := fs.ReadFile(os.DirFS(r.root), jsonReportFile)
 	if err != nil {
-		return fmt.Errorf("流したファイルを確かめられない: %w", err)
+		return nil, fmt.Errorf("流したファイルを確かめられない: %w", err)
 	}
 	files, err := parseReport(report)
 	if err != nil {
-		return fmt.Errorf("流したファイルを確かめられない: %w", err)
+		return nil, fmt.Errorf("流したファイルを確かめられない: %w", err)
 	}
-	want, ran, names := map[string]int{}, map[string]int{}, map[string]bool{}
+	want, ran, scores := map[string]int{}, map[string]int{}, map[string]record{}
 	for _, t := range mine {
 		want[t.name] = t.mutants
-		names[t.name] = true
 	}
 	for _, f := range files {
 		name := r.relToRoot(f.FilePath)
 		ran[name] = *f.TotalMutants
-		names[name] = true
+		scores[name] = record{Total: *f.TotalMutants, Killed: *f.KilledMutants, NotViable: *f.NotViable}
 	}
-	var wrong []string
-	for _, name := range slices.Sorted(maps.Keys(names)) {
-		if want[name] != ran[name] {
-			wrong = append(wrong, fmt.Sprintf("  %s: 担当 %d 件・流した %d 件", name, want[name], ran[name]))
-		}
+	wrong := differing(want, ran)
+	for i, name := range wrong {
+		wrong[i] = fmt.Sprintf("  %s: 担当 %d 件・流した %d 件", name, want[name], ran[name])
 	}
 	if len(wrong) > 0 {
-		return fmt.Errorf("%w（コミットしていないファイルは分けて流せない）:\n%s", errRan, strings.Join(wrong, "\n"))
+		return nil, fmt.Errorf("%w（gomu が変異を作れずに飛ばしたか、コミットしていない変更がある）:\n%s", errRan, strings.Join(wrong, "\n"))
 	}
 
-	return nil
+	return scores, nil
 }
 
 // レポートのパスは絶対パスで、最上位までの途中にシンボリックリンクがあると、その先のパスになりうる。

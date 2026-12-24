@@ -24,16 +24,23 @@ else ifeq ($(value WASM_DIR),$(WASM_DIR_WEB))
 override WASM_OUT := $(WASM_DIR_WEB)
 endif
 # $ を含む値は展開すると別のコマンドが走りうるので、展開する前に止める
-ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value GOLANGCI_LINT)$(value TINYGO)$(value NODE)$(value NPM)$(value MUTATION_BASE)$(value MUTATION_SHARD)$(value MUTATION_ALLOW_IGNORE)),)
-$(error GO・GO_TEST_FLAGS・GOLANGCI_LINT・TINYGO・NODE・NPM・MUTATION_BASE・MUTATION_SHARD・MUTATION_ALLOW_IGNORE に $$ は使えない)
+ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value GOLANGCI_LINT)$(value TINYGO)$(value NODE)$(value NPM)$(value MUTATION_BASE)$(value MUTATION_SHARD)$(value MUTATION_OUT)$(value MUTATION_RECORDS)$(value MUTATION_INCREMENTAL)$(value MUTATION_ALLOW_IGNORE)),)
+$(error GO・GO_TEST_FLAGS・GOLANGCI_LINT・TINYGO・NODE・NPM・MUTATION_BASE・MUTATION_SHARD・MUTATION_OUT・MUTATION_RECORDS・MUTATION_INCREMENTAL・MUTATION_ALLOW_IGNORE に $$ は使えない)
 endif
 # 差分版で比べるコミット。値をレシピに展開せず、環境変数として道具（tools/cmd/mutation）に渡す
 export MUTATION_BASE
 # 複数台で分けて流すときの「何台目/台数」。MUTATION_BASE と同じく環境変数として渡す
 export MUTATION_SHARD
-# 外から渡ると web-mutation が全体でなくその一覧だけを流したり、static な変異を外したりするので、
-# web-mutation-diff の中でだけ置く
-unexport STRYKER_MUTATE STRYKER_IGNORE_STATIC
+# 分けて流した台ごとの結果を書き、mutation-merge が読むディレクトリ（絶対パス）。これも環境変数として渡す
+export MUTATION_OUT
+# 分けて流すときに読む、前の回の記録のファイル（絶対パス）。渡さなければ前の結果は使わない。
+# mutation-merge に渡すと、台ごとの結果の記録をここにまとめる
+export MUTATION_RECORDS
+# true なら web-mutation-diff は前の結果を使い、web-mutation はすべて流して次に使う結果を残す。これも環境変数として渡す
+export MUTATION_INCREMENTAL
+# 外から渡ると web-mutation が全体でなくその一覧だけを流したり、static な変異を外したり、前の結果を使ったりするので、
+# web-mutation・web-mutation-diff の中でだけ置く
+unexport STRYKER_MUTATE STRYKER_IGNORE_STATIC STRYKER_INCREMENTAL
 
 # 守りの補助は引数や make -e で差し替えられないよう override にする
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
@@ -59,7 +66,7 @@ unexport CDPATH
 
 .PHONY: lint fmt vet golangci go-build test wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
-	web-e2e-install web-e2e web-clean mutation mutation-diff
+	web-e2e-install web-e2e web-clean mutation mutation-diff mutation-merge
 
 lint: fmt vet golangci
 
@@ -132,6 +139,12 @@ mutation-diff:
 	$(call require,GO)
 	$(call require,MUTATION_BASE)
 	@$(MUTATION_TOOL) diff -go $(call sq,$(GO))
+
+# 全台の結果を MUTATION_OUT に集めてから流し、どの台も流していないファイルが無いかを確かめる
+mutation-merge:
+	$(call require,GO)
+	$(call require,MUTATION_OUT)
+	@$(MUTATION_TOOL) merge -go $(call sq,$(GO))
 
 wasm:
 	$(call require,TINYGO)

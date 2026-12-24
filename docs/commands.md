@@ -20,6 +20,8 @@ make web-mutation-diff MUTATION_BASE=main  # main との分かれ目からのコ
 make lint go-build test  # Go の検査とテスト（lint・test は packages/core と tools/。中身は tools/cmd/gocheck）
 make mutation       # Go のミューテーションテスト（gomu。packages/core と tools/ の全体。中身は tools/cmd/mutation）
 make mutation-diff MUTATION_BASE=main  # main からの差分の Go ファイルだけを流す（テストだけの変更は流さない。.gomuignore を変えたら全体。門から外れるファイルが増えたら落とす）
+MUTATION_SHARD=1/8 make mutation  # 対象を 8 台に分けた 1 台目の担当だけを流す（mutation-diff でも使える。CI の台分けと同じ）
+make mutation-merge MUTATION_OUT=/絶対/パス  # MUTATION_OUT に各台が書いた結果を読み、対象の一覧がそろい、担当を合わせると全体になるかを確かめる（CI の最後のジョブが使う）
 make wasm smoke     # TinyGo の WASM を bin/wasm に作り、入口を Node で確かめる（中身は tools/cmd/wasmtool）
 make wasm-size      # bin/wasm の core.wasm が上限の大きさを超えていないかを確かめる（ビルドはしない。make wasm の後に流す）
 make wasm-std smoke-std  # 標準の Go で bin/core-std.wasm を作り、入口を Node で確かめる
