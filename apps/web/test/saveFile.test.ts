@@ -15,6 +15,8 @@ describe(exportFileName, () => {
     { logo: "ring.", format: "stl", want: "ring.stl" },
     { logo: ".svg", format: "stl", want: "plate.stl" },
     { logo: "", format: "3mf", want: "plate.3mf" },
+    { logo: undefined, format: "stand", want: "stand.stl" },
+    { logo: "ring.svg", format: "stand", want: "stand.stl" },
   ] as const)("$logo を $format にすると $want", ({ logo, format, want }) => {
     expect(exportFileName(logo, format)).toBe(want);
   });

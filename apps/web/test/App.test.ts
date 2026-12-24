@@ -56,7 +56,10 @@ describe("警告", () => {
 
   // 文言はコアの警告のコードに合わせて画面が持つ
   it.each([
-    { code: "exceeds_bed", want: "プレートが A1 mini のベッド（180 mm）より大きいです" },
+    {
+      code: "exceeds_bed",
+      want: "プレートが A1 mini のベッド（180 mm）より大きいです。スタンド用のタブを付けるときは、縦に 10 mm を足した大きさで見ます",
+    },
     { code: "base_too_thin", want: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです" },
     { code: "base_too_thick", want: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです" },
     {
@@ -131,6 +134,14 @@ describe("警告", () => {
       code: "raise_below_layer",
       want: "盛り上げが積層ピッチより薄いので、ロゴが 1 層も刷られないことがあります。盛り上げを積層ピッチ以上にしてください（目安は 1.6 mm）",
     },
+    {
+      code: "tab_too_thick",
+      want: "スタンド用のタブが厚く、台座のスロット（5.0 mm）に入らない見込みです。土台の厚さと盛り上げの合計を 4.0〜4.8 mm にしてください",
+    },
+    {
+      code: "tab_too_loose",
+      want: "スタンド用のタブが薄く、台座のスロット（5.0 mm）に差してもぐらつく見込みです。土台の厚さと盛り上げの合計を 4.0〜4.8 mm にしてください",
+    },
     { code: "unknown_code", want: "unknown_code" },
   ])("警告 $code は「$want」と出す", async ({ code, want }) => {
     const wrapper = await setup(false, {}, [code]);
@@ -170,7 +181,14 @@ describe("入力欄", () => {
   it("開いたらすぐ初期値で生成し、入力を変えたら変えた値で生成する", async () => {
     const wrapper = await setup(false);
     const generate = core.generate as ReturnType<typeof vi.fn>;
-    const initial = { widthMm: 170, baseMm: 2.6, raiseMm: 1.6, layerMm: 0.2, firstLayerMm: 0.2 };
+    const initial = {
+      widthMm: 170,
+      baseMm: 2.6,
+      raiseMm: 1.6,
+      layerMm: 0.2,
+      firstLayerMm: 0.2,
+      tab: false,
+    };
     expect(generate.mock.calls).toStrictEqual([[{ ...initial, heightMm: 100 }, undefined]]);
     await wrapper.get("input[name=heightMm]").setValue("120");
     expect(generate.mock.lastCall).toStrictEqual([{ ...initial, heightMm: 120 }, undefined]);
@@ -277,7 +295,8 @@ describe("ロゴ", () => {
 describe("盛り上げが 0 mm の警告", () => {
   const text =
     "盛り上げが 0 mm なので、ロゴは出ません。0.1 mm 以上で画面に出ますが、刷るには層の高さより厚くしてください（目安は 1.6 mm）";
-  const bed = "プレートが A1 mini のベッド（180 mm）より大きいです";
+  const bed =
+    "プレートが A1 mini のベッド（180 mm）より大きいです。スタンド用のタブを付けるときは、縦に 10 mm を足した大きさで見ます";
 
   it.each([
     { name: "0 なら、コアの警告の後ろに出す", raise: "0", want: [bed, text] },
@@ -305,6 +324,30 @@ describe("盛り上げが 0 mm の警告", () => {
 
 const buttons = (wrapper: Awaited<ReturnType<typeof setup>>) =>
   wrapper.getComponent({ name: "ExportPanel" }).findAll("button");
+
+describe("スタンド用のタブ", () => {
+  it("初めは付けず、チェックすると付けて生成し、台座を保存できるようにする", async () => {
+    const wrapper = await setup(false);
+    const generate = vi.mocked(core.generate as Core["generate"]);
+    const input = wrapper.get<HTMLInputElement>("input[type=checkbox]");
+    expect(input.element.closest("label")?.textContent?.trim()).toBe("スタンド用のタブを付ける");
+    expect(input.attributes("name")).toBe("tab");
+    expect(input.element.checked).toBe(false);
+    expect(buttons(wrapper)).toHaveLength(2);
+
+    await input.setValue(true);
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate.mock.lastCall?.[0].tab).toBe(true);
+    await buttons(wrapper)[2]?.trigger("click");
+    expect(vi.mocked(core.exportFile as Core["exportFile"]).mock.calls).toStrictEqual([
+      ["stand", undefined],
+    ]);
+
+    await input.setValue(false);
+    expect(generate.mock.lastCall?.[0].tab).toBe(false);
+    expect(buttons(wrapper)).toHaveLength(2);
+  });
+});
 
 describe("書き出し", () => {
   it.each([

@@ -1,22 +1,31 @@
 <script setup lang="ts">
-import { useId } from "vue";
+import { computed, useId } from "vue";
 
 import type { ExportFormat } from "../model/plate";
 
-const { ready, hasLogo, exporting, error } = defineProps<{
+const { ready, hasLogo, hasTab, exporting, error } = defineProps<{
   ready: boolean;
   hasLogo: boolean;
+  hasTab: boolean;
   exporting: string | undefined;
   error: string | undefined;
 }>();
 const emit = defineEmits<{ export: [format: ExportFormat] }>();
 
 const towerId = useId();
+const standId = useId();
 
-const formats: { format: ExportFormat; label: string }[] = [
+const formats = computed<{ format: ExportFormat; label: string; describedBy?: string }[]>(() => [
   { format: "stl", label: "STL をダウンロード（単色機向け）" },
-  { format: "3mf", label: "3MF をダウンロード（AMS 向け）" },
-];
+  {
+    format: "3mf",
+    label: "3MF をダウンロード（AMS 向け）",
+    describedBy: hasLogo ? towerId : undefined,
+  },
+  ...(hasTab
+    ? [{ format: "stand" as const, label: "台座の STL をダウンロード", describedBy: standId }]
+    : []),
+]);
 
 function onClick(format: ExportFormat) {
   if (ready) {
@@ -33,13 +42,16 @@ function onClick(format: ExportFormat) {
       :key="f.format"
       type="button"
       :aria-disabled="!ready"
-      :aria-describedby="hasLogo && f.format === '3mf' ? towerId : undefined"
+      :aria-describedby="f.describedBy"
       @click="onClick(f.format)"
     >
       {{ f.label }}
     </button>
     <p v-if="hasLogo" :id="towerId" class="tower">
       3MF を開いて「プライムタワーが近すぎる」と出たら、A キー（自動レイアウト）で離してください。離れないときは、プレートを小さくしてください。
+    </p>
+    <p v-if="hasTab" :id="standId" class="stand">
+      台座は、プレートとは別に刷ってください。単色機で色替えの行を足したときは、台座を刷る前にその行を消してください。
     </p>
     <p aria-live="polite" class="status">
       <template v-if="exporting">{{ exporting }} を書き出しています…</template>
@@ -60,6 +72,7 @@ function onClick(format: ExportFormat) {
   cursor: not-allowed;
 }
 .tower,
+.stand,
 .status,
 .error {
   margin: 0;
