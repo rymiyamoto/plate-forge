@@ -15,12 +15,12 @@ const withMemory = new Uint8Array([
   0x07, 0x0a, 0x01, 0x06, 0x6d, 0x65, 0x6d, 0x6f, 0x72, 0x79, 0x02, 0x00,
 ]);
 
-type Generate = (paramsJSON: string, svg?: Uint8Array) => unknown;
+type Generate = (paramsJSON: string, logo?: Uint8Array) => unknown;
 
 interface Env {
   posted: { msg: WorkerResponse; transfer: Transferable[] }[];
   generate: Generate;
-  export: (format: string, paramsJSON: string, svg?: Uint8Array) => unknown;
+  export: (format: string, paramsJSON: string, logo?: Uint8Array) => unknown;
   exited: boolean;
   memory?: WebAssembly.Memory;
   importScripts: () => void;
@@ -678,9 +678,9 @@ describe("生成", () => {
   );
 });
 
-function sendExport(svg?: Uint8Array) {
+function sendExport(logo?: Uint8Array) {
   env.posted = [];
-  const data = { kind: "export", id: 8, format: "3mf", paramsJSON: "{}", svg };
+  const data = { kind: "export", id: 8, format: "3mf", paramsJSON: "{}", logo };
   (g.onmessage as (ev: { data: unknown }) => void)({ data });
   return env.posted.map((p) => p.msg);
 }
@@ -691,17 +691,17 @@ describe("書き出し", () => {
   it("形式と入力をコアに渡し、バイト列を写さずに転送する", async () => {
     await load();
     const data = new Uint8Array([1, 2, 3]);
-    const svg = new Uint8Array([9]);
+    const logo = new Uint8Array([9]);
     const got: unknown[][] = [];
     env.export = (...args) => {
       got.push(args);
       return { data };
     };
-    expect(sendExport(svg)).toStrictEqual([
+    expect(sendExport(logo)).toStrictEqual([
       { kind: "started", id: 8 },
       { kind: "exported", id: 8, data, memoryBytes: 0 },
     ]);
-    expect(got).toStrictEqual([["3mf", "{}", svg]]);
+    expect(got).toStrictEqual([["3mf", "{}", logo]]);
     expect(env.posted.map((p) => p.transfer)).toStrictEqual([[], [data.buffer]]);
     const res = env.posted[1]?.msg;
     expect(res?.kind === "exported" && res.data).toBe(data);

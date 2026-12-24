@@ -7,13 +7,19 @@ const complex = "形が複雑すぎます。重なりを合体させるか、パ
 const broken = "ファイルが壊れているか、途中で切れています。書き出し直してください";
 const unknown = "読めないところがあります。別の設定かツールで書き出し直してください";
 
+const coreSource = () =>
+  findRepoFiles("packages/core/**/*.go")
+    .filter((f) => !f.endsWith("_test.go"))
+    .map((f) => readRepoFile(f))
+    .join("\n");
+
 describe("SVG のエラー", () => {
   // detail はコアが返す文。word はコアのソースにある語で、変わったらここで気づく
   it.each([
     {
       detail: "line 2: <html>: not an SVG: the root element is <html>",
       word: "not an SVG",
-      hint: "SVG ではないファイルのようです。SVG で書き出したファイルを選んでください",
+      hint: "SVG ではないファイルのようです。SVG・PNG・JPG のどれかで書き出したファイルを選んでください",
     },
     {
       detail: "line 1: <path>: d: offset 9: svg is too complex: more than 200000 points",
@@ -99,17 +105,53 @@ describe("SVG のエラー", () => {
     expect(coreErrorMessage(`generate: invalid svg: ${detail}`)).toBe(
       `SVG を読めませんでした。${hint}（詳細: ${detail}）`,
     );
-    const source = findRepoFiles("packages/core/**/*.go")
-      .filter((f) => !f.endsWith("_test.go"))
-      .map((f) => readRepoFile(f))
-      .join("\n");
-    expect(source).toContain(word);
+    expect(coreSource()).toContain(word);
+  });
+});
+
+describe("画像のエラー", () => {
+  const fine =
+    "絵が細かすぎます。写真や砂目のある絵ではなく、白と黒のはっきりした絵にするか、画像を縮めてください";
+
+  it.each([
+    {
+      detail: "image is too large: 65537×1",
+      word: "image is too large",
+      hint: "画像が大きすぎます。縮めてから選んでください",
+    },
+    {
+      detail: "trace: image is too complex to trace",
+      word: "image is too complex to trace",
+      hint: fine,
+    },
+    {
+      detail: "place logo: outline does not settle on the grid",
+      word: "outline does not settle on the grid",
+      hint: fine,
+    },
+    {
+      detail: "extrude logo: outline could not be split into triangles",
+      word: "outline could not be split into triangles",
+      hint: fine,
+    },
+    { detail: "decode: png is truncated", word: "png is truncated", hint: broken },
+    {
+      detail: "decode: png checksum does not match",
+      word: "png checksum does not match",
+      hint: broken,
+    },
+  ])("$detail", ({ detail, word, hint }) => {
+    expect(coreErrorMessage(`generate: invalid image: ${detail}`)).toBe(
+      `画像を読めませんでした。${hint}（詳細: ${detail}）`,
+    );
+    expect(coreSource()).toContain(word);
   });
 });
 
 test.each([
+  "generate: invalid image",
   "generate: invalid params: widthMm must be a number",
   "コアが止まりました: generate: invalid svg: x",
-])("SVG のエラーでなければそのまま出す: %s", (message) => {
+])("ロゴのエラーでなければそのまま出す: %s", (message) => {
   expect(coreErrorMessage(message)).toBe(message);
 });

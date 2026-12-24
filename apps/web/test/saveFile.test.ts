@@ -9,6 +9,8 @@ describe(exportFileName, () => {
     { logo: undefined, format: "stl", want: "plate.stl" },
     { logo: "ring.svg", format: "stl", want: "ring.stl" },
     { logo: "ring.svg", format: "3mf", want: "ring.3mf" },
+    { logo: "ring.png", format: "stl", want: "ring.stl" },
+    { logo: "ring.JPEG", format: "3mf", want: "ring.3mf" },
     { logo: "ring.v2.svg", format: "stl", want: "ring.v2.stl" },
     { logo: "ring", format: "stl", want: "ring.stl" },
     { logo: "会社 ロゴ.SVG", format: "stl", want: "会社 ロゴ.stl" },

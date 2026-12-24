@@ -23,9 +23,9 @@ const reloadHint =
 const crashHint = "入力を変えるか、再試行してください";
 const stoppedMessage = "コアが止まっているため、書き出せませんでした";
 const exportHint = "もう一度ダウンロードするか、入力を変えてください";
-// 土台だけなら一瞬で終わるので、ロゴがあるときの時間切れは SVG のせいとみてよい
+// 土台だけなら一瞬で終わるので、ロゴがあるときの時間切れはロゴのせいとみてよい
 const slowLogoHint =
-  "SVG が複雑すぎるかもしれません。図形を減らすか単純にして選び直すか、ロゴを外してください";
+  "ロゴが複雑すぎるかもしれません。形を減らすか単純にして選び直すか、ロゴを外してください";
 
 export interface ExportJob {
   input: CoreInput;
@@ -41,9 +41,9 @@ interface Running {
   timer?: Deadline;
 }
 
-// SVG は 10 MiB になりうるので中身を比べない。選ぶたびに新しい配列になる
+// ロゴは 10 MiB を超えうるので中身を比べない。選ぶたびに新しい配列になる
 export function sameInput(a: CoreInput | undefined, b: CoreInput | undefined): boolean {
-  return a?.paramsJSON === b?.paramsJSON && a?.svg === b?.svg;
+  return a?.paramsJSON === b?.paramsJSON && a?.logo === b?.logo;
 }
 
 function workName({ file }: Running): string {
@@ -241,7 +241,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         if (!running || msg.id !== running.id) {
           return;
         }
-        const hint = running.input.svg ? slowLogoHint : undefined;
+        const hint = running.input.logo ? slowLogoHint : undefined;
         const work = workName(running);
         const limitMs = running.file ? exportTimeoutMs : generateTimeoutMs;
         running.timer?.cancel();
@@ -330,11 +330,11 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     } else {
       return;
     }
-    // 寸法だけの変更や再試行でまた送るので、SVG は転送（transfer）せずに写しを渡す
+    // 寸法だけの変更や再試行でまた送るので、ロゴは転送（transfer）せずに写しを渡す
     try {
       worker.postMessage(msg);
     } catch (error_) {
-      // 大きい SVG の写しを確保できないなど
+      // 大きいロゴの写しを確保できないなど
       crash(`コアに入力を渡せませんでした: ${String(error_)}`);
       return;
     }

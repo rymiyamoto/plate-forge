@@ -2,7 +2,8 @@ import type { ExportFormat, GenerateResult } from "../model/plate";
 
 export interface CoreInput {
   paramsJSON: string;
-  svg?: Uint8Array;
+  // SVG か PNG
+  logo?: Uint8Array;
 }
 
 export type WorkerRequest = CoreInput & { id: number } & (

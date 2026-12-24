@@ -23,7 +23,7 @@ export interface Core {
   exporting: Ref<string | undefined>;
   exportError: Ref<string | undefined>;
   exportFile: (format: ExportFormat, logoName?: string) => void;
-  generate: (params: PlateParams, svg?: Uint8Array) => void;
+  generate: (params: PlateParams, logo?: Uint8Array) => void;
   retry: () => void;
 }
 
@@ -135,9 +135,9 @@ export function useCore(): Core {
     },
   });
 
-  function generate(params: PlateParams, svg?: Uint8Array) {
+  function generate(params: PlateParams, logo?: Uint8Array) {
     const paramsJSON = JSON.stringify(params);
-    const input = svg ? { paramsJSON, svg } : { paramsJSON };
+    const input = logo ? { paramsJSON, logo } : { paramsJSON };
     latestInput.value = input;
     retrying.value = false;
     exportError.value = undefined;

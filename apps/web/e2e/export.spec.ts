@@ -3,9 +3,11 @@ import type { Page } from "@playwright/test";
 import {
   chooseLogo,
   defaultPlate,
+  draw,
   expect,
   expectReady,
   field,
+  framed,
   goodSvg,
   logoSize,
   preview,
@@ -151,6 +153,26 @@ test("穴のあるロゴを、STL では 1 つに、3MF では部品ごとに分
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(preview(page)).toHaveAccessibleName(previewName(defaultPlate, logoSize));
 });
+
+for (const { file, type } of [
+  { file: "box.png", type: "image/png" },
+  { file: "box.jpg", type: "image/jpeg" },
+] as const) {
+  test(`${file} のロゴを、2 色の 3MF で保存する`, async ({ page }) => {
+    await page.goto("/");
+    await chooseLogo(page, file, await draw(page, { ...framed, type }));
+    await expectReady(page, defaultPlate, logoSize);
+    const threemf = await download(page, "3mf");
+    expect(threemf.name).toBe("box.3mf");
+    expect(read3mf(threemf.data).extruders).toStrictEqual(["1", "2"]);
+    const stl = await download(page, "stl");
+    expectRanges(readStl(stl.data).ranges, [
+      [-85, 85],
+      [-50, 50],
+      [0, 4.2],
+    ]);
+  });
+}
 
 const tabCheckbox = (page: Page) =>
   page.getByRole("checkbox", { name: "スタンド用のタブを付ける", exact: true });

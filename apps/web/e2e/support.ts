@@ -36,6 +36,8 @@ export const warningTexts = {
     "スタンド用のタブが厚く、台座のスロット（5.0 mm）に入らない見込みです。土台の厚さと盛り上げの合計を 4.0〜4.8 mm にしてください",
   tabTooLoose:
     "スタンド用のタブが薄く、台座のスロット（5.0 mm）に差してもぐらつく見込みです。土台の厚さと盛り上げの合計を 4.0〜4.8 mm にしてください",
+  imageTones:
+    "2 色以上か濃淡のある画像なので、濃い所をどれも同じ 1 色で盛り上げ、薄い所は土台のまま残しました。形が違うときは、盛り上げる所を黒、残す所を白にした画像にしてください",
   strokeOnly:
     "線だけの図形と、白い塗りに付いた線は省きました。線をアウトライン化して（塗りのパスにして）ください",
 } as const;
@@ -81,13 +83,52 @@ export const goodSvg = wrap(shape);
 export const logoSize = "150 × 75 × 1.6";
 export const chooseButton = (page: Page): Locator =>
   page.getByRole("button", { name: "ファイルを選ぶ" });
-export async function chooseLogo(page: Page, name: string, svg: string | Buffer): Promise<void> {
+export async function chooseLogo(page: Page, name: string, logo: string | Buffer): Promise<void> {
   const opened = page.waitForEvent("filechooser");
   // キーボードだけでも選べる
   await chooseButton(page).press("Enter");
   const chooser = await opened;
-  await chooser.setFiles({ name, mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
+  await chooser.setFiles({
+    name,
+    // 画面は中身だけを見る
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(logo),
+  });
 }
+
+interface Drawing {
+  type: "image/png" | "image/jpeg";
+  size: [width: number, height: number];
+  // 塗りの色と四角。順に重ねる
+  rects: [color: string, x: number, y: number, width: number, height: number][];
+}
+
+export async function draw(page: Page, drawing: Drawing): Promise<Buffer> {
+  const url = await page.evaluate(({ type, size: [width, height], rects }) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("no 2d context");
+    }
+    for (const [color, ...rect] of rects) {
+      context.fillStyle = color;
+      context.fillRect(...rect);
+    }
+    return canvas.toDataURL(type, 0.9);
+  }, drawing);
+  return Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
+}
+
+// 白い紙に黒い四角。辺を JPEG のブロック（16 画素）の境に置き、色のにじみで寸法が動かないようにする
+export const framed = {
+  size: [480, 320],
+  rects: [
+    ["white", 0, 0, 480, 320],
+    ["black", 80, 80, 320, 160],
+  ],
+} satisfies Omit<Drawing, "type">;
 
 // ブラウザへ出たエラー（Worker の console も page に届く）を、そのテストの失敗にする。
 // コアの失敗を試すテストでも、失敗は画面で知らせ、コンソールのエラーにはならない

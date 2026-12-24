@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { maxSvgBytes, useLogo } from "../src/composables/useLogo";
+import { maxFileBytes, useLogo } from "../src/composables/useLogo";
+import { fakeCanvas } from "./fake-canvas";
 import { readRepoFile } from "./repo-root.ts";
+
+afterEach(() => vi.unstubAllGlobals());
 
 // 読み終わりをテストが決める。大きさだけを偽れるので、大きなファイルを作らずに済む
 function fakeFile(name: string, size = 1) {
@@ -45,7 +48,7 @@ describe("大きさの検査", () => {
     const shifted = /maxBytes\s*=\s*(?<n>\d+) << 20\n/u.exec(
       readRepoFile("packages/core/adapter/svg/svg.go"),
     );
-    expect(Number(shifted?.groups?.n) * 2 ** 20).toBe(maxSvgBytes);
+    expect(Number(shifted?.groups?.n) * 2 ** 20).toBe(maxFileBytes);
   });
 
   it.each([
@@ -56,7 +59,7 @@ describe("大きさの検査", () => {
     {
       size: 10 * 1024 * 1024 + 1,
       error:
-        "a.svg は大きすぎます（上限は 10 MiB）。埋め込んだ画像を小さくするか、編集用のデータを除いて書き出してください",
+        "a.svg は大きすぎます（上限は 10 MiB）。画像（SVG に埋め込んだものも）を縮めるか、編集用のデータを除いて書き出してください",
     },
   ])("$size バイトなら、エラーは $error", async ({ size, error }) => {
     const { select, logo, error: shown, reading } = useLogo();
@@ -119,9 +122,9 @@ describe("文字コード", () => {
 
   // UTF-8 で 3 バイトになる文字で上限をまたぐ。変換の前は 7 MiB ほどで、どれも上限に収まる
   it.each([
-    { name: "上限より 1 バイト小さい", size: maxSvgBytes - 1, tooLarge: false },
-    { name: "上限ちょうど", size: maxSvgBytes, tooLarge: false },
-    { name: "上限を 1 バイト超える", size: maxSvgBytes + 1, tooLarge: true },
+    { name: "上限より 1 バイト小さい", size: maxFileBytes - 1, tooLarge: false },
+    { name: "上限ちょうど", size: maxFileBytes, tooLarge: false },
+    { name: "上限を 1 バイト超える", size: maxFileBytes + 1, tooLarge: true },
   ])("UTF-8 に直して$name なら、断るのは $tooLarge", async ({ size, tooLarge }) => {
     const rest = size - "<".length;
     const text = `<${"あ".repeat(Math.floor(rest / 3))}${"a".repeat(rest % 3)}`;
@@ -131,8 +134,148 @@ describe("文字コード", () => {
   });
 });
 
+// 寸法までの PNG
+function pngOf(width: number, height: number) {
+  const bytes = Buffer.alloc(24);
+  bytes.write("\u0089PNG\r\n\u001A\n", "latin1");
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  return new Uint8Array(bytes);
+}
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+const decoded = (calls: unknown[][]) => calls.filter(([name]) => name === "decode");
+
+describe("画像", () => {
+  const converted = new Uint8Array([5, 6]);
+
+  it.each([
+    { name: "小さい PNG", bytes: pngOf(300, 200), type: undefined },
+    { name: "画素数が上限の PNG", bytes: pngOf(4096, 1024), type: undefined },
+    { name: "寸法が切れた PNG", bytes: pngOf(4096, 4096).slice(0, 23), type: undefined },
+    { name: "画素数が上限を超える PNG", bytes: pngOf(4096, 1025), type: "image/png" },
+    { name: "JPEG", bytes: jpeg, type: "image/jpeg" },
+  ])("$name を変換するなら $type として読む", async ({ bytes, type }) => {
+    const calls = fakeCanvas({ width: 30, height: 20, png: converted });
+    // 名前の拡張子は見ない
+    const { logo, error, reading } = await selectOverOld(bytes);
+    expect(error.value).toBeUndefined();
+    expect(reading.value).toBeUndefined();
+    expect(logo.value).toStrictEqual({ name: "a.svg", bytes: type ? converted : bytes });
+    expect(decoded(calls).map(([, got, data]) => [got, data])).toStrictEqual(
+      type ? [[type, [...bytes]]] : [],
+    );
+  });
+
+  it("変換した PNG は、ファイルの上限を超えても渡す", async () => {
+    const png = new Uint8Array(maxFileBytes + 1);
+    fakeCanvas({ width: 30, height: 20, png });
+    const { logo, error } = await selectOverOld(jpeg);
+    expect(error.value).toBeUndefined();
+    expect(logo.value?.bytes.byteLength).toBe(png.byteLength);
+  });
+
+  it("変換できなければ理由を出し、前のロゴを残す", async () => {
+    fakeCanvas({ width: 30, height: 20, fail: "decode" });
+    const { logo, error, reading } = await selectOverOld(jpeg);
+    expect(error.value).toBe(
+      "a.svg の画像を読めませんでした。ファイルが壊れているか、画像が大きすぎます。書き出し直すか、縮めてから選んでください（InvalidStateError: 壊れている）",
+    );
+    expect(reading.value).toBeUndefined();
+    expect(logo.value?.name).toBe("old.svg");
+  });
+
+  it("読めない形式なら対応する形式を示し、前のロゴを残す", async () => {
+    const { logo, error, reading } = await selectOverOld(utf8("GIF89a"));
+    expect(error.value).toBe(
+      "a.svg は読めない形式です。SVG・PNG・JPG のどれかで書き出したファイルを選んでください",
+    );
+    expect(reading.value).toBeUndefined();
+    expect(logo.value?.name).toBe("old.svg");
+  });
+});
+
+// 画像を読み終えるところで待たせる
+async function converting() {
+  const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+  const started = Promise.withResolvers<true>();
+  fakeCanvas({ width: 30, height: 20 });
+  vi.stubGlobal("createImageBitmap", () => {
+    started.resolve(true);
+    return promise;
+  });
+  const picker = await withLogo("old.svg");
+  const done = picker.select(new File([jpeg], "photo.jpg"));
+  await started.promise;
+  return {
+    ...picker,
+    done,
+    finish: () => resolve({ width: 30, height: 20, close: () => {} }),
+    fail: () => reject(new Error("x")),
+  };
+}
+
+describe("変換中の追い越し", () => {
+  it("変換しているあいだも、読んでいる名前を出し、前のロゴを使い続ける", async () => {
+    const { reading, logo, done, finish } = await converting();
+    expect(reading.value).toBe("photo.jpg");
+    expect(logo.value?.name).toBe("old.svg");
+    finish();
+    await done;
+    expect(reading.value).toBeUndefined();
+    expect(logo.value?.name).toBe("photo.jpg");
+  });
+
+  it.each(["finish", "fail"] as const)(
+    "後のファイルを読んでいるあいだに変換が終わっても（%s）、後のファイルを待つ",
+    async (settle) => {
+      const c = await converting();
+      const next = fakeFile("next.svg");
+      const nextDone = c.select(next.file);
+      c[settle]();
+      await c.done;
+      expect(c.reading.value).toBe("next.svg");
+      expect(c.error.value).toBeUndefined();
+      expect(c.logo.value?.name).toBe("old.svg");
+      next.finish();
+      await nextDone;
+      expect(c.logo.value?.name).toBe("next.svg");
+    },
+  );
+
+  it.each(["finish", "fail"] as const)(
+    "変換しているあいだに外したら、終わっても（%s）ロゴは付かない",
+    async (settle) => {
+      const { clear, done, logo, error, reading, ...c } = await converting();
+      clear();
+      c[settle]();
+      await done;
+      expect(logo.value).toBeUndefined();
+      expect(error.value).toBeUndefined();
+      expect(reading.value).toBeUndefined();
+    },
+  );
+
+  it("読んでいるあいだに追い越されたら、変換を始めない", async () => {
+    const calls = fakeCanvas({ width: 30, height: 20 });
+    const { select, clear, logo } = useLogo();
+    const f = fakeFile("photo.jpg");
+    const done = select({
+      ...f.file,
+      arrayBuffer: async () => {
+        await f.file.arrayBuffer();
+        return jpeg.buffer;
+      },
+    });
+    clear();
+    f.finish();
+    await done;
+    expect(decoded(calls)).toStrictEqual([]);
+    expect(logo.value).toBeUndefined();
+  });
+});
+
 describe("読み込み", () => {
-  it.each([{ size: 0 }, { size: maxSvgBytes + 1 }])(
+  it.each([{ size: 0 }, { size: maxFileBytes + 1 }])(
     "$size バイトのファイルを断っても、前のロゴを残す",
     async ({ size }) => {
       const { select, logo, error } = await withLogo("old.svg");
@@ -237,7 +380,7 @@ describe("追い越し", () => {
     const { select, logo, error, reading } = useLogo();
     const f = fakeFile("a.svg");
     const done = select(f.file);
-    await select(fakeFile("big.svg", maxSvgBytes + 1).file);
+    await select(fakeFile("big.svg", maxFileBytes + 1).file);
     expect(reading.value).toBeUndefined();
     f.finish();
     await done;

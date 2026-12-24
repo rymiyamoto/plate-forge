@@ -4,12 +4,15 @@ import {
   chooseButton,
   chooseLogo,
   defaultPlate,
+  draw,
   expect,
   expectReady,
   field,
+  framed,
   goodSvg,
   logoSize,
   preview,
+  previewName,
   shape,
   staleNote,
   stalePreviewName,
@@ -108,28 +111,114 @@ test("白い背景は盛り上げず、警告も出さずに、残りの形で�
   await expect(page.getByRole("listitem")).toHaveCount(0);
 });
 
-// 白い紙に、縁から 10 画素あけて黒い四角を描いた PNG
-const framedPng = (page: Page) =>
-  page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 60;
-    canvas.height = 40;
-    const context = canvas.getContext("2d");
-    if (!context) {
-      throw new Error("no 2d context");
-    }
-    context.fillStyle = "white";
-    context.fillRect(0, 0, 60, 40);
-    context.fillStyle = "black";
-    context.fillRect(10, 10, 40, 20);
-    return canvas.toDataURL("image/png");
+const [paper, box] = framed.rects;
+
+for (const { name, file, drawing, warnings } of [
+  { name: "PNG", file: "a.png", drawing: { ...framed, type: "image/png" }, warnings: [] },
+  { name: "JPG", file: "a.jpg", drawing: { ...framed, type: "image/jpeg" }, warnings: [] },
+  {
+    name: "背景が透明な PNG",
+    file: "a.png",
+    drawing: { type: "image/png", size: framed.size, rects: [box] },
+    warnings: [],
+  },
+  {
+    name: "黄色い JPG",
+    file: "a.jpeg",
+    drawing: { type: "image/jpeg", size: framed.size, rects: [paper, ["#fd0", 80, 80, 320, 160]] },
+    warnings: [],
+  },
+  {
+    name: "黄色い地に黒の PNG",
+    file: "a.png",
+    drawing: {
+      type: "image/png",
+      size: framed.size,
+      rects: [paper, ["#fd0", 80, 80, 320, 160], ["black", 160, 112, 160, 96]],
+    },
+    warnings: [warningTexts.imageTones],
+  },
+  {
+    name: "縮めて読む大きな PNG",
+    file: "a.png",
+    drawing: {
+      type: "image/png",
+      size: [4096, 4096],
+      rects: [
+        ["white", 0, 0, 4096, 4096],
+        ["black", 1024, 1536, 2048, 1024],
+      ],
+    },
+    warnings: [],
+  },
+  {
+    name: "縮めて読む、背景が透明な PNG",
+    file: "a.png",
+    drawing: { type: "image/png", size: [4096, 4096], rects: [["white", 1024, 1536, 2048, 1024]] },
+    warnings: [],
+  },
+] satisfies {
+  name: string;
+  file: string;
+  drawing: Parameters<typeof draw>[1];
+  warnings: string[];
+}[]) {
+  test(`${name}からロゴを作る`, async ({ page }) => {
+    await page.goto("/");
+    await chooseLogo(page, file, await draw(page, drawing));
+    await expectReady(page, defaultPlate, logoSize);
+    await expect(logoStatus(page)).toHaveText(file);
+    await expect(page.getByRole("listitem")).toHaveText(warnings);
   });
+}
+
+// 右へ 90 度回して見せる指定（EXIF の Orientation が 6）を、JPEG の先頭に足す
+function turned(jpeg: Buffer): Buffer {
+  const exif = Buffer.from(
+    "45786966000049492a0008000000010012010300010000000600000000000000",
+    "hex",
+  );
+  const marker = Buffer.from([0xff, 0xe1, 0, exif.length + 2]);
+  return Buffer.concat([jpeg.subarray(0, 2), marker, exif, jpeg.subarray(2)]);
+}
+
+test("JPG の向きを、ブラウザの表示にそろえる", async ({ page }) => {
+  await page.goto("/");
+  const portrait = await draw(page, {
+    type: "image/jpeg",
+    size: [320, 480],
+    rects: [
+      ["white", 0, 0, 320, 480],
+      ["black", 80, 80, 160, 320],
+    ],
+  });
+  await chooseLogo(page, "upright.jpg", portrait);
+  await expectReady(page, defaultPlate, "40 × 80 × 1.6");
+  await chooseLogo(page, "turned.jpg", turned(portrait));
+  await expectReady(page, defaultPlate, logoSize);
+});
+
+test("読めない画像は理由を示し、前のロゴを残す", async ({ page }) => {
+  await page.goto("/");
+  await chooseLogo(page, "a.png", await draw(page, { ...framed, type: "image/png" }));
+  await expectReady(page, defaultPlate, logoSize);
+  for (const { file, logo, error } of [
+    { file: "b.jpg", logo: "\u00FF\u00D8\u00FF\u00E0", error: "b.jpg の画像を読めませんでした" },
+    { file: "c.png", logo: "GIF89a", error: "c.png は読めない形式です" },
+  ]) {
+    await chooseLogo(page, file, Buffer.from(logo, "latin1"));
+    await expect(page.getByRole("alert")).toContainText(error);
+    await expect(logoStatus(page)).toHaveText("a.png");
+    await expect(preview(page)).toHaveAccessibleName(previewName(defaultPlate, logoSize));
+  }
+});
 
 test("埋め込んだ PNG を模様にした図形は、黒い所だけでロゴを作る", async ({ page }) => {
   await page.goto("/");
+  const png = await draw(page, { ...framed, type: "image/png" });
   const image = `<rect width="180" height="100" fill="url(#p)"/><defs>
-    <pattern id="p" width="1" height="1" viewBox="0 0 60 40"><use href="#i"/></pattern>
-    <image id="i" width="60" height="40" href="${await framedPng(page)}"/></defs>`;
+    <pattern id="p" width="1" height="1" viewBox="0 0 480 320"><use href="#i"/></pattern>
+    <image id="i" width="480" height="320" href="data:image/png;base64,${png.toString("base64")}"/></defs>`;
   await chooseLogo(page, "image.svg", wrap(image));
   await expectReady(page, defaultPlate, logoSize);
   await expect(page.getByRole("listitem")).toHaveCount(0);
