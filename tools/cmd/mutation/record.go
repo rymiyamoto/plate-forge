@@ -119,6 +119,7 @@ func (r *runner) recordKeys(ctx context.Context, mine []target) map[string]strin
 func (r *runner) recordIngredients(goEnv string) []string {
 	return []string{
 		recordVersion, goEnv, gomuPackage, strings.Join(gomuArgs(), " "), r.userGoFlags, testTimeout, limitScript,
+		stopAtFirst,
 	}
 }
 

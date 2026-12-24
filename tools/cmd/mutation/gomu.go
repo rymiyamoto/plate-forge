@@ -64,7 +64,7 @@ func (r *runner) testModules(ctx context.Context) []string {
 	var problems []string
 	for _, m := range modules() {
 		_, err := r.command(ctx, command.Call{
-			Dir: r.abs(m), Env: r.gomuEnv(), Name: r.goBin, Args: []string{"test", "./..."}, Stream: true,
+			Dir: r.abs(m), Env: r.goEnv(r.goFlags), Name: r.goBin, Args: []string{"test", "./..."}, Stream: true,
 		})
 		if err != nil {
 			problems = append(problems, m+": "+err.Error())
@@ -85,6 +85,10 @@ const (
 	limitScript = "ulimit -v 3145728 2>/dev/null\nexec \"$@\"\n"
 )
 
+// 変異は 1 つのテストが落ちれば killed に決まるので、残りを待たない。
+// 先に流すテストは、落ちたものをすべて見せるので付けない
+const stopAtFirst = "-failfast"
+
 func (r *runner) limitTests(ctx context.Context) error {
 	script := filepath.Join(r.tmp, "limit")
 	if err := os.WriteFile(script, []byte(limitScript), filePerm); err != nil {
@@ -104,8 +108,8 @@ func (r *runner) limitTests(ctx context.Context) error {
 
 func (r *runner) abs(rel string) string { return filepath.Join(r.root, filepath.FromSlash(rel)) }
 
-// gomu はこの環境のまま中の go test を流すので、先に流す go test と --dry-run にも同じものを渡して
-// 通り方と対象を揃える。
+// gomu はこの環境のまま中の go test を流すので、先に流す go test と --dry-run にも、stopAtFirst のほかは
+// 同じものを渡して通り方と対象を揃える。
 //
 // 揃うのは環境だけで、gomu は中の go build・go test を PATH の go で起こすので、GO に PATH と違う go を
 // 渡すと先に流すテストと go が揃わない。そのときビルドできない変異は not viable と数えられ、
@@ -113,9 +117,11 @@ func (r *runner) abs(rel string) string { return filepath.Join(r.root, filepath.
 //
 // gomu の中の git が ASCII 以外のファイル名を引用符で囲むと、gomu が Go のファイルと見なさずに
 // 黙って飛ばすので core.quotePath を切る（GIT_ で始まるものは外して渡すので、ここで決めたものだけが効く）
-func (r *runner) gomuEnv() []string {
+func (r *runner) gomuEnv() []string { return r.goEnv(r.goFlags + " " + stopAtFirst) }
+
+func (r *runner) goEnv(goFlags string) []string {
 	return []string{
-		r.tmpEnv(), "GOFLAGS=" + r.goFlags,
+		r.tmpEnv(), "GOFLAGS=" + goFlags,
 		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.quotePath", "GIT_CONFIG_VALUE_0=false",
 	}
 }

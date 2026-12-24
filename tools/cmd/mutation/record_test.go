@@ -186,7 +186,7 @@ func TestRecordIngredients(t *testing.T) {
 	r.userGoFlags = "-user"
 	checkList(t, "鍵の元", r.recordIngredients("env"), []string{
 		recordVersion, "env", gomuPackage, "run . --ci-mode --threshold 85 --workers 4 --output text", "-user",
-		testTimeout, limitScript,
+		testTimeout, limitScript, "-failfast",
 	})
 }
 

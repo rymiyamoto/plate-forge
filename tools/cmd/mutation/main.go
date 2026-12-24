@@ -184,7 +184,7 @@ type runner struct {
 	out io.Writer
 	// withTemp で決める一時の場所と、そこに入れた gomu
 	tmp, gomu string
-	// gomu とその前のテストに渡す GOFLAGS と、その元の手元の値（limitTests で決める）
+	// 先に流すテストに渡す GOFLAGS（gomu には stopAtFirst を足す）と、その元の手元の値（limitTests で決める）
 	goFlags, userGoFlags string
 	shard                shard
 }
