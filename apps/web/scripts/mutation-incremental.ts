@@ -13,8 +13,9 @@ interface Results {
   testFiles?: Record<string, { source?: unknown }>;
 }
 
-// テストで確かめられた結果。エラーで確かめられなかった変異は、前の結果で済ませず流し直す
-const tested = new Set<unknown>(["Killed", "Timeout", "Survived", "NoCoverage"]);
+// 前の結果で済ませてよい状態。Timeout は、検出したテストが消えたり変わったりしても Stryker が使い回すので入れない
+// （同じテストが残っているかを見るのは Killed だけ）。エラーで確かめられなかった変異も流し直す
+const settled = new Set<unknown>(["Killed", "Survived", "NoCoverage"]);
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -55,7 +56,7 @@ export function reusable(
   // canary の結果が残っていると、どのファイルにも当たらずに流れたときも、前の結果で当たったように見える
   const files = Object.entries(results.files)
     .filter((entry) => entry[0] !== canary && unchanged(entry))
-    .map(([name, f]) => [name, { ...f, mutants: f.mutants.filter((m) => tested.has(m.status)) }]);
+    .map(([name, f]) => [name, { ...f, mutants: f.mutants.filter((m) => settled.has(m.status)) }]);
   const testFiles = Object.entries(results.testFiles ?? {}).filter((entry) => unchanged(entry));
   return JSON.stringify({
     ...results,

@@ -43,7 +43,7 @@ describe(reusable, () => {
     { name: "消えたファイルで、中身の記録も無い", files: { "src/gone.ts": mutants("Killed") } },
     { name: "canary は中身が同じでも落とす", files: { [canary]: same(canary, "Killed") } },
     {
-      name: "テストで確かめられた変異だけ残す",
+      name: "Timeout とエラーの変異は落とす",
       files: {
         "src/a.ts": same(
           "src/a.ts",
@@ -58,7 +58,7 @@ describe(reusable, () => {
           undefined,
         ),
       },
-      want: { "src/a.ts": same("src/a.ts", "Killed", "Timeout", "Survived", "NoCoverage") },
+      want: { "src/a.ts": same("src/a.ts", "Killed", "Survived", "NoCoverage") },
     },
   ])("$name", ({ files, want = {} }) => {
     expect(run({ schemaVersion: "1.0", files })).toStrictEqual({
