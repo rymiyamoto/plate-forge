@@ -194,6 +194,9 @@ func (r *runner) mutantCounts(ctx context.Context, g gomuRun) (map[string]int, e
 	for name, n := range found {
 		counts[path.Join(g.rel, name)] = n
 	}
+	if err := checkWanted(g.want, counts); err != nil {
+		return nil, err
+	}
 
 	return counts, nil
 }
@@ -272,7 +275,8 @@ func (r *runner) checkRan(mine []target) (map[string]record, error) {
 		wrong[i] = fmt.Sprintf("  %s: 担当 %d 件・流した %d 件", name, want[name], ran[name])
 	}
 	if len(wrong) > 0 {
-		return nil, fmt.Errorf("%w（gomu が変異を作れずに飛ばしたか、コミットしていない変更がある）:\n%s", errRan, strings.Join(wrong, "\n"))
+		return nil, fmt.Errorf("%w（gomu が変異を作れずに飛ばした、最上位から流したときのパスが .gomuignore の行に当たる、"+
+			`git が引用する文字（" や \ など）が名前にある、`+"コミットしていない変更がある、のどれか）:\n%s", errRan, strings.Join(wrong, "\n"))
 	}
 
 	return scores, nil

@@ -1,7 +1,8 @@
 // Stryker の break は流した範囲の合計で判定し、変異が 0 件だとスコアが NaN のまま通るので、
 // 0 件でないこと・ファイルごとにも break を下回らないことを確かめる。
 // スコアの式は Stryker と同じ（検出 / (検出 + 生き残り + 未到達)、Ignored と型・実行のエラーは数えない）
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import path from "node:path";
 
 import { canary, ignoreStatic, incremental, listed, minScore } from "../stryker.config.ts";
 
@@ -20,6 +21,24 @@ export interface Checked {
   errors: string[];
   // 落とさずに知らせるもの
   notes: string[];
+}
+
+// 変異が無くてよいファイル。Stryker は変異が 0 件のファイルをレポートに載せず、対象から抜けたのと見分けられないので、
+// ここに無いものがレポートに無ければ落とす。足すときは理由を書く
+export const noMutants = [
+  // Worker とやり取りする型だけ
+  "src/core/protocol.ts",
+];
+
+// 門に掛かるはずのファイル（web からの相対パス）。mutate の glob の書き間違いや、Stryker が . で始まる名前を
+// 拾わないことで抜けたのに気づけるよう、どちらも使わずに自分でたどる
+export function sourcesIn(web: string): string[] {
+  const files = ["src", "scripts"]
+    .flatMap((dir) => readdirSync(path.join(web, dir), { recursive: true, withFileTypes: true }))
+    .filter((e) => !e.isDirectory() && /\.(?:ts|vue)$/u.test(e.name) && !e.name.endsWith(".d.ts"))
+    .map((e) => path.relative(web, path.join(e.parentPath, e.name)));
+  files.sort();
+  return files;
 }
 
 const detectedStatuses = ["Killed", "Timeout"];
@@ -54,6 +73,10 @@ export interface Mode {
   files?: string[] | undefined;
   // web 全体を流した差分版で変えた src。変異をすべて外したら files と同じく落とす
   changed?: string[];
+  // 門に掛かるはずのファイル（sourcesIn）。全体を流したときに、レポートに無いものを探す
+  sources?: string[];
+  // 変異が無くてよいファイル（noMutants）
+  exempt?: string[];
   // Stryker に渡した ignoreStatic
   ignoreStatic?: boolean;
   // 前の結果を使って流した
@@ -69,13 +92,38 @@ function missingCanary(report: Report): string[] {
       ];
 }
 
+const hasMutants = (report: Report, f: string): boolean =>
+  (report.files[f]?.mutants.length ?? 0) > 0;
+
 const withoutMutants = (report: Report, files: string[]): string[] =>
-  files.filter((f) => !(f in report.files)).map((f) => `${f}: 変異が 0 件`);
+  files.filter((f) => !hasMutants(report, f)).map((f) => `${f}: 変異が 0 件`);
+
+function checkScope(report: Report, expected: string[], exempt: string[]): string[] {
+  const missing = expected.filter((f) => !hasMutants(report, f) && !exempt.includes(f));
+  const errors = exempt
+    .filter((f) => hasMutants(report, f))
+    .map((f) => `${f}: 変異があるので、scripts/mutation-per-file.ts の noMutants から外す`);
+  if (missing.length > 0) {
+    errors.push(
+      `変異が 0 件のファイルがある:\n${missing.map((f) => `  ${f}`).join("\n")}\n` +
+        "対象から抜けたのなら、stryker.config.ts の mutate・除外の設定と、ファイルの名前（. で始まるものは拾われない）を直す。" +
+        "型だけのファイルなら、scripts/mutation-per-file.ts の noMutants に理由を付けて足す",
+    );
+  }
+  return errors;
+}
 
 export function check(
   report: Report,
   min: number,
-  { files, changed = [], ignoreStatic: withoutStatic = false, reused = false }: Mode = {},
+  {
+    files,
+    changed = [],
+    sources = [],
+    exempt = [],
+    ignoreStatic: withoutStatic = false,
+    reused = false,
+  }: Mode = {},
 ): Checked {
   const errors: string[] = [];
   const notes: string[] = [];
@@ -146,15 +194,31 @@ export function check(
     );
   }
   if (files === undefined) {
+    const unmatched: string[] = [];
     // 知らない状態で飛ばしたファイルがあれば、0 件はそのせいなので設定の案内は出さない
     if (total === 0 && !skipped) {
-      errors.push("変異が 0 件。mutate や除外の設定と、置き場所のパスの glob の記号を確かめる");
+      unmatched.push("変異が 0 件。mutate や除外の設定と、置き場所のパスの glob の記号を確かめる");
     }
     // どのファイルにも当たらなくても前の結果が載って 0 件にならないので、必ず流し直す canary で見分ける
     if (reused) {
-      errors.push(...missingCanary(report));
+      unmatched.push(...missingCanary(report));
     }
-    notes.push(...withoutMutants(report, changed));
+    errors.push(...unmatched);
+    // どのファイルにも当たっていなければ、すべての名前を並べても原因は分からない
+    if (unmatched.length === 0) {
+      errors.push(...checkScope(report, sources, exempt));
+    }
+    errors.push(
+      ...exempt
+        .filter((f) => !sources.includes(f))
+        .map((f) => `${f}: ファイルが無いので、scripts/mutation-per-file.ts の noMutants から外す`),
+    );
+    notes.push(
+      ...withoutMutants(
+        report,
+        changed.filter((f) => exempt.includes(f)),
+      ),
+    );
     return { errors, notes };
   }
   // Stryker は変異が 0 件のファイルをレポートに載せないので、当たらなかったのと見分けるために canary を足して流している
@@ -163,7 +227,9 @@ export function check(
     errors.push(...missing);
     return { errors, notes };
   }
-  notes.push(...withoutMutants(report, files));
+  const exemptFiles = files.filter((f) => exempt.includes(f));
+  errors.push(...checkScope(report, files, exemptFiles));
+  notes.push(...withoutMutants(report, exemptFiles));
   return { errors, notes };
 }
 
@@ -176,6 +242,8 @@ if (entry && realpathSync(entry) === realpathSync(import.meta.filename)) {
   const { errors, notes } = check(report, minScore, {
     files: listed,
     changed,
+    sources: sourcesIn(path.join(import.meta.dirname, "..")),
+    exempt: noMutants,
     ignoreStatic,
     reused: incremental === "reuse",
   });

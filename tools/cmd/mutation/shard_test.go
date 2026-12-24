@@ -206,7 +206,8 @@ func TestCheckRan(t *testing.T) {
 	const (
 		a        = "{root}/packages/core/a.go"
 		b        = "{root}/tools/b.go"
-		mismatch = "流した変異が担当と違う（gomu が変異を作れずに飛ばしたか、コミットしていない変更がある）:\n"
+		mismatch = "流した変異が担当と違う（gomu が変異を作れずに飛ばした、最上位から流したときのパスが .gomuignore の行に当たる、" +
+			"git が引用する文字（\" や \\ など）が名前にある、コミットしていない変更がある、のどれか）:\n"
 	)
 	want := map[string]record{"packages/core/a.go": {Total: 2, NotViable: 1}, "tools/b.go": {Total: 3, Killed: 3}}
 	tests := []struct {
@@ -281,6 +282,8 @@ type fakeGomu struct {
 	mutants map[string]int
 	// 流すときだけ黙って飛ばすファイル
 	skip string
+	// 最上位から差分だけを流すときに、対象から外れるファイル
+	lostAtRoot string
 	// 生き残らせる変異の数
 	survived map[string]int
 	// 流したファイルごとの回数
@@ -309,7 +312,7 @@ func (g *fakeGomu) targets(ctx context.Context, c command.Call) []string {
 		g.t.Fatal(err)
 	}
 
-	return strings.Split(out, "\n")
+	return slices.DeleteFunc(strings.Split(out, "\n"), func(name string) bool { return name == g.lostAtRoot })
 }
 
 func (g *fakeGomu) command(ctx context.Context, c command.Call) (string, error) {
@@ -387,6 +390,7 @@ func shardFixture(t *testing.T, head map[string]string) (*fixture, *fakeGomu, st
 		"tools/c.go": "package y\n", "tools/d/d.go": "package d\n", "tools/d/d_test.go": "package d\n",
 	}))
 	commit(t, f.root, head)
+	f.noMutants = []string{"packages/core/none.go"}
 
 	return f, &fakeGomu{t: t, root: f.root, ran: map[string]int{}, mutants: map[string]int{
 		"packages/core/a.go": 5, "packages/core/b/b.go": 3, "packages/core/none.go": 0, "tools/c.go": 4, "tools/d/d.go": 1,
@@ -464,9 +468,8 @@ func TestShardsCoverAll(t *testing.T) {
 
 func TestShardOutput(t *testing.T) {
 	t.Parallel()
-	prepared := "[1/4] OK " + installTitle + "\n[2/4] OK " + testTitle + "\n"
-	split := prepared + "対象は 4 ファイル。台ごとの変異の数: 6・7\n" +
-		"2/2 台目の担当は 2 ファイル\n  tools/c.go (4)\n  packages/core/b/b.go (3)\n[3/4] OK " + splitTitle + "\n"
+	split := preparedOut + "対象は 4 ファイル。台ごとの変異の数: 6・7\n" +
+		"2/2 台目の担当は 2 ファイル\n  tools/c.go (4)\n  packages/core/b/b.go (3)\n[4/5] OK " + splitTitle + "\n"
 	const failed = "NG ミューテーションテストの門で落ちた\n"
 	tests := []struct {
 		name, part string
@@ -480,47 +483,34 @@ func TestShardOutput(t *testing.T) {
 	}{
 		{
 			name: "担当を流す", part: "2/2",
-			wantOut: split + "report\n[4/4] OK gomu（2/2 台目の担当）\nOK ミューテーションテストの門を通った（2/2 台目の担当だけ）\n",
+			wantOut: split + "report\n[5/5] OK gomu（2/2 台目の担当）\nOK ミューテーションテストの門を通った（2/2 台目の担当だけ）\n",
 		},
 		{
 			name: "差分版", part: "1/2", sub: subDiff,
-			wantOut: strings.ReplaceAll(prepared, "/4]", "/5]") + "[3/5] OK " + ignoreTitle +
-				"\n対象は 1 ファイル。台ごとの変異の数: 4・0\n1/2 台目の担当は 1 ファイル\n  tools/c.go (4)\n[4/5] OK " + splitTitle +
-				"\nreport\n[5/5] OK gomu（1/2 台目の担当）\nOK ミューテーションテストの門を通った（1/2 台目の担当だけ）\n",
+			wantOut: strings.ReplaceAll(preparedOut, "/5]", "/6]") + "[4/6] OK " + ignoreTitle +
+				"\n対象は 1 ファイル。台ごとの変異の数: 4・0\n1/2 台目の担当は 1 ファイル\n  tools/c.go (4)\n[5/6] OK " + splitTitle +
+				"\nreport\n[6/6] OK gomu（1/2 台目の担当）\nOK ミューテーションテストの門を通った（1/2 台目の担当だけ）\n",
 		},
 		{
 			name: "担当が無い", part: "5/5",
-			wantOut: prepared + "対象は 4 ファイル。台ごとの変異の数: 5・4・3・1・0\n5/5 台目の担当は 0 ファイル\n[3/4] OK " + splitTitle +
-				"\nこの台の担当は無いので流さない\n[4/4] OK gomu（5/5 台目の担当）\nOK ミューテーションテストの門を通った（5/5 台目の担当だけ）\n",
+			wantOut: preparedOut + "対象は 4 ファイル。台ごとの変異の数: 5・4・3・1・0\n5/5 台目の担当は 0 ファイル\n[4/5] OK " + splitTitle +
+				"\nこの台の担当は無いので流さない\n[5/5] OK gomu（5/5 台目の担当）\nOK ミューテーションテストの門を通った（5/5 台目の担当だけ）\n",
 		},
 		{
 			name: "gomu が黙って飛ばしたら落とす", part: "2/2", edit: func(g *fakeGomu, _ context.CancelFunc) { g.skip = "tools/c.go" },
-			wantCode: 1, wantOut: split + "report\n[4/4] NG gomu（2/2 台目の担当）\n",
-			wantErr: "      流した変異が担当と違う（gomu が変異を作れずに飛ばしたか、コミットしていない変更がある）:\n" +
+			wantCode: 1, wantOut: split + "report\n[5/5] NG gomu（2/2 台目の担当）\n",
+			wantErr: "      流した変異が担当と違う（gomu が変異を作れずに飛ばした、最上位から流したときのパスが .gomuignore の行に当たる、" +
+				"git が引用する文字（\" や \\ など）が名前にある、コミットしていない変更がある、のどれか）:\n" +
 				"        tools/c.go: 担当 4 件・流した 0 件\n" + failed,
 		},
 		{
 			name: "gomu が落ちる", part: "2/2", edit: func(g *fakeGomu, _ context.CancelFunc) { g.runErr = commandtest.ErrExit },
-			wantCode: 1, wantOut: split + "report\n[4/4] NG gomu（2/2 台目の担当）\n", wantErr: "      exit status 1\n" + failed,
-		},
-		{
-			name: "dry-run が落ちる", part: "2/2", edit: func(g *fakeGomu, _ context.CancelFunc) { g.dryErr = commandtest.ErrExit },
-			wantCode: 1, wantOut: prepared + "[3/4] NG " + splitTitle + "\n",
-			wantErr: "      gomu --dry-run: exit status 1\n" + failed,
-		},
-		{
-			name: "モジュールの対象が 0 件なら読めていないとみなす", part: "2/2",
-			edit: func(g *fakeGomu, _ context.CancelFunc) {
-				delete(g.mutants, "tools/c.go")
-				delete(g.mutants, "tools/d/d.go")
-			},
-			wantCode: 1, wantOut: prepared + "[3/4] NG " + splitTitle + "\n",
-			wantErr: "      tools: 対象のファイルを読めない\n" + failed,
+			wantCode: 1, wantOut: split + "report\n[5/5] NG gomu（2/2 台目の担当）\n", wantErr: "      exit status 1\n" + failed,
 		},
 		{
 			name: "流している間に止められる", part: "2/2",
 			edit:     func(g *fakeGomu, cancel context.CancelFunc) { g.beforeRun = cancel },
-			wantCode: 1, wantOut: split + "report\n[4/4] OK gomu（2/2 台目の担当）\n", wantErr: "NG 止められた\n",
+			wantCode: 1, wantOut: split + "report\n[5/5] OK gomu（2/2 台目の担当）\n", wantErr: "NG 止められた\n",
 		},
 	}
 	for _, tt := range tests {
@@ -542,6 +532,42 @@ func TestShardOutput(t *testing.T) {
 			if code != tt.wantCode || out.String() != tt.wantOut || errOut.String() != tt.wantErr {
 				t.Errorf("run(%s) = %d, 標準出力 %q, 標準エラー %q\nwant %d, %q, %q",
 					sub, code, out.String(), errOut.String(), tt.wantCode, tt.wantOut, tt.wantErr)
+			}
+		})
+	}
+}
+
+// 台に分けられなければ gomu は流さない
+func TestShardCannotDivide(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		edit    func(g *fakeGomu)
+		wantErr string
+	}{
+		{
+			name: "dry-run が落ちる", edit: func(g *fakeGomu) { g.dryErr = commandtest.ErrExit },
+			wantErr: "      gomu --dry-run: exit status 1\n",
+		},
+		{
+			name: "モジュールの対象が 0 件なら読めていないとみなす",
+			edit: func(g *fakeGomu) {
+				delete(g.mutants, "tools/c.go")
+				delete(g.mutants, "tools/d/d.go")
+			},
+			wantErr: "      tools: 対象のファイルを読めない\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f, g, _ := shardFixture(t, nil)
+			tt.edit(g)
+			r, out := f.runner()
+			r.command, r.shard = g.mixed(f), shard{index: 2, total: 2}
+			failed := r.gomuShard(t.Context(), r.p.Steps(shardSteps), moduleRuns())
+			if want := "[1/2] NG " + splitTitle + "\n" + tt.wantErr; failed != 1 || out.String() != want || len(g.ran) != 0 {
+				t.Errorf("gomuShard() = %d, %q（流した %v）, want 1, %q", failed, out, g.ran, want)
 			}
 		})
 	}

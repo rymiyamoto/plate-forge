@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// 差分版で gomu の前に流す手順（gomu を入れる・テスト・外れるファイルの確かめ）の数
+// 差分版で gomu の前に流す手順（prepare の手順・外れるファイルの確かめ）の数
 const diffSteps = prepareSteps + 1
 
 // MUTATION_BASE からの差分を gomu にかける。
@@ -65,13 +65,23 @@ func (r *runner) diffPlan(ctx context.Context) (string, plan, error) {
 		return "", plan{}, err
 	}
 
-	return base, planDiff(names), nil
+	pl := planDiff(names)
+	// モジュールごと流すなら、scopeCheck と同じ場所で流すので確かめ済み
+	if pl.diff && !pl.modules {
+		if pl.targets, err = r.expectedTargets(ctx, names); err != nil {
+			return "", plan{}, err
+		}
+	}
+
+	return base, pl, nil
 }
 
 func gomuRuns(pl plan, base string) []gomuRun {
 	var runs []gomuRun
 	if pl.diff {
-		runs = append(runs, gomuRun{title: "gomu（差分のファイル）", rel: ".", flags: []string{"--base-sha", base}})
+		runs = append(runs, gomuRun{
+			title: "gomu（差分のファイル）", rel: ".", flags: []string{"--base-sha", base}, want: pl.targets,
+		})
 	}
 	if pl.modules {
 		runs = append(runs, moduleRuns()...)
@@ -87,6 +97,8 @@ type plan struct {
 	modules bool
 	// 変えた .gomuignore のある、門に掛けるモジュールの中のディレクトリ
 	ignoreDirs []string
+	// 差分のうち、最上位から流しても対象にあるはずのファイル
+	targets []string
 }
 
 func inModule(name string) bool {
