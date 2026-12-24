@@ -16,11 +16,20 @@ const (
 	maxDimMM = 1000.0
 )
 
+// 0.2〜0.8 mm のノズルで使う層の高さを含む範囲
+const (
+	minLayerMM = 0.05
+	maxLayerMM = 1.0
+)
+
 type Params struct {
 	WidthMM  float64
 	HeightMM float64
 	BaseMM   float64 // 1 色目の土台の厚さ
 	RaiseMM  float64 // 2 色目の盛り上げの高さ
+	// スライサーの設定に合わせる値。形には使わず、色を替える層を決める
+	LayerMM      float64
+	FirstLayerMM float64
 }
 
 // A1 mini でうまく刷れた値
@@ -29,10 +38,14 @@ const (
 	defaultHeightMM = 100.0
 	defaultBaseMM   = 2.6
 	defaultRaiseMM  = 1.6
+	defaultLayerMM  = 0.2 // 初層も同じ
 )
 
 func Default() Params {
-	return Params{WidthMM: defaultWidthMM, HeightMM: defaultHeightMM, BaseMM: defaultBaseMM, RaiseMM: defaultRaiseMM}
+	return Params{
+		WidthMM: defaultWidthMM, HeightMM: defaultHeightMM, BaseMM: defaultBaseMM, RaiseMM: defaultRaiseMM,
+		LayerMM: defaultLayerMM, FirstLayerMM: defaultLayerMM,
+	}
 }
 
 // UI が文言に置き換える
@@ -52,15 +65,17 @@ func (p Params) Validate() ([]string, error) {
 func (p Params) checkRange() error {
 	// NaN も弾くため、範囲の中にあることを肯定形で確かめる
 	for _, f := range []struct {
-		name string
-		v    float64
+		name      string
+		v, lo, hi float64
 	}{
-		{"widthMm", p.WidthMM},
-		{"heightMm", p.HeightMM},
-		{"baseMm", p.BaseMM},
+		{"widthMm", p.WidthMM, minDimMM, maxDimMM},
+		{"heightMm", p.HeightMM, minDimMM, maxDimMM},
+		{"baseMm", p.BaseMM, minDimMM, maxDimMM},
+		{"layerMm", p.LayerMM, minLayerMM, maxLayerMM},
+		{"firstLayerMm", p.FirstLayerMM, minLayerMM, maxLayerMM},
 	} {
-		if !(f.v >= minDimMM && f.v <= maxDimMM) {
-			return fmt.Errorf("%s must be between %g and %g mm: %g", f.name, minDimMM, maxDimMM, f.v)
+		if !(f.v >= f.lo && f.v <= f.hi) {
+			return fmt.Errorf("%s must be between %g and %g mm: %g", f.name, f.lo, f.hi, f.v)
 		}
 	}
 	// 0 は盛り上げなし
