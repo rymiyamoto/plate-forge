@@ -233,6 +233,14 @@ describe(check, () => {
     },
   );
 
+  it("web 全体を流した差分で、変えたファイルがレポートに無ければ知らせる", () => {
+    const mode = { changed: ["src/a.ts", "src/types.ts"], ignoreStatic: true };
+    expect(check(report({ "src/a.ts": file(1, 0) }), 85, mode)).toStrictEqual({
+      errors: [],
+      notes: ["src/types.ts: 変異が 0 件"],
+    });
+  });
+
   it("static を外して web 全体を流したときも、static だけのファイルは落とさずに知らせる", () => {
     expect(
       check(report({ "src/a.ts": file(1, 0), "src/b.ts": { mutants: [isStatic] } }), 85, {

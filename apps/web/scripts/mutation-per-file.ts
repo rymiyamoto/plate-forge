@@ -69,6 +69,9 @@ function missingCanary(report: Report): string[] {
       ];
 }
 
+const withoutMutants = (report: Report, files: string[]): string[] =>
+  files.filter((f) => !(f in report.files)).map((f) => `${f}: 変異が 0 件`);
+
 export function check(
   report: Report,
   min: number,
@@ -151,6 +154,7 @@ export function check(
     if (reused) {
       errors.push(...missingCanary(report));
     }
+    notes.push(...withoutMutants(report, changed));
     return { errors, notes };
   }
   // Stryker は変異が 0 件のファイルをレポートに載せないので、当たらなかったのと見分けるために canary を足して流している
@@ -159,9 +163,7 @@ export function check(
     errors.push(...missing);
     return { errors, notes };
   }
-  for (const f of files.filter((listedFile) => !(listedFile in report.files))) {
-    notes.push(`${f}: 変異が 0 件`);
-  }
+  notes.push(...withoutMutants(report, files));
   return { errors, notes };
 }
 

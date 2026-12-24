@@ -8,7 +8,7 @@
 import { readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { incrementalFile } from "../stryker.config.ts";
+import { incrementalFile, mutateFrom } from "../stryker.config.ts";
 import { reusable } from "./mutation-incremental.ts";
 import { execIn, gitIn, linkProblem } from "./sys.ts";
 import type { Exec, Git, Run } from "./sys.ts";
@@ -304,6 +304,13 @@ export function main(args: string[], d: Deps): number {
   }
   switch (p.kind) {
     case "all": {
+      // web 全体の glob も . で始まる名前を拾わない。変えたファイルだけを流すときに Stryker の設定が止める名前は、ここで止める
+      try {
+        mutateFrom(p.changed.length > 0 ? p.changed.join("\n") : undefined);
+      } catch (error) {
+        d.printer.fail((error as Error).message);
+        return 1;
+      }
       d.printer.say("テスト・設定・流し方を変えたので web 全体を流す");
       return runStryker({ npm, changed: p.changed, ignoreStatic: true, incremental, steps }, d);
     }

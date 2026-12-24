@@ -516,6 +516,26 @@ describe(main, () => {
   });
 });
 
+describe("web 全体を流す差分で変えた src の名前", () => {
+  it.each(["src/.b.ts", "src/.x/b.ts", "src/[id].ts"])("%s なら流さずに止める", (name) => {
+    const a = arrange(
+      { diff: ok(`apps/web/test/a.test.ts\0apps/web/src/a.ts\0apps/web/${name}\0`) },
+      ["apps/web/src/a.ts", `apps/web/${name}`],
+    );
+    expect(main(["diff", "npm"], a.deps)).toBe(1);
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.err).toStrictEqual([
+      `NG glob の記号か . で始まる名前を含むファイルは扱えない: ${name}\n`,
+    ]);
+  });
+
+  it("変えた src が無ければ、確かめずに流す", () => {
+    const a = arrange({ diff: ok("apps/web/test/a.test.ts\0") });
+    expect(main(["diff", "npm"], a.deps)).toBe(0);
+    expect(a.execCalls.map((c) => c.argv)).toStrictEqual([strykerArgv, perFileArgv]);
+  });
+});
+
 const resultsFile = "apps/web/reports/stryker-incremental.json";
 
 const results = (source: string) =>
