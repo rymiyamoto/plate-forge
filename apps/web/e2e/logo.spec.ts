@@ -131,6 +131,19 @@ test("埋め込んだ PNG を模様にした図形は、黒い所だけでロゴ
   await expect(page.getByRole("listitem")).toHaveCount(0);
 });
 
+const utf16Svg = Buffer.from(`\uFEFF<?xml version="1.0" encoding="UTF-16"?>${goodSvg}`, "utf16le");
+
+for (const { name, svg } of [
+  { name: "LE", svg: utf16Svg },
+  { name: "BE", svg: Buffer.from(utf16Svg).swap16() },
+]) {
+  test(`UTF-16（${name}）で書き出した SVG でもロゴを作る`, async ({ page }) => {
+    await page.goto("/");
+    await chooseLogo(page, "utf16.svg", svg);
+    await expectReady(page, defaultPlate, logoSize);
+  });
+}
+
 // 上限は packages/core/adapter/svg の 10 MiB。上限ちょうどはコアも受け付ける
 const maxBytes = 10 * 1024 * 1024;
 
