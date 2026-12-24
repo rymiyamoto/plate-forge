@@ -155,6 +155,12 @@ func TestTracePixels(t *testing.T) {
 // 1 画素のごみは落とし、2 画素からは残す
 func TestTraceSpecks(t *testing.T) {
 	t.Parallel()
+	// 傾き rise/run の線。整数を渡せば誤差が出ず、x*y+z を 1 度に丸める CPU（arm64）でも同じ絵になる
+	line := func(rise, run, half float64) trace.Image {
+		return shade(80, 60, func(x, y float64) bool {
+			return x > 10 && x < 70 && math.Abs(run*(y-5)-rise*x) < half
+		})
+	}
 	tests := []struct {
 		name string
 		in   trace.Image
@@ -164,12 +170,9 @@ func TestTraceSpecks(t *testing.T) {
 		{"one white", picture("#####", "##.##", "#####"), 15},
 		{"two", picture("....", ".##.", "...."), 1.5},
 		{"two in a column", picture("...", ".#.", ".#.", "..."), 1.5},
-		{"one pixel wide line", shade(80, 60, func(x, y float64) bool {
-			return x > 10 && x < 70 && math.Abs(y-x*.6-5) < .6
-		}), 72},
-		{"one pixel wide hard line", harden(shade(80, 60, func(x, y float64) bool {
-			return x > 10 && x < 70 && math.Abs(y-x*.6-5) < .6
-		})), 90}, // 斜めにつなぐ分だけ太る
+		{"one pixel wide line", line(3, 5, 3), 72},
+		{"one pixel wide hard line", harden(line(3, 5, 3)), 80}, // 斜めにつなぐ分だけ太る
+		{"hard line too thin to smooth", harden(line(1, 2, 1)), 60},
 		{"two corners", picture("....", ".#..", "..#.", "...."), 1.5},
 	}
 	for _, tt := range tests {
