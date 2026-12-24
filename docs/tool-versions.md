@@ -30,7 +30,7 @@ GitHub の Dependabot alerts と security updates は有効のままにする。
 
 ## 待ち期間
 
-公開から 7 日たっていない版は、Renovate（`minimumReleaseAge`）と手元の npm（`apps/web/.npmrc` の `min-release-age`、単位は日）で止める。
+公開から 7 日たっていない版は、Renovate と手元の npm（`apps/web/.npmrc` の `min-release-age`、単位は日）で止める。
 `npm ci` には掛からない。`npm install` で若い版を指すと、落ちるか終わらなくなる。
 
 脆弱性の修正:
@@ -39,7 +39,7 @@ GitHub の Dependabot alerts と security updates は有効のままにする。
 - 間接の npm は、修正版が親の求める範囲の外だと PR が出ず、alert にエラーが付くだけ。親を上げるか `overrides` で直す
 - mise の道具と Go・Node.js は通常どおり 7 日待つ。急ぐなら[手で上げる](#上げ方)。Go の標準ライブラリは `make govulncheck` で確かめられる（CI は系列の最新のパッチで流す）
 
-npm で一緒に上がる依存も若いと、ロックが直らないか、OS ごとの本体（`@oxlint/binding-*` など）が抜ける。
+npm で一緒に上がる依存も若いと、ロックが直らないか、OS ごとの本体が抜ける。
 そのときと手で急ぐときは、package.json を直して待ちを外す（範囲の中で直る間接の依存は `npm audit fix`）。
 
 ```sh
