@@ -106,11 +106,7 @@ func (d *document) parsePicture(p *picture, pos int) {
 
 // 警告のコードを返す。なければ空
 func (d *document) loadImage(p *picture) string {
-	data, ok := dataURI(href(d.xml.attrs))
-	if !ok {
-		return WarnImage
-	}
-	file, err := png.Open(data)
+	file, err := png.Open(dataURI(href(d.xml.attrs)))
 	if err != nil {
 		return WarnImage
 	}

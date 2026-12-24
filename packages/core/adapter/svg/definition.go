@@ -28,7 +28,7 @@ type definitions struct {
 	slots []int
 }
 
-// FNV-1a。id がなければ 0
+// FNV-1a。参照がなければ 0
 type idHash uint64
 
 func hashID(id string) idHash {
@@ -36,9 +36,6 @@ func hashID(id string) idHash {
 		offset = 0xcbf29ce484222325
 		prime  = 0x100000001b3
 	)
-	if id == "" {
-		return 0
-	}
 	hash := idHash(offset)
 	for i := range len(id) {
 		hash = (hash ^ idHash(id[i])) * prime
@@ -60,16 +57,13 @@ func define(s string) definitions {
 		if err != nil || ev == eventEOF {
 			break
 		}
-		if ev == eventEnd {
-			continue
-		}
 		local := r.name[strings.IndexByte(r.name, ':')+1:]
 		id, _ := findAttribute(r.attrs, "id")
-		if (local == imageName || local == patternName) && id != "" {
+		if ev == eventStart && (local == imageName || local == patternName) && id != "" {
 			out.list = append(out.list, definition{id: hashID(id), image: local == imageName, pos: r.tagPos})
 		}
 	}
-	out.slots = make([]int, len(out.list)+1)
+	out.slots = make([]int, len(out.list))
 	// 同じ id がいくつもあれば最初のものを使うので、後ろから入れる
 	for i := len(out.list) - 1; i >= 0; i-- {
 		e := &out.list[i]
@@ -81,7 +75,7 @@ func define(s string) definitions {
 
 // なければ nil
 func (d definitions) find(id idHash) *definition {
-	if id == 0 || len(d.slots) == 0 {
+	if len(d.slots) == 0 {
 		return nil
 	}
 	for i := d.slots[id%idHash(len(d.slots))]; i > 0; i = d.list[i-1].next {
