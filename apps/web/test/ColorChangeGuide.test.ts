@@ -9,9 +9,9 @@ const gcode = "{if layer_z > 2.7 and layer_z < 2.9}M400 U1{endif}";
 const failed = "コピーできませんでした。選んである行を、キーボードか右クリックでコピーしてください";
 const writeText = vi.fn<(text: string) => Promise<void>>();
 
-function setup(ready = true) {
+function setup(ready = true, thin = false) {
   return mount(ColorChangeGuide, {
-    props: { heightMm: 2.8, gcode, ready },
+    props: { heightMm: 2.8, thin, gcode, ready },
     attachTo: document.body,
   });
 }
@@ -35,13 +35,25 @@ describe("案内", () => {
     expect(line.element.readOnly).toBe(true);
     for (const text of [
       "単色機（STL）での色替え",
-      "2.8 mm の層",
       "「Layer change G-code」の末尾",
       "既にある内容は消さずに",
+      "次の造形でも同じ高さで止まります。刷り終わったら、足した行だけを消してください",
       "積層ピッチと初層の高さは、Bambu Studio の設定に合わせてください",
     ]) {
       expect(wrapper.text()).toContain(text);
     }
+    wrapper.unmount();
+  });
+
+  it.each([
+    { thin: false, want: /^ロゴは、上の面が高さ 2\.8 mm の層から始まります。/u },
+    {
+      thin: true,
+      want: /^盛り上げが積層ピッチより薄いので、ロゴが刷られず、次の行でも止まらないことがあります。刷られるときは、上の面が高さ 2\.8 mm の層から始まります。/u,
+    },
+  ])("盛り上げが薄いか（$thin）で、始まる層の言い方を変える", ({ thin, want }) => {
+    const wrapper = setup(true, thin);
+    expect(wrapper.get("p").text()).toMatch(want);
     wrapper.unmount();
   });
 

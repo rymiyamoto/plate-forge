@@ -368,12 +368,22 @@ describe("色替えの案内", () => {
     expect(wrapper.text().includes("プライムタワー")).toBe(shown);
   });
 
+  it.each([
+    { warnings: [], thin: false },
+    { warnings: ["base_off_layers"], thin: false },
+    { warnings: ["base_off_layers", "raise_below_layer"], thin: true },
+  ])("警告が $warnings なら、盛り上げが薄いかは $thin", async ({ warnings, thin }) => {
+    const wrapper = await setup(false, { result: ref({ ...withLogo, warnings }) });
+    expect(wrapper.getComponent({ name: "ColorChangeGuide" }).props("thin")).toBe(thin);
+  });
+
   it.each([true, false])(
     "高さと行を渡し、写せるかは結果が最新か（%s）で決める",
     async (current) => {
       const wrapper = await setup(false, { result: ref(withLogo), current: ref(current) });
       expect(wrapper.getComponent({ name: "ColorChangeGuide" }).props()).toStrictEqual({
         heightMm: 2.8,
+        thin: false,
         gcode: "GCODE",
         ready: current,
       });

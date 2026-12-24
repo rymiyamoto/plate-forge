@@ -1,11 +1,20 @@
 <script setup lang="ts">
-import { ref, useId, useTemplateRef, watch } from "vue";
+import { computed, ref, useId, useTemplateRef, watch } from "vue";
 
-const { heightMm, gcode, ready } = defineProps<{
+const { heightMm, thin, gcode, ready } = defineProps<{
   heightMm: number;
+  // 盛り上げが積層ピッチより薄く、ロゴの層ができるとは限らない
+  thin: boolean;
   gcode: string;
   ready: boolean;
 }>();
+
+const start = computed(() => {
+  const layer = `上の面が高さ ${heightMm} mm の層から始まります。`;
+  return thin
+    ? `盛り上げが積層ピッチより薄いので、ロゴが刷られず、次の行でも止まらないことがあります。刷られるときは、${layer}`
+    : `ロゴは、${layer}`;
+});
 
 const id = useId();
 const line = useTemplateRef<HTMLTextAreaElement>("line");
@@ -41,9 +50,7 @@ async function copy() {
   <section class="guide" :aria-labelledby="`${id}-title`">
     <h2 :id="`${id}-title`">単色機（STL）での色替え</h2>
     <p :id="`${id}-help`">
-      ロゴは、上の面が高さ
-      {{ heightMm }}
-      mm の層から始まります。Bambu Studio の「Layer change G-code」の末尾に次の行を足すと、この層の前で一時停止するので、フィラメントを替えてください。既にある内容は消さずに残します。
+      {{ start }}Bambu Studio の「Layer change G-code」の末尾に次の行を足すと、この層の前で一時停止するので、フィラメントを替えてください。既にある内容は消さずに残します。
     </p>
     <textarea
       ref="line"
@@ -56,6 +63,9 @@ async function copy() {
     />
     <button type="button" :aria-disabled="!ready" @click="copy">行をコピー</button>
     <p aria-live="polite" class="status">{{ message }}</p>
+    <p>
+      足した行はプリンターの設定に残り、次の造形でも同じ高さで止まります。刷り終わったら、足した行だけを消してください。
+    </p>
     <p>
       積層ピッチと初層の高さは、Bambu Studio の設定に合わせてください。違うと、止まる層がずれます。AMS で 3MF を使うときは、この行は要りません。
     </p>

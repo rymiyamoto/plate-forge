@@ -66,6 +66,7 @@ test("盛り上げが 0 mm なら、ロゴが出ないことを知らせる", as
   await field(page, "raiseMm").fill("0.1");
   await expectReady(page, defaultPlate, "150 × 75 × 0.1");
   await expect(page.getByRole("listitem")).toHaveText([warningTexts.raiseBelowLayer]);
+  await expect(page.getByText("ロゴが刷られず、次の行でも止まらないことがあります")).toBeVisible();
 });
 
 test("壊れた SVG は理由と場所を示し、同じ名前の直した SVG を選ぶと戻る", async ({ page }) => {

@@ -141,7 +141,7 @@ test("穴のあるロゴを、STL では 1 つに、3MF では部品ごとに分
     [-50, 50],
     [0, 4.2],
   ]);
-  await expect(button(page, "3mf")).toHaveAccessibleDescription(/プライムタワーから離して/u);
+  await expect(button(page, "3mf")).toHaveAccessibleDescription(/プライムタワーが近すぎる/u);
   const threemf = await download(page, "3mf");
   expect(threemf.name).toBe("ring.v2.3mf");
   expect(read3mf(threemf.data)).toStrictEqual({ facets: [12, facets - 12], extruders: ["1", "2"] });

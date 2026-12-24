@@ -39,7 +39,7 @@ function onClick(format: ExportFormat) {
       {{ f.label }}
     </button>
     <p v-if="hasLogo" :id="towerId" class="tower">
-      3MF は、Bambu Studio で開いたら A キー（自動レイアウト）を押して、プライムタワーから離してください。
+      3MF を開いて「プライムタワーが近すぎる」と出たら、A キー（自動レイアウト）で離してください。離れないときは、プレートを小さくしてください。
     </p>
     <p aria-live="polite" class="status">
       <template v-if="exporting">{{ exporting }} を書き出しています…</template>

@@ -50,7 +50,7 @@ describe("プライムタワーの案内", () => {
     const wrapper = setup({ hasLogo: true });
     const tower = wrapper.get(".tower");
     expect(tower.text()).toBe(
-      "3MF は、Bambu Studio で開いたら A キー（自動レイアウト）を押して、プライムタワーから離してください。",
+      "3MF を開いて「プライムタワーが近すぎる」と出たら、A キー（自動レイアウト）で離してください。離れないときは、プレートを小さくしてください。",
     );
     expect(tower.attributes("id")).toMatch(/./u);
     expect(wrapper.findAll("button").map((b) => b.attributes("aria-describedby"))).toStrictEqual([

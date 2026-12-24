@@ -93,6 +93,7 @@ const fields: { key: keyof PlateParams; label: string; step: number }[] = [
       <ColorChangeGuide
         v-if="colorChange"
         :height-mm="colorChange.heightMm"
+        :thin="result?.warnings.includes('raise_below_layer') ?? false"
         :gcode="colorChange.gcode"
         :ready="current"
       />
