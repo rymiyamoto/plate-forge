@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/font"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/paramsjson"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/png"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/raster"
@@ -24,6 +25,9 @@ func ParseParams(paramsJSON string) (params.Params, error) {
 	if err == nil {
 		_, err = p.Validate()
 	}
+	if err == nil {
+		err = p.ValidateText()
+	}
 	if err != nil {
 		return params.Params{}, fmt.Errorf("invalid params: %w", err)
 	}
@@ -39,8 +43,14 @@ const (
 	WarnImageNoShapes = "image_no_shapes"
 )
 
+// 呼び出しをまたいで使うものを持つ。ゼロ値でも使え、同時には呼べない
+type Core struct {
+	// 渡されるまで nil
+	font *font.Font
+}
+
 // logoData は SVG か PNG。空ならロゴなし
-func Generate(paramsJSON string, logoData []byte) (generate.Result, error) {
+func (c *Core) Generate(paramsJSON string, logoData []byte) (generate.Result, error) {
 	p, err := ParseParams(paramsJSON)
 	if err != nil {
 		return generate.Result{}, err
@@ -50,7 +60,14 @@ func Generate(paramsJSON string, logoData []byte) (generate.Result, error) {
 	if err != nil {
 		return generate.Result{}, source.invalid(err)
 	}
-	res, err := generate.Plate(p, logo)
+	text, err := c.drawText(p)
+	if err != nil {
+		return generate.Result{}, err
+	}
+	res, err := generate.PlateWithText(p, logo, text.shape)
+	if errors.Is(err, generate.ErrText) {
+		return generate.Result{}, invalidText(err)
+	}
 	if err != nil {
 		// 寸法は確かめてあるので、ロゴの誤りしか残っていない
 		return generate.Result{}, source.invalid(err)
@@ -58,6 +75,10 @@ func Generate(paramsJSON string, logoData []byte) (generate.Result, error) {
 	res.Warnings = append(res.Warnings, warnings...)
 	if res.LogoEmpty {
 		res.Warnings = append(res.Warnings, source.noShapes)
+	}
+	res.Warnings = append(res.Warnings, text.warnings...)
+	if res.TextEmpty && !text.unreadable() {
+		res.Warnings = append(res.Warnings, WarnTextNoShapes)
 	}
 	return res, nil
 }
@@ -70,7 +91,7 @@ const (
 )
 
 // 画面の表示と食い違わないよう、部品を受け取らずに同じ入力から作り直す
-func Export(format, paramsJSON string, logoData []byte) ([]byte, error) {
+func (c *Core) Export(format, paramsJSON string, logoData []byte) ([]byte, error) {
 	var write func([]plate.Part) []byte
 	switch format {
 	case FormatSTL:
@@ -82,7 +103,7 @@ func Export(format, paramsJSON string, logoData []byte) ([]byte, error) {
 	default:
 		return nil, fmt.Errorf("unknown format %.32q", format)
 	}
-	res, err := Generate(paramsJSON, logoData)
+	res, err := c.Generate(paramsJSON, logoData)
 	if err != nil {
 		return nil, err
 	}
