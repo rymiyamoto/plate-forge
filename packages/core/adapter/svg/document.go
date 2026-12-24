@@ -56,7 +56,7 @@ type shape struct {
 	cutout bool
 	// 下が透けて見えるので、下を切り抜かない
 	faint bool
-	// 暗い所がごみだけの画像の、明るい所。地の色なので、白しかなくても盛り上げない
+	// 暗い所が細かすぎて落ちた画像の、明るい所。地の色なので、白しかなくても盛り上げない
 	specks bool
 	// 線の色。見える線がなければ none
 	stroke  string

@@ -37,7 +37,7 @@ type imageStore struct {
 type image struct {
 	rings  imageRings
 	points int
-	// 暗い所がごみだけだった
+	// 暗い所が細かすぎて、すべて落ちた
 	specks bool
 }
 
@@ -390,7 +390,8 @@ func (d *document) addRaster(r raster, rings imageRings, at []matrix, mask shape
 	// 明るい所は白い塗りと同じく、下を切り抜く。その上に暗い所を描く
 	light, dark := common, common
 	light.color, light.cutout, light.faint = colorWhite, true, r.faint || mask.faint
-	light.specks = r.image.specks
+	// 図形を塗った pattern なら、白だけでも図形の形が残る
+	light.specks = r.image.specks && len(mask.subpaths) == 0
 	dark.color = colorBlack
 	if err := d.addImageShape(light, rings.opaque, at, mask); err != nil {
 		return err

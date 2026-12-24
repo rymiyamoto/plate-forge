@@ -220,7 +220,12 @@ func TestParseSpecks(t *testing.T) {
 		{"specks", img("", specks), nil},
 		{"faint specks", img(`opacity=".4"`, specks), nil},
 		{"specks in a pattern", `<pattern id="p" width="1" height="1" viewBox="0 0 20 20">` + img("", specks) +
-			`</pattern><rect width="40" height="20" fill="url(#p)"/>`, nil},
+			`</pattern><path d="M0 0H40V20Z" fill="url(#p)"/>`, []bool{true}},
+		{
+			"specks in a cut image", `<image width="40" height="20" preserveAspectRatio="xMinYMin slice" href="` +
+				specks + `"/>`, nil,
+		},
+		{"use of specks", `<defs>` + img(`id="a"`, specks) + `</defs><use href="#a"/>`, nil},
 		{"specks and a white shape", img("", specks) + white, []bool{true}},
 		{"specks over a black shape", black + img("", specks), []bool{false, true}},
 		{"specks under a black shape", img("", specks) + black, []bool{true, false}},

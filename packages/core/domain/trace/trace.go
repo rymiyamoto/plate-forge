@@ -27,7 +27,7 @@ type Shapes struct {
 	Opaque []outline.Ring
 	// 白でも黒でもない所が多く、2 つに分けると見た目と違う形になりうる
 	Toned bool
-	// 透明な所のない絵で、暗い所がどれも 1 画素のごみなので落とした
+	// 透明な所のない絵で、暗い所はあるが、どれも細かすぎて Dark に残らなかった
 	Specks bool
 }
 
