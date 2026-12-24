@@ -141,7 +141,7 @@ jobs:
     # 台が落ちても取り消されても走らせて落とす（skipped だと必須のチェックを通ってしまう）。
     # 両方とも skip されるのは、関係ないラベルの付け外しの回だけ
     if: ${{ always() && !(needs.diff.result == 'skipped' && needs.full.result == 'skipped') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1

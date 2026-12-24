@@ -31,7 +31,7 @@ concurrency:
 jobs:
   web-typecheck:
     name: Web typecheck
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
@@ -67,7 +67,7 @@ jobs:
 
   web-lint:
     name: Web lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
@@ -85,7 +85,7 @@ jobs:
 
   web-fmt:
     name: Web format check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
