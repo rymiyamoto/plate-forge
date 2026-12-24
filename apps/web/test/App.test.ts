@@ -420,6 +420,7 @@ describe("文字", () => {
     await wrapper.get("input[name=textMm]").setValue("");
     await wrapper.get("select").setValue("notoSansJp");
     await wrapper.get("textarea[name=text]").setValue(" \n");
+    await wrapper.get("textarea[name=text]").setValue("\u200B \u{E0100}");
     expect(calls()).toHaveLength(1);
     expect(fetched).not.toHaveBeenCalled();
   });
