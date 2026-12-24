@@ -35,6 +35,7 @@ make web-preview      # 配信用のビルドを Workers のランタイムで�
 # 検査
 make lint             # Go の整形の確かめ・vet・golangci-lint（fmt・vet・golangci）
 make go-build test    # Go のビルドとテスト
+make govulncheck      # Go の既知の脆弱性（ネットが要る。CI では毎週も流す）
 make web-fmt-check web-lint web-typecheck web-test
 make web-fmt          # web を整形する
 make ci-lint          # workflow とシェル（actionlint・shellcheck・sh-fmt-check・zizmor）
