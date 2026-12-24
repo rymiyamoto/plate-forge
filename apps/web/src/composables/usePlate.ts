@@ -16,7 +16,7 @@ import type { Logo } from "./useLogo";
 export interface Plate {
   params: PlateParams;
   fontId: Ref<FontId>;
-  // 空白以外の文字がある
+  // 空白でも目に見えない文字でもない文字がある
   hasText: ComputedRef<boolean>;
   logo: Logo;
   font: FontLoader;

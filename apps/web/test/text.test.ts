@@ -23,7 +23,11 @@ test.each([
     want: "\uFA19\u{E0100}\uFA19\uFE00",
   },
   { name: "旧字体と、記号でない U+034F", text: "\uFA19\u034F", want: "\uFA19\u034F" },
-  { name: "U+034F の前後の記号", text: "e\u034Ea\u0350", want: "e\u034Ea\u0350" },
+  {
+    name: "U+034F の前後の記号",
+    text: "\uFA19\u034E\uFA19\u0350",
+    want: "\u795E\u034E\u795E\u0350",
+  },
   {
     name: "異体字の指定のそばの濁点",
     text: "\uFA19\u{E0100}か\u3099",
