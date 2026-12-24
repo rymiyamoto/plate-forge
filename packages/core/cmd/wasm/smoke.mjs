@@ -13,17 +13,23 @@ if (!execJs || !wasmPath) {
 }
 
 createRequire(import.meta.url)(resolve(execJs));
-const go = new globalThis.Go();
-const { instance } = await WebAssembly.instantiate(readFileSync(wasmPath), go.importObject);
-go.run(instance);
-for (let i = 0; i < 100 && !globalThis.plateForge; i++) {
-  await new Promise((r) => setTimeout(r, 10));
+const wasm = readFileSync(wasmPath);
+async function load() {
+  delete globalThis.plateForge;
+  const go = new globalThis.Go();
+  const { instance } = await WebAssembly.instantiate(wasm, go.importObject);
+  go.run(instance);
+  for (let i = 0; i < 100 && !globalThis.plateForge; i++) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  const pf = globalThis.plateForge;
+  assert.ok(pf, "plateForge が置かれていない");
+  // 書き出す名前は TinyGo が memory、標準 Go が mem
+  const memory = instance.exports.memory ?? instance.exports.mem;
+  assert.ok(memory instanceof WebAssembly.Memory, "WASM のメモリが見つからない");
+  return { pf, memory };
 }
-const pf = globalThis.plateForge;
-assert.ok(pf, "plateForge が置かれていない");
-// 書き出す名前は TinyGo が memory、標準 Go が mem
-const memory = instance.exports.memory ?? instance.exports.mem;
-assert.ok(memory instanceof WebAssembly.Memory, "WASM のメモリが見つからない");
+const { pf, memory } = await load();
 
 let failed = 0;
 function check(name, fn) {
@@ -253,7 +259,7 @@ const heavyCases = [
     // 直接置くときも pattern の中でも点が足りない画像を、交互に使う。読み直すのは 1 回だけ
     name: "点の足りない画像を 1,000 回",
     svg: times(1000, (i) => {
-      const image = i < 5 ? `<image x="200" href="${dots}"/>` : '<use href="#a"/>';
+      const image = i < 20 ? `<image x="200" href="${dots}"/>` : '<use href="#a"/>';
       const tile = `<pattern id="p${i}" width="1" height="1">${image}</pattern><rect width="8" height="8" fill="url(#p${i})"/>`;
       return tile + (i < 5 ? `<image id="${"dcbea"[i]}" href="${dots}"/>` : '<use href="#a"/>');
     }),
@@ -261,6 +267,8 @@ const heavyCases = [
   },
 ];
 for (const { name, svg, warnings } of heavyCases) {
+  // WASM のメモリは縮まないので、前の例の分が残らないように作り直す
+  const { pf, memory } = await load();
   check(name, () => {
     const start = performance.now();
     const r = pf.generate("{}", svg);
