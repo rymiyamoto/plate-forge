@@ -409,7 +409,7 @@ func (d *document) addImageShape(s shape, rings []outline.Ring, at []matrix, mas
 		return b.err
 	}
 	s.subpaths = b.subpaths
-	if len(mask.subpaths) > 0 && !mask.contains(b.subpaths) {
+	if !mask.contains(b.subpaths) {
 		s.mask, s.maskRule = mask.subpaths, mask.rule
 	}
 	d.shapes = append(d.shapes, s)
