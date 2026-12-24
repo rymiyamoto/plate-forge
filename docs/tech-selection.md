@@ -128,7 +128,7 @@
 - （未決）API 用の Worker を足したとき、アセットにないリクエストや共有リンク（OGP）のパスが API 用の Worker に渡るか SPA のフォールバックになるかは、公式ドキュメントの図と本文で説明が食い違う（`run_worker_first` を配列で指定したときのナビゲーション判定。https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/ の「Advanced routing control」の本文と、ルーティングの判定の図）。API 用の Worker を足す PR で実際のデプロイで確かめて決める。Free の日ごとの上限を超えたときの挙動（429・Error 1027、fail-open なら API 用の Worker を飛ばす）も合わせて確かめる。共有リンクは、人が開いたときはアプリが起動し、クローラーにはページごとのメタタグ付きの HTML が返るようにする。確かめるときは、ブラウザで開く場合、ページからの fetch でアセットにないフォントや WASM を取る場合（`Sec-Fetch-Mode: cors`）、`Sec-Fetch-Mode` を付けない取得（クローラー相当）の 3 つで見る。
 - フォントと WASM の取得失敗（オフライン・途中で切れる・404・SPA のフォールバックの index.html が返る）と Web Worker の初期化の失敗を UI に出す。初期化の失敗は Web Worker 側から postMessage で返すか、タイムアウトを設ける。フォントのファイル名に版を入れ、古いキャッシュが残らないようにする。
 - 持ち込みフォント: 可変フォントは fvar の既定インスタンスのウェイトになる（Bold とは限らない）。TTC は別の読み方が要る。WOFF / WOFF2 は読めない。sfnt が読み込みで弾く TTF/OTF もある（unsupported cmap encodings、invalid kern table、invalid head table を macOS の同梱フォントで確認）。読み込みの失敗を UI に出す。
-- （未決）持ち込みフォントに限らず、字形のない文字（絵文字・外字など）は sfnt で .notdef（豆腐の箱）になり、そのまま押し出される。`GlyphIndex` が 0 を返すことで検知できる。.notdef が空のフォントでは文字が黙って消える。警告するか。
+- 持ち込みフォントに限らず、字形のない文字（絵文字・外字など）は sfnt で .notdef（豆腐の箱。空のフォントもある）になる。`GlyphIndex` が 0 を返すことで見分け、押し出さずに省いて警告する（`text_missing_glyphs`）。
 - （未決）既定フォントを初回に読み込まないよう、初期状態に文字を入れないか、文字を入れたときに読み込むか。
 - SVG の非対応要素（`<style>` の class、stroke だけの線、画像を指すもの以外の `<use>`、`clipPath`、`<text>`、埋め込んだ PNG でない `<image>`）は黙って落とさず警告する。viewBox で切り取ったあとに面積が残らなければ、エラーにせず土台だけを返して警告する（viewBox の外に置いた図形は、fill-rule の適用後は面積があっても切り取ると 0 になる）。一部だけはみ出した図形は viewBox で切り取り、警告しない（SVG の見た目どおりなので）。
 - 画像も、2 色以上か濃淡があって 1 色につぶれるときと、濃い所が細かすぎて土台だけになるときは、黙って落とさず警告する。
