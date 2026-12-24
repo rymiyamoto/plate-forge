@@ -43,10 +43,10 @@ jobs:
       # 1 台が落ちても、ほかの台の担当で生き残った変異が見えるように最後まで流す
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
-    # ふだんは 4〜6 分。.gomuignore を変えると packages/core と tools/ の全体を流す。
-    # full の 8 台分（合わせて 105 分ほど）を 4 台で流すので、それが収まる長さを取る。
-    # テストの重い package を変えた PR では、差分だけでも 1 台 35 分を超えた（-failfast を入れる前）
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    # .gomuignore を変えると full と同じく全体を流し、1 台に 9〜19 分かかる。テストの重い package を変えると
+    # もっと長い。4 台で流して合わせて 160 分を超えた PR があり（-failfast を入れる前）、8 台でも 1 台 20 分を
+    # 超えるので、その倍ほど取る
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
