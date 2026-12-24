@@ -354,6 +354,10 @@ func TestPlaceFineness(t *testing.T) {
 		{"plain", one(outline.NonZero, disc)},
 		{"huge mask", masked(one(outline.NonZero, disc), outline.NonZero, huge)},
 		{"huge fill", masked(one(outline.NonZero, huge), outline.NonZero, disc)},
+		{
+			"huge fill after a plain one",
+			append(one(outline.NonZero, circle(4, .5)), masked(one(outline.NonZero, huge), outline.NonZero, disc)...),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

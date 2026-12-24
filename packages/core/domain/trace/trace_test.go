@@ -464,6 +464,13 @@ func TestTraceToned(t *testing.T) {
 	hidden.Alpha = slices.Repeat([]uint8{127}, size*size)
 	visible := filled(150, size)
 	visible.Alpha = slices.Repeat([]uint8{128}, size*size)
+	// 列を選んで透明にする
+	partly := func(img trace.Image, hide func(x int) bool) trace.Image {
+		for i := range img.Luma {
+			img.Alpha = append(img.Alpha, map[bool]uint8{false: 255}[hide(i%size)])
+		}
+		return img
+	}
 	tests := []struct {
 		name string
 		in   trace.Image
@@ -476,7 +483,16 @@ func TestTraceToned(t *testing.T) {
 		{"lightest black", filled(63, size), false},
 		// 端の 1 列は隣が黒いので、面には数えない
 		{"a tenth", filled(150, 3), false},
+		{"a tenth and one pixel", shadeBy(size, size, func(x, y int) int {
+			if x < 3 || (x/3 == 3 && y/3 == 3) {
+				return 150
+			}
+			return 0
+		}), true},
 		{"more than a tenth", filled(150, 4), true},
+		{"tone to the right of white", shadeBy(size, size, func(x, _ int) int { return 255 - x/10*105 }), true},
+		{"tone next to transparent black", partly(filled(150, 3), func(x int) bool { return x >= 3 }), true},
+		{"two columns between transparent ones", partly(filled(150, size), func(x int) bool { return x%3 == 1 }), false},
 		{"hidden", hidden, false},
 		{"visible", visible, true},
 		{"gentle gradient", shadeBy(size, size, func(x, _ int) int { return x * 12 }), true},
@@ -488,6 +504,8 @@ func TestTraceToned(t *testing.T) {
 		{"three flat columns", shadeBy(size, size, func(x, _ int) int { return 100 + max(x%4-2, 0)*50 }), true},
 		{"two flat rows", shadeBy(size, size, func(_, y int) int { return 100 + max(y%3-1, 0)*50 }), false},
 		{"three flat rows", shadeBy(size, size, func(_, y int) int { return 100 + max(y%4-2, 0)*50 }), true},
+		{"two different columns", shadeBy(2, size, func(x, _ int) int { return 100 + x*50 }), false},
+		{"two different rows", shadeBy(size, 2, func(_, y int) int { return 100 + y*50 }), false},
 		{"small tone on white", shadeBy(size, size, func(x, y int) int {
 			if x < 5 && y < 5 {
 				return 150
