@@ -40,6 +40,7 @@ make web-fmt-check web-lint web-typecheck web-test
 make web-fmt          # web を整形する
 make ci-lint          # workflow とシェル（actionlint・shellcheck・sh-fmt-check・zizmor）
 make sh-fmt           # シェルを整形する
+make renovate-check   # renovate.json の検査（ネットが要る）
 
 # WASM
 make wasm smoke wasm-size            # TinyGo でビルドし、入口と大きさを確かめる

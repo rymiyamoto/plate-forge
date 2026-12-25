@@ -32,7 +32,7 @@ web の検査の前に `make web-install` を流す。シェルで mise を有�
 | `.github/workflows` の `uses:` | `gh actions-lock` でロックを作り直す（gh と拡張の入れ方は[準備](docs/development.md#準備)） |
 | `.github/scripts/pr-type-label*.sh` | `sh .github/scripts/pr-type-label_test.sh` |
 | `.golangci.yml` | `make golangci` |
-| `renovate.json` | `d="$(mktemp -d)" && npm install --prefix "$d" --ignore-scripts --min-release-age=7 renovate && npm rebuild --prefix "$d" re2 && "$d/node_modules/.bin/renovate-config-validator" --strict`（install スクリプトは、正規表現の検査に要る re2 だけ動かす） |
+| `renovate.json` | `make renovate-check` |
 | `mise.toml`・`mise.lock`・`.node-version`・`lefthook.yml`・`Makefile`・`go.mod`・`.github` | `make test` と `go -C tools run ./cmd/check-mise-versions` |
 | `.gomuignore`、ドキュメントだけ | なし（`.gomuignore` は CI のミューテーションテストが見る） |
 
