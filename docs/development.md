@@ -73,6 +73,7 @@ make clean web-clean                 # WASM の成果物と、web の成果物�
 ## PR の CI
 
 変えたファイルに関わる workflow だけが動き、`All checks passed`（`.github/workflows/pr-gate.yml`）がその全部を待って、1 つでも通らなければ落ちる。
+CodeQL は GitHub の既定の設定で動くので、ここには含まない（ruleset で別に止める）。
 落ちた workflow を流し直したときは、終わってから `All checks passed` も流し直す。
 
 ## npm の install スクリプト
