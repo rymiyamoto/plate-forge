@@ -126,8 +126,16 @@ func TestTracePixels(t *testing.T) {
 			[]outline.Ring{rect(0, 0, 4, 4)}, []outline.Ring{rect(0, 0, 6, 5)},
 		},
 		{
-			"hole", picture("########", "########", "##....##", "##....##", "##....##", "##....##", "########", "########"),
-			[]outline.Ring{rect(0, 0, 8, 8), hole(rect(2, 2, 6, 6))}, []outline.Ring{rect(0, 0, 8, 8)},
+			"hole",
+			picture(
+				"..........", ".########.", ".########.", ".##....##.", ".##....##.", ".##....##.", ".##....##.",
+				".########.", ".########.", "..........",
+			),
+			[]outline.Ring{rect(1, 1, 9, 9), hole(rect(3, 3, 7, 7))}, []outline.Ring{rect(0, 0, 10, 10)},
+		},
+		{
+			"white on black", picture("######", "#....#", "#....#", "#....#", "#....#", "######"),
+			[]outline.Ring{rect(1, 1, 5, 5)}, []outline.Ring{rect(0, 0, 6, 6)},
 		},
 		{"speck", picture("...", ".#.", "..."), nil, []outline.Ring{rect(0, 0, 3, 3)}},
 		{
@@ -680,7 +688,7 @@ func TestTraceToned(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := mustTrace(t, tt.in).Toned; got != tt.want {
+			if got := trace.Toned(tt.in); got != tt.want {
 				t.Errorf("Toned = %t, want %t", got, tt.want)
 			}
 		})
@@ -815,7 +823,7 @@ func TestTraceTonedColors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := mustTrace(t, tt.in).Toned; got != tt.want {
+			if got := trace.Toned(tt.in); got != tt.want {
 				t.Errorf("Toned = %t, want %t", got, tt.want)
 			}
 		})

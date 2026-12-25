@@ -31,3 +31,11 @@ func CountTones(most Color, deepest int, colors []Color) Tally {
 	got := palette{main: newTint(most), deepest: deepest}.count(countsOf(colors))
 	return Tally{Total: got.total, Lighter: got.lighter, Darker: got.darker, Others: got.others}
 }
+
+// 背景の見方によらず、濃さで分けたときに 2 色以上か濃淡があるか
+func Toned(img Image) bool { return img.toned(img.deepest()) }
+
+// 幅 width の画像の、背景との差 diff の画素 i を盛り上げる下限
+func Edge(diff []uint8, width, i, limit int) int {
+	return Image{Width: width, Height: len(diff) / width}.edge(diff, i, limit)
+}

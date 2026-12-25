@@ -96,13 +96,15 @@ func TestParse(t *testing.T) {
 	}{
 		{"black on white", picture("....", ".##.", ".#..", "...."), 2, 2, 3, nil},
 		{"black on transparent", picture("    ", " ## ", " #  ", "    "), 2, 2, 3, nil},
-		{"white on black", picture("####", "#..#", "#..#", "####"), 4, 4, 12, nil},
+		{"white on black", picture("####", "#..#", "#..#", "####"), 2, 2, 4, nil},
 		{"white on transparent", picture("    ", " .. ", " .  ", "    "), 2, 2, 3, nil},
 		{"only white", picture("...", "..."), 3, 2, 6, nil},
 		{"yellow on white", picture("....", ".yy.", ".y..", "...."), 2, 2, 3, nil},
 		{"pastel on white", picture("....", ".pp.", ".p..", "...."), 2, 2, 3, nil},
 		{"pastel on transparent", picture("    ", " pp ", " p  ", "    "), 2, 2, 3, nil},
-		{"black on yellow", picture("yyyy", "y##y", "yyyy"), 4, 3, 12, []string{raster.WarnTones}},
+		{"black on yellow", picture("yyyy", "y##y", "yyyy"), 2, 1, 2, nil},
+		{"yellow and white on red", picture("rrrr", "ry.r", "ry.r", "rrrr"), 2, 2, 4, nil},
+		{"only red", picture("rrr", "rrr"), 3, 2, 6, nil},
 		{"red next to black", picture("....", ".r#.", ".r#.", "...."), 2, 2, 4, []string{raster.WarnTones}},
 	}
 	for _, tt := range tests {
@@ -167,7 +169,7 @@ func TestParseNothing(t *testing.T) {
 	}
 }
 
-// 1 色のロゴでは、JPEG の雑音と縁のぼかしがあっても、背景を拾わず警告もしない
+// 1 色のロゴでは、背景が何色でも、JPEG の雑音と縁のぼかしがあっても、背景を拾わず警告もしない
 func TestParseJPEG(t *testing.T) {
 	t.Parallel()
 	const size, inner, outer = 200, 40, 80
@@ -175,21 +177,27 @@ func TestParseJPEG(t *testing.T) {
 		r := math.Hypot(x-size/2, y-size/2)
 		return inner < r && r < outer
 	}
-	black := color.NRGBA{A: 255}
-	yellow := color.NRGBA{R: 255, G: 220, A: 255}
+	paint := func(r, g, b uint8) color.NRGBA { return color.NRGBA{R: r, G: g, B: b, A: 255} }
+	black, white, yellow, navy := paint(0, 0, 0), paint(255, 255, 255), paint(255, 220, 0), paint(27, 42, 65)
 	tests := []struct {
 		name        string
 		front, back color.NRGBA
-		want        []string
 	}{
-		{"black", black, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"yellow", yellow, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"orange", color.NRGBA{R: 243, G: 152, A: 255}, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"light blue", color.NRGBA{R: 135, G: 206, B: 235, A: 255}, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"middle gray", color.NRGBA{R: 128, G: 128, B: 128, A: 255}, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"pastel pink", color.NRGBA{R: 255, G: 209, B: 220, A: 255}, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"cream", color.NRGBA{R: 255, G: 245, B: 225, A: 255}, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"black on yellow", black, yellow, []string{raster.WarnTones}},
+		{"black", black, white},
+		{"yellow", yellow, white},
+		{"orange", paint(243, 152, 0), white},
+		{"light blue", paint(135, 206, 235), white},
+		{"middle gray", paint(128, 128, 128), white},
+		{"pastel pink", paint(255, 209, 220), white},
+		{"cream", paint(255, 245, 225), white},
+		{"black on yellow", black, yellow},
+		{"yellow on black", yellow, black},
+		{"white on black", white, black},
+		{"gray on navy", paint(154, 160, 166), navy},
+		{"red on navy", paint(232, 93, 74), navy},
+		{"black on navy", black, navy},
+		{"green on red", paint(46, 204, 113), paint(231, 76, 60)},
+		{"dark gray on black", paint(40, 40, 40), black},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -215,11 +223,8 @@ func TestParseJPEG(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(got.Warnings, tt.want) {
-				t.Errorf("warnings = %v, want %v", got.Warnings, tt.want)
-			}
-			if tt.want != nil {
-				return
+			if len(got.Warnings) > 0 {
+				t.Errorf("warnings = %v", got.Warnings)
 			}
 			_, area := place(t, got.Fills, outer*2, outer*2)
 			if want := math.Pi * (outer*outer - inner*inner); math.Abs(area-want) > want*.02 {

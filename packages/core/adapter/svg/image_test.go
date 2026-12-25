@@ -30,11 +30,12 @@ func dotted(columns, rows int) string {
 	return uri(draw(1, append(slices.Repeat([]string{blank, line, line}, rows), blank)...))
 }
 
-// 1 文字を scale×scale 画素とする。# は黒、. は白、o は灰色、空白は透明
+// 1 文字を scale×scale 画素とする。# は黒、. は白、o は灰色、n は紺、r は赤、空白は透明
 func draw(scale int, rows ...string) []byte {
 	img := image.NewNRGBA(image.Rect(0, 0, len(rows[0])*scale, len(rows)*scale))
 	colors := map[byte]color.NRGBA{
 		'#': {A: 255}, '.': {R: 255, G: 255, B: 255, A: 255}, 'o': {R: 128, G: 128, B: 128, A: 255},
+		'n': {R: 27, G: 42, B: 65, A: 255}, 'r': {R: 232, G: 93, B: 74, A: 255},
 	}
 	for y := range img.Rect.Dy() {
 		for x := range img.Rect.Dx() {
@@ -126,6 +127,24 @@ func checkImages(t *testing.T, tests []imageCase) {
 			}
 		})
 	}
+}
+
+// 背景に色のある画像も、直接渡したときと同じく、背景を白い塗りとみなす。背景の色は、切り取る前の絵で決める
+func TestParseImageOnColor(t *testing.T) {
+	t.Parallel()
+	const black = `<path d="M0 0H60V40H0Z"/>`
+	href := `href="` + uri(pixels("nnnn", "nr.n", "nrrn", "nnnn")) + `"/>`
+	img := `<image width="40" height="40" ` + href
+	checkImages(t, []imageCase{
+		{"alone", img, "/.##/.##"},
+		{"over a shape", black + img, "....##/.##.##/.##.##/....##"},
+		{"cut to the lower half", `<image width="40" height="20" preserveAspectRatio="xMidYMax slice" ` + href, ".##"},
+		{
+			"pattern cut to the upper left", `<defs><pattern id="p" width="1" height="1">` + img + `</pattern></defs>` +
+				`<path fill="url(#p)" d="M0 0H20V20H0Z"/>`, "/.#",
+		},
+		{"one color", `<image width="20" height="20" href="` + uri(pixels("nn", "nn")) + `"/>`, "##/##"},
+	})
 }
 
 func TestParseImage(t *testing.T) {
