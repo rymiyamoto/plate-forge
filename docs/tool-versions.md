@@ -112,4 +112,4 @@ CI で入れる道具は、`tools/cmd/check-mise-versions` の `ciTools`（`pins
 
 ## 必須のチェック
 
-ruleset で必須にしているのは `Verify actions.lock` と `Verify mise pins`。job の名前で結び付くので、名前を変えるときは ruleset も直す。
+ruleset で必須にしているのは `Verify actions.lock`・`Verify mise pins`・`All checks passed`。job の名前で結び付くので、名前を変えるときは ruleset も直す。
