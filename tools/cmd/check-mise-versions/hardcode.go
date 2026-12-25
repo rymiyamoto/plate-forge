@@ -10,7 +10,7 @@ import (
 // CI の TinyGo・golangci-lint・Go・Node は mise の版から読むので、CI のファイル・
 // Makefile・tools/ の Go のコードに版・sha256・URL を直書きしたものや、別の入れ方（go install・action・
 // GOTOOLCHAIN）、setup-go・setup-node に版を直に渡すものを落とす。行ごとに見る網なので、変数に分けて
-// 書いたものや apt で入れるものまでは追えない（docs/tool-versions.md）。Go のコードの GOTOOLCHAIN だけは
+// 書いたものや apt で入れるものまでは追えない。Go のコードの GOTOOLCHAIN だけは
 // 構文木で見る（gotoolchain.go）。tool-pin.sh は版と URL の形を持つので見ない
 var (
 	ciFile = regexp.MustCompile(

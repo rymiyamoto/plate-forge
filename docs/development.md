@@ -1,25 +1,95 @@
 # 開発
 
-道具の版の出どころと上げ方は[道具の版](tool-versions.md)にある。
+## 準備
 
-- commit と push の前の検査は lefthook（`lefthook.yml`）が Makefile のターゲットを流す。commit の前は Go が変わったら `make fmt`、apps/web が変わったら `make web-fmt-check`・`make web-lint`。push の前は `make vet`・`make golangci`・`make test`・`make web-typecheck`・`make web-test` を毎回すべて流す（消すだけの push や別のブランチを名前で push すると lefthook の絞りが効かないので、絞らない）。どれも作業ツリー全体を見る（commit に入れていない変更も見る）。web の検査は `make web-install` 済みが前提。ミューテーション・e2e・WASM は CI だけで流す。飛ばすときは `git commit --no-verify`・`git push --no-verify`
+Linux か macOS（x64・arm64）と、次の 2 つが要る。ほかの道具は mise が入れる。
 
-- workflow の `uses:` を変えたら `gh actions-lock` でロックを作り直してコミットする（ロックとのずれは CI の verify-lockfile で落とす）
-- `make lint` は golangci-lint 2.16.0（mise・CI とも）を使う（`.golangci.yml`）。mise で入るもの以外を使うときは `make lint GOLANGCI_LINT=/絶対/パス/golangci-lint` で渡す
-- `.golangci.yml` は linter を全部有効にして、合わないものだけ理由付きで外している。golangci-lint を上げて増えた linter の指摘は、外す前にまずコードで直す
-- 手元と CI で流す検査の道具は Go のものを tools/（独立した go.mod）に書く。cobra などは使わず、処理ごとの main を `tools/cmd/<名前>` に標準の flag で書き、`go -C tools run ./cmd/<名前>` で流す。出力は手順ごとに「[2/6] ✅ …」の形にし、端末でないとき（CI のログ）と `NO_COLOR` があるときは色と絵文字を外す（tools/internal/ui）。`make fmt`・`make vet`・`make golangci`・`make test` は packages/core と tools/ の両方を見る。web 側の道具は TS で apps/web/scripts に書き、`node <名前>.ts` で流す（`make dev`・`make web-mutation`・`make web-mutation-diff`・`make web-clean` の中身もここにあり、Makefile は入口だけ）。出力の形と色・絵文字を外す条件は Go と同じ（apps/web/scripts/ui.ts）。テストは apps/web/test に Vitest で書く。`.github/scripts/tool-pin.sh` のテストは tools/internal/toolpin にある
-- Go の検査（`make fmt`・`vet`・`golangci`・`go-build`・`test`）の中身は `tools/cmd/gocheck`、WASM のビルドと確かめ（`make wasm`・`wasm-std`・`wasm-gc`・`smoke`・`smoke-std`・`check-gc`・`wasm-size`・`clean`）の中身は `tools/cmd/wasmtool`、Go のミューテーションテスト（`make mutation`・`mutation-diff`・`mutation-merge`）の中身は `tools/cmd/mutation` にある。Makefile は make の引数の確かめ（`WASM_DIR` を引数でだけ受けるなど）と、最上位で動いているかを確かめてから道具を一時の場所にビルドして `tools/` で動かす短いシェル（`run_tool`）だけで、`GO`・`GOLANGCI_LINT`・`TINYGO`・`NODE` はフラグで、`GO_TEST_FLAGS` は `--` の後ろの引数で、`MUTATION_BASE`・`MUTATION_SHARD`・`MUTATION_OUT`・`MUTATION_RECORDS`・`MUTATION_INCREMENTAL`・`MUTATION_ALLOW_IGNORE` は環境変数で渡す。道具のビルドには手元の `GOFLAGS`・`GOOS`・`GOARCH`（環境変数でも `go env -w` でも）を効かせず（`GOFLAGS=-buildvcs=false` と、`go env GOHOSTOS`・`GOHOSTARCH` の値で上書きする）、`GOTOOLCHAIN`・`GOPROXY` などほかの `go env -w` の設定は効かせる。道具が起こす go などには手元の設定が元どおり効く。道具を置く一時の場所は、`GOTMPDIR` があればその下に作る（絶対パスに限る）。道具は PATH の go でビルドし、初回は tools/ の依存も取ってくるので、`make clean` を含む WASM のターゲットも PATH に go が要る
-- TinyGo の `core.wasm` が上限の大きさを超えると `make wasm-size`（CI の WASM の workflow でも流す）が落ちる。上限は `tools/cmd/wasmtool/size.go` の `sizeLimit`（バイト）だけで決まる。機能を足して正当に増えたときは、同じ PR で `sizeLimit` を今の大きさに 2 割弱の余裕を足した値へ上げ、増えた理由を PR に書く。心当たりが無いときは上げる前に、import の順（`packages/core/cmd/wasm/main.go` の `_ "bytes"` のコメント）と増えた依存を疑う
-- `make wasm-std wasm-gc check-gc`（CI の WASM の workflow でも流す）は、使用中のメモリを TinyGo の GC が回収して形が黙って壊れていないかを見る。`wasm-gc` は、GC を頻繁に走らせて解放したメモリをすぐ潰すよう `src/runtime/gc_blocks.go` だけを差し替えた TinyGo を `bin/tinygo-gc` にリンクで組み立て（元の TinyGo は書き換えない）、`make wasm` と同じフラグにビルドタグ `gccheck` だけを足して `bin/core-gc.wasm` を作る。`check-gc` はその結果を標準の Go のコアの結果と比べ、さらに、フラグがなければ壊れる形をわざと残した見張り（`packages/core/cmd/wasm/internal/gcprobe`。タグの付いた入口 `packages/core/cmd/wasm/gcprobe.go` だけが import し、`bin/core-gc.wasm` だけに入る。入口は手元の go でビルドできず、gomu が変異をすべて失敗と数えるので、import だけにしておく）が壊れないかを見る。配るコードは壊れる形を避けているので、フラグが効かなくなったことは見張りで気づく。TinyGo の版が変わって差し替えられないときは `wasm-gc` が落ちるので、`tools/cmd/wasmtool/gc.go` の `editGC` を合わせる。原因と直しは[技術選定](tech-selection.md)の「実装時の注意」にある
-- `core.wasm` と `wasm_exec.js` に入る他者のコード（取り込んだもの、golang.org/x/image と x/text、Go の標準ライブラリ、TinyGo のランタイムと wasi-libc）の著作権と許諾の全文と、画面のバンドルに入るもの（vue、three.js、Vite と plugin-vue の補助のコード）のものは `apps/web/public/THIRD_PARTY_LICENSES.txt` に置き、画面と一緒に配って画面からリンクする。入るものを増やすときや TinyGo を上げるときは見直す（package.json の dependencies の分は `apps/web/test/licenses.test.ts` が見る）。LLVM の compiler-rt も入るが、Apache-2.0 の LLVM 例外で、コンパイルして埋め込んだものには表示が要らない
-- web の依存の install スクリプトは承認制。`make web-install` が止まったら変更内容を見て、`npm ci --prefix ./apps/web --ignore-scripts` → `npm approve-scripts --prefix ./apps/web <pkg>`（古い版の項目は置き換わる）→ `make web-install` で承認し直す
-- e2e（`apps/web/e2e/`）は `make build` の成果物を `vite preview` で開き、本物の Go/WASM のコアで画面を試す。サーバーは 127.0.0.1 の 4319 番で立てる（使われていたら止まる。`E2E_PORT=4400 make web-e2e` のように数字で変えられる）。ブラウザは Chromium だけ。Linux で OS のライブラリが足りないときは `cd apps/web && npx playwright install-deps chromium`（sudo を使う）。失敗したときの結果は `apps/web/playwright-report/`（`npx playwright show-report` で開く）と `apps/web/test-results/` に残り、CI では artifact の playwright-report に上がる
-- Go のミューテーションテストは gomu で、packages/core と tools/ の Go に掛ける。`make mutation`（すべて）か `make mutation-diff MUTATION_BASE=<ref>`（差分の Go ファイルだけ。`.gomuignore` を変えたら packages/core と tools/ の全体）。テストか testdata だけを弱めた変更は差分版では見えず、毎日の全体で見つける。中身は tools/cmd/mutation にある。`.gomuignore` で外したファイルと、先頭に `// Code generated ... DO NOT EDIT.` がある生成コードは門に掛からないので、差分版は外れるファイルが増えると落とす。ファイルの移動は git の rename（中身の 9 割以上が同じもの）で追い、移る前から外れていたファイル（base を同じ場所か、モジュールの根を移したときは移る前の根の下の同じ場所で流して外れるもの）は増えたと数えない。変異のあるファイルを `.gomuignore` か生成コードの印で外すには、`tools/cmd/mutation/scope.go` の `noMutantFiles` に理由を付けて足すことと、レビューで認めて PR に `mutation-ignore-reviewed` のラベルを付けること（手元では `MUTATION_ALLOW_IGNORE=true`）の両方が要る。ラベルは後の push でも効くので、外すファイルを増やすときは一覧の差分をレビューで見る。しきい値は 85% で、1 回に流した合計とファイルごとの両方に掛ける。流す前に packages/core と tools/ の `go test` が通ることと、自分でたどった `.go`（`_test.go` と testdata を除く）がすべて gomu の対象にあることを確かめる。型や定数だけで変異が無いファイルも `noMutantFiles` に足す（こちらはラベルは要らない）。一覧のファイルが消えるか、対象になって変異が出たら、一覧から外す。差分版は、変えたファイルが最上位から流しても対象にあることも確かめる。中の `go test` には、変異で終わらなくなったテストが機械を巻き込まないよう、20 秒の `-timeout`（超えた変異は、test バイナリが自分で終わるので killed と数える。以前は gomu の時間切れになって killed に入らなかったので、しきい値は同じでも点は上がりうる）と、Linux ではアドレス空間 3 GB の上限（`ulimit -v`）を GOFLAGS で掛ける。変異は 1 つのテストが落ちれば killed に決まるので、gomu の中の `go test` だけは `-failfast` で残りを待たずに終える。gomu は一時の場所の bin に入れて起こすので、`TMPDIR` が noexec なら exec できる場所に向けて流す。CI は PR で差分版、毎日 03:00 JST と手動で全体を、どちらも 8 台に分けて流す。分けるのは `MUTATION_SHARD=<何台目>/<台数>`（手元でも使える。コミット済みのファイルに限る）で、対象を変異の数の多いファイルから順にいちばん軽い台へ割り当て、流したファイルと変異の数が担当と違えば落とす。各台は対象の一覧・担当・流した結果を `MUTATION_OUT`（分けて流すときだけ使える）に書いて artifact に出し、最後のジョブ（gomu (summary)）が `make mutation-merge` で、全台の対象が同じで、担当を合わせると漏れも重なりもなく全体になるかを確かめる。落ちた・取り消された台があればこのジョブも落ちる
-- PR の gomu は、push し直したときに変わっていないファイルを流し直さない。ファイルごとの変異の数・killed・not viable を鍵とともに PR ごとの actions/cache に残し（`MUTATION_RECORDS`。渡さなければ記録を読みも書きもしない。分けて流すときだけ使える）、鍵と変異の数が同じで、しきい値も満たすファイルだけを記録で済ませて、ログに「前の記録で済ませる」と出す。台の割り当ては記録の有無で変えない。鍵に入れるのは、ファイルのパス、package と、テストも含めて依存するモジュール内の package のディレクトリの全ファイル（埋め込むファイルと testdata も）、go.mod・go.sum、go の版・OS・CPU、gomu の版と流し方（上限など）、記録の形の版（`recordVersion`）。入れていないのは、テストが testdata と埋め込みの外から読むリポジトリのファイル（tools/cmd/check-mise-versions のテストが読む mise.toml など）、環境変数、runner に入っている道具で、それらだけが変わったときの見逃しは、記録を読まない毎晩の全体で見つける。壊れた記録や鍵を作れないファイルは、記録が無いものとして流す。流している途中に push すると前の回は取り消され、その回の記録は残らない
-- web のミューテーションテストは Stryker で、`make web-mutation`（全体）か `make web-mutation-diff MUTATION_BASE=<ref>`（差分の src。テスト・設定・流し方を変えたら全体）。しきい値は 85% で、1 回に流した合計とファイルごとの両方に掛ける。static な変異（モジュールの読み込み時に動くコードの変異）は 1 件ごとにすべてのテストを流すので時間の大半を占める。差分版では、全体を流すときも読み込み時にだけ動くものを流さず（Stryker の ignoreStatic）、テスト中にも動くものはそのテストだけで流れて正しく判定できないので、殺せたかによらず点に数えない。数えなかった件数はファイルごとに知らせる。合計の点も static を除いて確かめるので、差分版では Stryker の break を切り、`apps/web/scripts/mutation-per-file.ts` が見る。`make web-mutation` では static もすべて流して数える。差分版は、流したファイルの変異がすべて無効化コメントなどで外れていると落とす（全体を流すときは、変えた src だけを見る）が、コメントで外した変異が無く、static な変異だけのファイルは落とさない。src と scripts の `.ts`・`.vue`（`.d.ts` を除く）がレポートに無いときも落とす（差分のファイルだけを流すときは、流したものだけを見る）。型だけで変異が無いファイルは `apps/web/scripts/mutation-per-file.ts` の `noMutants` に理由を付けて足し、ファイルが消えるか変異ができたら外す。CI は PR で差分版、毎日 03:30 JST と手動で全体を流すので、static な変異の生き残りはマージの後に見つかる
-- web のミューテーションテストは、`MUTATION_INCREMENTAL=true` を渡したときだけ Stryker の incremental を使う（CI だけが渡す。渡さなければ前の結果を読みも残しもしない）。渡したとき、`make web-mutation` は前の結果を消してすべて流し（force）、結果を `apps/web/reports/stryker-incremental.json` に残す。`make web-mutation-diff` はそれを読んで変わった分だけ流す。CI は毎晩の結果を main のキャッシュに残し（毎晩は読まない）、PR は自分の前の回か、無ければ毎晩の結果から始める。gomu と同じく、流している途中に push して取り消された回の結果は残らない
-  - Stryker が見分けるのは、変異の場所のコードと、変異を殺した・通ったテストが変わったかだけ。同じファイルのほかの場所や、テストの先頭・beforeEach の変更は見ないので、`apps/web/scripts/mutation-incremental.ts` が、中身が少しでも変わった src・scripts・テストのファイルの結果を先に丸ごと落とす。どのファイルにも当たらずに流れたことを見分ける canary（src/main.ts）と、エラーで確かめられなかった変異も毎回流し直す。時間切れ（Timeout）の変異も、検出したテストが消えても Stryker が前の結果を使い回すので、毎回流し直す
-  - src とテスト（`*.test.ts`）のほかに結果を左右するもの（依存の版、Vitest と Stryker の設定、scripts、テストの補助ファイル、テストが読む packages/core の Go、Makefile、workflow、Node の版と OS・CPU）はキャッシュの鍵に入れ、変われば前の結果を使わない
-  - 見ていないのは、変えていないファイルの変異への、ほかの src の変更の影響。毎晩の全体で見つける
-- `.vue` の lint と整形は web の下のすべての `.vue` が対象。vize は .gitignore にあるもの（node_modules・dist・.cloudflare・public/wasm）を飛ばす
-- PR のタイトルは「type: 日本語の要約」（`feat(web)!: …` のように scope と `!` も書ける）。CI の Label pull request が、タイトルの type から `type: feat`・`fix`・`refactor`・`perf`・`test`・`docs`・`ci`・`chore`・`revert` のどれか 1 つを、変わったパスから `area: web`（apps/web）・`area: core`（packages/core）・`area: ci`（.github・Makefile・mise.toml・mise.lock）・`area: docs`（docs と `*.md`）を付ける。PR を開く・push する・タイトルや向け先を変えるたびにその時点の PR から付け直し、当てはまらなくなったものは外す。type が小文字でない・コロンの後に半角の空白かタブが無い（全角空白は区切りにしない）・知らない type のときは警告だけで、type のラベルは付かない。Dependabot の PR は、タイトルが github-actions なら `ci:`、npm なら `chore:` で始まるよう `.github/dependabot.yml` で決めている。フォークからの PR には付かない（領域は `.github/labeler.yml`、type は `.github/scripts/pr-type-label.sh`）
+- [mise](https://mise.jdx.dev/) 2026.11.15 以上
+- GNU Make
+
+```sh
+mise trust          # 初回だけ。mise.toml を読んでから流す
+mise install        # Go・TinyGo・golangci-lint・lefthook・Node を mise.lock の sha256 と照らして入れる
+lefthook install    # 初回だけ。commit・push の前の検査を入れる
+make web-install    # web の依存を入れる
+```
+
+- シェルで mise を有効にする（`mise activate`）か、`mise exec -- make dev`・`mise exec -- git commit` のように付けて流す。付けないと、PATH にある別の版の道具で進む
+- mise.toml・mise.lock・`.node-version` が変わったら `mise install` を流し直す
+- workflow の `uses:` を変えるときは、gh と拡張（`gh extension install github/gh-actions-lock`）も要る
+
+mise の設定ファイルはコマンドを動かせる。`mise trust` はディレクトリ単位で覚え、あとから中身が変わっても聞き直さない。
+ほかの人の変更を取り込むときは、mise.toml・mise.lock と、増えた mise の設定ファイルを読む。
+`~/.config/mise/config.toml` の `[settings]` に `paranoid = true` を書くと、変わるたびに聞かれる。
+
+## make のターゲット
+
+リポジトリの最上位で流す（別の場所からは `make -C <repo>`）。
+
+```sh
+# 画面
+make dev              # 依存が古ければ入れ直し、開発サーバーを http://localhost:5173/ に立てる
+make build            # 配信用のビルド（apps/web/.cloudflare/output）
+make web-preview      # 配信用のビルドを Workers のランタイムで開く
+
+# 検査
+make lint             # Go の整形の確かめ・vet・golangci-lint（fmt・vet・golangci）
+make go-build test    # Go のビルドとテスト
+make web-fmt-check web-lint web-typecheck web-test
+make web-fmt          # web を整形する
+
+# WASM
+make wasm smoke wasm-size            # TinyGo でビルドし、入口と大きさを確かめる
+make wasm-std smoke-std              # 標準の Go でビルドし、入口を確かめる
+make wasm-std wasm-gc check-gc       # 使用中のメモリが GC に回収されて形が壊れないかを見る
+
+# 時間のかかるもの
+make web-e2e-install web-e2e         # e2e（web-e2e-install は初回と Playwright を上げたとき）
+make mutation                        # Go のミューテーションテスト
+make mutation-diff MUTATION_BASE=main
+make web-mutation                    # web のミューテーションテスト
+make web-mutation-diff MUTATION_BASE=main
+
+# 片付け
+make clean web-clean                 # WASM の成果物と、web の成果物・テストの結果を消す
+```
+
+- 開発サーバーは IPv6 の `::1` だけで待ち受けるので、`127.0.0.1` では開けない
+- 画面用の WASM だけを消すときは `make clean WASM_DIR=apps/web/public/wasm`。`WASM_DIR` は環境変数では渡せない
+
+## commit と push の前の検査
+
+`lefthook.yml` が Makefile のターゲットを流す。
+
+- commit の前: 変わった側（Go か web）の整形の確かめと、web の lint
+- push の前: Go の vet・lint・テストと、web の型検査・テストを毎回すべて流す
+- commit に入れていない変更も含めて、作業ツリー全体を見る
+- ミューテーション・e2e・WASM は CI だけで流す
+
+## npm の install スクリプト
+
+承認していないスクリプトがあると `make web-install` が止まる。変更の中身を見てから承認する。
+
+```sh
+npm ci --prefix ./apps/web --ignore-scripts
+npm approve-scripts --prefix ./apps/web <pkg>
+make web-install
+```
+
+## e2e
+
+`make web-e2e` は配信用のビルドを作り直し、本物のコアで画面を試す（`apps/web/e2e`、Playwright の Chromium）。
+
+- 127.0.0.1 の 4319 番を使う。ぶつかるときは `E2E_PORT=4400 make web-e2e`
+- Linux で OS のライブラリが足りなければ `cd apps/web && npx playwright install-deps chromium`（sudo を使う）
+- 失敗の結果は `apps/web/playwright-report/` と `apps/web/test-results/` に残る。CI では artifact の playwright-report に上がる
+
+## ミューテーションテスト
+
+Go は gomu（`tools/cmd/mutation`）、web は Stryker（`apps/web/scripts/web-mutation.ts`）で流す。しきい値と、ファイルを外すときの決まりは[決まり](conventions.md#テスト)にある。
+
+- CI は、PR で差分だけ、毎日（Go は 03:00、web は 03:30 JST）全体を流す
+- 差分版はコミット済みの変更だけを見る
+- Go の差分版は変えた Go のコードだけを流すので、テストだけを弱めた変更は見逃す。web の差分版は、モジュールの読み込み時に動くコードの変異を点に数えない。どちらも毎日の全体で見つける
+- PR では前の回の結果を使い回す。push で取り消された回の結果は残らない
+- gomu は一時の場所に入れて動かすので、`TMPDIR` が noexec なら別の場所に向ける

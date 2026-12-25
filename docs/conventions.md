@@ -1,0 +1,60 @@
+# 決まり
+
+## PR の形
+
+- ブランチ名は `type/snake_case`（例 `feat/strict_csp`）
+- コミットと PR のタイトルは「type: 日本語の要約」。`feat(web)!: …` のように scope と `!` も書ける
+- type は `feat`・`fix`・`refactor`・`perf`・`test`・`docs`・`ci`・`chore`・`revert`。小文字で書き、コロンの後に半角の空白を置く
+- コミットは 1 つの意味ごとに分ける
+- PR の本文は「## 概要」と「## 補足」に分ける
+- squash でマージする
+- ラベルは CI が付ける。type はタイトルから（`.github/scripts/pr-type-label.sh`）、領域は変わったパスから（`.github/labeler.yml`）決まる。fork からの PR には付かない
+
+## 置き場所
+
+- 配るものは `apps/`、それらが使うものは `packages/`、手元と CI で流す Go の道具は `tools/` に置く
+- 依存は一方向にする。層と向きは[構成と依存の向き](architecture.md)にあり、lint が逆向きの import を落とす
+- 検査の道具は、Go のものを `tools/cmd/<名前>`、web のものを `apps/web/scripts` の TS に書く。Makefile は入口だけにする
+- Go の道具は標準の `flag` で書き、cobra などは使わない
+- `.github/scripts/tool-pin.sh` は Go を入れる前に動くので、シェルのままにする
+- WASM（`core.wasm` と `wasm_exec.js`）はビルドのたびに作り、コミットしない
+
+## コメントとドキュメント
+
+- 日本語で書く
+- コメントに書くのは、なぜそうするか・前提・単位・外の制約だけ。コードから読めることは書かない
+- Go のドキュメントコメントを識別子の名前で始めない
+- ドキュメントには決まり・理由・手順を短く書き、実装の細部はコードに任せる。同じことは 1 か所に書いてリンクする
+
+## テスト
+
+- テーブル駆動で書く（Go は `[]struct` と `t.Run`、web は `it.each`・`test.each`）
+- ミューテーションテストのしきい値は 85%。流した合計とファイルごとの両方に掛ける
+- `.gomuignore` か生成コードの印で変異のあるファイルを外すには、`tools/cmd/mutation/scope.go` の `noMutantFiles` に理由を付けて足す。加えて、メンテナーがレビューで認めて PR に `mutation-ignore-reviewed` のラベルを付ける
+- 型や定数だけで変異の無いファイルは、理由を付けて Go は `noMutantFiles`、web は `apps/web/scripts/mutation-per-file.ts` の `noMutants` に足す
+
+## lint
+
+- Go の linter は全部有効にし、合わないものだけ `.golangci.yml` で理由を付けて外す
+- 指摘は、外す前にまずコードで直す。`//nolint` や `oxlint-disable` には対象の規則と理由を書く
+
+## 道具と依存の版
+
+- 版は mise.toml と mise.lock（Node は `.node-version`）だけに書き、CI や Makefile に直書きしない。上げ方は[道具の版](tool-versions.md)
+- workflow の `uses:` は `@v7.0.1` のような版で書く。変えたら `gh actions-lock` で `.github/workflows/actions.lock` を作り直してコミットする
+- npm の依存の install スクリプトは承認制（[承認のし方](development.md#npm-の-install-スクリプト)）
+- コアには、リフレクションを多用するライブラリを入れない
+
+## WASM の大きさ
+
+- `core.wasm` の上限は `tools/cmd/wasmtool/size.go` の `sizeLimit`。超えると CI が落ちる
+- 機能を足して正当に増えたときは、同じ PR で今の大きさに 2 割弱の余裕を足した値へ上げ、増えた理由を PR に書く
+- 心当たりが無ければ、上げる前に `packages/core/cmd/wasm/main.go` の `_ "bytes"` の import の順と、増えた依存を疑う
+
+## ライセンスの表示
+
+- `core.wasm`・`wasm_exec.js`・画面のバンドルに入る他者のコードは、著作権と許諾の全文を `apps/web/public/THIRD_PARTY_LICENSES.txt` に置く。画面と一緒に配り、画面からリンクする
+- 入るものを増やすときと TinyGo を上げるときに見直す。CI が見るのは package.json の `dependencies` の分だけ
+- LLVM の compiler-rt も入るが、Apache-2.0 の LLVM 例外で表示は要らない
+- MIT と両立しないもの（GPL など）は取り込まない
+- フォントの許諾は[同梱しているフォント](fonts.md)
