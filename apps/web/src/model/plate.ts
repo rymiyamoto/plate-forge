@@ -12,7 +12,12 @@ export interface PlateParams {
   text: string;
   // 1 em（全角 1 文字ぶん）の大きさ
   textMm: number;
+  // PNG・JPG のロゴだけに効く
+  logoArea: LogoArea;
 }
+
+// ロゴの画像のうち、盛り上げる所。dark は濃い所、different は背景と違う色、auto はコアが絵から決める
+export type LogoArea = "auto" | "dark" | "different";
 
 // packages/core/domain/params/params.go の Default と合わせる
 export const defaultParams: PlateParams = {
@@ -25,6 +30,7 @@ export const defaultParams: PlateParams = {
   tab: false,
   text: "",
   textMm: 10,
+  logoArea: "auto",
 };
 
 // packages/core/adapter/wasmapi の Export が読む形式。stand はタブを差す台座の STL で、縦（heightMm）に合わせて奥行きが変わる

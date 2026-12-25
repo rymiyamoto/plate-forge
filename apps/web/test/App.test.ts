@@ -98,7 +98,7 @@ describe("警告", () => {
     },
     {
       code: "svg_image_tones",
-      want: "2 色以上か濃淡のある画像は、濃い所、または地の色とはっきり違う所をどれも同じ 1 色で盛り上げ、残りは土台のまま残します。接した色の境目は出ません。形が違うときは、盛り上げる所を黒、残す所を白にした画像を埋め込んでください",
+      want: "2 色以上か濃淡のある画像は、濃い所をどれも同じ 1 色で盛り上げ、薄い所は土台のまま残します。形が違うときは、盛り上げる所を黒、残す所を白にした画像を埋め込んでください",
     },
     {
       code: "svg_paint_server",
@@ -126,11 +126,11 @@ describe("警告", () => {
     },
     {
       code: "image_tones",
-      want: "2 色以上か濃淡のある画像なので、濃い所、または地の色とはっきり違う所をどれも同じ 1 色で盛り上げ、残りは土台のまま残しました。接した色の境目は出ません。形が違うときは、盛り上げる所を黒、残す所を白にした画像にしてください",
+      want: "2 色以上か濃淡のある画像です。盛り上げる所はどれも同じ 1 色になり、接した色の境目は出ません。盛り上がらない色もあります。形が違うときは「盛り上げる所」を切り替えるか、盛り上げる所を黒、残す所を白にした画像にしてください",
     },
     {
       code: "image_no_shapes",
-      want: "画像がすべて透明か、濃い所が細かい点や薄い線だけか、プレートが小さすぎてつぶれるため、ロゴは載せていません。濃い所を太くするか、プレートを大きくしてください",
+      want: "画像がすべて透明か、盛り上げる所がないか、細かい点や薄い線だけか、プレートが小さすぎてつぶれるため、ロゴは載せていません。「盛り上げる所」を切り替えるか、絵を太くするか、プレートを大きくしてください",
     },
     {
       code: "base_off_layers",
@@ -222,6 +222,7 @@ describe("入力欄", () => {
       tab: false,
       text: "",
       textMm: 10,
+      logoArea: "auto",
     };
     expect(generate.mock.calls).toStrictEqual([
       [{ ...initial, heightMm: 100 }, undefined, undefined],
@@ -329,6 +330,67 @@ describe("ロゴ", () => {
     await choose(wrapper, svgFile("", "empty.svg"));
     expect(wrapper.get("[role=alert]").text()).toContain("empty.svg は空のファイルです");
     expect(core.generate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("盛り上げる所", () => {
+  const png = "\u0089PNG\r\n\u001A\n";
+  const imageFile = (name: string) => new File([Buffer.from(png, "latin1")], name);
+  const area = "select[name=logoArea]";
+
+  it.each([
+    { name: "ロゴがなければ出さない", file: undefined, shown: false },
+    { name: "SVG なら出さない", file: svgFile("<svg/>"), shown: false },
+    { name: "画像なら出す", file: imageFile("a.png"), shown: true },
+  ])("$name", async ({ file, shown }) => {
+    const wrapper = await setup(false);
+    if (file) {
+      await choose(wrapper, file);
+    }
+    expect(wrapper.find("select[name=logoArea]").exists()).toBe(shown);
+  });
+
+  it("選び直すと、選んだ見方で作り直す", async () => {
+    const wrapper = await setup(false);
+    const generate = vi.mocked(core.generate as Core["generate"]);
+    await choose(wrapper, imageFile("a.png"));
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate.mock.lastCall?.[0].logoArea).toBe("auto");
+
+    await wrapper.get(area).setValue("different");
+    expect(generate).toHaveBeenCalledTimes(3);
+    expect(generate.mock.lastCall?.[0].logoArea).toBe("different");
+  });
+
+  it.each([
+    { name: "別の画像に替えたら", file: imageFile("b.png"), shown: true },
+    { name: "SVG に替えたら", file: svgFile("<svg/>"), shown: false },
+    { name: "外したら", file: undefined, shown: false },
+  ])("$name、自動に戻して 1 回だけ作り直す", async ({ file, shown }) => {
+    const wrapper = await setup(false);
+    // 渡す寸法は同じ入れ物なので、呼んだ時点の値を残す
+    const areas: string[] = [];
+    vi.mocked(core.generate as Core["generate"]).mockImplementation((params) => {
+      areas.push(params.logoArea);
+    });
+    await choose(wrapper, imageFile("a.png"));
+    await wrapper.get(area).setValue("dark");
+    if (file) {
+      await choose(wrapper, file);
+    } else {
+      wrapper.getComponent({ name: "LogoPicker" }).vm.$emit("clear");
+      await nextTick();
+    }
+    expect(areas).toStrictEqual(["auto", "dark", "auto"]);
+    expect(wrapper.find("select[name=logoArea]").exists()).toBe(shown);
+  });
+
+  it("読めないファイルを選んでも、前の画像と選び方を残す", async () => {
+    const wrapper = await setup(false);
+    await choose(wrapper, imageFile("a.png"));
+    await wrapper.get(area).setValue("dark");
+    await choose(wrapper, new File([], "b.png"));
+    expect(wrapper.get<HTMLSelectElement>(area).element.value).toBe("dark");
   });
 });
 

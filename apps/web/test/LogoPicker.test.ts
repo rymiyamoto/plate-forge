@@ -4,15 +4,17 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 import LogoPicker from "../src/components/LogoPicker.vue";
+import type { LogoArea } from "../src/model/plate";
 
 interface Props {
   name?: string | undefined;
   reading?: string | undefined;
   error?: string | undefined;
+  area?: LogoArea | undefined;
 }
 
-function setup({ name, reading, error }: Props = {}) {
-  return mount(LogoPicker, { props: { name, reading, error }, attachTo: document.body });
+function setup({ name, reading, error, area }: Props = {}) {
+  return mount(LogoPicker, { props: { name, reading, error, area }, attachTo: document.body });
 }
 
 describe("表示", () => {
@@ -85,6 +87,33 @@ describe("操作", () => {
     await clear?.trigger("click");
     expect(wrapper.emitted("clear")).toHaveLength(1);
     expect(document.activeElement).toBe(choose?.element);
+    wrapper.unmount();
+  });
+});
+
+describe("盛り上げる所", () => {
+  it("選べないロゴなら出さない", () => {
+    const wrapper = setup({ name: "a.svg" });
+    expect(wrapper.find("select").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it.each([
+    { area: "auto", next: "dark" },
+    { area: "dark", next: "different" },
+    { area: "different", next: "auto" },
+  ] as const)("今の $area を出し、$next を選ぶと知らせる", async ({ area, next }) => {
+    const wrapper = setup({ name: "a.png", area });
+    const select = wrapper.get("select");
+    expect(select.element.value).toBe(area);
+    expect(wrapper.get("label").text()).toContain("盛り上げる所");
+    expect(select.findAll("option").map((o) => [o.element.value, o.text()])).toStrictEqual([
+      ["auto", "自動"],
+      ["dark", "濃い所"],
+      ["different", "背景と違う色"],
+    ]);
+    await select.setValue(next);
+    expect(wrapper.emitted("update:area")).toStrictEqual([[next]]);
     wrapper.unmount();
   });
 });

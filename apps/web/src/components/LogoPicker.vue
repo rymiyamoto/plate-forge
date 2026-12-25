@@ -1,12 +1,28 @@
 <script setup lang="ts">
-import { useTemplateRef } from "vue";
+import { computed, useTemplateRef } from "vue";
+import type { LogoArea } from "../model/plate";
 
-const { name, reading, error } = defineProps<{
+const { name, reading, error, area } = defineProps<{
   name: string | undefined;
   reading: string | undefined;
   error: string | undefined;
+  // 選べないロゴなら undefined
+  area: LogoArea | undefined;
 }>();
-const emit = defineEmits<{ select: [file: File]; clear: [] }>();
+const emit = defineEmits<{
+  select: [file: File];
+  clear: [];
+  "update:area": [value: LogoArea];
+}>();
+const chosenArea = computed({
+  get: () => area,
+  set: (value) => value && emit("update:area", value),
+});
+const areas: Record<LogoArea, string> = {
+  auto: "自動",
+  dark: "濃い所",
+  different: "背景と違う色",
+};
 
 const input = useTemplateRef<HTMLInputElement>("input");
 const chooseButton = useTemplateRef<HTMLButtonElement>("chooseButton");
@@ -51,6 +67,12 @@ function onClear() {
       </button>
       <button v-if="name || reading" type="button" @click="onClear">ロゴを外す</button>
     </div>
+    <label v-if="area" class="area">
+      盛り上げる所
+      <select v-model="chosenArea" name="logoArea">
+        <option v-for="(label, id) in areas" :key="id" :value="id">{{ label }}</option>
+      </select>
+    </label>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
   </fieldset>
 </template>
@@ -74,6 +96,18 @@ function onClear() {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.area {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+.area select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 6px;
+  font: inherit;
 }
 .error {
   margin: 8px 0 0;
