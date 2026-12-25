@@ -22,7 +22,7 @@ const (
 	runActionlint = "> : /p/actionlint -shellcheck=/p/shellcheck -pyflakes="
 	runShellcheck = "> : /p/shellcheck --norc -- a.sh b c/d.sh"
 	runShfmt      = "> : /p/shfmt -i 0 -d -- a.sh b c/d.sh"
-	runZizmor     = "> : /p/zizmor --offline --no-progress --strict-collection .github"
+	runZizmor     = "> : /p/zizmor --offline --no-progress --strict-collection --collect=all --no-config .github"
 )
 
 func scriptReplies(changed map[string]reply) map[string]reply {

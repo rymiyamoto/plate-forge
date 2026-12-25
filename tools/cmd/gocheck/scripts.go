@@ -35,16 +35,18 @@ func (c *checker) actionlint(ctx context.Context, _ options) int {
 	}, "actionlint は通った")
 }
 
-// 環境変数にトークンがあると zizmor は GitHub に問い合わせ、手元と CI で結果が変わるので --offline にする
+// 手元と CI で結果が変わらないようにする。--offline が無いと、環境変数にトークンがあるときだけ GitHub に問い合わせる。
+// --collect=all が無いと、個人の git の ignore に当たる workflow を黙って飛ばす。--no-config は zizmor.yml を読ませない
 func (c *checker) zizmor(ctx context.Context, _ options) int {
 	bin, err := c.pinned(ctx, subZizmor)
 	if err != nil {
 		return fail(ctx, c.p, err.Error())
 	}
 
-	return c.jobs(ctx, []job{
-		{title: subZizmor, name: bin, args: []string{"--offline", "--no-progress", "--strict-collection", ".github"}},
-	}, "zizmor は通った")
+	return c.jobs(ctx, []job{{
+		title: subZizmor, name: bin,
+		args: []string{"--offline", "--no-progress", "--strict-collection", "--collect=all", "--no-config", ".github"},
+	}}, "zizmor は通った")
 }
 
 // ホームの .shellcheckrc で結果が変わらないよう --norc を付ける
