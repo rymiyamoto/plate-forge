@@ -1,4 +1,4 @@
-name: Label pull request
+name: PR label
 
 # pull_request_target はフォークの PR に書き込みの権限を渡すので使わない（公開リポジトリでは既定で止められる）。
 # フォークの PR はトークンが読み取りだけになるので、ラベルの job はこのリポジトリのブランチの PR だけで回す。

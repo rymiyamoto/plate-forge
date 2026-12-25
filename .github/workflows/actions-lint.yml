@@ -1,0 +1,90 @@
+name: Actions lint
+
+on:
+  pull_request:
+    paths:
+      - '.github/**'
+      # 検査の中身は tools/cmd/gocheck にある
+      - 'tools/**'
+      - 'Makefile'
+      - 'mise.toml'
+      - 'mise.lock'
+  push:
+    branches: [main]
+    paths:
+      - '.github/**'
+      # 検査の中身は tools/cmd/gocheck にある
+      - 'tools/**'
+      - 'Makefile'
+      - 'mise.toml'
+      - 'mise.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          check-latest: true
+          cache: false
+      - run: go version
+      # 第三者の action を通さず、mise.lock の linux-x64 の URL と sha256 で公式のリリースを入れる（ほかの job も同じ）
+      - name: Install actionlint
+        shell: bash
+        run: |
+          pin="$(sh .github/scripts/tool-pin.sh linux-x64 actionlint)"
+          read -r _ sha256 url <<<"$pin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/actionlint.tar.gz" "$url"
+          echo "${sha256}  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/actionlint"
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP/actionlint"
+          echo "$RUNNER_TEMP/actionlint" >> "$GITHUB_PATH"
+      - name: Install shellcheck
+        shell: bash
+        run: |
+          pin="$(sh .github/scripts/tool-pin.sh linux-x64 shellcheck)"
+          read -r version sha256 url <<<"$pin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/shellcheck.tar.xz" "$url"
+          echo "${sha256}  $RUNNER_TEMP/shellcheck.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/shellcheck.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/shellcheck-v${version}" >> "$GITHUB_PATH"
+      - run: make actionlint
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          check-latest: true
+          cache: false
+      - run: go version
+      - name: Install zizmor
+        shell: bash
+        run: |
+          pin="$(sh .github/scripts/tool-pin.sh linux-x64 zizmor)"
+          read -r _ sha256 url <<<"$pin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/zizmor.tar.gz" "$url"
+          echo "${sha256}  $RUNNER_TEMP/zizmor.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/zizmor"
+          tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$RUNNER_TEMP/zizmor"
+          echo "$RUNNER_TEMP/zizmor" >> "$GITHUB_PATH"
+      - run: make zizmor

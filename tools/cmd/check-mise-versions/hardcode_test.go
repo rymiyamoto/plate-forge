@@ -8,8 +8,8 @@ import (
 
 const (
 	reasonVariable = "版を変数に直書きしている"
-	reasonVersion  = "TinyGo・golangci-lint の近くに版がある"
-	reasonSHA      = "TinyGo・golangci-lint の近くに sha256 がある"
+	reasonVersion  = "mise で入れる道具の近くに版がある"
+	reasonSHA      = "mise で入れる道具の近くに sha256 がある"
 	reasonURL      = "URL を直書きしている"
 	reasonInstall  = "tool-pin.sh を通さない入れ方"
 	reasonGo       = "go-version は mise.toml から読んだ steps の出力か go-version-file で渡す"
@@ -41,6 +41,24 @@ func TestHardcodeReason(t *testing.T) {
 		{name: "URL（golangci）", line: "x golangci/golangci-lint y", want: reasonURL},
 		{name: "go install", line: "go install github.com/x/golangci-lint@v2", want: reasonInstall},
 		{name: "action", line: "uses: golangci/golangci-lint-action@v9", want: reasonInstall},
+		{name: "版の変数（actionlint）", line: "env: ACTIONLINT_VERSION", want: reasonVariable},
+		{name: "版の変数（shellcheck）", line: "env: SHELLCHECK_SHA256", want: reasonVariable},
+		{name: "版の変数（shfmt）", line: "env: SHFMT_VERSION", want: reasonVariable},
+		{name: "版の変数（zizmor）", line: "env: ZIZMOR_SHA256", want: reasonVariable},
+		{name: "近くに版（actionlint）", line: "run: get actionlint 1.7.12", want: reasonVersion},
+		{name: "近くに版（shellcheck）", line: "run: get shellcheck v0.12.0", want: reasonVersion},
+		{name: "近くに版（shfmt）", line: "run: get shfmt 3.15.0", want: reasonVersion},
+		{name: "近くに版（zizmor）", line: "run: pipx install zizmor==1.33.1", want: reasonVersion},
+		{name: "近くに sha256（shfmt）", line: "shfmt " + hex64, want: reasonSHA},
+		{name: "URL（actionlint）", line: "x rhysd/actionlint:latest", want: reasonURL},
+		{name: "URL（shellcheck）", line: "x koalaman/shellcheck:stable", want: reasonURL},
+		{name: "URL（shfmt）", line: "curl https://github.com/mvdan/sh/releases", want: reasonURL},
+		{name: "URL（zizmor）", line: "curl https://github.com/zizmorcore/zizmor/releases", want: reasonURL},
+		{name: "action（actionlint）", line: "uses: x/actionlint@v2", want: reasonInstall},
+		{name: "action（shellcheck）", line: "uses: x/action-shellcheck@v2", want: reasonInstall},
+		{name: "go install（shfmt）", line: "go install mvdan.cc/sh/v3/cmd/shfmt@v3", want: reasonInstall},
+		{name: "action（zizmor）", line: "uses: zizmorcore/zizmor-action@v0", want: reasonInstall},
+		{name: "tool-pin.sh で読むのは通す", line: "pin=\"$(sh .github/scripts/tool-pin.sh linux-x64 zizmor)\"", want: ""},
 		{name: "GOTOOLCHAIN", line: "  GOTOOLCHAIN: go1.27.0", want: reasonInstall},
 		{
 			name: "Makefile の GOTOOLCHAIN=auto は落とす", line: "\tGOTOOLCHAIN=auto $(TINYGO) build", file: "Makefile",
@@ -125,13 +143,13 @@ func TestHardcodeReason(t *testing.T) {
 func TestCIFiles(t *testing.T) {
 	t.Parallel()
 	files := []string{
-		".github/workflows/go.yml", ".github/workflows/a.yaml", ".github/workflows/actions.lock",
+		".github/workflows/go-lint.yml", ".github/workflows/a.yaml", ".github/workflows/actions.lock",
 		".github/actions/x/action.yml", ".github/scripts/tool-pin.sh", ".github/scripts/pr-type-label.sh",
 		".github/dependabot.yml", "Makefile", "apps/Makefile", "makefile", "GNUmakefile", "Makefile.bak", "docs/a.yml",
 		"tools/cmd/x/main.go", "tools/cmd/x/main_test.go", "tools/go.mod", "packages/core/a.go", "tools/a.go.txt",
 	}
 	want := []string{
-		".github/workflows/go.yml", ".github/workflows/a.yaml", ".github/actions/x/action.yml",
+		".github/workflows/go-lint.yml", ".github/workflows/a.yaml", ".github/actions/x/action.yml",
 		".github/scripts/pr-type-label.sh", "Makefile", "makefile", "GNUmakefile", "tools/cmd/x/main.go",
 	}
 	if got := ciFiles(files); !slices.Equal(got, want) {

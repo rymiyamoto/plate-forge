@@ -3,25 +3,34 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
-    '.github/workflows/go.yml':
+    '.github/workflows/actions-lint.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
-    '.github/workflows/labeler.yml':
+    '.github/workflows/go-lint.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/labeler@v7.0.0'
-    '.github/workflows/mutation.yml':
+        - 'actions/setup-go@v7.1.0'
+    '.github/workflows/go-mutation.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
         - 'actions/setup-go@v7.1.0'
         - 'actions/upload-artifact@v7.0.2'
-    '.github/workflows/pr-type-label-test.yml':
+    '.github/workflows/go-test.yml':
         - 'actions/checkout@v7.0.1'
-    '.github/workflows/verify-lockfile.yml':
+        - 'actions/setup-go@v7.1.0'
+    '.github/workflows/pins-verify.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
         - 'github/gh-actions-lock@verify/v0.5.1'
-    '.github/workflows/wasm.yml':
+    '.github/workflows/pr-label.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/labeler@v7.0.0'
+    '.github/workflows/shell-lint.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
+    '.github/workflows/shell-test.yml':
+        - 'actions/checkout@v7.0.1'
+    '.github/workflows/wasm-build.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
         - 'actions/setup-node@v7.2.0'
@@ -34,11 +43,14 @@ workflows:
         - 'actions/setup-go@v7.1.0'
         - 'actions/setup-node@v7.2.0'
         - 'actions/upload-artifact@v7.0.2'
+    '.github/workflows/web-lint.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v7.2.0'
     '.github/workflows/web-mutation.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
-    '.github/workflows/web.yml':
+    '.github/workflows/web-test.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
 dependencies:

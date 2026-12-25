@@ -61,7 +61,7 @@ describe("web 全体を流す差分", () => {
     ["sub/apps/web/test/a.test.ts", false],
     ["apps/web/stryker.config.ts.bak", false],
     ["Makefile.local", false],
-    [".github/workflows/web.yml", false],
+    [".github/workflows/web-lint.yml", false],
     ["apps/web/vite.config.ts", false],
   ])("%s なら %s", (f, want) => {
     expect(fullRun.test(f)).toBe(want);

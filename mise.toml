@@ -8,6 +8,10 @@ go = "1.27"
 tinygo = "0.42.0"
 golangci-lint = "2.16.0"
 lefthook = "2.3.3"
+actionlint = "1.7.12"
+shellcheck = "0.12.0"
+shfmt = "3.15.0"
+zizmor = "1.33.1"
 
 [settings]
 # Node は CI の setup-node と同じく .node-version から読む

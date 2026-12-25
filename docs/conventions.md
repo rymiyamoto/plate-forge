@@ -17,6 +17,7 @@
 - 検査の道具は、Go のものを `tools/cmd/<名前>`、web のものを `apps/web/scripts` の TS に書く。Makefile は入口だけにする
 - Go の道具は標準の `flag` で書き、cobra などは使わない
 - `.github/scripts/tool-pin.sh` は Go を入れる前に動くので、シェルのままにする
+- workflow は対象ごとに分け、ファイル名は `<対象>-<すること>.yml`、`name:` は同じ並びの英語にする（`go-lint.yml` は `Go lint`）
 - WASM（`core.wasm` と `wasm_exec.js`）はビルドのたびに作り、コミットしない
 
 ## コメントとドキュメント
@@ -36,7 +37,9 @@
 ## lint
 
 - Go の linter は全部有効にし、合わないものだけ `.golangci.yml` で理由を付けて外す
-- 指摘は、外す前にまずコードで直す。`//nolint` や `oxlint-disable` には対象の規則と理由を書く
+- workflow は actionlint と zizmor、シェルは shellcheck と shfmt（字下げはタブ）で見る
+- zizmor の `unpinned-uses` で落ちたら、SHA で書かずに版のまま `gh actions-lock` を流す（[版の書き方](#道具と依存の版)）
+- 指摘は、外す前にまずコードで直す。`//nolint`・`oxlint-disable`・`shellcheck disable`・`zizmor: ignore` には対象の規則と理由を書く
 
 ## 道具と依存の版
 

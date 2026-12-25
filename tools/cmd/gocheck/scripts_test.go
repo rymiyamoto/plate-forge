@@ -1,0 +1,174 @@
+package main
+
+import (
+	"maps"
+	"testing"
+
+	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
+	"github.com/rymiyamoto/plate-forge/tools/internal/repo/repotest"
+)
+
+const (
+	pinScript = ": sh .github/scripts/tool-pin.sh series "
+	listShell = ": git ls-files -s -z -- *.sh"
+	// 通常のファイル・実行できるファイル・シンボリックリンク
+	shellIndex = "100644 0a 0\ta.sh\x00100755 0b 0\tb c/d.sh\x00120000 0c 0\tlink.sh\x00"
+
+	actionlintVersion = ": /p/actionlint --version"
+	shellcheckVersion = ": /p/shellcheck --version"
+	shfmtVersion      = ": /p/shfmt --version"
+	zizmorVersion     = ": /p/zizmor --version"
+
+	runActionlint = "> : /p/actionlint -shellcheck=/p/shellcheck -pyflakes="
+	runShellcheck = "> : /p/shellcheck --norc -- a.sh b c/d.sh"
+	runShfmt      = "> : /p/shfmt -i 0 -d -- a.sh b c/d.sh"
+	runZizmor     = "> : /p/zizmor --offline --no-progress --strict-collection .github"
+)
+
+func scriptReplies(changed map[string]reply) map[string]reply {
+	all := map[string]reply{
+		pinScript + "actionlint": {Out: "1.7.12\n"},
+		pinScript + "shellcheck": {Out: "0.12.0\n"},
+		pinScript + "shfmt":      {Out: "3.15.0\n"},
+		pinScript + "zizmor":     {Out: "1.33.1\n"},
+		actionlintVersion:        {Out: "1.7.12\ninstalled by downloading from release page\n"},
+		shellcheckVersion:        {Out: "ShellCheck - shell script analysis tool\nversion: 0.12.0\nlicense: x\n"},
+		shfmtVersion:             {Out: "v3.15.0\n"},
+		zizmorVersion:            {Out: "zizmor 1.33.1\n"},
+		listShell:                {Out: shellIndex},
+	}
+	maps.Copy(all, changed)
+
+	return all
+}
+
+func TestScripts(t *testing.T) {
+	t.Parallel()
+	actionlintReady := []string{
+		goVersion, pinScript + "actionlint", actionlintVersion, pinScript + "shellcheck", shellcheckVersion,
+	}
+	shellcheckReady := []string{goVersion, pinScript + "shellcheck", shellcheckVersion}
+	shfmtReady := []string{goVersion, pinScript + "shfmt", shfmtVersion}
+	zizmorCalls := []string{goVersion, pinScript + "zizmor", zizmorVersion, runZizmor}
+	failed := reply{Err: commandtest.ErrExit}
+	runCases(t, []runCase{
+		{
+			name: "actionlint", args: []string{subActionlint}, replies: scriptReplies(nil),
+			wantCalls: append(actionlintReady, runActionlint),
+			wantOut:   "[1/1] OK actionlint（run: は shellcheck）\nOK actionlint は通った\n",
+		},
+		{
+			name: "actionlint が落ちる", args: []string{subActionlint},
+			replies:   scriptReplies(map[string]reply{runActionlint: failed}),
+			wantCalls: append(actionlintReady, runActionlint),
+			wantOut:   "[1/1] NG actionlint（run: は shellcheck）\n",
+			wantErr:   "      exit status 1\nNG 1 個の検査で落ちた\n", wantCode: 1,
+		},
+		{
+			name: "actionlint を動かせない", args: []string{subActionlint},
+			replies:   scriptReplies(map[string]reply{actionlintVersion: failed}),
+			wantCalls: actionlintReady[:3],
+			wantErr:   "NG /p/actionlint を動かせない: exit status 1\n", wantCode: 1,
+		},
+		{
+			name: "actionlint から使う shellcheck の版が違う", args: []string{subActionlint},
+			replies:   scriptReplies(map[string]reply{shellcheckVersion: {Out: "version: 0.11.0\n"}}),
+			wantCalls: actionlintReady,
+			wantErr: "NG mise.toml の版と違う（mise install で入れ、mise exec -- を付けて流す）: 0.12.0 を使う: " +
+				"/p/shellcheck は \"version: 0.11.0\"\n",
+			wantCode: 1,
+		},
+		{
+			name: "shellcheck はリンクを除く", args: []string{subShellcheck}, replies: scriptReplies(nil),
+			wantCalls: append(shellcheckReady, listShell, runShellcheck),
+			wantOut:   "[1/1] OK shellcheck（2 個）\nOK shellcheck は通った\n",
+		},
+		{
+			name: "shellcheck の版を読めない", args: []string{subShellcheck},
+			replies:   scriptReplies(map[string]reply{pinScript + "shellcheck": failed}),
+			wantCalls: shellcheckReady[:2],
+			wantErr:   "NG exit status 1\n", wantCode: 1,
+		},
+		{
+			name: "シェルが無い", args: []string{subShellcheck}, replies: scriptReplies(map[string]reply{listShell: {}}),
+			wantCalls: append(shellcheckReady, listShell),
+			wantErr:   "NG git が追っている *.sh が無い\n", wantCode: 1,
+		},
+		{
+			name: "リンクだけ", args: []string{subShfmt},
+			replies:   scriptReplies(map[string]reply{listShell: {Out: "120000 0c 0\tlink.sh\x00"}}),
+			wantCalls: append(shfmtReady, listShell),
+			wantErr:   "NG git が追っている *.sh が無い\n", wantCode: 1,
+		},
+		{
+			name: "git が落ちる", args: []string{subShfmt}, replies: scriptReplies(map[string]reply{listShell: failed}),
+			wantCalls: append(shfmtReady, listShell),
+			wantErr:   "NG git ls-files を流せない: exit status 1\n", wantCode: 1,
+		},
+		{
+			name: "shfmt は差分を出して落ちる", args: []string{subShfmt}, replies: scriptReplies(map[string]reply{runShfmt: failed}),
+			wantCalls: append(shfmtReady, listShell, runShfmt),
+			wantOut:   "[1/1] NG shfmt（2 個）\n",
+			wantErr:   "      exit status 1\nNG 1 個の検査で落ちた\n", wantCode: 1,
+		},
+		{
+			name: "shfmt-write は書き直す", args: []string{subShfmtWrite}, replies: scriptReplies(nil),
+			wantCalls: append(shfmtReady, listShell, "> : /p/shfmt -i 0 -w -- a.sh b c/d.sh"),
+			wantOut:   "[1/1] OK shfmt（2 個）\nOK shfmt にかけた\n",
+		},
+		{
+			name: "zizmor", args: []string{subZizmor}, replies: scriptReplies(nil),
+			wantCalls: zizmorCalls,
+			wantOut:   "[1/1] OK zizmor\nOK zizmor は通った\n",
+		},
+		{
+			name: "zizmor の版を読むところで止められる", args: []string{subZizmor}, cancelAt: zizmorVersion,
+			replies:   scriptReplies(map[string]reply{zizmorVersion: failed}),
+			wantCalls: zizmorCalls[:3],
+			wantErr:   "NG 止められた\n", wantCode: 1,
+		},
+	})
+}
+
+// 版は、空白で区切った語の頭の v を 1 つ落として、全体が同じかを見る
+func TestPinnedVersion(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, version string
+		ok            bool
+	}{
+		{name: "版だけ", version: "3.15.0\n", ok: true},
+		{name: "前に v", version: "v3.15.0\n", ok: true},
+		{name: "前と後ろに語", version: "shfmt 3.15.0 x\n", ok: true},
+		{name: "1 つ前のパッチ", version: "3.14.9\n"},
+		{name: "1 つ後のパッチ", version: "3.15.1\n"},
+		{name: "後ろに数が続く", version: "3.15.01\n"},
+		{name: "前に数が続く", version: "13.15.0\n"},
+		{name: "後ろに印", version: "3.15.0-rc1\n"},
+		{name: "v が 2 つ", version: "vv3.15.0\n"},
+		{name: "空", version: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			root := repotest.NewRoot(t)
+			d := testDeps(root, newFake(root, scriptReplies(map[string]reply{shfmtVersion: {Out: tt.version}})))
+			c := &checker{root: root, lookPath: d.lookPath, command: d.command}
+			bin, err := c.pinned(t.Context(), subShfmt)
+			if tt.ok != (err == nil) || tt.ok != (bin == "/p/shfmt") {
+				t.Errorf("pinned(%q) = %q, %v, want ok=%v", tt.version, bin, err, tt.ok)
+			}
+		})
+	}
+}
+
+func TestPinnedNotFound(t *testing.T) {
+	t.Parallel()
+	root := repotest.NewRoot(t)
+	d := testDeps(root, newFake(root, nil))
+	c := &checker{root: root, lookPath: d.lookPath, command: d.command}
+	_, err := c.pinned(t.Context(), "missing")
+	if got, want := errString(err), "mise で入れる道具を使えない: 見つからない: missing: not found"; got != want {
+		t.Errorf("pinned() = %q, want %q", got, want)
+	}
+}

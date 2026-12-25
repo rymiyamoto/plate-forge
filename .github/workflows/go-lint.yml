@@ -1,4 +1,4 @@
-name: Go
+name: Go lint
 
 on:
   pull_request:
@@ -8,12 +8,9 @@ on:
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'
-      - '.github/scripts/*.sh'
+      - '.github/scripts/tool-pin.sh'
       - '.golangci.yml'
-      # tools/ のテストはリポジトリの本物のファイルを写して検査を流すので、それらが変わっても流す
-      - '.node-version'
-      - 'lefthook.yml'
-      - '.github/workflows/*.yml'
+      - '.github/workflows/go-lint.yml'
       - '.github/workflows/actions.lock'
   push:
     branches: [main]
@@ -23,12 +20,9 @@ on:
       - 'Makefile'
       - 'mise.toml'
       - 'mise.lock'
-      - '.github/scripts/*.sh'
+      - '.github/scripts/tool-pin.sh'
       - '.golangci.yml'
-      # tools/ のテストはリポジトリの本物のファイルを写して検査を流すので、それらが変わっても流す
-      - '.node-version'
-      - 'lefthook.yml'
-      - '.github/workflows/*.yml'
+      - '.github/workflows/go-lint.yml'
       - '.github/workflows/actions.lock'
 
 permissions:
@@ -72,22 +66,6 @@ jobs:
       - run: go version
       - run: make vet
 
-  go-build:
-    name: go build (native)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version-file: tools/go.mod
-          check-latest: true
-          cache: false
-      - run: go version
-      - run: make go-build
-
   golangci:
     name: golangci-lint (native and js/wasm)
     runs-on: ubuntu-latest
@@ -114,19 +92,3 @@ jobs:
           echo "$RUNNER_TEMP/golangci-lint-${version}-linux-amd64" >> "$GITHUB_PATH"
       - run: golangci-lint version
       - run: make golangci
-
-  test:
-    name: go test -race
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version-file: tools/go.mod
-          check-latest: true
-          cache: false
-      - run: go version
-      - run: make test GO_TEST_FLAGS=-race

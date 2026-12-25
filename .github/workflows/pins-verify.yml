@@ -1,4 +1,4 @@
-name: Verify lockfile
+name: Pins verify
 
 on:
   pull_request:

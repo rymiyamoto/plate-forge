@@ -175,8 +175,9 @@ describe(execIn, () => {
     () => {
       const sys = new URL("../scripts/sys.ts", import.meta.url).href;
       const child = `process.stdout.write("out"); process.stderr.write("err")`;
-      const code = `import(${JSON.stringify(sys)}).then((m) => m.execIn(".")([process.execPath, "-e", ${JSON.stringify(child)}], {}))`;
-      const r = runChild(process.execPath, ["-e", code], { cwd: root });
+      const code = `const [sys, child] = process.argv.slice(1);
+        import(sys).then((m) => m.execIn(".")([process.execPath, "-e", child], {}))`;
+      const r = runChild(process.execPath, ["-e", code, sys, child], { cwd: root });
       expect({ out: r.stdout, err: r.stderr }).toStrictEqual({ out: "out", err: "err" });
     },
     childTestTimeout,

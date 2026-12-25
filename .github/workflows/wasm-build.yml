@@ -1,4 +1,4 @@
-name: WASM
+name: WASM build
 
 on:
   pull_request:
@@ -11,7 +11,7 @@ on:
       - 'mise.lock'
       - '.github/scripts/tool-pin.sh'
       - '.node-version'
-      - '.github/workflows/wasm.yml'
+      - '.github/workflows/wasm-build.yml'
       - '.github/workflows/actions.lock'
   push:
     branches: [main]
@@ -24,7 +24,7 @@ on:
       - 'mise.lock'
       - '.github/scripts/tool-pin.sh'
       - '.node-version'
-      - '.github/workflows/wasm.yml'
+      - '.github/workflows/wasm-build.yml'
       - '.github/workflows/actions.lock'
 
 permissions:
