@@ -17,6 +17,7 @@
 - 検査の道具は、Go のものを `tools/cmd/<名前>`、web のものを `apps/web/scripts` の TS に書く。Makefile は入口だけにする
 - Go の道具は標準の `flag` で書き、cobra などは使わない
 - `.github/scripts/tool-pin.sh` は Go を入れる前に動くので、シェルのままにする
+- workflow は対象ごとに分け、ファイル名は `<対象>-<すること>.yml`、`name:` は同じ並びの英語にする（`go-lint.yml` は `Go lint`）
 - WASM（`core.wasm` と `wasm_exec.js`）はビルドのたびに作り、コミットしない
 
 ## コメントとドキュメント

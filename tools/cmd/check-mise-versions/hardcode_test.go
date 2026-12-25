@@ -143,13 +143,13 @@ func TestHardcodeReason(t *testing.T) {
 func TestCIFiles(t *testing.T) {
 	t.Parallel()
 	files := []string{
-		".github/workflows/go.yml", ".github/workflows/a.yaml", ".github/workflows/actions.lock",
+		".github/workflows/go-lint.yml", ".github/workflows/a.yaml", ".github/workflows/actions.lock",
 		".github/actions/x/action.yml", ".github/scripts/tool-pin.sh", ".github/scripts/pr-type-label.sh",
 		".github/dependabot.yml", "Makefile", "apps/Makefile", "makefile", "GNUmakefile", "Makefile.bak", "docs/a.yml",
 		"tools/cmd/x/main.go", "tools/cmd/x/main_test.go", "tools/go.mod", "packages/core/a.go", "tools/a.go.txt",
 	}
 	want := []string{
-		".github/workflows/go.yml", ".github/workflows/a.yaml", ".github/actions/x/action.yml",
+		".github/workflows/go-lint.yml", ".github/workflows/a.yaml", ".github/actions/x/action.yml",
 		".github/scripts/pr-type-label.sh", "Makefile", "makefile", "GNUmakefile", "tools/cmd/x/main.go",
 	}
 	if got := ciFiles(files); !slices.Equal(got, want) {
