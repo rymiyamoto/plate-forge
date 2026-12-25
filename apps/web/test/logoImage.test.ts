@@ -68,7 +68,7 @@ describe("JPEG の寸法", () => {
         want: size,
       }),
     ),
-    ...[0xc4, 0xc8, 0xcc, 0xbf, 0xdb, 0xe0, 0xef, 0xfe].map((marker) => ({
+    ...[0x02, 0xc4, 0xc8, 0xcc, 0xbf, 0xdb, 0xe0, 0xef, 0xfe].map((marker) => ({
       name: `SOF でない ${marker.toString(16)} が前にある`,
       jpeg: jpegOf(frame(16, 12, marker), sof),
       want: size,

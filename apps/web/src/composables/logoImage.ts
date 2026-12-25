@@ -41,14 +41,14 @@ export function pngSize(png: Uint8Array<ArrayBuffer>): Size | undefined {
 // SOF0〜15 の範囲にある、寸法を持たない DHT・JPG・DAC
 const notFrame = new Set([0xc4, 0xc8, 0xcc]);
 const isFrame = (marker: number) => marker >= 0xc0 && marker <= 0xcf && !notFrame.has(marker);
-// 0xFF の後ろの 0、TEM、RST0〜7、SOI、EOI。長さを持たず、画素のデータより前には現れない
+// 0xFF の後ろの 0、TEM、RST0〜7 と、先頭の後ろの SOI、EOI。画素のデータより前には出ない
 const isBare = (marker: number) => marker <= 0x01 || (marker >= 0xd0 && marker <= 0xd9);
 const startOfScan = 0xda;
 
 // 画素のデータ（SOS）より前にある SOF の寸法。読む場所がブラウザとずれると上限をすり抜けるので、
 // 区切りの間のごみは libjpeg と同じく読み飛ばし、読み方の割れる次の 2 つは断る。
 // - 2 つ目の SOF: ImageIO（macOS）は後のほうを使う
-// - 長さのない区切り: Chromium は長さなしで、ImageIO は長さがあるものとして読む
+// - 0、TEM、RST0〜7: Chromium は長さなしで、ImageIO は長さがあるものとして読む
 export function jpegSize(jpeg: Uint8Array<ArrayBuffer>): Size | undefined {
   const view = new DataView(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength);
   const [heightAt, widthAt, frameEnd] = [3, 5, 7];
