@@ -3,169 +3,236 @@ package trace
 import (
 	"math"
 	"slices"
+
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
-// 背景の色との差（RGB の成分ごとの差の 2 乗平均の平方根。灰色どうしなら明るさの差）
-const (
-	// 5 ビットに丸めた色は、同じ色でも 1 目盛り（8）ずれうる
-	faintest = colorUnit + 1
-	// はっきり違う色のある絵で、背景に残す差の上限。JPEG の雑音を拾わないため
-	noisy = 32
-)
-
-// 背景の色と違う所の輪郭と、それを取った tracer を返す。背景の色が決まらないか、違う所が雑音の粒しかなければ、tracer は nil
-func (img Image) traceOnColor(maxPoints int) (Shapes, *tracer, error) {
-	const (
-		// 1 成分だけの 1 目盛りの差（8/√3）は、丸めのずれとみなす
-		least = 6
-		// 粒の大きさの上限。大きな絵ほど、たまたまつながった粒も大きい
-		grain, share = 3, 200
-	)
+// ふちの画素がすべて不透明で、ほぼ 1 色の、白くも枠でもない絵なら Different、ほかは Trace と同じ。
+// Different で形が取れない絵も Trace と同じにする
+func Auto(img Image, maxPoints int) (Shapes, error) {
 	back, ok := img.background()
 	if !ok {
-		return Shapes{}, nil, nil
+		return Trace(img, maxPoints)
 	}
-	f := img.differences(back.color)
-	limit := f.raisedFrom(back.grain)
-	t := tracer{width: img.Width, height: img.Height, points: maxPoints, level: f.contrast(limit)}
-	img.fade(t.level)
-	err := t.trace()
-	if t.longest < float64(max(grain, max(img.Width, img.Height)/share)) {
-		return Shapes{Toned: f.loses(least, math.MaxUint8)}, nil, nil
+	out, err := img.raiseOn(back, maxPoints)
+	if err == nil && !out.Specks {
+		return out, nil
 	}
-	if err != nil {
-		return Shapes{}, nil, err
-	}
-	return Shapes{Dark: t.rings, Toned: f.loses(faintest, limit) || img.blends(t.level, back.color)}, &t, nil
+	dark, darkErr := Trace(img, maxPoints)
+	// 背景と違う面があっても、背景ごと盛り上がって消えうる
+	dark.Toned = dark.Toned || out.Toned || err != nil
+	return dark, darkErr
 }
 
-func (img Image) channels(i int) channels {
-	if img.Colors == nil {
-		v := int(img.Light[i])
-		return channels{r: v, g: v, b: v}
-	}
-	c := img.Colors[i].channels()
-	return channels{r: c.r * colorUnit, g: c.g * colorUnit, b: c.b * colorUnit}
+// 背景と違う色をすべて盛り上げる。背景は、ふちでいちばん多い色。透明も 1 色と数えるので、
+// 透明な地の絵では、不透明な所をすべて盛り上げる
+func Different(img Image, maxPoints int) (Shapes, error) {
+	out, err := img.raiseOn(img.mostOf(img.rim()), maxPoints)
+	out.Toned = out.Toned && !out.Specks
+	return out, err
 }
 
-func (c channels) distance(d channels) int {
+const (
+	// 透明な所の色。どの Color とも重ならない
+	unseen Color = colorCount
+	// 5 ビットに丸めた色は、同じ色でも 1 目盛りずれうるので、ここまでの差は同じ色とみなす
+	same = colorUnit
+)
+
+func (img Image) raiseOn(back Color, maxPoints int) (Shapes, error) {
+	diff := img.differences(back)
+	limit := raisedFrom(diff)
+	out := Shapes{Toned: img.mixes(diff, limit)}
+	for i, v := range diff {
+		// 境目が threshold になるように引き伸ばす
+		diff[i] = uint8(min(int(v)*threshold/limit, math.MaxUint8) & math.MaxUint8)
+		if img.Alpha != nil {
+			diff[i] = min(diff[i], img.Alpha[i])
+		}
+	}
+	t := tracer{width: img.Width, height: img.Height, points: maxPoints, level: diff}
+	if err := t.trace(); err != nil {
+		return Shapes{}, err
+	}
+	out.Dark = slices.DeleteFunc(t.rings, img.isGrain)
+	out.Specks = len(out.Dark) == 0
+	return out, nil
+}
+
+// RGB の成分ごとの差の 2 乗平均の平方根。灰色どうしなら明るさの差になる
+func (c Color) differsBy(d Color) int {
 	const count = 3
-	r, g, b := c.r-d.r, c.g-d.g, c.b-d.b
-	return int(math.Round(math.Sqrt(float64(r*r+g*g+b*b) / count)))
+	a, b := c.channels(), d.channels()
+	red, green, blue := a.r-b.r, a.g-b.g, a.b-b.b
+	return int(math.Round(colorUnit * math.Sqrt(float64(red*red+green*green+blue*blue)/count)))
 }
 
-// 画像のふちの画素の番号。角は 2 度入る
-func (img Image) rim() []int {
-	const pair = 2
-	out := make([]int, pair*(img.Width+img.Height))
-	last := len(img.Light) - img.Width
-	for x := range img.Width {
-		out[pair*x], out[pair*x+1] = x, last+x
-	}
-	for y := range img.Height {
-		i := pair * (img.Width + y)
-		out[i], out[i+1] = y*img.Width, (y+1)*img.Width-1
+// 画素ごとの背景との差。見えない画素は盛り上げないので 0
+func (img Image) differences(back Color) []uint8 {
+	out := make([]uint8, len(img.Light))
+	for i := range out {
+		switch {
+		case !img.visible(i):
+		case back == unseen:
+			out[i] = math.MaxUint8
+		default:
+			out[i] = uint8(img.color(i).differsBy(back) & math.MaxUint8)
+		}
 	}
 	return out
 }
 
-type background struct {
-	color channels
-	// ふちの画素の、color との差。図形が触れた分は除く
-	grain int
-}
-
-// ふちの画素がすべて不透明で、ほぼ 1 色なら、その色。白か、細い枠だけの色なら偽
-func (img Image) background() (background, bool) {
-	// ふちに触れた図形や汚れを許す割合の逆数
-	const others = 10
-	rim := img.rim()
-	var r, g, b [math.MaxUint8 + 1]int
-	for _, i := range rim {
-		if !img.visible(i) {
-			return background{}, false
+// 盛り上げる差の下限。違いの小さい色しかない絵では、いちばん違う色の半分まで下げる
+func raisedFrom(diff []uint8) int {
+	const (
+		half = 2
+		// JPEG の雑音を拾わない
+		least = 16
+		// 紺の地のロゴのまわりに残った、細い黒い縁（紺との差は 46 ほど）を拾わない
+		most = 48
+	)
+	var counts [math.MaxUint8 + 1]int
+	total := 0
+	for _, v := range diff {
+		if v > same {
+			counts[v]++
+			total++
 		}
-		c := img.channels(i)
-		r[c.r]++
-		g[c.g]++
-		b[c.b]++
 	}
-	// いちばん多い色では、雑音で 1 目盛りずれた画素が多いと決まらない
-	color := channels{r: median(&r, len(rim)), g: median(&g, len(rim)), b: median(&b, len(rim))}
-	if min(color.r, color.g, color.b) >= white {
-		return background{}, false
-	}
-	for k, i := range rim {
-		rim[k] = img.channels(i).distance(color)
-	}
-	slices.Sort(rim)
-	out := background{color: color, grain: rim[len(rim)-1-len(rim)/others]}
-	return out, out.grain < uneven && img.deep(color)
+	return min(max(strongest(&counts, total)/half, least), most)
 }
 
-// 背景と同じ色とみなす差。JPEG の雑音の分
+// 違う色どうしが 1 色になるか、背景と違うのに盛り上がらない面があるか。
+// ぼけた縁を除くので、幅が 5 画素に満たない図形の色は見落とす
+func (img Image) mixes(diff []uint8, limit int) bool {
+	// JPEG の雑音では超えない差
+	const apart = 32
+	raised := make([]int, colorCount)
+	total, others := 0, 0
+	for i := range diff {
+		switch {
+		case img.within(diff, i, limit, math.MaxUint8):
+			raised[img.color(i)]++
+			total++
+		case img.within(diff, i, same+1, limit-1):
+			others++
+			total++
+		default:
+		}
+	}
+	main := most(raised)
+	for i, n := range raised {
+		if Color(i&math.MaxUint16).differsBy(main) >= apart {
+			others += n
+		}
+	}
+	return others > dirt(total)
+}
+
+// まわりの 2 画素までの差が、すべて low〜high か
+func (img Image) within(diff []uint8, i, low, high int) bool {
+	const reach = 2
+	x, y := i%img.Width, i/img.Width
+	for v := max(y-reach, 0); v <= min(y+reach, img.Height-1); v++ {
+		for u := max(x-reach, 0); u <= min(x+reach, img.Width-1); u++ {
+			if d := int(diff[v*img.Width+u]); d < low || d > high {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// 雑音や汚れの粒か。長い辺の 1/200 は、100 mm のプレートでノズルの太さ（0.4 mm）ほど
+func (img Image) isGrain(ring outline.Ring) bool {
+	const share = 200
+	r := outline.BoundsOf([]outline.Ring{ring})
+	return max(r.MaxX-r.MinX, r.MaxY-r.MinY)*share < float64(max(img.Width, img.Height))
+}
+
+// ふちの画素の番号。角は 2 度入る
+func (img Image) rim() []int {
+	const pair = 2
+	out := make([]int, 0, pair*(img.Width+img.Height))
+	for x := range img.Width {
+		out = append(out, x, len(img.Light)-1-x)
+	}
+	for y := range img.Height {
+		out = append(out, y*img.Width, (y+1)*img.Width-1)
+	}
+	return out
+}
+
+func (img Image) mostOf(pixels []int) Color {
+	counts := make([]int, unseen+1)
+	for _, i := range pixels {
+		if img.visible(i) {
+			counts[img.color(i)]++
+		} else {
+			counts[unseen]++
+		}
+	}
+	return most(counts)
+}
+
+func most(counts []int) Color {
+	return Color(slices.Index(counts, slices.Max(counts)) & math.MaxUint16)
+}
+
+// 背景と同じ色とみなす差の上限（含まない）。JPEG の雑音の分
 const uneven = 16
 
-// 背景の色が、ふちから内側へ続いているか。続いていなければ、絵を囲む細い枠とみなす
-func (img Image) deep(back channels) bool {
+// Auto で背景とみなす色。なければ偽
+func (img Image) background() (Color, bool) {
+	// ふちに触れた図形や汚れを許す割合の逆数
+	const share = 10
+	rim := img.rim()
+	back := img.mostOf(rim)
+	others := 0
+	for _, i := range rim {
+		if !img.visible(i) {
+			return 0, false
+		}
+		if img.color(i).differsBy(back) >= uneven {
+			others++
+		}
+	}
+	c := back.channels()
+	if min(c.r, c.g, c.b)*colorUnit >= white {
+		return 0, false
+	}
+	return back, others <= len(rim)/share && img.spreads(back)
+}
+
+// 枠の太さより内側の線の上にも、四辺のどれでも背景の色があるか。ない辺があれば、絵を囲む枠の色とみなす
+func (img Image) spreads(back Color) bool {
 	const (
 		// 枠とみなす太さは、短い辺の 1/20 まで。小さい絵でも 3 画素まで
 		thin, least = 20, 3
-		// 内側へ続くふちの割合の逆数。図形がふちの近くまで占める絵でも、角や図形の切れ目では続く
+		// 線の上で、背景の色が占める割合の逆数
 		share = 10
 	)
-	short := min(img.Width, img.Height)
-	depth := max(short/thin, least) + 1
-	// 角では、枠だけでも続いて見えるので省く
-	if short <= depth+depth {
+	w, h := img.Width, img.Height
+	depth := max(min(w, h)/thin, least)
+	if min(w, h) <= depth+depth {
 		return false
 	}
-	total, open := 0, 0
-	count := func(first, step, inward, length int) {
-		for k := depth; k < length-depth; k++ {
-			total++
-			n := 0
-			for n < depth && img.channels(first+k*step+n*inward).distance(back) < uneven {
-				n++
-			}
-			if n == depth {
+	for _, line := range [...]struct{ first, step, length int }{
+		{first: depth * w, step: 1, length: w},
+		{first: (h - 1 - depth) * w, step: 1, length: w},
+		{first: depth, step: w, length: h},
+		{first: w - 1 - depth, step: w, length: h},
+	} {
+		open := 0
+		// 端は、直交する辺の枠
+		for k := depth; k < line.length-depth; k++ {
+			if img.color(line.first+k*line.step).differsBy(back) < uneven {
 				open++
 			}
 		}
-	}
-	w, h := img.Width, img.Height
-	count(0, 1, w, w)
-	count((h-1)*w, 1, -w, w)
-	count(0, w, 1, h)
-	count(w-1, w, -1, h)
-	return open >= max(total/share, 1)
-}
-
-func median(counts *[math.MaxUint8 + 1]int, total int) int {
-	const half = 2
-	left := total / half
-	for v, n := range counts {
-		if left -= n; left < 0 {
-			return v
+		if open < max((line.length-depth-depth)/share, 1) {
+			return false
 		}
 	}
-	return 0
-}
-
-// 画素ごとの背景との差。見えない画素は 0
-func (img Image) differences(back channels) field {
-	out := field{width: img.Width, height: img.Height, diff: make([]uint8, len(img.Light))}
-	for i := range out.diff {
-		if img.visible(i) {
-			out.diff[i] = uint8(img.channels(i).distance(back) & math.MaxUint8)
-		}
-	}
-	return out
-}
-
-// 透明な縁では、Opaque と縁をそろえる
-func (img Image) fade(level []uint8) {
-	for i, a := range img.Alpha {
-		level[i] = min(level[i], a)
-	}
+	return true
 }

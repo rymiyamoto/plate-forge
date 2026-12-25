@@ -29,6 +29,9 @@ func ParseParams(paramsJSON string) (params.Params, error) {
 	if err == nil {
 		err = p.ValidateText()
 	}
+	if err == nil {
+		err = p.ValidateLogoArea()
+	}
 	if err != nil {
 		return params.Params{}, fmt.Errorf("invalid params: %w", err)
 	}
@@ -40,7 +43,7 @@ const (
 	// 塗りの図形がない、埋め込んだ画像の暗い所が細かすぎる、viewBox の外にしかない、白い塗りがすべて覆っている、
 	// プレートが小さすぎてつぶれる、のどれか
 	WarnSVGNoShapes = "svg_no_shapes"
-	// すべて透明、暗い所が細かすぎる、プレートが小さすぎてつぶれる、のどれか
+	// すべて透明、盛り上げる所がないか細かすぎる、プレートが小さすぎてつぶれる、のどれか
 	WarnImageNoShapes = "image_no_shapes"
 )
 
@@ -57,7 +60,7 @@ func (c *Core) Generate(paramsJSON string, logoData []byte) (generate.Result, er
 		return generate.Result{}, err
 	}
 	source := sourceOf(logoData)
-	logo, warnings, err := source.parse(logoData)
+	logo, warnings, err := source.parse(logoData, p.LogoArea)
 	if err != nil {
 		return generate.Result{}, source.invalid(err)
 	}
@@ -132,7 +135,7 @@ func exportStand(paramsJSON string) ([]byte, error) {
 type source struct {
 	name     string
 	noShapes string
-	parse    func(data []byte) (*generate.Logo, []string, error)
+	parse    func(data []byte, area params.LogoArea) (*generate.Logo, []string, error)
 }
 
 func sourceOf(data []byte) source {
@@ -145,12 +148,13 @@ func sourceOf(data []byte) source {
 // 画面はこの接頭辞で、寸法の誤りと見分ける
 func (s source) invalid(err error) error { return fmt.Errorf("invalid %s: %w", s.name, err) }
 
-func parseImage(data []byte) (*generate.Logo, []string, error) {
-	drawing, err := raster.Parse(data)
+func parseImage(data []byte, area params.LogoArea) (*generate.Logo, []string, error) {
+	drawing, err := raster.Parse(data, area)
 	return &generate.Logo{Fills: drawing.Fills}, drawing.Warnings, err //nolint:wrapcheck // 呼び出し側が invalid で包む
 }
 
-func parseSVG(data []byte) (*generate.Logo, []string, error) {
+// 埋め込んだ画像は、いつも濃い所を盛り上げる
+func parseSVG(data []byte, _ params.LogoArea) (*generate.Logo, []string, error) {
 	if len(data) == 0 {
 		return nil, nil, nil
 	}

@@ -16,8 +16,10 @@
 // paramsJSON の tab（true か false）を true にすると、部品 base の下辺に台座へ差すタブが付く。
 // 形式 stand はその台座の STL で、形を変えるのは paramsJSON の heightMm だけ（ほかの項目も誤りはエラーになり、
 // logo は読まない）。
-// logo は SVG か PNG のファイルの中身で、先頭のバイトで見分ける。塗りの図形か画像の濃い所が、
+// logo は SVG か PNG のファイルの中身で、先頭のバイトで見分ける。塗りの図形か画像の盛り上げる所が、
 // 土台の上の部品 logo になる。なければ警告を付けて土台だけを返し、読めなければエラーになる。
+// PNG のどこを盛り上げるかは、paramsJSON の logoArea で選ぶ。"dark"（濃い所）・"different"（背景と違う色）と、
+// 絵から決める "auto" がある。SVG に埋め込んだ画像は、いつも濃い所。
 // paramsJSON の text（改行は \n）は、部品 text になってロゴの下に並ぶ。ロゴと同じ層に載るので、色替えは両方で 1 回。
 // 字形は setFont で渡した TTF か OTF から取る。フォントは次に渡すまで残り、読めなければ前のものを残す。
 // TinyGo の panic と、JS 側で投げる入力（Object.create(Uint8Array.prototype) など）は例外になる。

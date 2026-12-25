@@ -159,6 +159,13 @@ const okCases = [
     logo: squareLogo,
   },
   {
+    name: "背景と違う色で分けた PNG",
+    args: ['{"logoArea":"different"}', squareImage],
+    warnings: [],
+    first: [-50, -50, 0],
+    logo: squareLogo,
+  },
+  {
     name: "濃淡のある PNG",
     args: ["{}", pngOf(20, 20, (x) => (x < 10 ? 0 : 100))],
     warnings: ["image_tones"],

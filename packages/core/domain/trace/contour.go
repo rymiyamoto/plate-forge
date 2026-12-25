@@ -24,8 +24,6 @@ type tracer struct {
 	seen bitset
 	// 輪ごとに使い回す
 	raw []vertex
-	// 輪の幅か高さの、いちばん大きいもの
-	longest float64
 }
 
 type pixel struct{ x, y int }
@@ -86,7 +84,6 @@ func (t *tracer) trace() error {
 				continue
 			}
 			t.follow(border{in: p, out: right})
-			t.longest = max(t.longest, longSide(t.raw))
 			if steps -= len(t.raw); steps < 0 || len(t.raw) == maxLength {
 				return ErrTooComplex
 			}
@@ -100,16 +97,6 @@ func (t *tracer) trace() error {
 		}
 	}
 	return nil
-}
-
-// 囲む四角の、長いほうの辺
-func longSide(ring []vertex) float64 {
-	low, high := ring[0].Point, ring[0].Point
-	for _, p := range ring {
-		low = outline.Point{X: min(low.X, p.X), Y: min(low.Y, p.Y)}
-		high = outline.Point{X: max(high.X, p.X), Y: max(high.Y, p.Y)}
-	}
-	return max(high.X-low.X, high.Y-low.Y)
 }
 
 // 内側の画素 in と、そこから out の向きに隣り合う外側の画素の境

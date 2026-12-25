@@ -70,12 +70,18 @@ func TestParse(t *testing.T) {
 		{
 			name: "all keys",
 			in: `{"widthMm":1,"heightMm":2,"baseMm":3,"raiseMm":0,"layerMm":4,"firstLayerMm":5,"tab":true,` +
-				`"text":"a","textMm":6}`,
+				`"text":"a","textMm":6,"logoArea":"dark"}`,
 			want: params.Params{
 				WidthMM: 1, HeightMM: 2, BaseMM: 3, RaiseMM: 0, LayerMM: 4, FirstLayerMM: 5, Tab: true, Text: "a", TextMM: 6,
+				LogoArea: params.LogoDark,
 			},
 		},
 		{name: "text size", in: `{"textMm":6.5}`, want: with(func(p *params.Params) { p.TextMM = 6.5 })},
+		{
+			name: "logo area", in: `{"logoArea":"different"}`,
+			want: with(func(p *params.Params) { p.LogoArea = params.LogoDifferent }),
+		},
+		{name: "logo area that is not a string", in: `{"logoArea":1}`, wantErr: true},
 		{name: "tab", in: `{"tab":true}`, want: with(func(p *params.Params) { p.Tab = true })},
 		{name: "no tab", in: `{"tab":false}`, want: def},
 		{
@@ -511,7 +517,8 @@ func acceptable(p params.Params) bool {
 }
 
 func sameBits(a, b params.Params) bool {
-	return a.Tab == b.Tab && a.Text == b.Text && math.Float64bits(a.TextMM) == math.Float64bits(b.TextMM) &&
+	return a.Tab == b.Tab && a.Text == b.Text && a.LogoArea == b.LogoArea &&
+		math.Float64bits(a.TextMM) == math.Float64bits(b.TextMM) &&
 		math.Float64bits(a.WidthMM) == math.Float64bits(b.WidthMM) &&
 		math.Float64bits(a.HeightMM) == math.Float64bits(b.HeightMM) &&
 		math.Float64bits(a.BaseMM) == math.Float64bits(b.BaseMM) &&
@@ -528,6 +535,8 @@ func parseWithEncodingJSON(data []byte) (params.Params, error) {
 	fields := map[string]any{
 		"tab":  &p.Tab,
 		"text": &p.Text,
+
+		"logoArea": &p.LogoArea,
 
 		"widthMm":  &p.WidthMM,
 		"heightMm": &p.HeightMM,

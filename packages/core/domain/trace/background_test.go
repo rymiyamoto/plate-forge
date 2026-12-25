@@ -2,459 +2,280 @@ package trace_test
 
 import (
 	"errors"
-	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"testing"
 
-	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/trace"
 )
 
-// 灰色の四角。範囲は画素の番号で、終わりは含まない
-type block struct{ x0, y0, x1, y1, luma int }
+func white() rgb { return shadeOf(255) }
 
-func blocks(width, height, back int, over ...block) trace.Image {
-	return shadeBy(width, height, func(x, y int) int {
-		luma := back
-		for _, b := range over {
-			if b.x0 <= x && x < b.x1 && b.y0 <= y && y < b.y1 {
-				luma = b.luma
+func navy() rgb { return rgb{24, 40, 64} }
+
+func red() rgb { return rgb{232, 96, 72} }
+
+func shadeOf(luma uint8) rgb { return rgb{luma, luma, luma} }
+
+// 色の付いた四角。終わりの座標は含まない
+type patch struct {
+	x0, y0, x1, y1 int
+	color          rgb
+}
+
+func scene(width, height int, back rgb, over ...patch) trace.Image {
+	img := trace.Image{Width: width, Height: height}
+	for i := range width * height {
+		c := back
+		for _, p := range over {
+			if x, y := i%width, i/width; p.x0 <= x && x < p.x1 && p.y0 <= y && y < p.y1 {
+				c = p.color
 			}
 		}
-		return luma
-	})
-}
-
-func fade(img trace.Image, i int, alpha uint8) trace.Image {
-	img.Alpha = slices.Repeat([]uint8{255}, len(img.Light))
-	img.Alpha[i] = alpha
-	return img
-}
-
-// ふちがほぼ 1 色のときだけ、その色と違う所を盛り上げる
-func TestTraceBackground(t *testing.T) {
-	t.Parallel()
-	const size, middle = 20, 10
-	// 背景より明るいので、濃さで分けると背景のほうが盛り上がる
-	light := block{6, 6, 14, 14, 200}
-	plain := func() trace.Image { return blocks(size, size, 60, light) }
-	// 図形の右端の 1 列が半透明
-	soft := fade(plain(), 0, 255)
-	for y := 6; y < 14; y++ {
-		soft.Alpha[y*size+13] = 128
-	}
-	tests := []struct {
-		name string
-		in   trace.Image
-		want float64
-	}{
-		{"one color", plain(), 64},
-		// 角を 2 度数えて、ふちは 80 画素
-		{"shape on a tenth of the rim", blocks(size, size, 60, block{6, 0, 14, 8, 200}), 64},
-		{"shape on more than a tenth of the rim", blocks(size, size, 60, block{6, 0, 15, 8, 200}), 400 - 72},
-		{"slightly uneven", blocks(size, size, 60, block{19, 0, 20, 20, 75}, light), 64},
-		{"uneven", blocks(size, size, 60, block{19, 0, 20, 20, 76}, light), 400 - 64},
-		{"two halves", blocks(size, size, 60, block{0, 0, 10, 20, 200}), 200},
-		{"darkest white", blocks(size, size, 240, block{6, 6, 14, 14, 255}), 0},
-		{"next to white", blocks(size, size, 239, block{6, 6, 14, 14, 255}), 64},
-		{"black on gray", blocks(size, size, 200, block{6, 6, 14, 14, 0}), 64},
-		{"faintest visible top", fade(plain(), middle, 128), 64},
-		{"hidden top", fade(plain(), middle, 127), 400 - 64},
-		{"hidden bottom", fade(plain(), size*size-middle, 127), 400 - 64},
-		{"hidden left", fade(plain(), size*middle, 127), 400 - 64},
-		{"hidden right", fade(plain(), size*middle+size-1, 127), 400 - 64},
-		{"translucent side", soft, 60},
-		{"hidden pixel in the shape", fade(plain(), size*middle+middle, 0), 64},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := area(mustTrace(t, tt.in).Dark); math.Abs(got-tt.want) > 2 {
-				t.Errorf("area = %g, want %g", got, tt.want)
-			}
-		})
-	}
-}
-
-// 雑音で 1 目盛りずれた色が混じっても、成分ごとの真ん中の値で背景の色が決まる
-func TestTraceNoisyBackground(t *testing.T) {
-	t.Parallel()
-	navy := []rgb{{24, 40, 64}, {32, 40, 64}, {24, 48, 64}, {24, 40, 72}}
-	tests := []struct {
-		name  string
-		front rgb
-	}{
-		{"red", rgb{232, 93, 74}},
-		{"green", rgb{24, 160, 64}},
-		{"blue", rgb{24, 40, 184}},
-		{"black", rgb{}},
-		{"white", rgb{255, 255, 255}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got := mustTrace(t, paint(20, func(x, y int) rgb {
-				if min(x, y) >= 6 && max(x, y) < 14 {
-					return tt.front
-				}
-				return navy[(x+y*3)%len(navy)]
-			}))
-			if a := area(got.Dark); math.Abs(a-64) > 2 || got.Toned {
-				t.Errorf("area = %g, Toned = %t, want 64 and false", a, got.Toned)
-			}
-		})
-	}
-}
-
-// 色の差は、成分ごとの差をまとめて見る
-func TestTraceColorDistance(t *testing.T) {
-	t.Parallel()
-	const all, square = 400, 64
-	tests := []struct {
-		name  string
-		front rgb
-		want  float64
-		toned bool
-	}{
-		{"red by one step", rgb{72, 64, 64}, all, false},
-		{"red and green by one step", rgb{72, 72, 64}, all, true},
-		{"green and blue by one step", rgb{64, 56, 72}, all, true},
-		{"red by two steps", rgb{80, 64, 64}, square, false},
-		{"green by two steps", rgb{64, 48, 64}, square, false},
-		{"blue by two steps", rgb{64, 64, 80}, square, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got := mustTrace(t, paint(20, func(x, y int) rgb {
-				if min(x, y) >= 6 && max(x, y) < 14 {
-					return tt.front
-				}
-				return rgb{64, 64, 64}
-			}))
-			if a := area(got.Dark); math.Abs(a-tt.want) > 2 || got.Toned != tt.toned {
-				t.Errorf("area = %g, Toned = %t, want %g, %t", a, got.Toned, tt.want, tt.toned)
-			}
-		})
-	}
-}
-
-// 背景との差が小さい面は、はっきり違う面があれば残して知らせる。何も残らなければ、濃さで分ける
-func TestTraceFaint(t *testing.T) {
-	t.Parallel()
-	const back, side = 60, 20
-	pair := func(faint, strong int) trace.Image {
-		return blocks(80, 40, back, block{10, 10, 30, 30, back + faint}, block{50, 10, 70, 30, back + strong})
-	}
-	dirty := pair(16, 0)
-	dirty.Light[0] = 255
-	const all = 80 * 40
-	tests := []struct {
-		name  string
-		in    trace.Image
-		want  float64
-		toned bool
-	}{
-		{"one color", pair(0, 0), all, false},
-		{"too close to see", pair(5, 0), all, false},
-		{"too close to raise", pair(6, 0), all, true},
-		{"closest not raised", pair(8, 0), all, true},
-		{"closest raised", pair(9, 0), side * side, false},
-		{"close with dirt", dirty, side * side, false},
-		{"darker", pair(-20, 0), side * side, false},
-		{"under half of the other", pair(19, 40), side * side, true},
-		{"half of the other", pair(20, 40), 2 * side * side, false},
-		{"under half of an odd one", pair(20, 41), side * side, true},
-		{"over half of an odd one", pair(21, 41), 2 * side * side, false},
-		{"under the limit", pair(31, 190), side * side, true},
-		{"at the limit", pair(32, 190), 2 * side * side, false},
-		{"unseen next to a strong one", pair(8, 190), side * side, false},
-		{"faintest next to a strong one", pair(9, 190), side * side, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got := mustTrace(t, tt.in)
-			if a := area(got.Dark); math.Abs(a-tt.want) > 5 || got.Toned != tt.toned {
-				t.Errorf("area = %g, Toned = %t, want %g, %t", a, got.Toned, tt.want, tt.toned)
-			}
-		})
-	}
-}
-
-// 盛り上がらない面は、縁の 2 画素を除いた広さが、背景と違う画素の 1/200 を超えたら知らせる
-func TestTraceLosesFaint(t *testing.T) {
-	t.Parallel()
-	// 幅 strong×高さ 40 のはっきり違う面と、width×height の淡い面
-	in := func(strong, width, height int) trace.Image {
-		return blocks(100, 60, 60, block{5, 5, 5 + strong, 45, 250}, block{70, 10, 70 + width, 10 + height, 80})
-	}
-	tests := []struct {
-		name string
-		in   trace.Image
-		want bool
-	}{
-		// 9 画素の面と、1,769 画素と 1,809 画素の 1/200
-		{"over the share", in(43, 7, 7), true},
-		{"at the share", in(44, 7, 7), false},
-		{"thin row", in(5, 25, 4), false},
-		{"wide enough row", in(5, 25, 5), true},
-		{"thin column", in(5, 4, 25), false},
-		{"wide enough column", in(5, 5, 25), true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := mustTrace(t, tt.in).Toned; got != tt.want {
-				t.Errorf("Toned = %t, want %t", got, tt.want)
-			}
-		})
-	}
-}
-
-// 背景に近い色でも遠い色でも、縁はぼかしの中間に来る
-func TestTraceEdgesOnColor(t *testing.T) {
-	t.Parallel()
-	for _, tt := range []struct {
-		name        string
-		back, front int
-	}{
-		{"white on black", 0, 255},
-		{"black on light gray", 230, 0},
-		{"far", 60, 255},
-		{"near", 60, 100},
-		{"darker", 128, 60},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			// 背景の色が内側へ続くだけの余白
-			const margin = 10
-			for _, s := range shapes() {
-				img := shade(s.width+2*margin, s.height+2*margin, func(x, y float64) bool {
-					return s.inside(x-margin, y-margin)
-				})
-				got := mustTrace(t, recolor(img, tt.back, tt.front)).Dark
-				for _, r := range got {
-					for i := range r {
-						r[i].X -= margin
-						r[i].Y -= margin
-					}
-				}
-				checkShape(t, s, got, .3, .05)
-			}
-		})
-	}
-}
-
-// 黒を front に、白を back にする
-func recolor(img trace.Image, back, front int) trace.Image {
-	for i, v := range img.Light {
-		img.Light[i] = uint8((back*int(v) + front*(255-int(v)) + 127) / 255 & 0xff)
+		img.Light = append(img.Light, min(c[0], c[1], c[2]))
+		img.Colors = append(img.Colors, trace.NewColor(c[0], c[1], c[2]))
 	}
 	return img
 }
 
-// 1 枚の中に近い色と遠い色があっても、どちらも太さが変わらない
-func TestTraceMixedColors(t *testing.T) {
-	t.Parallel()
-	const back, r = 60, 10.3
-	img := shade(60, 30, func(x, y float64) bool { return min(math.Hypot(x-15, y-15), math.Hypot(x-45, y-15)) < r })
-	for i, v := range img.Light {
-		front := 95
-		if i%60 >= 30 {
-			front = 255
-		}
-		img.Light[i] = uint8((back*int(v) + front*(255-int(v)) + 127) / 255 & 0xff)
+// 四角の中の不透明度を変える
+func fade(img trace.Image, x0, y0, x1, y1 int, alpha uint8) trace.Image {
+	if img.Alpha == nil {
+		img.Alpha = slices.Repeat([]uint8{255}, len(img.Light))
 	}
-	got := mustTrace(t, img).Dark
-	if len(got) != 2 {
-		t.Fatalf("rings = %v, want two", got)
-	}
-	for _, ring := range got {
-		if a, want := area([]outline.Ring{ring}), math.Pi*r*r; math.Abs(a-want) > want*.02 {
-			t.Errorf("area = %g, want %g", a, want)
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			img.Alpha[y*img.Width+x] = alpha
 		}
 	}
+	return img
 }
 
-func TestTraceNextToEachOther(t *testing.T) {
-	t.Parallel()
-	const back, near, far = 60, 100, 250
-	outlined := func(width int) trace.Image {
-		return blocks(50, 50, back, block{15 - width, 15 - width, 35 + width, 35 + width, near}, block{15, 15, 35, 35, far})
+type result struct {
+	area          float64
+	toned, specks bool
+}
+
+func resultOf(t *testing.T, by func(trace.Image, int) (trace.Shapes, error), img trace.Image) result {
+	t.Helper()
+	got, err := by(img, plenty)
+	if err != nil {
+		t.Fatal(err)
 	}
-	lined := func(gap, width int) trace.Image {
-		return blocks(60, 50, back, block{10, 10, 30, 40, far}, block{30 + gap, 10, 30 + gap + width, 40, 120})
+	return result{area: area(got.Dark), toned: got.Toned, specks: got.Specks}
+}
+
+func (r result) near(want result, slack float64) bool {
+	return math.Abs(r.area-want.area) <= slack && r.toned == want.toned && r.specks == want.specks
+}
+
+// 同じ絵の、3 つの見方での結果
+func TestAreas(t *testing.T) {
+	t.Parallel()
+	const size, all = 100, 10000
+	square := patch{30, 30, 70, 70, white()}
+	framed := func(width int, over ...patch) trace.Image {
+		inside := patch{width, width, size - width, size - width, white()}
+		return scene(size, size, navy(), append([]patch{inside}, over...)...)
+	}
+	black := patch{30, 30, 70, 70, rgb{}}
+	clearly := func(over ...patch) trace.Image {
+		img := scene(size, size, white(), over...)
+		for _, v := range img.Light {
+			img.Alpha = append(img.Alpha, map[bool]uint8{false: 255}[v == 255])
+		}
+		return img
+	}
+	border := []patch{
+		{0, 0, size, 4, rgb{}}, {0, size - 4, size, size, rgb{}},
+		{0, 0, 4, size, rgb{}}, {size - 4, 0, size, size, rgb{}},
 	}
 	tests := []struct {
-		name  string
-		in    trace.Image
-		want  float64
-		rings int
+		name                  string
+		in                    trace.Image
+		auto, dark, different result
 	}{
-		{"two colors", blocks(50, 50, back, block{10, 10, 25, 40, near}, block{25, 10, 40, 40, far}), 30 * 30, 1},
 		{
-			"two colors with a blurred border",
-			blocks(50, 50, back, block{10, 10, 25, 40, near}, block{25, 10, 26, 40, 175}, block{26, 10, 40, 40, far}),
-			30 * 30, 1,
+			"white on navy", scene(size, size, navy(), square),
+			result{area: 1600}, result{area: all - 1600}, result{area: 1600},
 		},
-		// 縁の汚れとみなす
-		{"thin outline", outlined(1), 20 * 20, 1},
-		{"thickest outline left out", outlined(2), 20 * 20, 1},
-		{"thinnest outline raised", outlined(3), 26 * 26, 1},
-		// 背景をはさめば、近くても別の図形
-		{"thinnest line one pixel away", lined(1, 1), 21 * 30, 2},
-		{"thin line one pixel away", lined(1, 2), 22 * 30, 2},
-		{"line one pixel away", lined(1, 3), 23 * 30, 2},
-		{"thin line two pixels away", lined(2, 1), 21 * 30, 2},
+		{
+			"black on white", scene(size, size, white(), black),
+			result{area: 1600}, result{area: 1600}, result{area: 1600},
+		},
+		{
+			"two colors apart on navy", scene(size, size, navy(), patch{10, 10, 40, 40, red()}, patch{60, 60, 90, 90, white()}),
+			result{area: 1800, toned: true}, result{area: all - 900, toned: true}, result{area: 1800, toned: true},
+		},
+		{
+			"button with letters", scene(size, size, navy(), patch{10, 20, 90, 80, red()}, patch{30, 45, 70, 46, white()}),
+			result{area: 4800, toned: true}, result{area: all - 40, toned: true}, result{area: 4800, toned: true},
+		},
+		{
+			// 紺と白の中間の色は、ぼけた縁と同じ色になる
+			"letters between navy and white",
+			scene(size, size, navy(), patch{10, 20, 90, 80, white()}, patch{30, 45, 70, 50, rgb{136, 144, 160}}),
+			result{area: 4800, toned: true}, result{area: all - 4800, toned: true}, result{area: 4800, toned: true},
+		},
+		{
+			"frame of a pixel", framed(1, black),
+			result{area: 2000}, result{area: 2000}, result{area: 8080, toned: true},
+		},
+		{
+			"frame of three pixels", framed(3, black),
+			result{area: 2760}, result{area: 2760}, result{area: 7310, toned: true},
+		},
+		{
+			"frame with a heading", framed(2, patch{0, 0, size, 20, navy()}),
+			result{area: 2510}, result{area: 2510}, result{area: 7490},
+		},
+		{
+			"black frame on nothing", clearly(border...),
+			result{area: 1540}, result{area: 1540}, result{specks: true},
+		},
+		{
+			"black on nothing", clearly(black),
+			result{area: 1600}, result{area: 1600}, result{area: 1600},
+		},
+		{
+			"one color", scene(size, size, navy()),
+			result{area: all}, result{area: all}, result{specks: true},
+		},
+		{
+			"slightly different", scene(size, size, navy(), patch{30, 30, 70, 70, rgb{40, 48, 72}}),
+			result{area: all, toned: true}, result{area: all}, result{specks: true},
+		},
+		{
+			"only a grain", scene(1000, 1000, navy(), patch{300, 300, 304, 304, white()}),
+			result{area: 1000 * 1000}, result{area: 1000 * 1000}, result{specks: true},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := mustTrace(t, tt.in).Dark
-			if a := area(got); len(got) != tt.rings || math.Abs(a-tt.want) > 12 {
-				t.Errorf("area = %g, want %g in %d rings: %v", a, tt.want, tt.rings, got)
-			}
-		})
-	}
-}
-
-// 小さい絵を引き伸ばしてぼけた縁でも、真ん中に置く
-func TestTraceBlurred(t *testing.T) {
-	t.Parallel()
-	const side = 40
-	for _, front := range []int{255, 0} {
-		for _, wide := range []float64{1, 2, 4, 6, 8, 12, 16} {
-			t.Run(fmt.Sprintf("%d over %g pixels", front, wide), func(t *testing.T) {
-				t.Parallel()
-				got := mustTrace(t, shadeBy(100, 100, func(x, y int) int {
-					depth := float64(min(x, y, 99-x, 99-y)) + .5 - (100-side)/2
-					const back = 100
-					return back + int(math.Round(float64(front-back)*min(max(depth/wide+.5, 0), 1)))
-				}))
-				if a := area(got.Dark); math.Abs(a-side*side) > side*side*.06 || got.Toned {
-					t.Errorf("area = %g, Toned = %t, want %d and false", a, got.Toned, side*side)
-				}
-			})
-		}
-	}
-}
-
-func TestEdge(t *testing.T) {
-	t.Parallel()
-	const size, limit = 21, 20
-	// 1 行の差を、縦か横に並べる。端の値は、そのまま延ばす
-	bands := func(upright bool, row ...uint8) []uint8 {
-		out := make([]uint8, size*size)
-		for i := range out {
-			k := i % size
-			if upright {
-				k = i / size
-			}
-			out[i] = row[min(k, len(row)-1)]
-		}
-		return out
-	}
-	tests := []struct {
-		name string
-		row  []uint8
-		at   int
-		want int
-	}{
-		{"flat", []uint8{50}, 5, limit},
-		{"an eighth lower", []uint8{0, 42, 48, 48, 99}, 2, limit},
-		{"more than an eighth lower", []uint8{0, 41, 48, 48, 99}, 2, 50},
-		{"an eighth higher", []uint8{0, 48, 48, 54, 99}, 2, limit},
-		{"more than an eighth higher", []uint8{0, 48, 48, 55, 99}, 2, 50},
-		{"background two pixels away", []uint8{0, 60, 40, 40, 201}, 2, 101},
-		{"darkest of the background", []uint8{19, 60, 40, 40, 201}, 2, 101},
-		{"no background", []uint8{20, 60, 40, 40, 201}, 2, limit},
-		{"background behind twice as different", []uint8{0, 80, 40, 40, 201}, 2, 101},
-		{"background behind more than twice as different", []uint8{0, 81, 40, 40, 201}, 2, limit},
-		{"shape behind half as different", []uint8{0, 40, 20, 201}, 1, 101},
-		{"shape behind less than half as different", []uint8{0, 40, 19, 201}, 1, 20},
-		{"shape three pixels away", []uint8{0, 40, 40, 40, 201}, 1, 20},
-		{"longest climb", []uint8{0, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120}, 1, 50},
-		{"up by an eighth", []uint8{0, 48, 50, 54}, 1, 24},
-		{"up by more than an eighth", []uint8{0, 48, 50, 55}, 1, 28},
-		{"down by an eighth", []uint8{0, 0, 42, 42, 48, 201}, 4, limit},
-		{"down by more than an eighth", []uint8{0, 0, 41, 41, 48, 201}, 4, 101},
-		{"more than half without a background", []uint8{20, 60, 60, 100}, 2, 50},
-		{"less than half without a background", []uint8{20, 60, 60, 121}, 2, limit},
-		{"longest descent", []uint8{0, 12, 24, 36, 48, 60, 72, 84, 96, 250}, 8, 125},
-		{"too long descent", []uint8{0, 0, 0, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 250}, 12, limit},
-		{"half of the shape", []uint8{0, 50, 100}, 1, 50},
-		{"highest at the limit", []uint8{0, 10, 20}, 1, 10},
-		{"highest under the limit", []uint8{0, 10, 19}, 1, limit},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			back := slices.Clone(tt.row)
-			slices.Reverse(back)
-			// 向きを変えても、画像の角でも同じ
-			for _, line := range []int{0, 1, size / 2, size - 1} {
-				for _, upright := range []bool{false, true} {
-					from := bands(upright, tt.row...)
-					near, far := line*size+tt.at, line*size+size-1-tt.at
-					if upright {
-						near, far = tt.at*size+line, (size-1-tt.at)*size+line
-					}
-					flipped := slices.Clone(from)
-					slices.Reverse(flipped)
-					if got := trace.Edge(from, size, near, limit); got != tt.want {
-						t.Errorf("edge at %d (upright %t) = %d, want %d", near, upright, got, tt.want)
-					}
-					if got := trace.Edge(flipped, size, far, limit); got != tt.want {
-						t.Errorf("flipped edge at %d (upright %t) = %d, want %d", far, upright, got, tt.want)
-					}
+			for _, way := range []struct {
+				name string
+				by   func(trace.Image, int) (trace.Shapes, error)
+				want result
+			}{{"auto", trace.Auto, tt.auto}, {"dark", trace.Trace, tt.dark}, {"different", trace.Different, tt.different}} {
+				if got := resultOf(t, way.by, tt.in); !got.near(way.want, 30) {
+					t.Errorf("%s = %+v, want %+v", way.name, got, way.want)
 				}
 			}
 		})
 	}
 }
 
-// 絵を囲む細い枠は、背景とみなさない
-func TestBackgroundFrame(t *testing.T) {
+// ふちの色を背景とみなすかの境目。みなせば四角だけ、みなさなければ四角のほかが盛り上がる
+func TestAutoRim(t *testing.T) {
 	t.Parallel()
-	framed := func(size, width int) trace.Image {
-		return blocks(size, size, 60, block{width, width, size - width, size - width, 255})
+	const size = 20
+	back := shadeOf(64)
+	// 角を 2 度数えて、ふちは 80 画素
+	with := func(over ...patch) trace.Image {
+		return scene(size, size, back, append([]patch{{6, 6, 14, 14, white()}}, over...)...)
 	}
-	// 1 画素の枠の内側をほぼ埋め、上の枠から width 画素の幅だけ切れ込む
-	notched := func(width int) trace.Image {
-		return blocks(100, 100, 60, block{1, 1, 99, 99, 255}, block{20, 0, 20 + width, 20, 60})
-	}
-	circle := shade(100, 100, func(x, y float64) bool { return math.Hypot(x-50, y-50) < 49 })
 	tests := []struct {
 		name string
 		in   trace.Image
 		want bool
 	}{
-		{"thinnest", framed(100, 1), false},
-		{"three pixels", framed(100, 3), false},
-		{"a twentieth", framed(100, 5), false},
-		{"more than a twentieth", framed(100, 6), true},
-		{"three pixels in a small picture", framed(40, 3), false},
-		{"four pixels in a small picture", framed(40, 4), true},
-		{"four pixels in the largest small picture", framed(79, 4), true},
-		{"four pixels in a larger picture", framed(80, 4), false},
-		{"wide", blocks(200, 40, 60, block{3, 3, 197, 37, 255}), false},
-		{"wide with a margin", blocks(200, 40, 60, block{4, 4, 196, 36, 255}), true},
-		{"tall", blocks(40, 200, 60, block{3, 3, 37, 197, 255}), false},
-		{"open at the top", blocks(100, 100, 60, block{1, 6, 99, 99, 255}), true},
-		{"open at the bottom", blocks(100, 100, 60, block{1, 1, 99, 94, 255}), true},
-		{"open at the left", blocks(100, 100, 60, block{6, 1, 99, 99, 255}), true},
-		{"open at the right", blocks(100, 100, 60, block{1, 1, 94, 99, 255}), true},
-		{"uneven inside", blocks(100, 100, 60, block{1, 1, 99, 99, 75}), true},
-		{"too uneven inside", blocks(100, 100, 60, block{1, 1, 99, 99, 76}), false},
-		// 角を除いたふちは 88 画素ずつで、合わせて 352 画素
-		{"notch under a tenth", notched(34), false},
-		{"notch of a tenth", notched(35), true},
-		{"smallest", blocks(9, 9, 60, block{4, 4, 6, 6, 255}), true},
-		{"too small", blocks(8, 8, 60, block{4, 4, 6, 6, 255}), false},
-		{"small and filled", framed(9, 1), false},
-		{"large circle", recolor(circle, 60, 255), true},
+		{"one color", with(), true},
+		{"a tenth in another color", with(patch{6, 0, 14, 1, white()}), true},
+		{"more than a tenth in another color", with(patch{6, 0, 15, 1, white()}), false},
+		{"slightly uneven", with(patch{0, 0, size, 1, shadeOf(72)}), true},
+		{"uneven", with(patch{0, 0, size, 1, shadeOf(80)}), false},
+		{"translucent", fade(with(), 10, 0, 11, 1, 128), true},
+		{"hidden at the top", fade(with(), 10, 0, 11, 1, 127), false},
+		{"hidden at the bottom", fade(with(), 10, 19, 11, 20, 127), false},
+		{"hidden at the left", fade(with(), 0, 10, 1, 11, 127), false},
+		{"hidden at the right", fade(with(), 19, 10, 20, 11, 127), false},
+		{"hidden inside", fade(with(), 10, 10, 11, 11, 0), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := trace.Auto(tt.in, plenty)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a := area(got.Dark); (a < size*size/4) != tt.want {
+				t.Errorf("area = %g, want only the square = %t", a, tt.want)
+			}
+		})
+	}
+}
+
+// 白とみなす明るさの境目。白い背景では濃い所だけを見るので、もっと白い四角は出ない
+func TestAutoWhite(t *testing.T) {
+	t.Parallel()
+	light := rgb{200, 255, 255}
+	tests := []struct {
+		name string
+		back rgb
+		want bool
+	}{
+		{"darkest white", rgb{240, 240, 240}, false},
+		{"lightest color", rgb{239, 239, 239}, true},
+		{"red is low", rgb{232, 255, 255}, true},
+		{"green is low", rgb{255, 232, 255}, true},
+		{"blue is low", rgb{255, 255, 232}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if _, ok := trace.Background(scene(20, 20, tt.back, patch{6, 6, 14, 14, light})); ok != tt.want {
+				t.Errorf("background = %t, want %t", ok, tt.want)
+			}
+		})
+	}
+}
+
+// 絵を囲む枠は、背景とみなさない
+func TestAutoFrame(t *testing.T) {
+	t.Parallel()
+	framed := func(width, height, thick int) trace.Image {
+		return scene(width, height, navy(), patch{thick, thick, width - thick, height - thick, white()})
+	}
+	// 1 画素の枠の絵で、枠が続く所を足す
+	notched := func(over ...patch) trace.Image {
+		return scene(100, 100, navy(), append([]patch{{1, 1, 99, 99, white()}}, over...)...)
+	}
+	top, bottom := patch{40, 0, 49, 9, navy()}, patch{40, 91, 49, 100, navy()}
+	left, right := patch{0, 40, 9, 49, navy()}, patch{91, 40, 100, 49, navy()}
+	short := patch{40, 0, 48, 9, navy()}
+	tests := []struct {
+		name string
+		in   trace.Image
+		want bool
+	}{
+		{"thinnest", framed(100, 100, 1), false},
+		{"a twentieth", framed(100, 100, 5), false},
+		{"more than a twentieth", framed(100, 100, 6), true},
+		{"three pixels in a small picture", framed(40, 40, 3), false},
+		{"four pixels in a small picture", framed(40, 40, 4), true},
+		{"four pixels in a larger picture", framed(80, 80, 4), false},
+		{"wide", framed(200, 40, 3), false},
+		{"wide with a margin", framed(200, 40, 4), true},
+		{"tall with a margin", framed(40, 200, 4), true},
+		{"thin at the top", scene(100, 100, navy(), patch{6, 5, 94, 94, white()}), false},
+		{"thin at the bottom", scene(100, 100, navy(), patch{6, 6, 94, 95, white()}), false},
+		{"thin at the left", scene(100, 100, navy(), patch{5, 6, 94, 94, white()}), false},
+		{"thin at the right", scene(100, 100, navy(), patch{6, 6, 95, 94, white()}), false},
+		// 角を除いた 90 画素の 1/10 で、四辺とも内側へ続く
+		{"open on every side", notched(top, bottom, left, right), true},
+		{"closed at the top", notched(bottom, left, right), false},
+		{"closed at the bottom", notched(top, left, right), false},
+		{"closed at the left", notched(top, bottom, right), false},
+		{"closed at the right", notched(top, bottom, left), false},
+		{"open under a tenth", notched(short, bottom, left, right), false},
+		{"heading on every side but the bottom", notched(patch{0, 0, 100, 20, navy()}), false},
+		{"smallest", scene(7, 7, navy()), true},
+		{"too small", scene(6, 6, navy()), false},
+		{"one pixel", scene(1, 1, navy()), false},
+		{"one row", scene(100, 1, navy()), false},
+		{"one column", scene(1, 100, navy()), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -466,218 +287,248 @@ func TestBackgroundFrame(t *testing.T) {
 	}
 }
 
-func TestBackgroundColor(t *testing.T) {
+func TestColorDifference(t *testing.T) {
 	t.Parallel()
-	// 角を 2 度数えて、ふちは 90 画素。そのうち上の辺の count 画素を other にする
-	mixed := func(count, other int) trace.Image {
-		return blocks(25, 20, 60, block{4, 0, 4 + count, 1, other})
-	}
-	// 5 画素のうち count 画素を other にする
-	noisy := func(count, other int) trace.Image {
-		return shadeBy(50, 50, func(x, y int) int {
-			if (x+y)%5 < count {
-				return other
-			}
-			return 60
-		})
-	}
-	halves := shadeBy(50, 50, func(x, y int) int { return 60 - (x+y)%2*8 })
 	tests := []struct {
 		name string
-		in   trace.Image
+		a, b rgb
 		want int
-		ok   bool
 	}{
-		{"a tenth in another color", mixed(9, 200), 60, true},
-		{"more than a tenth in another color", mixed(10, 200), 0, false},
-		{"two fifths darker", noisy(2, 52), 60, true},
-		{"half darker", halves, 60, true},
-		{"three fifths darker", noisy(3, 52), 52, true},
-		{"two fifths lighter", noisy(2, 68), 60, true},
-		{"uneven", noisy(1, 75), 60, true},
-		{"too uneven", noisy(1, 76), 0, false},
+		{"same", navy(), navy(), 0},
+		{"one step of red", rgb{72, 64, 64}, rgb{64, 64, 64}, 5},
+		{"one step of gray", shadeOf(72), shadeOf(64), 8},
+		{"black on navy", rgb{}, navy(), 46},
+		{"three different channels", rgb{8, 32, 72}, rgb{32, 16, 64}, 17},
+		{"white on black", white(), rgb{}, 248},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got, ok := trace.Background(tt.in); ok != tt.ok || (ok && got != tt.want) {
-				t.Errorf("background = %d, %t, want %d, %t", got, ok, tt.want, tt.ok)
+			if got := trace.ColorDifference(tt.a, tt.b); got != tt.want {
+				t.Errorf("distance = %d, want %d", got, tt.want)
+			}
+			if got := trace.ColorDifference(tt.b, tt.a); got != tt.want {
+				t.Errorf("distance the other way = %d, want %d", got, tt.want)
 			}
 		})
 	}
 }
 
-// 背景の上に、1 辺が side の四角を 20 画素おきに並べる
-func grains(size, side int) trace.Image {
-	return shadeBy(size, size, func(x, y int) int {
-		if min(x, y) >= 10 && max(x, y) < size-10 && max(x%20, y%20) < side {
-			return 100
-		}
-		return 60
-	})
-}
-
-// 1 画素の点を並べ、輪郭をたどる長さの上限を超えさせる。左上に、1 辺が side の四角を置く
-func dots(side int) trace.Image {
-	return shadeBy(2049, 1027, func(x, y int) int {
-		x, y = x-10, y-10
-		if (min(x, y) >= 0 && max(x, y) < side) || x&y&1 == 1 {
-			return 100
-		}
-		return 60
-	})
-}
-
-// 四角の背景との差を front にし、ふちの 4 画素に 1 つを 10 だけ明るくする
-func unevenRim(front int) trace.Image {
-	img := blocks(41, 41, 60, block{10, 10, 30, 30, 60 + front})
-	for i := 0; i < 41; i += 4 {
-		for _, k := range []int{i, 41*40 + i, 41 * i, 41*i + 40} {
-			img.Light[k] = 70
-		}
-	}
-	return img
-}
-
-// 背景しかない絵の雑音は、図形とみなさない
-func TestTraceGrain(t *testing.T) {
+// 背景との差が小さい面を盛り上げるかの境目
+func TestDifferentLimit(t *testing.T) {
 	t.Parallel()
+	// 20×20 の淡い面と濃い面
+	pair := func(faint, strong uint8) trace.Image {
+		return scene(80, 40, rgb{}, patch{10, 10, 30, 30, shadeOf(faint)}, patch{50, 10, 70, 30, shadeOf(strong)})
+	}
+	dirty := pair(16, 0)
+	dirty.Colors[0], dirty.Light[0] = trace.NewColor(255, 255, 255), 255
+	// 境目ちょうどの面は、縁が半画素ほど痩せる
+	const side = 400
 	tests := []struct {
 		name string
 		in   trace.Image
-		all  bool
-		err  error
+		want result
 	}{
-		{"largest grain", grains(100, 2), true, nil},
-		{"smallest shape", grains(100, 3), false, nil},
-		{"largest grain in a large picture", grains(1000, 4), true, nil},
-		{"smallest shape in a large picture", grains(1000, 5), false, nil},
-		{"under four times the rim", unevenRim(39), true, nil},
-		{"four times the rim", unevenRim(40), false, nil},
-		{"too many grains", dots(0), true, nil},
-		{"too many grains and a shape", dots(30), false, trace.ErrTooComplex},
+		{"as good as the background", pair(8, 0), result{specks: true}},
+		{"faintest raised", pair(16, 0), result{area: side}},
+		{"faint with dirt", dirty, result{area: side}},
+		{"faintest next to a strong one", pair(16, 32), result{area: 2 * side}},
+		{"half of the other", pair(32, 64), result{area: 2 * side, toned: true}},
+		{"under half of the other", pair(32, 80), result{area: side, toned: true}},
+		{"under the highest limit", pair(40, 248), result{area: side, toned: true}},
+		{"at the highest limit", pair(48, 248), result{area: 2 * side, toned: true}},
+		{"unseen next to a strong one", pair(8, 248), result{area: side}},
+		{"lost next to a strong one", pair(16, 248), result{area: side, toned: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := trace.Trace(tt.in, plenty)
-			if !errors.Is(err, tt.err) {
-				t.Fatalf("err = %v, want %v", err, tt.err)
-			}
-			if all := area(got.Dark) > float64(len(tt.in.Light))*.9; all != tt.all {
-				t.Errorf("area = %g of %d, want all of it = %t", area(got.Dark), len(tt.in.Light), tt.all)
+			if got := resultOf(t, trace.Different, tt.in); !got.near(tt.want, side*.1) {
+				t.Errorf("result = %+v, want %+v", got, tt.want)
 			}
 		})
 	}
 }
 
-// 見えない画素の色は、差の大きさに数えない
-func TestTraceHiddenColor(t *testing.T) {
+func TestDifferentToned(t *testing.T) {
 	t.Parallel()
-	img := blocks(60, 40, 60, block{10, 10, 30, 30, 80}, block{40, 10, 50, 30, 255})
-	for i := range img.Light {
-		img.Alpha = append(img.Alpha, map[bool]uint8{false: 255}[img.Light[i] == 255])
+	const width, height = 120, 100
+	button := func(over ...patch) trace.Image {
+		return scene(width, height, navy(), append([]patch{{10, 10, 110, 90, red()}}, over...)...)
 	}
-	if a := area(mustTrace(t, img).Dark); math.Abs(a-400) > 5 {
-		t.Errorf("area = %g, want 400", a)
+	between := rgb{128, 64, 64}
+	// 赤い面と、幅 columns の白い面
+	apart := func(columns int) trace.Image {
+		return scene(width, height, navy(), patch{10, 10, 50, 90, red()}, patch{60, 10, 60 + columns, 90, white()})
 	}
-}
-
-// 接した灰色どうしを違う色とみなす差
-func TestTraceBlendsAtLimits(t *testing.T) {
-	t.Parallel()
-	// 地の灰色の面の右半分に、low と high を互い違いに置く
-	halves := func(low, high int) trace.Image {
-		return shadeBy(100, 60, func(x, y int) int {
-			switch {
-			case min(x, y) < 10 || x >= 90 || y >= 50:
-				return 40
-			case x < 50:
-				return 220
-			case (x+y)%2 == 0:
-				return low
-			default:
-				return high
-			}
-		})
-	}
-	for _, tt := range []struct {
-		name      string
-		low, high int
-		want      bool
-	}{
-		{"similar", 189, 189, false},
-		{"different", 188, 188, true},
-		{"even", 140, 151, true},
-		{"uneven", 140, 152, false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := mustTrace(t, halves(tt.low, tt.high)).Toned; got != tt.want {
-				t.Errorf("Toned = %t, want %t", got, tt.want)
-			}
-		})
-	}
-}
-
-// 1 つの面に違う色が混じると、境目が消えるので知らせる。離れていれば知らせない
-func TestTraceBlends(t *testing.T) {
-	t.Parallel()
-	navy, red, white := rgb{24, 40, 64}, rgb{232, 96, 72}, rgb{255, 255, 255}
-	type patch struct {
-		x0, y0, x1, y1 int
-		color          rgb
-	}
-	draw := func(patches ...patch) trace.Image {
-		img := trace.Image{Width: 120, Height: 100}
-		for i := range img.Width * img.Height {
-			c := navy
-			for _, p := range patches {
-				if x, y := i%img.Width, i/img.Width; p.x0 <= x && x < p.x1 && p.y0 <= y && y < p.y1 {
-					c = p.color
-				}
-			}
-			img.Light = append(img.Light, min(c[0], c[1], c[2]))
-			img.Colors = append(img.Colors, trace.NewColor(c[0], c[1], c[2]))
-		}
-		return img
-	}
-	button := patch{10, 10, 110, 90, red}
-	// 紺と赤の中間
-	between := rgb{152, 72, 72}
 	tests := []struct {
 		name string
 		in   trace.Image
 		want bool
 	}{
-		{"one color", draw(button), false},
-		{"apart", draw(patch{10, 10, 50, 90, red}, patch{60, 10, 110, 90, white}), false},
-		{"above each other", draw(patch{10, 10, 110, 45, red}, patch{10, 55, 110, 90, white}), false},
-		{"side by side", draw(button, patch{60, 10, 110, 90, white}), true},
-		{"stacked", draw(button, patch{10, 50, 110, 90, white}), true},
-		{"similar", draw(button, patch{60, 10, 110, 90, rgb{232, 144, 72}}), false},
-		{"in the top left corner", draw(patch{0, 0, 20, 20, red}, patch{0, 0, 10, 10, white}), true},
-		{"in the bottom right corner", draw(patch{100, 80, 120, 100, red}, patch{110, 90, 120, 100, white}), true},
-		{"faint in the top left corner", draw(button, patch{0, 0, 9, 9, rgb{48, 64, 88}}), true},
-		{"faint in the bottom right corner", draw(button, patch{111, 91, 120, 100, rgb{48, 64, 88}}), true},
-		{"thin letter", draw(button, patch{40, 30, 41, 60, white}), true},
-		// 横と縦で 16 回数え、どちらも 8,000 画素の 1/1000 と等しい
-		{"specks at the share", draw(button, patch{40, 30, 44, 32, white}), false},
-		{"specks over the share", draw(button, patch{40, 30, 43, 33, white}), true},
-		{"line along the edge", draw(button, patch{108, 10, 109, 90, white}), false},
-		{"line away from the edge", draw(button, patch{107, 10, 108, 90, white}), true},
-		{"line along the bottom", draw(button, patch{10, 88, 110, 89, white}), false},
-		{"line away from the bottom", draw(button, patch{10, 87, 110, 88, white}), true},
-		{"low face in a mixed color", draw(button, patch{30, 40, 90, 46, between}), false},
-		{"lowest face in a mixed color", draw(button, patch{30, 40, 90, 47, between}), true},
-		{"thin face in a mixed color", draw(button, patch{40, 30, 46, 80, between}), false},
-		{"thinnest face in a mixed color", draw(button, patch{40, 30, 47, 80, between}), true},
+		{"one color", button(), false},
+		{"similar", button(patch{60, 10, 110, 90, rgb{232, 144, 72}}), false},
+		{"different", button(patch{60, 10, 110, 90, rgb{232, 152, 72}}), true},
+		// 汚れとみなすのは 9 画素まで
+		{"a speck", button(patch{40, 40, 43, 43, white()}), false},
+		{"more than a speck", button(patch{40, 40, 45, 42, white()}), true},
+		{"line along the edge", button(patch{11, 10, 12, 90, white()}), false},
+		{"line away from the edge", button(patch{12, 10, 13, 90, white()}), true},
+		{"line away from the right", button(patch{107, 10, 108, 90, white()}), true},
+		{"line along the right", button(patch{108, 10, 109, 90, white()}), false},
+		{"line away from the bottom", button(patch{10, 87, 110, 88, white()}), true},
+		{"line along the bottom", button(patch{10, 88, 110, 89, white()}), false},
+		{"apart", apart(50), true},
+		{"narrowest that counts", apart(5), true},
+		{"too narrow to count", apart(4), false},
+		{"four rows from the top edge", button(patch{0, 0, width, 10, navy()}, patch{0, 1, 50, 5, white()}), false},
+		{"four rows from the bottom edge", button(patch{0, 95, 50, 99, white()}), false},
+		{"four columns from the left edge", button(patch{1, 0, 5, 50, white()}), false},
+		{"four columns from the right edge", button(patch{115, 0, 119, 50, white()}), false},
+		{"in the top left corner", button(patch{0, 0, 9, 9, between}), true},
+		{"in the bottom right corner", button(patch{111, 91, 120, 100, between}), true},
+		{"hidden", fade(button(patch{40, 40, 80, 80, white()}), 40, 40, 80, 80, 127), false},
+		{"visible", fade(button(patch{40, 40, 80, 80, white()}), 40, 40, 80, 80, 128), true},
+		{"on nothing", fade(scene(width, height, red()), 0, 0, 10, height, 0), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := mustTrace(t, tt.in).Toned; got != tt.want {
+			if got := resultOf(t, trace.Different, tt.in).toned; got != tt.want {
 				t.Errorf("Toned = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
+// 背景にするのは、ふちでいちばん多い色。透明も 1 色と数える
+func TestDifferentBackground(t *testing.T) {
+	t.Parallel()
+	const size = 40
+	square := patch{15, 15, 25, 25, red()}
+	split := func(columns int) trace.Image {
+		return scene(size, size, navy(), patch{0, 0, columns, size, white()}, square)
+	}
+	cleared := func(columns int) trace.Image {
+		return fade(scene(size, size, navy(), square), 0, 0, columns, size, 0)
+	}
+	soft := fade(scene(size, size, navy(), square), 0, 0, size, size, 0)
+	soft = fade(fade(soft, 10, 10, 30, 30, 255), 29, 10, 30, 30, 128)
+	tests := []struct {
+		name string
+		in   trace.Image
+		want float64
+	}{
+		{"more navy", split(10), 400 + 100},
+		{"more white", split(30), 400 + 100},
+		{"more of the opaque", cleared(10), 100},
+		{"more of the transparent", cleared(30), 400},
+		{"soft edge on transparent", soft, 390},
+		{"nothing visible", fade(scene(size, size, navy()), 0, 0, size, size, 0), 0},
+		{"one pixel", scene(1, 1, navy()), 0},
+		{"one row", scene(size, 1, navy(), patch{10, 0, 30, 1, white()}), 20},
+		{"one column", scene(1, size, navy(), patch{0, 10, 1, 30, white()}), 20},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := trace.Different(tt.in, plenty)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a := area(got.Dark); math.Abs(a-tt.want) > 3 || got.Opaque != nil {
+				t.Errorf("area = %g, opaque = %v, want %g and none", a, got.Opaque, tt.want)
+			}
+		})
+	}
+}
+
+// 長い辺の 1/200 に満たない粒は落とす
+func TestDifferentGrain(t *testing.T) {
+	t.Parallel()
+	grain := func(width, height, w, h int) trace.Image {
+		return scene(width, height, navy(), patch{100, 100, 100 + w, 100 + h, red()}, patch{200, 200, 230, 230, red()})
+	}
+	tests := []struct {
+		name  string
+		in    trace.Image
+		rings int
+	}{
+		{"largest grain", grain(1000, 300, 4, 4), 1},
+		{"smallest shape", grain(1000, 300, 5, 5), 2},
+		{"smallest wide shape", grain(1000, 300, 6, 2), 2},
+		{"smallest tall shape", grain(1000, 300, 2, 6), 2},
+		{"largest grain in a tall picture", grain(300, 1000, 4, 4), 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := trace.Different(tt.in, plenty)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Dark) != tt.rings || got.Specks {
+				t.Errorf("rings = %v, specks = %t, want %d and false", got.Dark, got.Specks, tt.rings)
+			}
+		})
+	}
+}
+
+// 背景と違う色では複雑すぎる絵も、Auto なら濃い所で形にする
+func TestTooComplexByBackground(t *testing.T) {
+	t.Parallel()
+	// 差は大きくても、どちらも濃い
+	dots := shadeBy(100, 100, func(x, y int) int {
+		if min(x, y) >= 10 && max(x, y) < 90 && max(x%4, y%4) < 2 {
+			return 100
+		}
+		return 0
+	})
+	tests := []struct {
+		name string
+		by   func(trace.Image, int) (trace.Shapes, error)
+		most int
+		err  error
+	}{
+		{"different", trace.Different, 100, trace.ErrTooComplex},
+		{"different with enough points", trace.Different, plenty, nil},
+		{"auto", trace.Auto, 100, nil},
+		{"auto without points for either", trace.Auto, 3, trace.ErrTooComplex},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := trace.Auto(dots, 100)
+			if err != nil || area(got.Dark) < 9990 || !got.Toned {
+				t.Errorf("auto = %g, Toned %t, %v, want all of it with a warning", area(got.Dark), got.Toned, err)
+			}
+			if _, err := tt.by(dots, tt.most); !errors.Is(err, tt.err) {
+				t.Errorf("err = %v, want %v", err, tt.err)
+			}
+		})
+	}
+}
+
+// 紺 1 色の絵は、弱い雑音があっても板 1 枚になる
+func TestAutoNoise(t *testing.T) {
+	t.Parallel()
+	const size = 400
+	for _, noise := range []int{0, 4, 8, 12} {
+		t.Run(strconv.Itoa(noise), func(t *testing.T) {
+			t.Parallel()
+			state := uint32(1)
+			jitter := func(v uint8) uint8 {
+				state = state*1664525 + 1013904223
+				return uint8((int(v) + int(state>>16)%(2*noise+1) - noise) & 0xff)
+			}
+			img := scene(size, size, navy())
+			for i := range img.Light {
+				c := rgb{jitter(navy()[0]), jitter(navy()[1]), jitter(navy()[2])}
+				img.Light[i], img.Colors[i] = min(c[0], c[1], c[2]), trace.NewColor(c[0], c[1], c[2])
+			}
+			if got, want := resultOf(t, trace.Auto, img), (result{area: size * size}); !got.near(want, 1) {
+				t.Errorf("result = %+v, want %+v", got, want)
 			}
 		})
 	}

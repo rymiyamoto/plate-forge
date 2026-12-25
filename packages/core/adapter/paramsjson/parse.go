@@ -39,6 +39,10 @@ func Parse(data []byte) (params.Params, error) {
 			v, err := r.text(key)
 			p.Text = v
 			return err
+		case "logoArea":
+			v, err := r.text(key)
+			p.LogoArea = params.LogoArea(v)
+			return err
 		default:
 		}
 		dst, ok := fields[key]

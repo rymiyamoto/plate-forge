@@ -8,6 +8,7 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/internal/curve"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/png"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/trace"
 )
 
@@ -26,7 +27,7 @@ type Drawing struct {
 	Warnings []string
 }
 
-func Parse(data []byte) (Drawing, error) {
+func Parse(data []byte, area params.LogoArea) (Drawing, error) {
 	file, err := png.Open(data)
 	if err != nil {
 		return Drawing{}, fmt.Errorf("open: %w", err)
@@ -38,7 +39,7 @@ func Parse(data []byte) (Drawing, error) {
 	if err != nil {
 		return Drawing{}, fmt.Errorf("decode: %w", err)
 	}
-	shapes, err := trace.Trace(img, maxPoints)
+	shapes, err := tracerOf(area)(img, maxPoints)
 	if err != nil {
 		return Drawing{}, fmt.Errorf("trace: %w", err)
 	}
@@ -54,6 +55,17 @@ func Parse(data []byte) (Drawing, error) {
 		}
 	}
 	return out, nil
+}
+
+// area は params で確かめてあり、知らない値は来ない
+func tracerOf(area params.LogoArea) func(trace.Image, int) (trace.Shapes, error) {
+	if area == params.LogoDark {
+		return trace.Trace
+	}
+	if area == params.LogoDifferent {
+		return trace.Different
+	}
+	return trace.Auto
 }
 
 func flip(rings []outline.Ring) []outline.Ring {

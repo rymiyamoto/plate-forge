@@ -1,4 +1,4 @@
-// 画像の暗い所か、背景と違う色の所と、不透明な所の輪郭を取る
+// 画像の濃い所か、背景と違う色の所と、不透明な所の輪郭を取る
 package trace
 
 import (
@@ -26,35 +26,28 @@ type Image struct {
 type Shapes struct {
 	// 盛り上げる所
 	Dark []outline.Ring
-	// 不透明な所。Dark に重なる所も含む。明るい所がなければ nil
+	// 不透明な所。Dark に重なる所も含む。明るい所がないか、背景と違う色で分けたときは nil
 	Opaque []outline.Ring
-	// 白のほかに 2 色以上か濃淡があり、2 つに分けると見た目と違う形になりうる。
-	// 白でない背景が決まった絵では、背景と違うのに盛り上げなかった面か、違う色どうしがつながった面がある
+	// 白のほかに 2 色以上か濃淡があり、2 つに分けると見た目と違う形になりうる
 	Toned bool
-	// 透明な所のない絵で、暗い所はあるが、どれも細かすぎて Dark に残らなかった
+	// 透明な所のない絵で、暗い所はあるが、どれも細かすぎて Dark に残らなかった。
+	// 背景と違う色で分けたときは、違う所がないか、粒しかない
 	Specks bool
 }
 
 // 不透明度と濃さの中間（127.5）。値は整数なので、ちょうど境目の画素はない
 const threshold = 128
 
-// 輪の点の合計が maxPoints を超えるか、画像が細かすぎれば ErrTooComplex
+// 濃い所を盛り上げる。輪の点の合計が maxPoints を超えるか、画像が細かすぎれば ErrTooComplex
 func Trace(img Image, maxPoints int) (Shapes, error) {
-	out, t, err := img.traceOnColor(maxPoints)
-	if err != nil {
+	deepest := img.deepest()
+	dark := img.dark(peak(deepest))
+	t := tracer{width: img.Width, height: img.Height, points: maxPoints, level: dark}
+	if err := t.trace(); err != nil {
 		return Shapes{}, err
 	}
-	if t == nil {
-		deepest := img.deepest()
-		t = &tracer{width: img.Width, height: img.Height, points: maxPoints, level: img.dark(peak(deepest))}
-		if err := t.trace(); err != nil {
-			return Shapes{}, err
-		}
-		out = Shapes{
-			Dark: t.rings, Toned: out.Toned || img.toned(deepest), Specks: t.rings == nil && img.speckled(t.level),
-		}
-	}
-	if !img.hasLight(t.level) {
+	out := Shapes{Dark: t.rings, Toned: img.toned(deepest), Specks: t.rings == nil && img.speckled(dark)}
+	if !img.hasLight(dark) {
 		return out, nil
 	}
 	if img.Alpha == nil {

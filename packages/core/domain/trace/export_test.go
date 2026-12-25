@@ -32,16 +32,9 @@ func CountTones(most Color, deepest int, colors []Color) Tally {
 	return Tally{Total: got.total, Lighter: got.lighter, Darker: got.darker, Others: got.others}
 }
 
-// 背景の見方によらず、濃さで分けたときに 2 色以上か濃淡があるか
-func Toned(img Image) bool { return img.toned(img.deepest()) }
+// 画像のふちから背景の色が決まったか
+func Background(img Image) (Color, bool) { return img.background() }
 
-// 背景とみなした色の、赤の成分
-func Background(img Image) (int, bool) {
-	back, ok := img.background()
-	return back.color.r, ok
-}
-
-// 幅 width の画像の、背景との差 diff の画素 i を盛り上げる下限
-func Edge(diff []uint8, width, i, limit int) int {
-	return field{width: width, height: len(diff) / width, diff: diff}.edge(i, limit)
+func ColorDifference(a, b [3]uint8) int {
+	return NewColor(a[0], a[1], a[2]).differsBy(NewColor(b[0], b[1], b[2]))
 }

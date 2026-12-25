@@ -3,6 +3,7 @@ package params_test
 import (
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
@@ -268,6 +269,7 @@ func TestContractValues(t *testing.T) {
 	t.Parallel()
 	want := params.Params{
 		WidthMM: 100, HeightMM: 100, BaseMM: 2.6, RaiseMM: 1.6, LayerMM: 0.2, FirstLayerMM: 0.2, TextMM: 10,
+		LogoArea: "auto",
 	}
 	if got := params.Default(); got != want {
 		t.Errorf("Default() = %+v, want %+v", got, want)
@@ -337,6 +339,35 @@ func TestStandBack(t *testing.T) {
 			t.Parallel()
 			if got := (params.Params{HeightMM: tt.height}).StandBackMM(); math.Abs(got-tt.want) > 1e-9 {
 				t.Errorf("StandBackMM() = %g, want %g", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestValidateLogoArea(t *testing.T) {
+	t.Parallel()
+	const message = "logoArea must be auto, dark or different: "
+	tests := []struct {
+		name string
+		area params.LogoArea
+		want string
+	}{
+		{"auto", "auto", ""},
+		{"dark", "dark", ""},
+		{"different", "different", ""},
+		{"empty", "", message + `""`},
+		{"upper case", "Dark", message + `"Dark"`},
+		{"long", params.LogoArea(strings.Repeat("a", 33)), message + `"` + strings.Repeat("a", 32) + `"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := ""
+			if err := (params.Params{LogoArea: tt.area}).ValidateLogoArea(); err != nil {
+				got = err.Error()
+			}
+			if got != tt.want {
+				t.Errorf("ValidateLogoArea() = %q, want %q", got, tt.want)
 			}
 		})
 	}

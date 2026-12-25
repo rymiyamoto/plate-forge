@@ -680,7 +680,7 @@ func TestTraceToned(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := trace.Toned(tt.in); got != tt.want {
+			if got := mustTrace(t, tt.in).Toned; got != tt.want {
 				t.Errorf("Toned = %t, want %t", got, tt.want)
 			}
 		})
@@ -815,7 +815,7 @@ func TestTraceTonedColors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := trace.Toned(tt.in); got != tt.want {
+			if got := mustTrace(t, tt.in).Toned; got != tt.want {
 				t.Errorf("Toned = %t, want %t", got, tt.want)
 			}
 		})
