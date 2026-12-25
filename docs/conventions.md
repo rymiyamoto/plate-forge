@@ -44,7 +44,7 @@
 ## 道具と依存の版
 
 - 版は mise.toml と mise.lock（Node は `.node-version`）だけに書き、CI や Makefile に直書きしない。上げ方は[道具の版](tool-versions.md)
-- 公開から 7 日たっていない版は取り込まない。脆弱性の修正で急ぐときは[待ち期間](tool-versions.md#待ち期間)
+- リポジトリに書く版は、公開から 7 日たったものにする。脆弱性の修正で急ぐときは[待ち期間](tool-versions.md#待ち期間)
 - workflow の `uses:` は `@v7.0.1` のような版で書く。変えたら `gh actions-lock` で `.github/workflows/actions.lock` を作り直してコミットする
 - npm の依存の install スクリプトは承認制（[承認のし方](development.md#npm-の-install-スクリプト)）
 - コアには、リフレクションを多用するライブラリを入れない
