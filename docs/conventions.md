@@ -37,6 +37,7 @@
 
 - Go の linter は全部有効にし、合わないものだけ `.golangci.yml` で理由を付けて外す
 - workflow は actionlint と zizmor、シェルは shellcheck と shfmt（字下げはタブ）で見る
+- zizmor の `unpinned-uses` で落ちたら、SHA で書かずに版のまま `gh actions-lock` を流す（[版の書き方](#道具と依存の版)）
 - 指摘は、外す前にまずコードで直す。`//nolint`・`oxlint-disable`・`shellcheck disable`・`zizmor: ignore` には対象の規則と理由を書く
 
 ## 道具と依存の版
