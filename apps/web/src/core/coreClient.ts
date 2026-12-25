@@ -1,12 +1,10 @@
 import type { ExportFormat, GenerateResult } from "../model/plate";
 import { setDeadline } from "./deadline";
 import type { Deadline } from "./deadline";
-import type { CoreInput, WorkerRequest, WorkerResponse } from "./protocol";
+import type { CoreInput, RequestResponse, WorkerRequest } from "./protocol";
+import { startWorkerSession } from "./workerSession";
+import type { WorkerSession } from "./workerSession";
 
-// Worker から何も届かない時間で数え、progress が届くたびに数え直す
-const initIdleTimeoutMs = 15_000;
-// 約 50 kbit/s でも 5 分で約 1.8 MiB 読める
-const initTotalTimeoutMs = 5 * 60_000;
 // Worker は onmessage の最初で started を送るので、遅れるのは Worker のイベントループがコアの呼び出しの外で塞がっているとき
 const startTimeoutMs = 5000;
 // started から数える（Worker の中のタイマーは同期の WASM 呼び出しの間は発火しない）
@@ -17,9 +15,6 @@ const exportTimeoutMs = 20_000;
 // メモリは倍々に増えるので、作り直すのは 1 GiB になったとき。TinyGo 0.42.0 で測ると、点が 20,000 個の SVG は 200 回でも
 // 512 MiB に収まって作り直さず、59,000 個だと 5 回目で 1 GiB になり、放っておくと 78 回目に 4 GiB で落ちた
 const maxMemoryBytes = 512 * 1024 * 1024;
-// ハッシュ付きの Worker のスクリプトは新しい版の公開で消え、古いページには SPA のフォールバックの index.html が返る
-const reloadHint =
-  "新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください";
 const crashHint = "入力を変えるか、再試行してください";
 const stoppedMessage = "コアが止まっているため、書き出せませんでした";
 const exportHint = "もう一度ダウンロードするか、入力を変えてください";
@@ -84,12 +79,9 @@ export interface CoreClient {
 
 // 送る要求は同時に 1 件、未着手は生成の最新の 1 件と書き出しの 1 件だけ持つ。実行中の要求はタイムアウトのときだけ止める
 export function createCoreClient(events: CoreEvents): CoreClient {
-  let worker: Worker | undefined;
-  let ready = false;
+  let session: WorkerSession | undefined;
   // いまの Worker は、メモリを空けるためか書き出しの失敗で、生成の失敗とは関係なく作り直したもの
   let recycled = false;
-  let initTimer: Deadline | undefined;
-  let initTotalTimer: Deadline | undefined;
   let running: Running | undefined;
   let pending: CoreInput | undefined;
   // 頼まれてから終わるまでの書き出し。生成に上書きされないよう pending と分ける
@@ -101,63 +93,21 @@ export function createCoreClient(events: CoreEvents): CoreClient {
   let lastId = 0;
 
   function start() {
-    ready = false;
     events.starting();
-    const w = new Worker(new URL("../worker/core.worker.ts", import.meta.url));
-    worker = w;
-    w.onmessage = (ev: MessageEvent<WorkerResponse>) => {
-      if (w !== worker) {
-        return;
-      }
-      try {
-        onMessage(ev.data);
-      } catch (error_) {
-        crash(`Worker からの応答を処理できませんでした: ${String(error_)}`);
-      }
-    };
-    w.onerror = (ev: ErrorEvent) => {
-      if (w !== worker) {
-        return;
-      }
-      ev.preventDefault();
-      // スクリプトが 404 や MIME 違いのとき、ブラウザは message の無いただの Event を送る
-      const msg = (ev.message ?? "").trim() || "Worker の読み込みか実行に失敗しました";
-      if (ready) {
-        crash(msg);
-      } else {
-        fail(`コアを起動できませんでした: ${msg.replace(/[。.]$/u, "")}。${reloadHint}`);
-      }
-    };
-    w.onmessageerror = () => {
-      if (w === worker) {
-        crash("Worker からの応答を受け取れませんでした");
-      }
-    };
-    armInitTimer();
-    initTotalTimer = setDeadline(initTotalTimeoutMs, () =>
-      fail(`コアの読み込みが ${initTotalTimeoutMs / 60_000} 分で終わらなかったため止めました`),
-    );
-  }
-
-  function armInitTimer() {
-    initTimer?.cancel();
-    initTimer = setDeadline(initIdleTimeoutMs, () =>
-      fail(`コアの読み込みが ${initIdleTimeoutMs / 1000} 秒進まなかったため止めました`),
-    );
-  }
-
-  function clearInitTimers() {
-    initTimer?.cancel();
-    initTotalTimer?.cancel();
+    session = startWorkerSession({
+      progress: events.progress,
+      ready: onReady,
+      response: onResponse,
+      startFailed: fail,
+      crashed: crash,
+    });
   }
 
   function stop() {
-    worker?.terminate();
-    worker = undefined;
-    ready = false;
+    session?.close();
+    session = undefined;
     recycled = false;
     coreFont = undefined;
-    clearInitTimers();
     running?.timer?.cancel();
     running = undefined;
     events.stopped();
@@ -214,32 +164,18 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     start();
   }
 
-  function onMessage(msg: WorkerResponse) {
+  function onReady(version: string) {
+    events.ready(version);
+    if (pending && sameInput(pending, crashedInput)) {
+      pending = undefined;
+      events.dropped();
+    }
+    crashedInput = undefined;
+    sendNext();
+  }
+
+  function onResponse(msg: RequestResponse) {
     switch (msg.kind) {
-      case "progress": {
-        if (ready) {
-          return;
-        }
-        events.progress(msg.loaded);
-        armInitTimer();
-        return;
-      }
-      case "ready": {
-        clearInitTimers();
-        ready = true;
-        events.ready(msg.version);
-        if (pending && sameInput(pending, crashedInput)) {
-          pending = undefined;
-          events.dropped();
-        }
-        crashedInput = undefined;
-        sendNext();
-        return;
-      }
-      case "init-error": {
-        fail(msg.message);
-        return;
-      }
       case "started": {
         if (!running || msg.id !== running.id) {
           return;
@@ -326,7 +262,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
   }
 
   function sendNext() {
-    if (!worker || !ready || running) {
+    if (!session?.ready || running) {
       return;
     }
     const id = ++lastId;
@@ -346,7 +282,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     }
     // 寸法だけの変更や再試行、Worker の作り直しでまた送るので、ロゴとフォントは転送（transfer）せずに写しを渡す
     try {
-      worker.postMessage(msg);
+      session.post(msg);
     } catch (error_) {
       // 大きいロゴやフォントの写しを確保できないなど
       crash(`コアに入力を渡せませんでした: ${String(error_)}`);
@@ -373,7 +309,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
 
   function exportFile(job: ExportJob) {
     exportJob = job;
-    if (worker) {
+    if (session) {
       sendNext();
     } else {
       failExport(stoppedMessage);
