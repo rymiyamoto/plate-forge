@@ -166,7 +166,7 @@ renovate-check:
 	$(NPM) rebuild --prefix "$$tmp" re2 && \
 	"$$tmp/node_modules/.bin/renovate-config-validator" --strict
 
-# 点が低くても 0 で終わる。トークンが無いと GitHub の API の制限が解けるまで黙って待つので、先に止める
+# 点が低くても 0 で終わる。API の枠が尽きると戻るまで待つ。トークンが無いと枠が小さく、すぐ尽きるので先に止める
 scorecard:
 	@$(IN_ROOT) && \
 	$(call have,scorecard) && \

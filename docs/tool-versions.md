@@ -67,7 +67,7 @@ make web-install
 | Node.js | `make web-install web-fmt-check web-lint web-typecheck web-test`、`make wasm smoke` |
 | lefthook | `lefthook validate` |
 | actionlint・shellcheck・shfmt・zizmor | `make ci-lint` |
-| scorecard | `make scorecard` |
+| scorecard | `GITHUB_AUTH_TOKEN="$(gh auth token)" make scorecard` |
 
 ## ほかに直すもの
 
