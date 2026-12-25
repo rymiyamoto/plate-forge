@@ -52,7 +52,7 @@ function onClick(format: ExportFormat) {
       3MF を開いて「プライムタワーが近すぎる」と出たら、A キー（自動レイアウト）で離してください。離れないときは、プレートを小さくしてください。
     </p>
     <p v-if="hasTab" :id="standId" class="stand">
-      台座は、プレートとは別に刷ってください。単色機で色替えの行を足したときは、台座を刷る前にその行を消してください。
+      台座は、プレートとは別に刷ってください。すその短い側が手前です。単色機で色替えの行を足したときは、台座を刷る前にその行を消してください。
     </p>
     <p aria-live="polite" class="status">
       <template v-if="exporting">{{ exporting }} を書き出しています…</template>
