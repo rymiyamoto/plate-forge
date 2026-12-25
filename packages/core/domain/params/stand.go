@@ -31,7 +31,7 @@ const (
 	StandTopHalfMM  = 4.4 // 上面の、口の中心から手前と奥の縁まで
 	// 底から垂直に立てる縁。薄い刃のような縁は刷りにくい
 	StandRimMM = 1.6
-	// 奥行きの半分がこれより短い高さでは、その半分になる
+	// すその角の半径。上面では StandTopHalfMM まで縮む
 	StandCornerMM = 13.0
 
 	minStandBackMM = 28.0

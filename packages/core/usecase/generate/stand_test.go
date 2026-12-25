@@ -277,8 +277,9 @@ func TestStand(t *testing.T) {
 // 角を丸めた長方形の面積を高さで積分し、スロットを引く
 func standVolume(back float64) float64 {
 	area := func(s float64) float64 {
-		depth := 12 - 7.6*s + 4.4 + (back-4.4)*math.Pow(1-s, 1.9)
-		radius := min(depth/2, 13)
+		curve := math.Pow(1-s, 1.9)
+		depth := 12 - 7.6*s + 4.4 + (back-4.4)*curve
+		radius := 4.4 + 3.8*(1-s) + 4.8*curve
 		return (95-7*s)*depth - (4-math.Pi)*radius*radius
 	}
 	const steps = 2000
@@ -341,15 +342,17 @@ func TestStandSlot(t *testing.T) {
 	}
 }
 
-// サポートなしで刷れて、スロットのまわりに薄い所がなく、段が細かい
+// サポートなしで刷れて、四隅も上へ細くなり、スロットのまわりに薄い所がなく、段が細かい
 func TestStandPrintable(t *testing.T) {
 	t.Parallel()
 	const (
-		// 垂直からの張り出し（度）。45 度までなら刷れる
-		maxOverhang = 20
-		minWall     = 2.0
-		maxStep     = 0.31
-		maxFacets   = 6000
+		// 垂直からの張り出し（度）。外側は張り出さず、計算の誤差だけ許す
+		maxOuterOverhang = 0.001
+		// スロットの傾きと、格子への丸めの分
+		maxSlotOverhang = 12.01
+		minWall         = 2.0
+		maxStep         = 0.31
+		maxFacets       = 6000
 	)
 	tests := []struct {
 		name   string
@@ -371,8 +374,14 @@ func TestStandPrintable(t *testing.T) {
 			}
 			m := measureStand(facets)
 			t.Logf("%d triangles, %+v", len(facets), m)
-			if m.overhang > maxOverhang {
-				t.Errorf("overhang = %g degrees, want at most %d", m.overhang, maxOverhang)
+			if m.outerOverhang > maxOuterOverhang {
+				t.Errorf("outer overhang = %g degrees, want at most %g", m.outerOverhang, maxOuterOverhang)
+			}
+			if m.slotOverhang > maxSlotOverhang {
+				t.Errorf("slot overhang = %g degrees, want at most %g", m.slotOverhang, maxSlotOverhang)
+			}
+			if m.flipped > 0 {
+				t.Errorf("%d outer triangles face inward, want none", m.flipped)
 			}
 			if m.step > maxStep {
 				t.Errorf("step = %g mm, want at most %g", m.step, maxStep)
@@ -386,19 +395,26 @@ func TestStandPrintable(t *testing.T) {
 
 type standMeasure struct {
 	// 垂直からの張り出しの最大（度）、斜面の 1 段の高さの最大、スロットから外側までの最小
-	overhang, step, wall float64
+	outerOverhang, slotOverhang, step, wall float64
+	// 左右が内を向く外側の面の数。角の半径が奥行きの半分を超えると、左右の端で面が裏返る
+	flipped int
 }
 
 func measureStand(facets []facet) standMeasure {
-	m := standMeasure{wall: math.Inf(1)}
+	m := standMeasure{outerOverhang: math.Inf(-1), slotOverhang: math.Inf(-1), wall: math.Inf(1)}
 	for _, f := range facets {
 		low, high := min(f[0][2], f[1][2], f[2][2]), max(f[0][2], f[1][2], f[2][2])
 		if low == high {
 			continue
 		}
-		m.overhang = max(m.overhang, -math.Asin(f.normal()[2])*180/math.Pi)
+		overhang := -math.Asin(f.normal()[2]) * 180 / math.Pi
 		if inSlot(f[0]) && inSlot(f[1]) && inSlot(f[2]) {
+			m.slotOverhang = max(m.slotOverhang, overhang)
 			continue
+		}
+		m.outerOverhang = max(m.outerOverhang, overhang)
+		if f.normal()[0]*(f[0][0]+f[1][0]+f[2][0]) < -1e-6 {
+			m.flipped++
 		}
 		// 縁は 1 段で立てる
 		if low > 0 {

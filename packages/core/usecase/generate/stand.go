@@ -34,6 +34,10 @@ const (
 	cornerSteps = 12
 	// 奥の斜面の反り。1 ならまっすぐで、大きいほど低い所で急に狭くなる
 	backCurve = 1.9
+	half      = 0.5
+	// 手前の縁の寄りで奥行きの半分が縮む分。角の半径も同じだけ縮める
+	cornerFrontMM = (params.StandFrontMM - params.StandTopHalfMM) * half
+	cornerBackMM  = params.StandCornerMM - params.StandTopHalfMM - cornerFrontMM
 )
 
 // タブを差す台座。底面が z=0、スロットの口の中心が xy の原点で、-Y が手前。プレートの縦だけで形が変わる
@@ -52,11 +56,15 @@ func moundLevels(back float64) []mesh.Level {
 	levels := make([]mesh.Level, slopeSteps+1)
 	for i := range levels {
 		t := float64(i) / slopeSteps
+		s := 1 - t
+		curve := math.Pow(s, backCurve)
 		levels[i] = mesh.Level{
 			Ring: rounded(
 				params.StandWidthMM-(params.StandWidthMM-params.StandTopWidthMM)*t,
 				params.StandFrontMM-(params.StandFrontMM-params.StandTopHalfMM)*t,
-				params.StandTopHalfMM+(back-params.StandTopHalfMM)*math.Pow(1-t, backCurve),
+				params.StandTopHalfMM+(back-params.StandTopHalfMM)*curve,
+				// 奥行きの半分と同じ曲線で縮めないと、縮み方の変わる高さで四隅に折れ目が出る
+				params.StandTopHalfMM+cornerFrontMM*s+cornerBackMM*curve,
 			),
 			Z: params.StandRimMM + (params.StandHeightMM-params.StandRimMM)*t,
 		}
@@ -66,10 +74,8 @@ func moundLevels(back float64) []mesh.Level {
 }
 
 // 手前 -front から奥 back までの、角の丸い長方形。右の奥の角から反時計回り
-func rounded(width, front, back float64) []outline.GridPoint {
-	const half = 0.5
+func rounded(width, front, back, radius float64) []outline.GridPoint {
 	center, halfDepth := (back-front)*half, (back+front)*half
-	radius := min(halfDepth, params.StandCornerMM)
 	corners := [...]struct{ x, y float64 }{{1, 1}, {-1, 1}, {-1, -1}, {1, -1}}
 	ring := make([]outline.GridPoint, 0, len(corners)*(cornerSteps+1))
 	for corner, side := range corners {
@@ -108,9 +114,6 @@ func centered(width, height float64) []outline.GridPoint {
 	return []outline.GridPoint{{X: -x, Y: -y}, {X: x, Y: -y}, {X: x, Y: y}, {X: -x, Y: y}}
 }
 
-func halfGrid(mm float64) int64 {
-	const half = 0.5
-	return toGrid(mm * half)
-}
+func halfGrid(mm float64) int64 { return toGrid(mm * half) }
 
 func toGrid(mm float64) int64 { return int64(math.Round(mm * outline.GridPerMM)) }

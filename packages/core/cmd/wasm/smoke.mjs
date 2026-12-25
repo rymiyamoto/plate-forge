@@ -472,8 +472,8 @@ for (const { name, args, extruders } of exportCases) {
 
 // 体積（mm³）は、断面の積分で出した値
 for (const { heightMm, back, volume } of [
-  { heightMm: 100, back: 28, volume: 22944 },
-  { heightMm: 170, back: 42.5, volume: 30108 },
+  { heightMm: 100, back: 28, volume: 23207 },
+  { heightMm: 170, back: 42.5, volume: 30491 },
 ]) {
   check(`書き出し: 縦 ${heightMm} mm のプレートの台座`, () => {
     const positions = readSTL(exported("stand", [JSON.stringify({ tab: true, heightMm })]));
