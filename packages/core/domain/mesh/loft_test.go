@@ -21,6 +21,15 @@ func TestLoft(t *testing.T) {
 	corner := ring(0, 0, 9000, 0, 9000, 6000, 9000, 6000)
 	// 最後の点が最初の点と重なる三角形
 	closing := ring(0, 0, 9000, 0, 9000, 6000, 0, 0)
+	wide := ring(-1000, -1000, 10000, -1000, 10000, 7000, -1000, 7000)
+	wider := ring(-2000, -2000, 11000, -2000, 11000, 8000, -2000, 8000)
+	step := ring(-1, -1, 9001, -1, 9001, 6001, -1, 6001)
+	// 奥へだけ長い四角と、その縁に載る四角。左右の縁の途中にある点を、どちらの輪にも置く
+	long := ring(0, 0, 9000, 0, 9000, 6000, 9000, 8000, 0, 8000, 0, 6000)
+	split := ring(0, 0, 9000, 0, 9000, 6000, 9000, 6000, 0, 6000, 0, 6000)
+	// 右の奥の角の点を重ねた四角と、その角を切り落とした形
+	doubled := ring(-1000, -1000, 10000, -1000, 10000, 7000, 10000, 7000, -1000, 7000)
+	cut := ring(0, 0, 9000, 0, 9000, 5000, 8000, 6000, 0, 6000)
 	hole := squareHole(6000, 1000)
 	pocket := []mesh.Level{{Ring: hole, Z: 1}, {Ring: hole, Z: 3}}
 	tests := []struct {
@@ -77,6 +86,48 @@ func TestLoft(t *testing.T) {
 			outer:  []mesh.Level{{Ring: closing}, {Ring: closing, Z: 3}},
 			pocket: pocket, volume: 27*3 - 2, facets: 24,
 		},
+		{
+			name:   "shelf all around",
+			outer:  []mesh.Level{{Ring: wide}, {Ring: wide, Z: 1}, {Ring: square, Z: 1}, {Ring: square, Z: 3}},
+			pocket: pocket, volume: 11*8 + 9*6*2 - 2, facets: 44,
+		},
+		{
+			name:   "shelf narrower by one grid step",
+			outer:  []mesh.Level{{Ring: step}, {Ring: step, Z: 1}, {Ring: square, Z: 1}, {Ring: square, Z: 3}},
+			pocket: pocket, volume: 9.002*6.002 + 9*6*2 - 2, facets: 44,
+		},
+		{
+			name:   "shelf on one side",
+			outer:  []mesh.Level{{Ring: long}, {Ring: long, Z: 1}, {Ring: split, Z: 1}, {Ring: split, Z: 3}},
+			pocket: pocket, volume: 9*8 + 9*6*2 - 2, facets: 44,
+		},
+		{
+			name:   "shelf around a cut corner",
+			outer:  []mesh.Level{{Ring: doubled}, {Ring: doubled, Z: 1}, {Ring: cut, Z: 1}, {Ring: cut, Z: 3}},
+			pocket: pocket, volume: 11*8 + 53.5*2 - 2, facets: 48,
+		},
+		{
+			name: "two shelves at the same height",
+			outer: []mesh.Level{
+				{Ring: wider}, {Ring: wider, Z: 1}, {Ring: wide, Z: 1}, {Ring: square, Z: 1}, {Ring: square, Z: 3},
+			},
+			pocket: pocket, volume: 13*10 + 9*6*2 - 2, facets: 52,
+		},
+		{
+			name:   "shelf at the top",
+			outer:  []mesh.Level{{Ring: wide}, {Ring: wide, Z: 3}, {Ring: square, Z: 3}},
+			pocket: pocket, volume: 11*8*3 - 2, facets: 36,
+		},
+		{
+			name:   "same ring at the same height",
+			outer:  []mesh.Level{{Ring: square}, {Ring: square, Z: 1}, {Ring: square, Z: 1}, {Ring: square, Z: 3}},
+			pocket: pocket, volume: 9*6*3 - 2, facets: 36,
+		},
+		{
+			name:   "same ring at the top",
+			outer:  []mesh.Level{{Ring: square}, {Ring: square, Z: 3}, {Ring: square, Z: 3}},
+			pocket: pocket, volume: 9*6*3 - 2, facets: 28,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -97,7 +148,9 @@ func TestLoftError(t *testing.T) {
 	t.Parallel()
 	const far = outline.MaxGrid
 	inf := math.Inf(1)
+	below := float64(math.Nextafter32(1, 0))
 	square := ring(0, 0, 9000, 0, 9000, 6000, 0, 6000)
+	wide := ring(-1000, -1000, 10000, -1000, 10000, 7000, -1000, 7000)
 	hole := squareHole(6000, 1000)
 	at := func(r []grid, heights ...float64) []mesh.Level {
 		levels := make([]mesh.Level, len(heights))
@@ -122,7 +175,23 @@ func TestLoftError(t *testing.T) {
 		},
 		{name: "two points", outer: at(ring(0, 0, 1, 1), 0, 3), pocket: pocket},
 		{name: "over the grid limit", outer: at(ring(0, 0, far+1, 0, far+1, 6000, 0, 6000), 0, 3), pocket: pocket},
-		{name: "same heights", outer: at(square, 0, 3, 3), pocket: pocket},
+		{name: "no height", outer: at(square, 3, 3), pocket: pocket},
+		{name: "shelf at the bottom", outer: slices.Concat(at(wide, 0), at(square, 0, 3)), pocket: pocket},
+		{name: "upper ring outside", outer: slices.Concat(at(square, 0, 1), at(wide, 1, 3)), pocket: pocket},
+		{
+			name:  "upper ring outside by one grid step",
+			outer: slices.Concat(at(square, 0, 1), at(ring(0, 0, 9000, 0, 9000, 6001, 0, 6001), 1, 3)), pocket: pocket,
+		},
+		{
+			// 右の縁が一直線に重なり、下の輪に点が足りない
+			name:  "shelf without a point on the shared side",
+			outer: slices.Concat(at(ring(0, 0, 9000, 0, 9000, 8000, 0, 8000), 0, 1), at(square, 1, 3)), pocket: pocket,
+		},
+		{name: "descending by the smallest step", outer: at(square, 0, 1, below, 3), pocket: pocket},
+		{name: "NaN after the bottom", outer: at(square, 0, math.NaN(), math.NaN(), 3), pocket: pocket},
+		{name: "infinite top twice", outer: at(square, 0, inf, inf), pocket: at(hole, 1, inf)},
+		{name: "pocket with the same heights", outer: outer, pocket: at(hole, 1, 3, 3)},
+		{name: "pocket floor twice", outer: outer, pocket: at(hole, 1, 1, 3)},
 		{name: "descending heights", outer: at(square, 0, 4, 3), pocket: pocket},
 		{name: "NaN height", outer: at(square, math.NaN(), 3), pocket: pocket},
 		{name: "infinite bottom", outer: at(square, -inf, 3), pocket: pocket},
