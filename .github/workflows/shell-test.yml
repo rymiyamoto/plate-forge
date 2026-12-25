@@ -3,12 +3,14 @@ name: Shell test
 on:
   pull_request:
     paths:
+      - '.github/scripts/pr-gate*.sh'
       - '.github/scripts/pr-type-label*.sh'
       - '.github/workflows/shell-test.yml'
       - '.github/workflows/actions.lock'
   push:
     branches: [main]
     paths:
+      - '.github/scripts/pr-gate*.sh'
       - '.github/scripts/pr-type-label*.sh'
       - '.github/workflows/shell-test.yml'
       - '.github/workflows/actions.lock'
@@ -21,6 +23,17 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  pr-gate:
+    name: Test pr-gate.sh
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - run: sh .github/scripts/pr-gate_test.sh
+
   test:
     name: Test pr-type-label.sh
     runs-on: ubuntu-slim

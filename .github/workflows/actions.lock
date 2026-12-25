@@ -28,6 +28,8 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
         - 'github/gh-actions-lock@verify/v0.5.1'
+    '.github/workflows/pr-gate.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/pr-label.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/labeler@v7.0.0'
