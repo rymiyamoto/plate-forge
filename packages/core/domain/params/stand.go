@@ -35,7 +35,7 @@ const (
 	StandCornerMM = 13.0
 
 	minStandBackMM = 28.0
-	// 縦が長いほど重心が奥へ行く。遊びで寝きっても、170 mm まではあと 10 度傾けて倒れない
+	// 縦が長いほど重心が奥へ行く。既定の厚さ 2.6 mm の土台なら、遊びで寝きっても、あと 10 度傾けて倒れない
 	backPerHeight = 0.25
 	// タブを付けてベッドに収まる縦の上限。これより長いプレートは刷れないので、台座も伸ばさない
 	maxStandPlateMM = BedSizeMM - TabLengthMM
