@@ -40,14 +40,13 @@ const threshold = 128
 
 // 輪の点の合計が maxPoints を超えるか、画像が細かすぎれば ErrTooComplex
 func Trace(img Image, maxPoints int) (Shapes, error) {
-	t := tracer{width: img.Width, height: img.Height, points: maxPoints}
-	out, ok, err := t.traceOnColor(img)
+	out, t, err := img.traceOnColor(maxPoints)
 	if err != nil {
 		return Shapes{}, err
 	}
-	if !ok {
+	if t == nil {
 		deepest := img.deepest()
-		t.level = img.dark(peak(deepest))
+		t = &tracer{width: img.Width, height: img.Height, points: maxPoints, level: img.dark(peak(deepest))}
 		if err := t.trace(); err != nil {
 			return Shapes{}, err
 		}

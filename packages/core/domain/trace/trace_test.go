@@ -126,16 +126,8 @@ func TestTracePixels(t *testing.T) {
 			[]outline.Ring{rect(0, 0, 4, 4)}, []outline.Ring{rect(0, 0, 6, 5)},
 		},
 		{
-			"hole",
-			picture(
-				"..........", ".########.", ".########.", ".##....##.", ".##....##.", ".##....##.", ".##....##.",
-				".########.", ".########.", "..........",
-			),
-			[]outline.Ring{rect(1, 1, 9, 9), hole(rect(3, 3, 7, 7))}, []outline.Ring{rect(0, 0, 10, 10)},
-		},
-		{
-			"white on black", picture("######", "#....#", "#....#", "#....#", "#....#", "######"),
-			[]outline.Ring{rect(1, 1, 5, 5)}, []outline.Ring{rect(0, 0, 6, 6)},
+			"hole", picture("########", "########", "##....##", "##....##", "##....##", "##....##", "########", "########"),
+			[]outline.Ring{rect(0, 0, 8, 8), hole(rect(2, 2, 6, 6))}, []outline.Ring{rect(0, 0, 8, 8)},
 		},
 		{"speck", picture("...", ".#.", "..."), nil, []outline.Ring{rect(0, 0, 3, 3)}},
 		{

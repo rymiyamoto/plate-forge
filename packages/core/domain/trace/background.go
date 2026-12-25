@@ -1,6 +1,9 @@
 package trace
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // 背景の色との差（RGB の成分ごとの差の 2 乗平均の平方根。灰色どうしなら明るさの差）
 const (
@@ -10,24 +13,30 @@ const (
 	noisy = 32
 )
 
-// 背景の色と違う所の輪郭を取る。ふちがほぼ 1 色でないか、その色が白か、違う所が残らなければ偽
-func (t *tracer) traceOnColor(img Image) (Shapes, bool, error) {
+// 背景の色と違う所の輪郭と、それを取った tracer を返す。背景の色が決まらないか、違う所が雑音の粒しかなければ、tracer は nil
+func (img Image) traceOnColor(maxPoints int) (Shapes, *tracer, error) {
+	const (
+		// 1 成分だけの 1 目盛りの差（8/√3）は、丸めのずれとみなす
+		least = 6
+		// 粒の大きさの上限。大きな絵ほど、たまたまつながった粒も大きい
+		grain, share = 3, 200
+	)
 	back, ok := img.background()
 	if !ok {
-		return Shapes{}, false, nil
+		return Shapes{}, nil, nil
 	}
-	diff := img.differences(back)
-	limit := raisedFrom(diff)
-	t.level = img.contrast(diff, limit)
-	if err := t.trace(); err != nil {
-		return Shapes{}, false, err
+	f := img.differences(back.color)
+	limit := f.raisedFrom(back.grain)
+	t := tracer{width: img.Width, height: img.Height, points: maxPoints, level: f.contrast(limit)}
+	img.fade(t.level)
+	err := t.trace()
+	if t.longest < float64(max(grain, max(img.Width, img.Height)/share)) {
+		return Shapes{Toned: f.loses(least, math.MaxUint8)}, nil, nil
 	}
-	if t.rings == nil {
-		// 1 成分だけの 1 目盛りの差（8/√3）は、丸めのずれとみなす
-		const least = 6
-		return Shapes{Toned: img.loses(diff, least, math.MaxUint8)}, false, nil
+	if err != nil {
+		return Shapes{}, nil, err
 	}
-	return Shapes{Dark: t.rings, Toned: img.loses(diff, faintest, limit)}, true, nil
+	return Shapes{Dark: t.rings, Toned: f.loses(faintest, limit)}, &t, nil
 }
 
 func (img Image) channels(i int) channels {
@@ -60,19 +69,21 @@ func (img Image) rim() []int {
 	return out
 }
 
-// ふちの画素がすべて不透明で、ほぼ 1 色なら、その色。白なら偽
-func (img Image) background() (channels, bool) {
-	const (
-		// 同じ色とみなす差。JPEG の雑音の分
-		uneven = 16
-		// ふちに触れた図形や汚れを許す割合の逆数
-		others = 10
-	)
+type background struct {
+	color channels
+	// ふちの画素の、color との差。図形が触れた分は除く
+	grain int
+}
+
+// ふちの画素がすべて不透明で、ほぼ 1 色なら、その色。白か、細い枠だけの色なら偽
+func (img Image) background() (background, bool) {
+	// ふちに触れた図形や汚れを許す割合の逆数
+	const others = 10
 	rim := img.rim()
 	var r, g, b [math.MaxUint8 + 1]int
 	for _, i := range rim {
 		if !img.visible(i) {
-			return channels{}, false
+			return background{}, false
 		}
 		c := img.channels(i)
 		r[c.r]++
@@ -80,17 +91,54 @@ func (img Image) background() (channels, bool) {
 		b[c.b]++
 	}
 	// いちばん多い色では、雑音で 1 目盛りずれた画素が多いと決まらない
-	back := channels{r: median(&r, len(rim)), g: median(&g, len(rim)), b: median(&b, len(rim))}
-	if min(back.r, back.g, back.b) >= white {
-		return channels{}, false
+	color := channels{r: median(&r, len(rim)), g: median(&g, len(rim)), b: median(&b, len(rim))}
+	if min(color.r, color.g, color.b) >= white {
+		return background{}, false
 	}
-	left := len(rim) / others
-	for _, i := range rim {
-		if img.channels(i).distance(back) >= uneven {
-			left--
+	for k, i := range rim {
+		rim[k] = img.channels(i).distance(color)
+	}
+	slices.Sort(rim)
+	out := background{color: color, grain: rim[len(rim)-1-len(rim)/others]}
+	return out, out.grain < uneven && img.deep(color)
+}
+
+// 背景と同じ色とみなす差。JPEG の雑音の分
+const uneven = 16
+
+// 背景の色が、ふちから内側へ続いているか。続いていなければ、絵を囲む細い枠とみなす
+func (img Image) deep(back channels) bool {
+	const (
+		// 枠とみなす太さは、短い辺の 1/20 まで。小さい絵でも 3 画素まで
+		thin, least = 20, 3
+		// 内側へ続くふちの割合の逆数。図形がふちの近くまで占める絵でも、角や図形の切れ目では続く
+		share = 10
+	)
+	short := min(img.Width, img.Height)
+	depth := max(short/thin, least) + 1
+	// 角では、枠だけでも続いて見えるので省く
+	if short <= depth+depth {
+		return false
+	}
+	total, open := 0, 0
+	count := func(first, step, inward, length int) {
+		for k := depth; k < length-depth; k++ {
+			total++
+			n := 0
+			for n < depth && img.channels(first+k*step+n*inward).distance(back) < uneven {
+				n++
+			}
+			if n == depth {
+				open++
+			}
 		}
 	}
-	return back, left >= 0
+	w, h := img.Width, img.Height
+	count(0, 1, w, w)
+	count((h-1)*w, 1, -w, w)
+	count(0, w, 1, h)
+	count(w-1, w, -1, h)
+	return open >= max(total/share, 1)
 }
 
 func median(counts *[math.MaxUint8 + 1]int, total int) int {
@@ -105,95 +153,19 @@ func median(counts *[math.MaxUint8 + 1]int, total int) int {
 }
 
 // 画素ごとの背景との差。見えない画素は 0
-func (img Image) differences(back channels) []uint8 {
-	out := make([]uint8, len(img.Light))
-	for i := range out {
+func (img Image) differences(back channels) field {
+	out := field{width: img.Width, height: img.Height, diff: make([]uint8, len(img.Light))}
+	for i := range out.diff {
 		if img.visible(i) {
-			out[i] = uint8(img.channels(i).distance(back) & math.MaxUint8)
+			out.diff[i] = uint8(img.channels(i).distance(back) & math.MaxUint8)
 		}
 	}
 	return out
 }
 
-// 盛り上げる差の下限。違いの小さい色しかない絵では、いちばん違う色の半分まで下げる
-func raisedFrom(diff []uint8) int {
-	const half = 2
-	var counts [math.MaxUint8 + 1]int
-	total := 0
-	for _, v := range diff {
-		if v >= faintest {
-			counts[v]++
-			total++
-		}
+// 透明な縁では、Opaque と縁をそろえる
+func (img Image) fade(level []uint8) {
+	for i, a := range img.Alpha {
+		level[i] = min(level[i], a)
 	}
-	return min(max((strongest(&counts, total)+1)/half, faintest), noisy)
-}
-
-// 差を、盛り上げる境目が threshold になるように引き伸ばす
-func (img Image) contrast(diff []uint8, limit int) []uint8 {
-	out := make([]uint8, len(diff))
-	for i, v := range diff {
-		if v == 0 {
-			continue
-		}
-		out[i] = uint8(min(int(v)*threshold/img.edge(diff, i, limit), math.MaxUint8) & math.MaxUint8)
-		if img.Alpha != nil {
-			out[i] = min(out[i], img.Alpha[i])
-		}
-	}
-	return out
-}
-
-// 画素 i を盛り上げる差の下限。図形と背景の間のぼけた縁では、すぐそばの図形の色の半分にする。
-// 全体で 1 つの値にすると、背景から遠い色の図形ほど太る
-func (img Image) edge(diff []uint8, i, limit int) int {
-	const (
-		half = 2
-		// 8 倍に引き伸ばした絵の縁でも、隣との差は図形の色の 1/8 ある
-		smooth = 8
-	)
-	own := int(diff[i])
-	if s := img.extent(diff, i, 1); max(s.highest-own, own-s.lowest)*smooth <= own {
-		return limit
-	}
-	s := img.extent(diff, i, nearby)
-	// 背景から遠い色と近い色の図形が接する所は、縁ではない
-	if s.lowest >= limit || s.highest < limit {
-		return limit
-	}
-	return (s.highest + 1) / half
-}
-
-// ぼけた縁の幅とみなす画素の数
-const nearby = 2
-
-type extent struct{ lowest, highest int }
-
-// 画素 i から reach までの差の範囲
-func (img Image) extent(diff []uint8, i, reach int) extent {
-	x, y := i%img.Width, i/img.Width
-	out := extent{lowest: math.MaxUint8}
-	for v := max(y-reach, 0); v <= min(y+reach, img.Height-1); v++ {
-		for u := max(x-reach, 0); u <= min(x+reach, img.Width-1); u++ {
-			d := int(diff[v*img.Width+u])
-			out.lowest, out.highest = min(out.lowest, d), max(out.highest, d)
-		}
-	}
-	return out
-}
-
-// 差が least 以上 limit 未満の、盛り上がらない面があるか。ぼけた縁は数えない
-func (img Image) loses(diff []uint8, least, limit int) bool {
-	const share = 200
-	total, flat := 0, 0
-	for i, v := range diff {
-		if int(v) < least {
-			continue
-		}
-		total++
-		if s := img.extent(diff, i, nearby); s.lowest >= least && s.highest < limit {
-			flat++
-		}
-	}
-	return flat > total/share
 }
