@@ -1,3 +1,4 @@
+# PR gate が、どの PR でも動く workflow としてこの name の run を待つ。name を変えるなら pr-gate.yml も直し、paths では絞らない
 name: Pins verify
 
 on:

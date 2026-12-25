@@ -1,0 +1,57 @@
+name: PR gate
+
+# ほかの workflow は paths で絞っていて、必須にすると動かなかった PR が待ちのままになる。
+# 必須にするのはこの job だけにして、同じコミットで動いたものがすべて通ったかをここで見る
+on:
+  pull_request:
+    # Go mutation はラベルの付け外しでも流れ直すので、その結果も待ち直す
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    # skipped は必須のチェックを通るので、この job に if を付けない
+    name: All checks passed
+    # ubuntu-slim の job は 15 分で切られる
+    runs-on: ubuntu-latest
+    # 下の待つ上限より長く取り、上限の案内を出してから終わらせる
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Wait for other workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          # いちばん長い Go mutation（60 分の台と 10 分の集計）に、runner の空き待ちを足した長さ
+          deadline=$(($(date +%s) + 90 * 60))
+          while :; do
+            # 判定の前に必ず待つ。同じイベントの run が 60 秒のうちに出そろい、フォークの PR の承認も全部の run に届く前提で、
+            # それより遅れて現れた run は見逃しうる。
+            # GITHUB_TOKEN の API は 1 時間に 1000 回までをリポジトリで分け合うので、間隔は詰めない
+            sleep 60
+            code=3
+            if runs=$(gh run list --repo "$REPO" --commit "$HEAD_SHA" --event pull_request --limit 1000 \
+              --json conclusion,databaseId,name,number,status,url,workflowDatabaseId); then
+              code=0
+              printf '%s\n' "$runs" | sh .github/scripts/pr-gate.sh "$GITHUB_RUN_ID" 'Pins verify' || code=$?
+            else
+              echo "run の一覧を取れなかったので、次の回で取り直す"
+            fi
+            [ "$code" -eq 3 ] || exit "$code"
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error title=PR gate::90 分待っても終わらない。残りの run が終わってから、この job を流し直す"
+              exit 1
+            fi
+          done

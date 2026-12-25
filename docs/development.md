@@ -70,6 +70,12 @@ make clean web-clean                 # WASM の成果物と、web の成果物�
 - commit に入れていない変更も含めて、作業ツリー全体を見る
 - ミューテーション・e2e・WASM は CI だけで流す
 
+## PR の CI
+
+変えたファイルに関わる workflow だけが動き、`All checks passed`（`.github/workflows/pr-gate.yml`）がその全部を待って、1 つでも通らなければ落ちる。
+CodeQL は GitHub の既定の設定で動くので、ここには含まない。
+落ちた workflow を流し直したときは、終わってから `All checks passed` も流し直す。
+
 ## npm の install スクリプト
 
 承認していないスクリプトがあると `make web-install` が止まる。変更の中身を見てから承認する。
