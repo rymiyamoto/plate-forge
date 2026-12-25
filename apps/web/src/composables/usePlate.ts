@@ -40,14 +40,10 @@ export function usePlate(): Plate {
     const bytes = logo.logo.value?.bytes;
     return bytes !== undefined && logoFormat(bytes) !== "svg";
   });
-  // 前の絵に合わせた選び方を、次の絵に引き継がない。下の watch より先に戻し、生成を 1 回で済ませる
-  watch(
-    logo.logo,
-    () => {
-      params.logoArea = defaultParams.logoArea;
-    },
-    { flush: "sync" },
-  );
+  // 前の絵に合わせた選び方を、次の絵に引き継がない。生成が 1 回で済むよう、下の watch より先に置く
+  watch(logo.logo, () => {
+    params.logoArea = defaultParams.logoArea;
+  });
 
   // 文字がないあいだは、文字の大きさを変えても生成しない
   const used = computed(() =>
