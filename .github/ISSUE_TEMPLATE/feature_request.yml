@@ -1,0 +1,20 @@
+name: 機能の要望
+description: ほしい機能、使いにくいところ
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: You can write in English.
+  - type: textarea
+    id: problem
+    attributes:
+      label: 何に困っているか
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: どうなってほしいか
+      description: 決まっていなければ空のままでかまいません。
+    validations:
+      required: false
