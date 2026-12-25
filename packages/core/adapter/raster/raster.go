@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/internal/curve"
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/png"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/trace"
@@ -13,8 +14,7 @@ import (
 // 画面が文言に置き換える
 const WarnTones = "image_tones"
 
-// SVG に埋め込んだ画像（adapter/svg）と同じ上限
-const maxPoints = 60_000
+const maxPoints = curve.MaxPoints
 
 var errTooLarge = errors.New("image is too large")
 
