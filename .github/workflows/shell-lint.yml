@@ -1,0 +1,84 @@
+name: Shell lint
+
+on:
+  pull_request:
+    paths:
+      - '**/*.sh'
+      # 検査の中身は tools/cmd/gocheck にある
+      - 'tools/**'
+      - 'Makefile'
+      - 'mise.toml'
+      - 'mise.lock'
+      - '.github/workflows/shell-lint.yml'
+      - '.github/workflows/actions.lock'
+  push:
+    branches: [main]
+    paths:
+      - '**/*.sh'
+      # 検査の中身は tools/cmd/gocheck にある
+      - 'tools/**'
+      - 'Makefile'
+      - 'mise.toml'
+      - 'mise.lock'
+      - '.github/workflows/shell-lint.yml'
+      - '.github/workflows/actions.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          check-latest: true
+          cache: false
+      - run: go version
+      # 第三者の action を通さず、mise.lock の linux-x64 の URL と sha256 で公式のリリースを入れる（ほかの job も同じ）
+      - name: Install shellcheck
+        shell: bash
+        run: |
+          pin="$(sh .github/scripts/tool-pin.sh linux-x64 shellcheck)"
+          read -r version sha256 url <<<"$pin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/shellcheck.tar.xz" "$url"
+          echo "${sha256}  $RUNNER_TEMP/shellcheck.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/shellcheck.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/shellcheck-v${version}" >> "$GITHUB_PATH"
+      - run: make shellcheck
+
+  shfmt:
+    name: shfmt
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          check-latest: true
+          cache: false
+      - run: go version
+      - name: Install shfmt
+        shell: bash
+        run: |
+          pin="$(sh .github/scripts/tool-pin.sh linux-x64 shfmt)"
+          read -r _ sha256 url <<<"$pin"
+          mkdir "$RUNNER_TEMP/shfmt"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/shfmt/shfmt" "$url"
+          echo "${sha256}  $RUNNER_TEMP/shfmt/shfmt" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/shfmt/shfmt"
+          echo "$RUNNER_TEMP/shfmt" >> "$GITHUB_PATH"
+      - run: make sh-fmt-check

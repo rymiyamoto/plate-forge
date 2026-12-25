@@ -1,24 +1,20 @@
-name: Web
+name: Web lint
 
 on:
   pull_request:
     paths:
       - 'apps/web/**'
-      # 警告のコードと画面の文言がそろっているかを、web の単体テストで見る
-      - 'packages/core/**/*.go'
       - 'Makefile'
       - '.node-version'
-      - '.github/workflows/web.yml'
+      - '.github/workflows/web-lint.yml'
       - '.github/workflows/actions.lock'
   push:
     branches: [main]
     paths:
       - 'apps/web/**'
-      # 警告のコードと画面の文言がそろっているかを、web の単体テストで見る
-      - 'packages/core/**/*.go'
       - 'Makefile'
       - '.node-version'
-      - '.github/workflows/web.yml'
+      - '.github/workflows/web-lint.yml'
       - '.github/workflows/actions.lock'
 
 permissions:
@@ -46,24 +42,6 @@ jobs:
       - run: npm --version
       - run: make web-install
       - run: make web-typecheck
-
-  web-test:
-    name: Web unit tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      - run: node --version
-      - run: npm --version
-      - run: make web-install
-      - run: make web-test
 
   web-lint:
     name: Web lint
