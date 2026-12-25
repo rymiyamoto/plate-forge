@@ -14,11 +14,13 @@ export type WorkerRequest = CoreInput & { id: number } & (
     | { kind: "export"; format: ExportFormat }
   );
 
-export type WorkerResponse =
+export type StartupResponse =
   | { kind: "ready"; version: string }
   // core.wasm の読み込んだバイト数（展開後）
   | { kind: "progress"; loaded: number }
-  | { kind: "init-error"; message: string }
+  | { kind: "init-error"; message: string };
+
+export type RequestResponse =
   // Worker の中のタイマーは同期の WASM 呼び出しの間は発火しないので、メインスレッドはこれを受けてからタイマーを張る
   | { kind: "started"; id: number }
   // コアが要求のフォントを受け取った。次に別のフォントを渡すまで使い続ける
@@ -29,3 +31,5 @@ export type WorkerResponse =
   | { kind: "input-error"; id: number; message: string; memoryBytes: number }
   // 入力エラー以外の失敗。WASM の状態が壊れているかもしれないので Worker を作り直す
   | { kind: "panic"; id: number; message: string };
+
+export type WorkerResponse = StartupResponse | RequestResponse;
