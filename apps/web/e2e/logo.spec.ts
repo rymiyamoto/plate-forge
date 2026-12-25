@@ -148,11 +148,25 @@ for (const { name, file, drawing, warnings } of [
       size: framed.size,
       rects: [
         ["#1b2a41", 0, 0, ...framed.size],
-        ["#e85d4a", 80, 80, 160, 160],
-        ["#9aa0a6", 240, 80, 160, 160],
+        ["#e85d4a", 80, 80, 140, 160],
+        ["#9aa0a6", 260, 80, 140, 160],
       ],
     },
     warnings: [],
+  },
+  {
+    name: "紺の地に、赤い四角と白い文字の PNG",
+    file: "a.png",
+    drawing: {
+      type: "image/png",
+      size: framed.size,
+      rects: [
+        ["#1b2a41", 0, 0, ...framed.size],
+        ["#e85d4a", 80, 80, 320, 160],
+        ["white", 160, 140, 160, 40],
+      ],
+    },
+    warnings: [warningTexts.imageTones],
   },
   {
     name: "縮めて読む大きな PNG",

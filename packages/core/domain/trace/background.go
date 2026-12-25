@@ -36,7 +36,7 @@ func (img Image) traceOnColor(maxPoints int) (Shapes, *tracer, error) {
 	if err != nil {
 		return Shapes{}, nil, err
 	}
-	return Shapes{Dark: t.rings, Toned: f.loses(faintest, limit)}, &t, nil
+	return Shapes{Dark: t.rings, Toned: f.loses(faintest, limit) || img.blends(t.level, back.color)}, &t, nil
 }
 
 func (img Image) channels(i int) channels {

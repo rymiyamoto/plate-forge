@@ -103,7 +103,7 @@ func TestParse(t *testing.T) {
 		{"pastel on white", picture("....", ".pp.", ".p..", "...."), 2, 2, 3, nil},
 		{"pastel on transparent", picture("    ", " pp ", " p  ", "    "), 2, 2, 3, nil},
 		{"black on yellow", picture("yyyy", "y##y", "yyyy"), 2, 1, 2, nil},
-		{"yellow and white on red", picture("rrrr", "ry.r", "ry.r", "rrrr"), 2, 2, 4, nil},
+		{"yellow and white on red", picture("rrrr", "ry.r", "ry.r", "rrrr"), 2, 2, 4, []string{raster.WarnTones}},
 		{"only red", picture("rrr", "rrr"), 3, 2, 6, nil},
 		{"red next to black", picture("....", ".r#.", ".r#.", "...."), 2, 2, 4, []string{raster.WarnTones}},
 	}

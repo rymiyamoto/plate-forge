@@ -582,3 +582,103 @@ func TestTraceHiddenColor(t *testing.T) {
 		t.Errorf("area = %g, want 400", a)
 	}
 }
+
+// 接した灰色どうしを違う色とみなす差
+func TestTraceBlendsAtLimits(t *testing.T) {
+	t.Parallel()
+	// 地の灰色の面の右半分に、low と high を互い違いに置く
+	halves := func(low, high int) trace.Image {
+		return shadeBy(100, 60, func(x, y int) int {
+			switch {
+			case min(x, y) < 10 || x >= 90 || y >= 50:
+				return 40
+			case x < 50:
+				return 220
+			case (x+y)%2 == 0:
+				return low
+			default:
+				return high
+			}
+		})
+	}
+	for _, tt := range []struct {
+		name      string
+		low, high int
+		want      bool
+	}{
+		{"similar", 189, 189, false},
+		{"different", 188, 188, true},
+		{"even", 140, 151, true},
+		{"uneven", 140, 152, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := mustTrace(t, halves(tt.low, tt.high)).Toned; got != tt.want {
+				t.Errorf("Toned = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
+// 1 つの面に違う色が混じると、境目が消えるので知らせる。離れていれば知らせない
+func TestTraceBlends(t *testing.T) {
+	t.Parallel()
+	navy, red, white := rgb{24, 40, 64}, rgb{232, 96, 72}, rgb{255, 255, 255}
+	type patch struct {
+		x0, y0, x1, y1 int
+		color          rgb
+	}
+	draw := func(patches ...patch) trace.Image {
+		img := trace.Image{Width: 120, Height: 100}
+		for i := range img.Width * img.Height {
+			c := navy
+			for _, p := range patches {
+				if x, y := i%img.Width, i/img.Width; p.x0 <= x && x < p.x1 && p.y0 <= y && y < p.y1 {
+					c = p.color
+				}
+			}
+			img.Light = append(img.Light, min(c[0], c[1], c[2]))
+			img.Colors = append(img.Colors, trace.NewColor(c[0], c[1], c[2]))
+		}
+		return img
+	}
+	button := patch{10, 10, 110, 90, red}
+	// 紺と赤の中間
+	between := rgb{152, 72, 72}
+	tests := []struct {
+		name string
+		in   trace.Image
+		want bool
+	}{
+		{"one color", draw(button), false},
+		{"apart", draw(patch{10, 10, 50, 90, red}, patch{60, 10, 110, 90, white}), false},
+		{"above each other", draw(patch{10, 10, 110, 45, red}, patch{10, 55, 110, 90, white}), false},
+		{"side by side", draw(button, patch{60, 10, 110, 90, white}), true},
+		{"stacked", draw(button, patch{10, 50, 110, 90, white}), true},
+		{"similar", draw(button, patch{60, 10, 110, 90, rgb{232, 144, 72}}), false},
+		{"in the top left corner", draw(patch{0, 0, 20, 20, red}, patch{0, 0, 10, 10, white}), true},
+		{"in the bottom right corner", draw(patch{100, 80, 120, 100, red}, patch{110, 90, 120, 100, white}), true},
+		{"faint in the top left corner", draw(button, patch{0, 0, 9, 9, rgb{48, 64, 88}}), true},
+		{"faint in the bottom right corner", draw(button, patch{111, 91, 120, 100, rgb{48, 64, 88}}), true},
+		{"thin letter", draw(button, patch{40, 30, 41, 60, white}), true},
+		// 横と縦で 16 回数え、どちらも 8,000 画素の 1/1000 と等しい
+		{"specks at the share", draw(button, patch{40, 30, 44, 32, white}), false},
+		{"specks over the share", draw(button, patch{40, 30, 43, 33, white}), true},
+		{"line along the edge", draw(button, patch{108, 10, 109, 90, white}), false},
+		{"line away from the edge", draw(button, patch{107, 10, 108, 90, white}), true},
+		{"line along the bottom", draw(button, patch{10, 88, 110, 89, white}), false},
+		{"line away from the bottom", draw(button, patch{10, 87, 110, 88, white}), true},
+		{"low face in a mixed color", draw(button, patch{30, 40, 90, 46, between}), false},
+		{"lowest face in a mixed color", draw(button, patch{30, 40, 90, 47, between}), true},
+		{"thin face in a mixed color", draw(button, patch{40, 30, 46, 80, between}), false},
+		{"thinnest face in a mixed color", draw(button, patch{40, 30, 47, 80, between}), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := mustTrace(t, tt.in).Toned; got != tt.want {
+				t.Errorf("Toned = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
