@@ -82,12 +82,13 @@ func (img Image) differences(back Color) []uint8 {
 	return out
 }
 
+// 盛り上げる差の下限の、いちばん小さい値。JPEG の雑音を拾わない
+const faintest = 16
+
 // 盛り上げる差の下限。違いの小さい色しかない絵では、いちばん違う色の半分まで下げる
 func raisedFrom(diff []uint8) int {
 	const (
 		half = 2
-		// JPEG の雑音を拾わない
-		least = 16
 		// 紺の地のロゴのまわりに残った、細い黒い縁（紺との差は 46 ほど）を拾わない
 		most = 48
 	)
@@ -99,22 +100,31 @@ func raisedFrom(diff []uint8) int {
 			total++
 		}
 	}
-	return min(max(strongest(&counts, total)/half, least), most)
+	return min(max(strongest(&counts, total)/half, faintest), most)
 }
 
 // 違う色どうしが 1 色になるか、背景と違うのに盛り上がらない面があるか。
 // ぼけた縁を除くので、幅が 5 画素に満たない図形の色は見落とす
 func (img Image) mixes(diff []uint8, limit int) bool {
-	// JPEG の雑音では超えない差
-	const apart = 32
+	const (
+		// JPEG の雑音では超えない差
+		apart = 32
+		// 縁のぼかしを面と数えないための、まわりを見る範囲
+		reach = 2
+		// 雑音で境目をまたぎ、一部だけ盛り上がる面を見る範囲
+		wide = 4
+		half = 2
+	)
+	// 16 画素に広がった 1 色の縁では、wide の範囲がこの幅に収まらない
+	sway := (limit - faintest) / half
 	raised := make([]int, colorCount)
 	total, others := 0, 0
 	for i := range diff {
 		switch {
-		case img.within(diff, i, limit, math.MaxUint8):
+		case img.within(diff, i, reach, limit, math.MaxUint8):
 			raised[img.color(i)]++
 			total++
-		case img.within(diff, i, same+1, limit-1):
+		case img.within(diff, i, reach, same+1, limit-1), img.within(diff, i, wide, limit-sway, limit+sway):
 			others++
 			total++
 		default:
@@ -129,9 +139,8 @@ func (img Image) mixes(diff []uint8, limit int) bool {
 	return others > dirt(total)
 }
 
-// まわりの 2 画素までの差が、すべて low〜high か
-func (img Image) within(diff []uint8, i, low, high int) bool {
-	const reach = 2
+// 画素 i から reach までの差が、すべて low〜high か
+func (img Image) within(diff []uint8, i, reach, low, high int) bool {
 	x, y := i%img.Width, i/img.Width
 	for v := max(y-reach, 0); v <= min(y+reach, img.Height-1); v++ {
 		for u := max(x-reach, 0); u <= min(x+reach, img.Width-1); u++ {

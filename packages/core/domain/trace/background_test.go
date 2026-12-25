@@ -2,6 +2,7 @@ package trace_test
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -399,6 +400,79 @@ func TestDifferentToned(t *testing.T) {
 				t.Errorf("Toned = %t, want %t", got, tt.want)
 			}
 		})
+	}
+}
+
+// 雑音が境目（48）をまたぐ面は、一部しか盛り上がらないので知らせる
+func TestDifferentStraddles(t *testing.T) {
+	t.Parallel()
+	// 白い面と、low と high を互い違いに置いた幅 width の面
+	face := func(width int, low, high uint8) trace.Image {
+		img := scene(120, 60, rgb{}, patch{10, 10, 50, 50, white()})
+		for y := 10; y < 50; y++ {
+			for x := 60; x < 60+width; x++ {
+				v := low
+				if (x+y)%2 == 0 {
+					v = high
+				}
+				img.Light[y*img.Width+x], img.Colors[y*img.Width+x] = v, trace.NewColor(v, v, v)
+			}
+		}
+		return img
+	}
+	tests := []struct {
+		name string
+		in   trace.Image
+		want bool
+	}{
+		{"just around the limit", face(50, 47, 48), true},
+		{"widest noise", face(50, 32, 64), true},
+		{"too low", face(50, 24, 64), false},
+		{"too high", face(50, 32, 72), false},
+		{"narrowest", face(9, 40, 48), true},
+		{"too narrow", face(8, 40, 48), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := resultOf(t, trace.Different, tt.in).toned; got != tt.want {
+				t.Errorf("Toned = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
+// 背景に近い 1 色の図形は、縁が大きくぼけていても、境目をまたぐ面とみなさない
+func TestDifferentBlurred(t *testing.T) {
+	t.Parallel()
+	const size = 100
+	tests := []struct {
+		name        string
+		back, front rgb
+	}{
+		{"gray on black", rgb{}, shadeOf(40)},
+		{"lighter gray on black", rgb{}, shadeOf(56)},
+		{"navy on gray", shadeOf(40), rgb{27, 42, 65}},
+	}
+	for _, tt := range tests {
+		for _, wide := range []float64{1, 4, 8, 14} {
+			t.Run(fmt.Sprintf("%s over %g pixels", tt.name, wide), func(t *testing.T) {
+				t.Parallel()
+				img := scene(size, size, tt.back)
+				for i := range img.Light {
+					depth := 35 - math.Hypot(float64(i%size)+.5-size/2, float64(i/size)+.5-size/2)
+					part := min(max(depth/wide+.5, 0), 1)
+					var c rgb
+					for k := range c {
+						c[k] = uint8(math.Round(float64(tt.back[k])*(1-part) + float64(tt.front[k])*part))
+					}
+					img.Light[i], img.Colors[i] = min(c[0], c[1], c[2]), trace.NewColor(c[0], c[1], c[2])
+				}
+				if got := resultOf(t, trace.Different, img); got.toned || got.area == 0 {
+					t.Errorf("result = %+v, want a shape without a warning", got)
+				}
+			})
+		}
 	}
 }
 
