@@ -88,8 +88,9 @@ export function startWorkerSession(events: WorkerSessionEvents): WorkerSession {
         if (ready) {
           return;
         }
-        events.progress(msg.loaded);
+        // 知らせた先で閉じられることがあるので、期限は先に張り直す
         armIdleTimer();
+        events.progress(msg.loaded);
         return;
       }
       case "ready": {
