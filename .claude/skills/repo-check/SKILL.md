@@ -33,12 +33,18 @@ argument-hint: "[ci|alerts|settings|docs|cleanup] [起点のコミット]"
 
 ## 3. GitHub の設定（settings）
 
+- OpenSSF Scorecard: `GITHUB_AUTH_TOKEN="$(gh auth token)" mise exec -- make scorecard | grep -v GitHubAction | tr -s ' -'`
+  - 点数でなく `Warn` の中身を見る。`uses:` は actions.lock で固定しているので Pinned-Dependencies から除いてある
+  - 1 人で開発し、リリースもしていないので、Code-Review と Branch-Protection のレビューの項目、Maintained、CII-Best-Practices、Packaging、Signed-Releases は「直すもの」にしない
+
+Scorecard が見ないもの:
+
 - main の ruleset: `gh api repos/rymiyamoto/plate-forge/rules/branches/main --jq '.[] | [.type, (.parameters | .allowed_merge_methods, .required_status_checks)] | tostring'`
   - squash だけか、必須のチェックが `docs/tool-versions.md` と同じか
 - Actions の権限: `for p in workflow selected-actions fork-pr-contributor-approval; do gh api "repos/rymiyamoto/plate-forge/actions/permissions/$p"; echo; done`
   - 既定が読み取りだけか、許可する action が workflow の `uses:` に要るものだけか、fork の PR が承認待ちになるか
 - 非公開の脆弱性報告: `gh api repos/rymiyamoto/plate-forge/private-vulnerability-reporting`
-- 説明・トピック・セキュリティの機能: `gh api repos/rymiyamoto/plate-forge --jq '{description, topics, delete_branch_on_merge, security_and_analysis}'`
+- 説明とトピック: `gh api repos/rymiyamoto/plate-forge --jq '{description, topics}'`
 
 ## 4. docs と実物のずれ（docs）
 
