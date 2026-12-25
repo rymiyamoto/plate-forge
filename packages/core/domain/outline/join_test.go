@@ -148,7 +148,7 @@ func TestPlaceCutoutJoin(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			checkClean(t, region)
+			checkSeparate(t, region)
 			if got := bounds(region); got != tt.want || len(region) != tt.polygons {
 				t.Errorf("bounds = %v, polygons = %d, want %v and %d", got, len(region), tt.want, tt.polygons)
 			}

@@ -228,17 +228,21 @@ func TestExtrudeRandom(t *testing.T) {
 	for _, tt := range []struct {
 		name string
 		size float64
+		draw func(*rand.Rand) []outline.Fill
 	}{
-		{name: "coarse", size: 0.02},
-		{name: "small", size: 0.2},
-		{name: "plate", size: 180},
+		{name: "coarse", size: 0.02, draw: holed},
+		{name: "small", size: 0.2, draw: holed},
+		{name: "plate", size: 180, draw: holed},
+		{name: "coarse pixels", size: 0.02, draw: pixels},
+		{name: "small pixels", size: 0.2, draw: pixels},
+		{name: "pixels", size: 180, draw: pixels},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			for seed := range uint64(rounds) {
 				//nolint:gosec // 同じ種から同じ形を作り直すためで、秘密の値には使わない
 				rng := rand.New(rand.NewPCG(seed, uint64(rounds)))
-				region, err := outline.Place(holed(rng), nil, tt.size, tt.size)
+				region, err := outline.Place(tt.draw(rng), nil, tt.size, tt.size)
 				if err != nil {
 					t.Fatalf("seed %d: %v", seed, err)
 				}
@@ -247,6 +251,11 @@ func TestExtrudeRandom(t *testing.T) {
 					t.Fatalf("seed %d: %v: %v", seed, err, region)
 				}
 				checkExtruded(t, region, 0, 1, pos)
+				for p, n := range passesOf(region) {
+					if n != 1 {
+						t.Errorf("point %v is passed %d times", p, n)
+					}
+				}
 				if t.Failed() {
 					t.Fatalf("seed %d: %v", seed, region)
 				}
@@ -281,6 +290,18 @@ func holed(rng *rand.Rand) []outline.Fill {
 	return fills
 }
 
+// ドット絵のように、ますを半分ほど塗る
+func pixels(rng *rand.Rand) []outline.Fill {
+	side := 2 + rng.IntN(11)
+	rings := []outline.Ring{{{X: 0, Y: 0}, {X: 1, Y: 0}, {X: 1, Y: 1}, {X: 0, Y: 1}}}
+	for i := range side * side {
+		if x, y := float64(i%side), float64(i/side); rng.IntN(2) == 0 {
+			rings = append(rings, outline.Ring{{X: x, Y: y}, {X: x + 1, Y: y}, {X: x + 1, Y: y + 1}, {X: x, Y: y + 1}})
+		}
+	}
+	return []outline.Fill{{Rings: rings}}
+}
+
 func TestExtrudeManyPoints(t *testing.T) {
 	t.Parallel()
 	// 辺に点がのると取り違える変異で三角形が点の数の 2 乗に増えるので、メモリに収まる数にする
@@ -305,7 +326,7 @@ func TestExtrudeManyPoints(t *testing.T) {
 	checkExtruded(t, region, 0, 2, pos)
 }
 
-// 閉じていて、つぶれた三角形がなく、体積が面積 × 高さに合う
+// どの辺も逆向きの 2 枚の面だけが使い、つぶれた三角形がなく、体積が面積 × 高さに合う
 func checkExtruded(t *testing.T, region outline.Region, z0, z1 float64, pos []float32) {
 	t.Helper()
 	if len(pos)%9 != 0 {
@@ -331,15 +352,39 @@ func checkExtruded(t *testing.T, region outline.Region, z0, z1 float64, pos []fl
 		}
 		checkFace(t, tri, normal, float32(z0), float32(z1))
 	}
-	for e, n := range edges {
-		if rev := edges[[2]vtx{e[1], e[0]}]; n != rev {
-			t.Errorf("edge %v appears %d times, reverse %d times", e, n, rev)
-		}
-	}
+	checkEdges(t, region, edges)
 	height := z1 - z0
 	if want := areaMM(region) * height; math.Abs(volume-want) > 1e-6*want+roundingMM(region)*height {
 		t.Errorf("volume = %g, want %g", volume, want)
 	}
+}
+
+// 辺を使う面は逆向きの 2 枚だけ。輪が 2 度通る点の縦の辺だけは、通る回数だけ組がある
+func checkEdges(t *testing.T, region outline.Region, edges map[[2]vtx]int) {
+	t.Helper()
+	passes := passesOf(region)
+	for e, n := range edges {
+		want := 1
+		if e[0][0] == e[1][0] && e[0][1] == e[1][1] {
+			want = passes[[2]float32{e[0][0], e[0][1]}]
+		}
+		if rev := edges[[2]vtx{e[1], e[0]}]; n != want || rev != want {
+			t.Errorf("edge %v appears %d times, reverse %d times, want %d", e, n, rev, want)
+		}
+	}
+}
+
+// 輪が点を通る回数。outline.Place を通した領域では、どれも 1 になる
+func passesOf(region outline.Region) map[[2]float32]int {
+	passes := map[[2]float32]int{}
+	for _, p := range region {
+		for _, r := range append([][]grid{p.Outer}, p.Holes...) {
+			for _, q := range r {
+				passes[[2]float32{float32(float64(q.X) / outline.GridPerMM), float32(float64(q.Y) / outline.GridPerMM)}]++
+			}
+		}
+	}
+	return passes
 }
 
 func areaMM(region outline.Region) float64 {

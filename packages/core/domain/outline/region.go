@@ -23,7 +23,7 @@ func (p GridPoint) compare(q GridPoint) int {
 
 // 内側がひと続きの領域。外周は反時計回り、穴は時計回りで、どちらも内側を左に見て進む。
 // 辺は頂点でだけ触れ合う。外周に点で触れる穴は外周の輪に、点で触れ合う穴どうしは 1 つの輪にまとまるので、
-// 1 つの輪が同じ点を 2 度通ることがある
+// 1 つの輪が同じ点を 2 度通ることがある。Place と PlaceUpTo が返すものは、点でも触れ合わない
 type Polygon struct {
 	Outer []GridPoint
 	Holes [][]GridPoint

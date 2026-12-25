@@ -72,7 +72,7 @@ func TestPlaceUpTo(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			checkClean(t, region)
+			checkSeparate(t, region)
 			// 縮めていなければ、渡した値そのもの
 			if math.Abs(got-tt.want) > 1e-6 || (tt.want == tt.scale && got != tt.scale) {
 				t.Errorf("scale = %g, want %g", got, tt.want)

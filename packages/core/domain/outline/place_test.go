@@ -21,6 +21,8 @@ type placeCase struct {
 	size            float64
 	area            float64
 	polygons, holes int
+	// 接する角を寄せて減る面積の割合の上限
+	loss float64
 }
 
 func checkPlaces(t *testing.T, tests []placeCase) {
@@ -32,7 +34,7 @@ func checkPlaces(t *testing.T, tests []placeCase) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			checkClean(t, region)
+			checkSeparate(t, region)
 			holes := 0
 			for _, p := range region {
 				holes += len(p.Holes)
@@ -43,7 +45,7 @@ func checkPlaces(t *testing.T, tests []placeCase) {
 			perUnit := 100 * outline.GridPerMM / tt.size
 			got := float64(doubleArea(region)) / 2 / (perUnit * perUnit)
 			// 丸めのずれは輪郭の長さ × 0.5 目盛りに収まる
-			if math.Abs(got-tt.area) > 1e-4*tt.area {
+			if got > (1+1e-4)*tt.area || got < (1-1e-4-tt.loss)*tt.area {
 				t.Errorf("area = %g, want %g", got, tt.area)
 			}
 		})
@@ -124,7 +126,7 @@ func TestPlace(t *testing.T) {
 		{
 			name:  "outers touch at a point",
 			fills: one(outline.NonZero, rect(0, 0, 5, 5), rect(5, 5, 10, 10)),
-			size:  10, area: 50, polygons: 2,
+			size:  10, area: 50, polygons: 2, loss: 1e-4,
 		},
 		{
 			// 点で触れ合う穴は 1 つの輪にまとまる
@@ -186,7 +188,7 @@ func TestPlace(t *testing.T) {
 		{
 			name:  "evenodd star",
 			fills: one(outline.EvenOdd, star),
-			size:  20 * sin72, area: starArea - middleArea, polygons: 5,
+			size:  20 * sin72, area: starArea - middleArea, polygons: 5, loss: 5e-4,
 		},
 	})
 }
@@ -200,7 +202,7 @@ func TestPlaceClipLargest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkClean(t, region)
+	checkSeparate(t, region)
 	// 50×100 mm に置いた台形で、左上の 4 分の 1 が欠ける
 	if got, want := doubleArea(region), int64(2*50_000*100_000*3/4); got != want {
 		t.Errorf("double area = %d, want %d", got, want)
@@ -236,7 +238,7 @@ func TestPlaceScale(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			checkClean(t, got)
+			checkSeparate(t, got)
 			if g, w := float64(doubleArea(got)), float64(doubleArea(want)); math.Abs(g-w) > 1e-5*w {
 				t.Errorf("area = %g, want %g", g, w)
 			}
@@ -278,7 +280,7 @@ func TestPlaceFit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			checkClean(t, region)
+			checkSeparate(t, region)
 			if got := bounds(region); got != tt.want {
 				t.Errorf("bounds = %v, want %v", got, tt.want)
 			}
