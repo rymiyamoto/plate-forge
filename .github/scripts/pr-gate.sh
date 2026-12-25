@@ -2,7 +2,7 @@
 # 同じコミットの run の一覧（gh run list --json conclusion,databaseId,name,number,status,url,workflowDatabaseId）を
 # 標準入力で受け、マージしてよいかを終了コードで返す。0 は全部通った、1 は落ちたものがある、2 は使い方の誤り、3 はまだ待つ
 #   pr-gate.sh <自分の run の id> <必ず動く workflow の name>
-# gh run watch --exit-status は skipped も失敗にし、gh pr checks --watch は自分の job も待って終わらないので使えない
+# gh run watch --exit-status は 1 つの run しか見られず skipped も失敗にし、gh pr checks --watch は自分の job も待って終わらないので使えない
 set -eu
 
 case "${1-}" in
@@ -45,6 +45,7 @@ failed=$(pick fail)
 if [ -n "$failed" ]; then
 	printf '通っていない workflow がある:\n%s\n' "$failed"
 	echo "コードを直すなら push する（この job も流れ直す）。流し直しで済むなら、上の run を流し直してから、この job も流し直す。"
+	echo "フォークからの PR では、流し直しをメンテナーに頼む。"
 	echo "action_required は承認待ちなので、承認してから、この job を流し直す。"
 	exit 1
 fi
