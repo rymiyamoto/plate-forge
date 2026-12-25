@@ -1,0 +1,42 @@
+name: Docs lint
+
+# リンク先のファイルの移動・削除でも切れるので、paths で絞らない
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lychee:
+    name: lychee
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          check-latest: true
+          cache: false
+      - run: go version
+      # 第三者の action を通さず、mise.lock の linux-x64 の URL と sha256 で公式のリリースを入れる
+      - name: Install lychee
+        shell: bash
+        run: |
+          pin="$(sh .github/scripts/tool-pin.sh linux-x64 lychee)"
+          read -r _ sha256 url <<<"$pin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lychee.tar.gz" "$url"
+          echo "${sha256}  $RUNNER_TEMP/lychee.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/lychee"
+          tar -xzf "$RUNNER_TEMP/lychee.tar.gz" -C "$RUNNER_TEMP/lychee" --strip-components=1
+          echo "$RUNNER_TEMP/lychee" >> "$GITHUB_PATH"
+      - run: make lychee

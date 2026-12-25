@@ -97,6 +97,7 @@ shellcheck) want_backend=aqua:koalaman/shellcheck prefix="https://github.com/koa
 shfmt) want_backend=aqua:mvdan/sh prefix="https://github.com/mvdan/sh/releases/download/v$version/shfmt_v${version}_" ;;
 zizmor) want_backend=aqua:zizmorcore/zizmor prefix="https://github.com/zizmorcore/zizmor/releases/download/v$version/zizmor-" ;;
 scorecard) want_backend=aqua:ossf/scorecard prefix="https://github.com/ossf/scorecard/releases/download/v$version/scorecard_${version}_" ;;
+lychee) want_backend=aqua:lycheeverse/lychee prefix="https://github.com/lycheeverse/lychee/releases/download/lychee-v$version/lychee-" ;;
 *)
 	fail "知らない道具: ${tool}（tool-pin.sh に backend と URL の形を足す）"
 	;;

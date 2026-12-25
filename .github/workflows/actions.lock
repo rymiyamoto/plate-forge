@@ -6,6 +6,9 @@ workflows:
     '.github/workflows/actions-lint.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
+    '.github/workflows/docs-lint.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
     '.github/workflows/go-lint.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'

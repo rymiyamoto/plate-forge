@@ -33,6 +33,11 @@ pre-commit:
         - "*.sh"
         - "**/*.sh"
       run: make -s -f Makefile ci-lint
+    - name: 🔗 ドキュメントのリンク
+      glob:
+        - "*.md"
+        - "**/*.md"
+      run: make -s -f Makefile lychee
 
 # 絞らずに毎回すべて流す。lefthook の絞りは HEAD と @{push} の差で決まり、消したファイルも数えないので、
 # 消すだけの push や別のブランチを名前で push したときに検査が飛ぶ。
@@ -50,6 +55,8 @@ pre-push:
       run: ": {files} && make -s -f Makefile test"
     - name: 🔍 workflow とシェルの検査
       run: ": {files} && make -s -f Makefile ci-lint"
+    - name: 🔗 ドキュメントのリンク
+      run: ": {files} && make -s -f Makefile lychee"
     - name: 🔤 web の型検査
       run: ": {files} && make -s -f Makefile web-typecheck"
     - name: 🧪 web のテスト

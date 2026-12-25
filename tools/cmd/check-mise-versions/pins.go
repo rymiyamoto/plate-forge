@@ -7,7 +7,7 @@ import (
 
 // CI が mise.lock から読んで入れる道具。mise.toml から消されても確かめる
 func ciTools() []string {
-	return []string{"go", "tinygo", "golangci-lint", "node", "actionlint", "shellcheck", "shfmt", "zizmor"}
+	return []string{"go", "tinygo", "golangci-lint", "node", "actionlint", "shellcheck", "shfmt", "zizmor", "lychee"}
 }
 
 func platforms() []string { return []string{"linux-x64", "linux-arm64", "macos-x64", "macos-arm64"} }
