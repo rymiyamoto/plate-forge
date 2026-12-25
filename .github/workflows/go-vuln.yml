@@ -9,6 +9,7 @@ on:
       - 'Makefile'
       # 標準ライブラリの脆弱性は Go の版で決まる
       - 'mise.toml'
+      - '.github/scripts/tool-pin.sh'
       - '.github/workflows/go-vuln.yml'
       - '.github/workflows/actions.lock'
   schedule:
