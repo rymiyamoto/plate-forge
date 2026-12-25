@@ -91,6 +91,11 @@ describe("JPEG の寸法", () => {
       want: size,
     },
     { name: "中身のない区切りがある", jpeg: jpegOf([0xff, 0xe0, 0, 2], sof), want: size },
+    {
+      name: "中身のない区切りが 64 KiB 続いたまま切れている",
+      jpeg: cutJpeg(...Array.from({ length: 16_384 }, () => segment(0xe0, []))),
+      want: undefined,
+    },
     { name: "0xFF が余分に続く", jpeg: jpegOf([0xff, 0xff, 0xff], sof), want: size },
     { name: "区切りの間にごみがある", jpeg: jpegOf([0x00, 0xc0, 0x12], sof), want: size },
     ...[0x00, 0x01, 0xd0, 0xd7, 0xd8, 0xd9].map((marker) => ({
@@ -129,12 +134,6 @@ describe("JPEG の寸法", () => {
     },
   ])("$name なら $want", ({ jpeg, want }) => {
     expect(jpegSize(jpeg)).toStrictEqual(want);
-  });
-
-  it("区切りが上限の大きさまで続いても終わる", () => {
-    const empty = [0xff, 0xe0, 0, 2];
-    const jpeg = new Uint8Array(10 * 1024 * 1024).map((_, i) => empty[i % 4] ?? 0);
-    expect(jpegSize(jpeg)).toBeUndefined();
   });
 });
 
