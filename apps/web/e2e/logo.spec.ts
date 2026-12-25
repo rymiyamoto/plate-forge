@@ -141,6 +141,20 @@ for (const { name, file, drawing, warnings } of [
     warnings: [warningTexts.imageTones],
   },
   {
+    name: "紺の地に赤と灰色の JPG",
+    file: "a.jpg",
+    drawing: {
+      type: "image/jpeg",
+      size: framed.size,
+      rects: [
+        ["#1b2a41", 0, 0, ...framed.size],
+        ["#e85d4a", 80, 80, 160, 160],
+        ["#9aa0a6", 240, 80, 160, 160],
+      ],
+    },
+    warnings: [],
+  },
+  {
     name: "縮めて読む大きな PNG",
     file: "a.png",
     drawing: {
