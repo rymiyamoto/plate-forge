@@ -14,7 +14,7 @@
 // paramsJSON で省略した項目は既定値になり、null・知らないキーなどはエラーになる。
 // colorChange は単色機で 2 色目に替える層で、部品 logo と text のどちらもなければ付かない。
 // paramsJSON の tab（true か false）を true にすると、部品 base の下辺に台座へ差すタブが付く。
-// 形式 stand はその台座の STL で、中身は paramsJSON と logo に左右されない（paramsJSON の誤りはエラーになり、
+// 形式 stand はその台座の STL で、形を変えるのは paramsJSON の heightMm だけ（ほかの項目も誤りはエラーになり、
 // logo は読まない）。
 // logo は SVG か PNG のファイルの中身で、先頭のバイトで見分ける。塗りの図形か画像の濃い所が、
 // 土台の上の部品 logo になる。なければ警告を付けて土台だけを返し、読めなければエラーになる。

@@ -470,11 +470,18 @@ for (const { name, args, extruders } of exportCases) {
   });
 }
 
-check("書き出し: 台座は、寸法・文字・ロゴによらず同じ形になる", () => {
+// 体積（mm³）は、断面の積分で出した値
+for (const { heightMm, back, volume } of [
+  { heightMm: 100, back: 28, volume: 24848 },
+  { heightMm: 170, back: 42.5, volume: 27052 },
+]) {
+  check(`書き出し: 縦 ${heightMm} mm のプレートの台座`, () => {
+    const positions = readSTL(exported("stand", [JSON.stringify({ tab: true, heightMm })]));
+    expectSolid(positions, { min: [-47.5, -12, 0], max: [47.5, back, 12.5], volume, tolerance: 1e-3 });
+  });
+}
+check("書き出し: 台座は、縦のほかの寸法・文字・ロゴによらず同じ形になる", () => {
   const data = exported("stand", ['{"tab":true}']);
-  const positions = readSTL(data);
-  assert.equal(positions.length, 28 * 9);
-  expectSolid(positions, { min: [-50, -20, 0], max: [50, 20, 13.5], volume: 100 * 40 * 13.5 - 81 * 3.4 * 10.5 });
   assert.deepEqual(exported("stand", ['{"widthMm":60,"text":"□"}', svgOf(square)]), data);
 });
 

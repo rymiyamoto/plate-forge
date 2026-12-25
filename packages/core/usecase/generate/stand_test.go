@@ -74,7 +74,8 @@ func TestPlateTab(t *testing.T) {
 			if len(base) != tt.facets*9 {
 				t.Errorf("base triangles = %d, want %d", len(base)/9, tt.facets)
 			}
-			checkShell(t, base, tt.area*2.6)
+			// 頂点は float32 に丸めてある
+			checkShell(t, base, tt.area*2.6, 1e-5)
 		})
 	}
 }
@@ -169,40 +170,401 @@ func TestPlateTabKeepsLogo(t *testing.T) {
 	}
 }
 
-func TestStand(t *testing.T) {
-	t.Parallel()
-	positions, err := generate.Stand()
+type point [3]float64
+
+func (a point) sub(b point) point { return point{a[0] - b[0], a[1] - b[1], a[2] - b[2]} }
+
+func (a point) dot(b point) float64 { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2] }
+
+func (a point) unit() point {
+	l := math.Sqrt(a.dot(a))
+	return point{a[0] / l, a[1] / l, a[2] / l}
+}
+
+type facet [3]point
+
+func facetsOf(positions []float32) []facet {
+	var out []facet
+	for c := range slices.Chunk(positions, 9) {
+		var f facet
+		for i, v := range c {
+			f[i/3][i%3] = float64(v)
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// 外を向く長さ 1 の法線
+func (f facet) normal() point {
+	u, w := f[1].sub(f[0]), f[2].sub(f[0])
+	return point{u[1]*w[2] - u[2]*w[1], u[2]*w[0] - u[0]*w[2], u[0]*w[1] - u[1]*w[0]}.unit()
+}
+
+// スロットの角か。外側の面は、x が同じ所では口の中心からもっと離れている
+func inSlot(v point) bool { return math.Abs(v[0]) == 40.5 && math.Abs(v[1]) < 4 }
+
+func standOf(t *testing.T, height float64) []float32 {
+	t.Helper()
+	p := params.Default()
+	p.HeightMM = height
+	positions, err := generate.Stand(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (box{-50, -20, 0, 50, 20, 13.5}); bounds(positions) != want {
-		t.Errorf("bounds = %+v, want %+v", bounds(positions), want)
-	}
-	const facets = 28
-	if len(positions) != facets*9 {
-		t.Errorf("triangles = %d, want %d", len(positions)/9, facets)
-	}
-	checkShell(t, positions, 100*40*13.5-81*3.4*10.5)
-	// 外の角のほかは、スロットの角だけ
-	var slot []float32
-	for v := range slices.Chunk(positions, 3) {
-		if v[0] != -50 && v[0] != 50 {
-			slot = append(slot, v...)
+	return positions
+}
+
+func near(got, want box, tol float64) bool {
+	for _, d := range []float32{
+		got.minX - want.minX, got.minY - want.minY, got.minZ - want.minZ,
+		got.maxX - want.maxX, got.maxY - want.maxY, got.maxZ - want.maxZ,
+	} {
+		if math.Abs(float64(d)) > tol {
+			return false
 		}
 	}
-	if want := (box{-40.5, -1.7, 3, 40.5, 1.7, 13.5}); bounds(slot) != want {
-		t.Errorf("slot bounds = %+v, want %+v", bounds(slot), want)
+	return true
+}
+
+func TestStand(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		height float64
+		back   float32
+	}{
+		{name: "lowest", height: 0.1, back: 28},
+		{name: "default", height: 100, back: 28},
+		{name: "tallest with the shortest stand", height: 112, back: 28},
+		{name: "longer by less than one grid step", height: 112.002, back: 28.0005},
+		{name: "lowest that lengthens the stand", height: 112.1, back: 28.025},
+		{name: "just below the bed limit", height: 169, back: 42.25},
+		{name: "tallest that fits the bed", height: 170, back: 42.5},
+		{name: "just above the bed limit", height: 171, back: 42.5},
+		{name: "tallest", height: 1000, back: 42.5},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			positions := standOf(t, tt.height)
+			if want := (box{-47.5, -12, 0, 47.5, tt.back, 12.5}); !near(bounds(positions), want, 0.0011) {
+				t.Errorf("bounds = %+v, want %+v", bounds(positions), want)
+			}
+			checkShell(t, positions, standVolume(float64(tt.back)), 1e-3)
+
+			for _, want := range []box{
+				{-47.5, -12, 0, 47.5, tt.back, 0},
+				{-47.5, -12, 1.6, 47.5, tt.back, 1.6},
+				{-46.625, -10.1, 4.325, 46.625, 20.176, 4.325},
+				{-45.75, -8.2, 7.05, 45.75, 13.343, 7.05},
+				{-44, -4.4, 12.5, 44, 4.4, 12.5},
+			} {
+				var level []float32
+				for v := range slices.Chunk(positions, 3) {
+					if math.Abs(float64(v[2]-want.minZ)) < 1e-3 {
+						level = append(level, v...)
+					}
+				}
+				if got := bounds(level); !near(got, want, 0.0021) {
+					t.Errorf("section = %+v, want %+v", got, want)
+				}
+			}
+		})
+	}
+}
+
+// 角を丸めた長方形の面積を高さで積分し、28 mm より奥の平らな足を足して、スロットを引く
+func standVolume(back float64) float64 {
+	area := func(s float64) float64 {
+		curve := math.Pow(1-s, 1.4)
+		depth := 12 - 7.6*s + 4.4 + 23.6*curve
+		radius := 4.4 + 3.8*(1-s) + 4.8*curve
+		return (95-7*s)*depth - (4-math.Pi)*radius*radius
+	}
+	const steps = 2000
+	volume := 1.6 * (area(0) + 95*(back-28))
+	for i := range steps {
+		volume += area((float64(i)+0.5)/steps) * 10.9 / steps
+	}
+	return volume - 81*3.4/math.Cos(12*math.Pi/180)*10.2
+}
+
+// 縦が 112 mm を超えた分は、縁と同じ高さの平らな足になる
+func TestStandFoot(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// 斜面の端から奥へ伸びる長さ
+		height, length float64
+	}{
+		{name: "lowest", height: 0.1, length: 0},
+		{name: "tallest without a foot", height: 112, length: 0},
+		{name: "longer by one grid step", height: 112.004, length: 0.001},
+		{name: "just above the tallest without a foot", height: 112.1, length: 0.025},
+		{name: "middle", height: 140, length: 7},
+		{name: "tallest that fits the bed", height: 170, length: 14.5},
+		{name: "over the bed limit", height: 200, length: 14.5},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			area := 0.0
+			for _, f := range facetsOf(standOf(t, tt.height)) {
+				if f[0][2] != f[1][2] || f[0][2] != f[2][2] || f.normal()[2] < 0 {
+					continue
+				}
+				if math.Abs(f[0][2]-params.StandRimMM) < 1e-6 {
+					u, w := f[1].sub(f[0]), f[2].sub(f[0])
+					area += (u[0]*w[1] - u[1]*w[0]) / 2
+				}
+			}
+			// 足の奥の縁は斜面の端の縁をそのまま奥へずらした形なので、面積は幅と長さの積になる
+			if want := params.StandWidthMM * tt.length; math.Abs(area-want) > 1e-3*want {
+				t.Errorf("foot area = %g, want %g", area, want)
+			}
+		})
+	}
+}
+
+func TestStandInvalid(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		height float64
+	}{
+		{name: "not a number", height: math.NaN()},
+		{name: "infinite", height: math.Inf(1)},
+		{name: "negative", height: -1},
+		{name: "zero", height: 0},
+		{name: "just below the lowest", height: 0.09},
+		{name: "just above the tallest", height: 1000.1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := params.Default()
+			p.HeightMM = tt.height
+			if positions, err := generate.Stand(p); err == nil || positions != nil {
+				t.Errorf("Stand() = %d values, %v, want nil and an error", len(positions), err)
+			}
+		})
+	}
+}
+
+func TestStandSlot(t *testing.T) {
+	t.Parallel()
+	var floor, mouth []float32
+	for v := range slices.Chunk(standOf(t, 100), 3) {
+		switch {
+		case !inSlot(point{float64(v[0]), float64(v[1]), float64(v[2])}):
+		case v[2] == 12.5:
+			mouth = append(mouth, v...)
+		default:
+			floor = append(floor, v...)
+		}
+	}
+	if got, want := bounds(mouth), (box{-40.5, -1.738, 12.5, 40.5, 1.738, 12.5}); !near(got, want, 0.0011) {
+		t.Errorf("mouth = %+v, want %+v", got, want)
+	}
+	if got, want := bounds(floor), (box{-40.5, -3.906, 2.3, 40.5, -0.43, 2.3}); !near(got, want, 0.0011) {
+		t.Errorf("floor = %+v, want %+v", got, want)
+	}
+	tilt := math.Atan(float64(bounds(mouth).maxY-bounds(floor).maxY) / 10.2)
+	if got := tilt * 180 / math.Pi; math.Abs(got-12) > 0.02 {
+		t.Errorf("tilt = %g degrees, want 12", got)
+	}
+	if got := float64(bounds(mouth).maxY-bounds(mouth).minY) * math.Cos(tilt); math.Abs(got-3.4) > 0.002 {
+		t.Errorf("width across the walls = %g, want 3.4", got)
+	}
+}
+
+// サポートなしで刷れて、四隅も上へ細くなり、スロットのまわりに薄い所がなく、段が細かい
+func TestStandPrintable(t *testing.T) {
+	t.Parallel()
+	const (
+		// 垂直からの張り出し（度）。外側は張り出さず、計算の誤差だけ許す
+		maxOuterOverhang = 0.001
+		// スロットの傾きと、格子への丸めの分
+		maxSlotOverhang = 12.01
+		minWall         = 2.0
+		maxStep         = 0.31
+		maxFacets       = 6000
+		// 0.2 mm の層で 1 層に下がる幅。これ以上だと、見える所の壁が 1 本になって隙間が出る
+		maxSetback = 0.66
+	)
+	tests := []struct {
+		name   string
+		height float64
+	}{
+		{name: "lowest", height: 0.1},
+		{name: "default", height: 100},
+		{name: "tallest with the shortest stand", height: 112},
+		{name: "longer stand", height: 113},
+		{name: "middle of the longer stands", height: 140},
+		{name: "tallest that fits the bed", height: 170},
+		{name: "over the bed limit", height: 200},
+		{name: "tallest", height: 1000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			facets := facetsOf(standOf(t, tt.height))
+			if len(facets) > maxFacets {
+				t.Errorf("%d triangles, want at most %d", len(facets), maxFacets)
+			}
+			m := measureStand(facets)
+			t.Logf("%d triangles, %+v", len(facets), m)
+			if m.outerOverhang > maxOuterOverhang {
+				t.Errorf("outer overhang = %g degrees, want at most %g", m.outerOverhang, maxOuterOverhang)
+			}
+			if m.slotOverhang > maxSlotOverhang {
+				t.Errorf("slot overhang = %g degrees, want at most %g", m.slotOverhang, maxSlotOverhang)
+			}
+			if m.flipped > 0 {
+				t.Errorf("%d outer triangles face inward, want none", m.flipped)
+			}
+			if m.step > maxStep {
+				t.Errorf("step = %g mm, want at most %g", m.step, maxStep)
+			}
+			if m.setback >= maxSetback {
+				t.Errorf("setback = %g mm per layer, want less than %g", m.setback, maxSetback)
+			}
+			if m.wall < minWall {
+				t.Errorf("wall = %g mm, want at least %g", m.wall, minWall)
+			}
+		})
+	}
+}
+
+type standMeasure struct {
+	// 垂直からの張り出しの最大（度）、斜面の 1 段の高さの最大、スロットから外側までの最小
+	outerOverhang, slotOverhang, step, wall float64
+	// 0.2 mm の層で、斜面が 1 層ごとに内へ下がる幅の最大。平らな面は含めない
+	setback float64
+	// 左右が内を向く外側の面の数。角の半径が奥行きの半分を超えると、左右の端で面が裏返る
+	flipped int
+}
+
+func measureStand(facets []facet) standMeasure {
+	m := standMeasure{outerOverhang: math.Inf(-1), slotOverhang: math.Inf(-1), wall: math.Inf(1)}
+	for _, f := range facets {
+		low, high := min(f[0][2], f[1][2], f[2][2]), max(f[0][2], f[1][2], f[2][2])
+		if low == high {
+			continue
+		}
+		overhang := -math.Asin(f.normal()[2]) * 180 / math.Pi
+		if inSlot(f[0]) && inSlot(f[1]) && inSlot(f[2]) {
+			m.slotOverhang = max(m.slotOverhang, overhang)
+			continue
+		}
+		m.outerOverhang = max(m.outerOverhang, overhang)
+		if f.normal()[0]*(f[0][0]+f[1][0]+f[2][0]) < -1e-6 {
+			m.flipped++
+		}
+		// 縁は 1 段で立てる
+		if low > 0 {
+			m.step = max(m.step, high-low)
+			n := f.normal()
+			m.setback = max(m.setback, 0.2*n[2]/math.Hypot(n[0], n[1]))
+		}
+		m.wall = min(m.wall, slotDistance(f))
+	}
+	return m
+}
+
+// スロットの縦の辺と、口と床の長い辺の中ほどから、面 f までの距離
+func slotDistance(f facet) float64 {
+	const steps = 50
+	distance := math.Inf(1)
+	for i := range steps + 1 {
+		depth := 10.2 * float64(i) / steps
+		center := -depth * math.Tan(12*math.Pi/180)
+		for _, x := range []float64{-40.5, 0, 40.5} {
+			for _, y := range []float64{center - 1.738, center + 1.738} {
+				distance = min(distance, f.distance(point{x, y, 12.5 - depth}))
+			}
+		}
+	}
+	return distance
+}
+
+func (f facet) distance(p point) float64 {
+	n := f.normal()
+	height := p.sub(f[0]).dot(n)
+	foot := point{p[0] - height*n[0], p[1] - height*n[1], p[2] - height*n[2]}
+	inside, edge := true, math.Inf(1)
+	for i, a := range f {
+		b := f[(i+1)%3]
+		side := b.sub(a)
+		along := min(max(p.sub(a).dot(side)/side.dot(side), 0), 1)
+		gap := p.sub(point{a[0] + along*side[0], a[1] + along*side[1], a[2] + along*side[2]})
+		edge = min(edge, math.Sqrt(gap.dot(gap)))
+		inside = inside && (facet{a, b, foot}).normal().dot(n) >= 0
+	}
+	if inside {
+		return math.Abs(height)
+	}
+	return edge
+}
+
+// 遊びで奥へ寝きったプレートが、さらに 10 度傾けても倒れない。台座の重さと、手前に付く盛り上げは見込まない
+func TestStandStability(t *testing.T) {
+	t.Parallel()
+	const (
+		deg       = math.Pi / 180
+		thickness = 2.6
+		mouth     = 1.738
+	)
+	// 裏面はスロットの奥の縁に、タブの先の手前の角はスロットの手前の壁に当たる
+	play := 0.0
+	for thickness*math.Cos(play)+params.TabLengthMM*math.Sin(play) < params.SlotWidthMM {
+		play += 0.001 * deg
+	}
+	lean := params.SlotTiltDeg*deg + play
+	if got := lean / deg; math.Abs(got-16.64) > 0.01 {
+		t.Errorf("largest lean = %g degrees, want 16.64", got)
+	}
+	tests := []struct {
+		name          string
+		width, height float64
+	}{
+		{name: "default", width: 100, height: 100},
+		{name: "tallest with the shortest stand", width: 100, height: 112},
+		{name: "longer stand", width: 100, height: 113},
+		{name: "tallest that fits the bed", width: 100, height: 170},
+		// 幅が広いほど、低い所にあるタブの重さが効かない
+		{name: "widest at the default height", width: 180, height: 100},
+		{name: "widest with the shortest stand", width: 180, height: 112},
+		{name: "widest with a longer stand", width: 180, height: 113},
+		{name: "widest and tallest that fits the bed", width: 180, height: 170},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			back := float64(bounds(standOf(t, tt.height)).maxY)
+			tab := params.TabWidthMM * params.TabLengthMM
+			// 下辺から、板に沿って測った重心
+			along := (tt.width*tt.height*tt.height/2 - tab*params.TabLengthMM/2) / (tt.width*tt.height + tab)
+			y := mouth + along*math.Sin(lean) - thickness/2*math.Cos(lean)
+			z := params.StandHeightMM + along*math.Cos(lean) + thickness/2*math.Sin(lean)
+			margin := math.Atan((back-y)/z) / deg
+			t.Logf("tips over after %.2f degrees", margin)
+			if margin < 10 {
+				t.Errorf("tips over after %g degrees, want at least 10", margin)
+			}
+		})
 	}
 }
 
 // どの辺も逆向きの辺と 1 対 1 で、つぶれた三角形がなく、外向きなら正になる符号付きの体積が合う
-func checkShell(t *testing.T, positions []float32, volume float64) {
+func checkShell(t *testing.T, positions []float32, volume, tolerance float64) {
 	t.Helper()
 	type vertex [3]float32
 	edges := map[[2]vertex]int{}
 	var got float64
-	for facet := range slices.Chunk(positions, 9) {
-		tri := [3]vertex{vertex(facet[:3]), vertex(facet[3:6]), vertex(facet[6:])}
+	for c := range slices.Chunk(positions, 9) {
+		tri := [3]vertex{vertex(c[:3]), vertex(c[3:6]), vertex(c[6:])}
 		for i, v := range tri {
 			edges[[2]vertex{v, tri[(i+1)%3]}]++
 		}
@@ -224,8 +586,7 @@ func checkShell(t *testing.T, positions []float32, volume float64) {
 			t.Errorf("edge %v appears %d times, reverse %d times", e, n, rev)
 		}
 	}
-	// 頂点は float32 に丸めてある
-	if math.Abs(got-volume) > 1e-5*volume {
+	if math.Abs(got-volume) > tolerance*volume {
 		t.Errorf("volume = %g, want %g", got, volume)
 	}
 }

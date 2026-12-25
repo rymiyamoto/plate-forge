@@ -80,7 +80,7 @@ describe("台座", () => {
     const wrapper = setup({ hasTab: true });
     const stand = wrapper.get(".stand");
     expect(stand.text()).toBe(
-      "台座は、プレートとは別に刷ってください。単色機で色替えの行を足したときは、台座を刷る前にその行を消してください。",
+      "台座は、プレートとは別に刷ってください。すその短い側が手前です。単色機で色替えの行を足したときは、台座を刷る前にその行を消してください。",
     );
     expect(stand.attributes("id")).toMatch(/./u);
     expect(wrapper.findAll("button").map((b) => b.attributes("aria-describedby"))).toStrictEqual([

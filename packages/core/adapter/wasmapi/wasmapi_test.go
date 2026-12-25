@@ -260,20 +260,18 @@ func TestExport(t *testing.T) {
 
 func TestExportStand(t *testing.T) {
 	t.Parallel()
-	positions, err := generate.Stand()
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := stl.Write([]plate.Part{{Positions: positions}})
 	tests := []struct {
-		name    string
-		params  string
-		logo    string
+		name   string
+		params string
+		logo   string
+		// 既定と違うときだけ書く
+		height  float64
 		wantErr string
 	}{
 		{name: "default", params: `{}`},
 		{name: "with tab", params: `{"tab":true}`},
 		{name: "another size", params: `{"tab":true,"widthMm":60,"baseMm":3}`},
+		{name: "taller", params: `{"tab":true,"heightMm":170}`, height: 170},
 		{name: "logo is not read", params: `{"tab":true}`, logo: "<"},
 		{
 			name: "invalid params", params: `{"tab":true,"widthMm":0}`,
@@ -293,6 +291,15 @@ func TestExportStand(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Export() error = %v, want nil", err)
 			}
+			p := params.Default()
+			if tt.height != 0 {
+				p.HeightMM = tt.height
+			}
+			positions, err := generate.Stand(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := stl.Write([]plate.Part{{Positions: positions}})
 			if !bytes.Equal(got, want) {
 				t.Errorf("Export() = %d bytes, want the %d bytes of the stand", len(got), len(want))
 			}

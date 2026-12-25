@@ -27,7 +27,7 @@ export const defaultParams: PlateParams = {
   textMm: 10,
 };
 
-// packages/core/adapter/wasmapi の Export が読む形式。stand はタブを差す台座の STL
+// packages/core/adapter/wasmapi の Export が読む形式。stand はタブを差す台座の STL で、縦（heightMm）に合わせて奥行きが変わる
 export type ExportFormat = "stl" | "3mf" | "stand";
 
 export interface PlatePart {
