@@ -215,6 +215,20 @@ test("読めない画像は理由を示し、前のロゴを残す", async ({ pa
   }
 });
 
+test("ファイルは小さくても画素が多すぎる画像は、展開せずに理由を示して断る", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  const png = await draw(page, { ...framed, type: "image/png" });
+  // 寸法（IHDR）だけを書き換える。展開に回ると、壊れた画像としての別の文になる
+  png.writeUInt32BE(8193, 16);
+  png.writeUInt32BE(8192, 20);
+  await chooseLogo(page, "huge.png", png);
+  await expect(page.getByRole("alert")).toContainText(
+    "huge.png の画像は大きすぎます（8193 × 8192 画素。",
+  );
+  await expect(logoStatus(page)).toHaveText(noLogo);
+});
+
 test("埋め込んだ PNG を模様にした図形は、黒い所だけでロゴを作る", async ({ page }) => {
   await page.goto("/");
   const png = await draw(page, { ...framed, type: "image/png" });

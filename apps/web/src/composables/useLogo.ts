@@ -2,7 +2,15 @@ import { ref, shallowRef } from "vue";
 import type { Ref, ShallowRef } from "vue";
 
 import { logoFormat } from "./logoFormat";
-import { convertToPng, maxPixels, pngPixels } from "./logoImage";
+import {
+  convertToPng,
+  jpegSize,
+  maxDecodePixels,
+  maxDecodeSide,
+  maxPixels,
+  pixels,
+  pngSize,
+} from "./logoImage";
 import { svgToUtf8 } from "./svgEncoding";
 
 // packages/core/adapter/svg の maxBytes と合わせる。コアは PNG を画素の数だけで断るので、変換した PNG は超えてよい
@@ -47,21 +55,36 @@ function loadSvg(name: string, raw: Uint8Array): Loaded {
   return error ? { error } : { bytes };
 }
 
+function unreadable(name: string, detail: string): Loaded {
+  return {
+    error: `${name} の画像を読めませんでした。ファイルが壊れているか、画像が大きすぎます。書き出し直すか、縮めてから選んでください（${detail}）`,
+  };
+}
+
 async function loadImage(
   name: string,
   raw: Uint8Array<ArrayBuffer>,
   format: "png" | "jpeg",
 ): Promise<Loaded> {
-  // canvas を通すと、読み出しに雑音を足すブラウザがあるので、小さい PNG はそのまま渡す
-  if (format === "png" && pngPixels(raw) <= maxPixels) {
+  const size = format === "png" ? pngSize(raw) : jpegSize(raw);
+  // canvas を通すと、読み出しに雑音を足すブラウザがあるので、小さい PNG はそのまま渡す。
+  // 寸法の読めない PNG を断るのもコアに任せる
+  if (format === "png" && (!size || pixels(size) <= maxPixels)) {
     return { bytes: raw };
+  }
+  if (!size) {
+    return unreadable(name, "寸法を読めません");
+  }
+  // 小さなファイルでも数億画素にでき、展開するとタブがメモリ不足で落ちうる
+  if (pixels(size) > maxDecodePixels) {
+    return {
+      error: `${name} の画像は大きすぎます（${size.width} × ${size.height} 画素。上限は ${maxDecodeSide} × ${maxDecodeSide} 画素に相当する画素数）。縮めてから選んでください`,
+    };
   }
   try {
     return { bytes: await convertToPng(new Blob([raw], { type: `image/${format}` })) };
   } catch (error) {
-    return {
-      error: `${name} の画像を読めませんでした。ファイルが壊れているか、画像が大きすぎます。書き出し直すか、縮めてから選んでください（${String(error)}）`,
-    };
+    return unreadable(name, String(error));
   }
 }
 

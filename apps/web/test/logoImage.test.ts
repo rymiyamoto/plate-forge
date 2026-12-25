@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { convertToPng, fitPixels, maxPixels, pngPixels } from "../src/composables/logoImage";
+import {
+  convertToPng,
+  fitPixels,
+  jpegSize,
+  maxPixels,
+  pngSize,
+} from "../src/composables/logoImage";
 import { fakeCanvas } from "./fake-canvas";
+import { cutJpeg, frame, jpegOf, pngOf, segment } from "./image-bytes";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -30,21 +37,103 @@ describe("縮めた寸法", () => {
   });
 });
 
-const header = (width: number, height: number) => {
-  const bytes = Buffer.alloc(24);
-  bytes.writeUInt32BE(width, 16);
-  bytes.writeUInt32BE(height, 20);
-  return new Uint8Array(bytes);
-};
-
-describe("PNG の画素数", () => {
+describe("PNG の寸法", () => {
   it.each([
-    { name: "ふつうの寸法", png: header(300, 200), want: 60_000 },
-    { name: "32 ビットに収まらない積", png: header(2 ** 31, 4), want: 2 ** 33 },
-    { name: "寸法の途中で切れている", png: header(300, 200).slice(0, -1), want: 0 },
-    { name: "空", png: new Uint8Array(), want: 0 },
+    { name: "ふつうの寸法", png: pngOf(300, 200), want: { width: 300, height: 200 } },
+    {
+      name: "32 ビットの端",
+      png: pngOf(2 ** 32 - 1, 1),
+      want: { width: 2 ** 32 - 1, height: 1 },
+    },
+    { name: "幅が 0", png: pngOf(0, 200), want: { width: 0, height: 200 } },
+    { name: "寸法の途中で切れている", png: pngOf(300, 200).slice(0, -1), want: undefined },
+    { name: "先頭が IHDR でない", png: pngOf(300, 200, "CgBI"), want: undefined },
+    { name: "空", png: new Uint8Array(), want: undefined },
   ])("$name なら $want", ({ png, want }) => {
-    expect(pngPixels(png)).toBe(want);
+    expect(pngSize(png)).toStrictEqual(want);
+  });
+});
+
+describe("JPEG の寸法", () => {
+  const size = { width: 300, height: 200 };
+  const sof = frame(300, 200);
+  const hidden = frame(8193, 8192);
+  const thumbnail = segment(0xe1, jpegOf(frame(16, 12), [0xff, 0xd9]));
+
+  it.each([
+    ...[0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].map(
+      (marker) => ({
+        name: `SOF${marker - 0xc0}`,
+        jpeg: jpegOf(frame(300, 200, marker)),
+        want: size,
+      }),
+    ),
+    ...[0x02, 0xc4, 0xc8, 0xcc, 0xbf, 0xdb, 0xe0, 0xef, 0xfe].map((marker) => ({
+      name: `SOF でない ${marker.toString(16)} が前にある`,
+      jpeg: jpegOf(frame(16, 12, marker), sof),
+      want: size,
+    })),
+    {
+      name: "一辺が最大",
+      jpeg: jpegOf(frame(65_535, 65_535)),
+      want: { width: 65_535, height: 65_535 },
+    },
+    { name: "1 画素", jpeg: jpegOf(frame(1, 1)), want: { width: 1, height: 1 } },
+    { name: "幅が 0", jpeg: jpegOf(frame(0, 200)), want: undefined },
+    { name: "高さが 0", jpeg: jpegOf(frame(300, 0)), want: undefined },
+    { name: "サムネイルに別の寸法がある", jpeg: jpegOf(thumbnail, sof), want: size },
+    {
+      name: "いちばん長い APPn が続く",
+      jpeg: jpegOf(
+        ...Array.from({ length: 3 }, () => segment(0xe2, Buffer.alloc(65_533, 0xff))),
+        sof,
+      ),
+      want: size,
+    },
+    { name: "中身のない区切りがある", jpeg: jpegOf([0xff, 0xe0, 0, 2], sof), want: size },
+    {
+      name: "中身のない区切りが 64 KiB 続いたまま切れている",
+      jpeg: cutJpeg(...Array.from({ length: 16_384 }, () => segment(0xe0, []))),
+      want: undefined,
+    },
+    { name: "0xFF が余分に続く", jpeg: jpegOf([0xff, 0xff, 0xff], sof), want: size },
+    { name: "区切りの間にごみがある", jpeg: jpegOf([0x00, 0xc0, 0x12], sof), want: size },
+    ...[0x00, 0x01, 0xd0, 0xd7, 0xd8, 0xd9].map((marker) => ({
+      name: `長さのない ${marker.toString(16)} が前にある`,
+      jpeg: jpegOf(segment(marker, []), sof),
+      want: undefined,
+    })),
+    {
+      name: "長さがあると読むブラウザにだけ、別の SOF が見える",
+      jpeg: jpegOf([0xff, 0x01, 0, 6, 0xff, 0xe1, 0, 2 + hidden.length], hidden, sof),
+      want: undefined,
+    },
+    { name: "SOF が 2 つある", jpeg: jpegOf(frame(16, 12), sof), want: undefined },
+    {
+      name: "画素のデータの後ろに別の SOF がある",
+      jpeg: jpegOf(sof, segment(0xda, []), frame(16, 12)),
+      want: size,
+    },
+    ...[0xd8, 0xd9].map((marker) => ({
+      name: `${marker.toString(16)} が途中にある`,
+      jpeg: jpegOf(sof, segment(marker, [])),
+      want: undefined,
+    })),
+    { name: "SOF がない", jpeg: jpegOf(segment(0xe0, [1, 2])), want: undefined },
+    { name: "画素のデータがない", jpeg: cutJpeg(sof), want: undefined },
+    { name: "寸法の途中で切れている", jpeg: cutJpeg(sof.slice(0, 8)), want: undefined },
+    { name: "長さの途中で切れている", jpeg: cutJpeg([0xff, 0xe0, 0]), want: undefined },
+    { name: "0xFF で切れている", jpeg: cutJpeg(sof, [0xff]), want: undefined },
+    { name: "SOI だけ", jpeg: cutJpeg(), want: undefined },
+    { name: "長さが 0", jpeg: jpegOf([0xff, 0xe0, 0, 0], sof), want: undefined },
+    { name: "長さが 1", jpeg: jpegOf([0xff, 0xe0, 0, 1], sof), want: undefined },
+    {
+      name: "長さがファイルの終わりを超える",
+      jpeg: jpegOf(sof, [0xff, 0xe0, 0xff, 0xff]),
+      want: undefined,
+    },
+  ])("$name なら $want", ({ jpeg, want }) => {
+    expect(jpegSize(jpeg)).toStrictEqual(want);
   });
 });
 

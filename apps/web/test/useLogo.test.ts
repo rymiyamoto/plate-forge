@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { maxFileBytes, useLogo } from "../src/composables/useLogo";
 import { fakeCanvas } from "./fake-canvas";
+import { frame, jpegOf, pngOf } from "./image-bytes";
 import { readRepoFile } from "./repo-root.ts";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -134,16 +135,11 @@ describe("文字コード", () => {
   });
 });
 
-// 寸法までの PNG
-function pngOf(width: number, height: number) {
-  const bytes = Buffer.alloc(24);
-  bytes.write("\u0089PNG\r\n\u001A\n", "latin1");
-  bytes.writeUInt32BE(width, 16);
-  bytes.writeUInt32BE(height, 20);
-  return new Uint8Array(bytes);
-}
-const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+const jpeg = jpegOf(frame(300, 200));
 const decoded = (calls: unknown[][]) => calls.filter(([name]) => name === "decode");
+
+const tooLarge = (size: string) =>
+  `a.svg の画像は大きすぎます（${size} 画素。上限は 8192 × 8192 画素に相当する画素数）。縮めてから選んでください`;
 
 describe("画像", () => {
   const converted = new Uint8Array([5, 6]);
@@ -153,7 +149,13 @@ describe("画像", () => {
     { name: "画素数が上限の PNG", bytes: pngOf(4096, 1024), type: undefined },
     { name: "寸法が切れた PNG", bytes: pngOf(4096, 4096).slice(0, 23), type: undefined },
     { name: "画素数が上限を超える PNG", bytes: pngOf(4096, 1025), type: "image/png" },
+    { name: "先頭が IHDR でない PNG", bytes: pngOf(4096, 4096, "CgBI"), type: undefined },
+    { name: "幅が 0 の PNG", bytes: pngOf(0, 4096), type: undefined },
+    { name: "展開の上限ちょうどの PNG", bytes: pngOf(8192, 8192), type: "image/png" },
     { name: "JPEG", bytes: jpeg, type: "image/jpeg" },
+    { name: "展開の上限ちょうどの JPEG", bytes: jpegOf(frame(8192, 8192)), type: "image/jpeg" },
+    { name: "progressive の JPEG", bytes: jpegOf(frame(300, 200, 0xc2)), type: "image/jpeg" },
+    { name: "細長い JPEG", bytes: jpegOf(frame(65_535, 1)), type: "image/jpeg" },
   ])("$name を変換するなら $type として読む", async ({ bytes, type }) => {
     const calls = fakeCanvas({ width: 30, height: 20, png: converted });
     // 名前の拡張子は見ない
@@ -164,6 +166,33 @@ describe("画像", () => {
     expect(decoded(calls).map(([, got, data]) => [got, data])).toStrictEqual(
       type ? [[type, [...bytes]]] : [],
     );
+  });
+
+  const noSize =
+    "a.svg の画像を読めませんでした。ファイルが壊れているか、画像が大きすぎます。書き出し直すか、縮めてから選んでください（寸法を読めません）";
+
+  it.each([
+    {
+      name: "上限を 1 画素超える PNG",
+      bytes: pngOf(67_108_865, 1),
+      want: tooLarge("67108865 × 1"),
+    },
+    { name: "数億画素の PNG", bytes: pngOf(30_000, 20_000), want: tooLarge("30000 × 20000") },
+    { name: "上限を超える JPEG", bytes: jpegOf(frame(8193, 8192)), want: tooLarge("8193 × 8192") },
+    {
+      name: "一辺が最大の JPEG",
+      bytes: jpegOf(frame(65_535, 65_535)),
+      want: tooLarge("65535 × 65535"),
+    },
+    { name: "SOF のない JPEG", bytes: jpegOf(), want: noSize },
+    { name: "高さが 0 の JPEG", bytes: jpegOf(frame(300, 0)), want: noSize },
+  ])("$name は展開せずに断り、前のロゴを残す", async ({ bytes, want }) => {
+    const calls = fakeCanvas({ width: 30, height: 20 });
+    const { logo, error, reading } = await selectOverOld(bytes);
+    expect(error.value).toBe(want);
+    expect(reading.value).toBeUndefined();
+    expect(logo.value?.name).toBe("old.svg");
+    expect(calls).toStrictEqual([]);
   });
 
   it("変換した PNG は、ファイルの上限を超えても渡す", async () => {
