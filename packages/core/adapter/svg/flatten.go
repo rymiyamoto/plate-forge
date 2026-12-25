@@ -164,3 +164,17 @@ func (s subpath) ring(limits precision, points *budget) (outline.Ring, error) {
 	}
 	return ring, nil
 }
+
+func flattenAll(subpaths []subpath, limits precision, points *budget) ([]outline.Ring, error) {
+	var rings []outline.Ring
+	for _, sub := range subpaths {
+		ring, err := sub.ring(limits, points)
+		if err != nil {
+			return nil, err
+		}
+		if ring != nil {
+			rings = append(rings, ring)
+		}
+	}
+	return rings, nil
+}

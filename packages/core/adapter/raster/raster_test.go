@@ -252,13 +252,13 @@ func TestParseErrors(t *testing.T) {
 		}
 		return encode(t, img)
 	}
-	const large, cut = "image is too large", "png is truncated"
+	const large, cut = "image is too large", "decode: png is truncated"
 	tests := []struct {
 		name string
 		in   []byte
 		want string
 	}{
-		{"not a png", []byte("<svg/>"), "not a PNG"},
+		{"not a png", []byte("<svg/>"), "open: not a PNG"},
 		{"cut", valid[:len(valid)-1], cut},
 		{"pixels at the limit", sized(4096, 4096), cut},
 		{"pixels over the limit", sized(4096, 4097), large + ": 4096×4097"},
@@ -267,7 +267,7 @@ func TestParseErrors(t *testing.T) {
 		{"tall", sized(1, 1<<24), cut},
 		{"pixels that overflow 32 bits", sized(65536, 65536), large},
 		{"points under the limit", dots(100), ""},
-		{"points over the limit", dots(125), "image is too complex to trace"},
+		{"points over the limit", dots(125), "trace: image is too complex to trace"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

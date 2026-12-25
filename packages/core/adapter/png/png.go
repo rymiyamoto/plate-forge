@@ -15,6 +15,13 @@ import (
 
 const signature = "\x89PNG\r\n\x1a\n"
 
+const (
+	// 復号してよい画素数。4096×4096 の 1 枚で、読む間のメモリは 130 MB ほど
+	MaxPixels = 1 << 24
+	// 復号には 2 行分のメモリも使うので、画素数のわりに横に長いものを断る
+	maxWidth = 1 << 16
+)
+
 var (
 	errNotPNG    = errors.New("not a PNG")
 	errTruncated = errors.New("png is truncated")
@@ -104,7 +111,12 @@ func readHeader(c chunk) (*File, error) {
 	return &File{Width: int(w), Height: int(h), format: f}, nil
 }
 
-// 画素数に比例するメモリを使うので、先に Width と Height を確かめること
+func (f *File) Pixels() int64 { return int64(f.Width) * int64(f.Height) }
+
+// limit は、あと何画素まで復号してよいか
+func (f *File) Fits(limit int64) bool { return f.Width <= maxWidth && f.Pixels() <= limit }
+
+// 画素数に比例するメモリを使うので、先に Fits で確かめること
 func (f *File) Decode() (trace.Image, error) {
 	compressed, err := f.chunks()
 	if err != nil {
