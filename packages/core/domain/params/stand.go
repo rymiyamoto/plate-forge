@@ -37,10 +37,14 @@ const (
 	minStandBackMM = 28.0
 	// 縦が長いほど重心が奥へ行く。遊びで寝きっても、170 mm まではあと 10 度傾けて倒れない
 	backPerHeight = 0.25
+	// タブを付けてベッドに収まる縦の上限。これより長いプレートは刷れないので、台座も伸ばさない
+	maxStandPlateMM = BedSizeMM - TabLengthMM
 )
 
 // スロットの口の中心から奥の縁まで
-func (p Params) StandBackMM() float64 { return max(minStandBackMM, p.HeightMM*backPerHeight) }
+func (p Params) StandBackMM() float64 {
+	return max(minStandBackMM, min(p.HeightMM, maxStandPlateMM)*backPerHeight)
+}
 
 // スロットの幅からタブの厚さを引いた遊びの、差せてぐらつかない見込みの範囲。0.8 mm だけ実機で確かめた
 const (

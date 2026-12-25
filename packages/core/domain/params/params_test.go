@@ -327,8 +327,10 @@ func TestStandBack(t *testing.T) {
 		{name: "default", height: 100, want: 28},
 		{name: "tallest with the shortest stand", height: 112, want: 28},
 		{name: "lowest that lengthens the stand", height: 112.1, want: 28.025},
+		{name: "just below the bed limit", height: 169, want: 42.25},
 		{name: "tallest that fits the bed", height: 170, want: 42.5},
-		{name: "tallest", height: 1000, want: 250},
+		{name: "just above the bed limit", height: 171, want: 42.5},
+		{name: "tallest", height: 1000, want: 42.5},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

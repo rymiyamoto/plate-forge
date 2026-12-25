@@ -239,8 +239,10 @@ func TestStand(t *testing.T) {
 		{name: "default", height: 100, back: 28, quarter: 18.062, middle: 10.723},
 		{name: "tallest with the shortest stand", height: 112, back: 28, quarter: 18.062, middle: 10.723},
 		{name: "lowest that lengthens the stand", height: 112.1, back: 28.025, quarter: 18.077, middle: 10.730},
+		{name: "just below the bed limit", height: 169, back: 42.25, quarter: 26.312, middle: 14.542},
 		{name: "tallest that fits the bed", height: 170, back: 42.5, quarter: 26.457, middle: 14.609},
-		{name: "tallest", height: 1000, back: 250, quarter: 146.583, middle: 70.207},
+		{name: "just above the bed limit", height: 171, back: 42.5, quarter: 26.457, middle: 14.609},
+		{name: "tallest", height: 1000, back: 42.5, quarter: 26.457, middle: 14.609},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -339,7 +341,7 @@ func TestStandSlot(t *testing.T) {
 	}
 }
 
-// ベッドに収まる縦では、サポートなしで刷れて、スロットのまわりに薄い所がなく、段が細かい
+// サポートなしで刷れて、スロットのまわりに薄い所がなく、段が細かい
 func TestStandPrintable(t *testing.T) {
 	t.Parallel()
 	const (
@@ -358,6 +360,7 @@ func TestStandPrintable(t *testing.T) {
 		{name: "longer stand", height: 113},
 		{name: "middle of the longer stands", height: 140},
 		{name: "tallest that fits the bed", height: 170},
+		{name: "tallest", height: 1000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
