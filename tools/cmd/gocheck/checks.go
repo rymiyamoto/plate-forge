@@ -86,7 +86,7 @@ func (c *checker) test(ctx context.Context, o options) int {
 }
 
 var (
-	errGolangciGo      = errors.New("golangci-lint は PATH の go を使うので、GO と PATH の go を揃える")
+	errPathGo          = errors.New("GO と PATH の go を揃える")
 	errGolangciVersion = errors.New("golangci-lint の版が違う")
 	// 版は数字と . だけの 1 行で比べる（後ろに別の行が続く出力を通さない）
 	versionShort = regexp.MustCompile(`^[0-9.]*$`)
@@ -136,7 +136,7 @@ func (c *checker) golangciReady(ctx context.Context, o options) (string, error) 
 	}
 	// golangci-lint は GO でなく PATH の go を呼ぶ
 	if o.goName != "go" {
-		if goErr := c.samePathGo(); goErr != nil {
+		if goErr := c.samePathGo(golangciLint); goErr != nil {
 			return "", goErr
 		}
 	}
@@ -152,15 +152,16 @@ func (c *checker) golangciReady(ctx context.Context, o options) (string, error) 
 	return gl, nil
 }
 
-func (c *checker) samePathGo() error {
+// tool は GO を渡せず PATH の go を呼ぶ道具
+func (c *checker) samePathGo(tool string) error {
 	pathGo, err := c.lookPath("go")
 	if err != nil {
-		return fmt.Errorf("%w: PATH に go が無い: %w", errGolangciGo, err)
+		return fmt.Errorf("%s は PATH の go を使うので、%w: PATH に go が無い: %w", tool, errPathGo, err)
 	}
 	a, errA := filepath.EvalSymlinks(c.goBin)
 	b, errB := filepath.EvalSymlinks(pathGo)
 	if errors.Join(errA, errB) != nil || a != b {
-		return fmt.Errorf("%w: GO は %s、PATH の go は %s", errGolangciGo, c.goBin, pathGo)
+		return fmt.Errorf("%s は PATH の go を使うので、%w: GO は %s、PATH の go は %s", tool, errPathGo, c.goBin, pathGo)
 	}
 
 	return nil

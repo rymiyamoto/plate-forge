@@ -2,14 +2,54 @@
 
 | 道具 | 版の場所 | 上げ方 |
 | --- | --- | --- |
-| Go・TinyGo・golangci-lint・lefthook・actionlint・shellcheck・shfmt・zizmor | mise.toml と mise.lock | 手で上げる |
-| Node.js | `.node-version` と mise.lock | 手で上げる |
-| gomu | `tools/cmd/mutation/gomu.go` の `gomuPackage` | 手で上げる |
-| `packages/core` の Go の依存 | `packages/core/go.mod` | 手で上げる |
-| GitHub Actions・npm・`tools/` の Go の依存 | それぞれの定義ファイル | Dependabot（毎週） |
+| TinyGo・golangci-lint・lefthook・actionlint・shellcheck・shfmt・zizmor | mise.toml と mise.lock | Renovate |
+| Go の系列の中のパッチ | mise.lock | Renovate |
+| Go の系列 | mise.toml と mise.lock | Renovate（Dependency Dashboard で承認すると PR が出る）。mise.lock は手で作り直す |
+| Node.js の系列 | `.node-version` と mise.lock | Renovate。mise.lock は手で作り直す |
+| Node.js の系列の中のパッチ | mise.lock | 手で上げる |
+| gomu・govulncheck | `tools/cmd/mutation/gomu.go`・`tools/cmd/gocheck/vuln.go` | Renovate |
+| npm・Go の依存 | `apps/web/package.json`・各 go.mod | Renovate |
+| GitHub Actions | workflow と actions.lock | Dependabot |
 
 CI は mise を使わず、`.github/scripts/tool-pin.sh` で mise.toml と mise.lock を読んで TinyGo・golangci-lint・actionlint・shellcheck・shfmt・zizmor を入れる。Go と Node.js は、系列の中のその時点の最新が入る。
 `Verify mise pins` が、版の直書きや書き写した版のずれを落とす。手元では `go -C tools run ./cmd/check-mise-versions` で流せる。
+
+## 更新の PR
+
+Renovate（`renovate.json`）と Dependabot（`.github/dependabot.yml`）が毎週 PR を出す。自動マージはしない。
+待っている更新と承認待ちは、Renovate が作る Issue「Dependency Dashboard」に並ぶ。
+
+Renovate の PR では、CI のほかに次を見る。
+
+- 「Artifact update problem」が付いていたら、ロックが直っていない。そのブランチで手で直す
+- 道具: 下の「上げ方」の 3 と「ほかに直すもの」。Go と Node.js の系列の PR は mise.lock が古いままなので `Verify mise pins` が落ちる。そのブランチで 2 から進める
+- npm: 新しい install スクリプトがあると CI の `make web-install` が止まる。[中身を見て承認する](development.md#npm-の-install-スクリプト)
+- Go の依存: go.mod の go 行が動いていないか
+- 脆弱性の修正: ロックの版が alert の修正版と同じか。待ちは版でなく名前で外れるので、package.json が `^` だと、もっと新しい若い版が入ることがある
+
+GitHub の Dependabot alerts と security updates は有効のままにする。脆弱性の修正が Renovate と Dependabot の両方から来たら、片方を閉じる。
+
+## 待ち期間
+
+公開から 7 日たっていない版は、Renovate と手元の npm（`apps/web/.npmrc` の `min-release-age`、単位は日）で止める。
+`npm ci` には掛からない。`npm install` で若い版を指すと、落ちるか終わらなくなる。
+
+脆弱性の修正:
+
+- npm と Go の依存（間接も）、gomu・govulncheck、GitHub Actions は、待たずに PR が出る
+- 間接の npm は、修正版が親の求める範囲の外だと PR が出ず、alert にエラーが付くだけ。親を上げるか `overrides` で直す
+- mise の道具と Go は通常どおり 7 日待ち、Node.js のパッチは PR が出ない。急ぐなら[手で上げる](#上げ方)。Go の標準ライブラリは、手元で `make govulncheck` を流して確かめる（CI は最新のパッチの Go で流すので、mise.lock が古くても落ちない）
+
+待ちを外して PR が出るのは直すパッケージだけなので、一緒に上がる npm の依存が若いと、ロックが直らないか、OS ごとの本体が抜ける。
+そのときと手で急ぐときは、package.json を直し、要る名前だけ待ちを外す。範囲の中で直る間接の依存なら、下の `install` を `audit fix` にする。
+
+```sh
+npm install --prefix ./apps/web --package-lock-only --min-release-age-exclude='oxlint,@oxlint/*'   # 例。OS ごとの本体も書く
+git diff apps/web/package-lock.json   # 直すのに要るものだけが動き、本体が抜けていないか
+make web-install
+```
+
+`ETARGET` で落ちたら、出た名前が要るものかを見て足す。
 
 ## 上げ方
 

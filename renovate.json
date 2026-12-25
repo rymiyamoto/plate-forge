@@ -1,0 +1,93 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    ":semanticCommitTypeAll(chore)",
+    ":semanticCommitScopeDisabled"
+  ],
+  "timezone": "Asia/Tokyo",
+  "schedule": ["* 0-12 * * 1"],
+  "automerge": false,
+  "minimumReleaseAge": "7 days",
+  "minimumReleaseAgeBehaviour": "timestamp-required",
+  "internalChecksFilter": "strict",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": null
+  },
+  "toolSettings": {
+    "minimumReleaseAgeExcludeSecurityUpdates": true
+  },
+  "postUpdateOptions": ["gomodTidy"],
+  "github-actions": {
+    "description": "actions.lock を作り直せる Dependabot に任せる",
+    "enabled": false
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "go install で入れる道具",
+      "managerFilePatterns": ["/^tools/cmd/(mutation/gomu|gocheck/vuln)\\.go$/"],
+      "matchStrings": ["\"(?<depName>[^\"\\s]+)/cmd/[^\"/\\s]+@(?<currentValue>v[^\"\\s]+)\""],
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "description": "mise.toml の lefthook と同じ PR で上げる",
+      "managerFilePatterns": ["/^lefthook\\.yml$/"],
+      "matchStrings": ["(?m)^min_version: (?<currentValue>\\S+)$"],
+      "depNameTemplate": "lefthook",
+      "packageNameTemplate": "evilmartians/lefthook",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>\\S+)"
+    },
+    {
+      "customType": "regex",
+      "description": "mise.toml の golangci-lint と同じ PR で上げる。npm の versioning は 2.16 を系列として扱う",
+      "managerFilePatterns": ["/^Makefile$/"],
+      "matchStrings": ["(?m)^override GOLANGCI_LINT_MINOR := (?<currentValue>\\S+)$"],
+      "depNameTemplate": "golangci-lint",
+      "packageNameTemplate": "golangci/golangci-lint",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>\\S+)",
+      "versioningTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "mise の manager は mise.toml の系列の中のパッチしか出さないので、次の系列はここで出す",
+      "managerFilePatterns": ["/^mise\\.toml$/"],
+      "matchStrings": ["(?m)^go = \"(?<currentValue>\\d+\\.\\d+)\"$"],
+      "depNameTemplate": "go",
+      "datasourceTemplate": "golang-version",
+      "versioningTemplate": "npm"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["devDependencies", "overrides"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm dev dependencies"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["dependencies"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm prod dependencies"
+    },
+    {
+      "description": "既定の versioning は 1.27 を 1.27.0 とみなし、1.27.x への更新を版が下がるものとして捨てる",
+      "matchManagers": ["mise"],
+      "matchDepNames": ["go"],
+      "versioning": "npm"
+    },
+    {
+      "description": "TinyGo が受け付ける系列に縛られるので、確かめてから承認する",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["go"],
+      "groupName": "Go series",
+      "dependencyDashboardApproval": true
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+name: Go vuln
+
+on:
+  pull_request:
+    paths:
+      - '**/*.go'
+      - '**/go.mod'
+      - '**/go.sum'
+      - 'Makefile'
+      # 標準ライブラリの脆弱性は Go の版で決まる
+      - 'mise.toml'
+      - '.github/scripts/tool-pin.sh'
+      - '.github/workflows/go-vuln.yml'
+      - '.github/workflows/actions.lock'
+  schedule:
+    # 月曜 09:00 JST。コードが変わらなくても、新しく見つかった脆弱性に気づくため
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  govulncheck:
+    name: govulncheck (native and js/wasm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # 配る WASM に入る標準ライブラリと同じ系列で調べる（TinyGo は mise.toml の系列の Go を使う）
+      - name: Read Go version from mise.toml
+        id: go
+        shell: bash
+        run: |
+          v="$(sh .github/scripts/tool-pin.sh series go)"
+          echo "version=$v.x" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          check-latest: true
+          cache: false
+      - run: go version
+      - run: make govulncheck

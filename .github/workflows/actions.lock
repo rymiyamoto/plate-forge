@@ -18,6 +18,9 @@ workflows:
     '.github/workflows/go-test.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
+    '.github/workflows/go-vuln.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
     '.github/workflows/pins-verify.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'

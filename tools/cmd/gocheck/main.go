@@ -1,4 +1,4 @@
-// make fmt・vet・golangci・go-build・test と、make ci-lint・sh-fmt の中身。
+// make fmt・vet・golangci・go-build・test・govulncheck と、make ci-lint・sh-fmt の中身。
 // packages/core と tools/ の Go、GitHub Actions の workflow、シェルスクリプトを検査する。
 // make でも手で流す go -C tools run でも tools/ で動くので、
 // tools/ の親をリポジトリの最上位として扱う
@@ -27,10 +27,11 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	home, _ := os.UserHomeDir()
 	code := cli(ctx, os.Args, os.Stdout, os.Stderr, os.Getenv, deps{
-		getwd:    os.Getwd,
-		home:     home,
-		lookPath: exec.LookPath,
-		command:  command.New(os.Environ(), os.Stdout, os.Stderr),
+		getwd:     os.Getwd,
+		home:      home,
+		lookPath:  exec.LookPath,
+		command:   command.New(os.Environ(), os.Stdout, os.Stderr),
+		mkdirTemp: func() (string, error) { return os.MkdirTemp("", "plate-forge-govulncheck.") },
 	})
 	stop()
 	os.Exit(code)
@@ -38,10 +39,11 @@ func main() {
 
 // main から os のものを受け取るだけにして、端末の見分けや引数の扱いもテストで確かめられるようにする
 type deps struct {
-	getwd    func() (string, error)
-	home     string
-	lookPath func(string) (string, error)
-	command  command.Func
+	getwd     func() (string, error)
+	home      string
+	lookPath  func(string) (string, error)
+	command   command.Func
+	mkdirTemp func() (string, error)
 }
 
 func cli(ctx context.Context, args []string, stdout, stderr *os.File, getenv func(string) string, d deps) int {
@@ -54,12 +56,13 @@ func cli(ctx context.Context, args []string, stdout, stderr *os.File, getenv fun
 const exitUsage = 2
 
 const usageLine = "使い方: go -C tools run ./cmd/gocheck " +
-	"<fmt|vet|golangci|build|test|actionlint|shellcheck|shfmt|shfmt-write|zizmor> [フラグ] [-- go test に足すフラグ]" +
+	"<fmt|vet|golangci|build|test|actionlint|shellcheck|shfmt|shfmt-write|zizmor|govulncheck> [フラグ] [-- go test に足すフラグ]" +
 	"（ふだんは make fmt などから呼ぶ）\n"
 
 const (
-	subTest     = "test"
-	subGolangci = "golangci"
+	subTest      = "test"
+	subGolangci  = "golangci"
+	golangciLint = "golangci-lint"
 )
 
 type options struct {
@@ -78,7 +81,7 @@ func parse(sub string, args []string, usage io.Writer) (options, int, bool) {
 	}
 	fs.StringVar(&o.goName, "go", "go", "go（Makefile の GO。絶対パスか PATH 上のコマンド名）")
 	if sub == subGolangci {
-		fs.StringVar(&o.golangciLint, "golangci-lint", "golangci-lint",
+		fs.StringVar(&o.golangciLint, golangciLint, golangciLint,
 			"golangci-lint（Makefile の GOLANGCI_LINT。絶対パスか PATH 上のコマンド名）")
 		fs.StringVar(&o.golangciMinor, "golangci-minor", "", "使う golangci-lint の系列（Makefile の GOLANGCI_LINT_MINOR）")
 	}
@@ -110,16 +113,17 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, usage io.Wri
 	}
 	sub := args[0]
 	check, ok := map[string]func(*checker, context.Context, options) int{
-		"fmt":         (*checker).fmt,
-		"vet":         (*checker).vet,
-		subGolangci:   (*checker).golangci,
-		"build":       (*checker).build,
-		subTest:       (*checker).test,
-		subActionlint: (*checker).actionlint,
-		subShellcheck: (*checker).shellcheck,
-		subShfmt:      (*checker).shfmt,
-		subShfmtWrite: (*checker).shfmtWrite,
-		subZizmor:     (*checker).zizmor,
+		"fmt":          (*checker).fmt,
+		"vet":          (*checker).vet,
+		subGolangci:    (*checker).golangci,
+		"build":        (*checker).build,
+		subTest:        (*checker).test,
+		subActionlint:  (*checker).actionlint,
+		subShellcheck:  (*checker).shellcheck,
+		subShfmt:       (*checker).shfmt,
+		subShfmtWrite:  (*checker).shfmtWrite,
+		subZizmor:      (*checker).zizmor,
+		subGovulncheck: (*checker).govulncheck,
 	}[sub]
 	if !ok {
 		_, _ = fmt.Fprintf(usage, "知らない検査: %s\n%s", sub, usageLine)
@@ -139,12 +143,13 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, usage io.Wri
 }
 
 type checker struct {
-	root     string
-	goBin    string
-	home     string
-	lookPath func(string) (string, error)
-	command  command.Func
-	p        *ui.Printer
+	root      string
+	goBin     string
+	home      string
+	lookPath  func(string) (string, error)
+	command   command.Func
+	mkdirTemp func() (string, error)
+	p         *ui.Printer
 }
 
 func newChecker(ctx context.Context, d deps, p *ui.Printer, goName string) (*checker, error) {
@@ -164,7 +169,9 @@ func newChecker(ctx context.Context, d deps, p *ui.Printer, goName string) (*che
 		return nil, fmt.Errorf("GO: %w", err)
 	}
 
-	return &checker{root: root, goBin: goBin, home: d.home, lookPath: d.lookPath, command: d.command, p: p}, nil
+	return &checker{
+		root: root, goBin: goBin, home: d.home, lookPath: d.lookPath, command: d.command, mkdirTemp: d.mkdirTemp, p: p,
+	}, nil
 }
 
 func (c *checker) dir(rel string) string { return filepath.Join(c.root, filepath.FromSlash(rel)) }

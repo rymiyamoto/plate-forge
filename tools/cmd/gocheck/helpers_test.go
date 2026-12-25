@@ -2,6 +2,7 @@ package main
 
 import (
 	"maps"
+	"os"
 	"path/filepath"
 
 	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
@@ -26,5 +27,10 @@ func testDeps(root string, f *commandtest.Fake) deps {
 		home:     "/home/u",
 		lookPath: commandtest.LookPath,
 		command:  f.Command,
+		mkdirTemp: func() (string, error) {
+			tmp := filepath.Join(root, "tmp")
+
+			return tmp, os.Mkdir(tmp, 0o700)
+		},
 	}
 }
