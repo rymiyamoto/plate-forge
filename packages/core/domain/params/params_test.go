@@ -319,12 +319,23 @@ func TestStandSizes(t *testing.T) {
 
 func TestStandBack(t *testing.T) {
 	t.Parallel()
-	tests := []struct{ height, want float64 }{
-		{0.1, 28}, {100, 28}, {112, 28}, {112.1, 28.025}, {170, 42.5}, {1000, 250},
+	tests := []struct {
+		name         string
+		height, want float64
+	}{
+		{name: "lowest", height: 0.1, want: 28},
+		{name: "default", height: 100, want: 28},
+		{name: "tallest with the shortest stand", height: 112, want: 28},
+		{name: "lowest that lengthens the stand", height: 112.1, want: 28.025},
+		{name: "tallest that fits the bed", height: 170, want: 42.5},
+		{name: "tallest", height: 1000, want: 250},
 	}
 	for _, tt := range tests {
-		if got := (params.Params{HeightMM: tt.height}).StandBackMM(); math.Abs(got-tt.want) > 1e-9 {
-			t.Errorf("StandBackMM() at %g mm = %g, want %g", tt.height, got, tt.want)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := (params.Params{HeightMM: tt.height}).StandBackMM(); math.Abs(got-tt.want) > 1e-9 {
+				t.Errorf("StandBackMM() = %g, want %g", got, tt.want)
+			}
+		})
 	}
 }

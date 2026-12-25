@@ -289,12 +289,26 @@ func standVolume(back float64) float64 {
 
 func TestStandInvalid(t *testing.T) {
 	t.Parallel()
-	for _, height := range []float64{math.NaN(), math.Inf(1), -1, 0, 0.09, 1000.1} {
-		p := params.Default()
-		p.HeightMM = height
-		if positions, err := generate.Stand(p); err == nil || positions != nil {
-			t.Errorf("height %g: %d values, %v, want nil and an error", height, len(positions), err)
-		}
+	tests := []struct {
+		name   string
+		height float64
+	}{
+		{name: "not a number", height: math.NaN()},
+		{name: "infinite", height: math.Inf(1)},
+		{name: "negative", height: -1},
+		{name: "zero", height: 0},
+		{name: "just below the lowest", height: 0.09},
+		{name: "just above the tallest", height: 1000.1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := params.Default()
+			p.HeightMM = tt.height
+			if positions, err := generate.Stand(p); err == nil || positions != nil {
+				t.Errorf("Stand() = %d values, %v, want nil and an error", len(positions), err)
+			}
+		})
 	}
 }
 
@@ -335,22 +349,35 @@ func TestStandPrintable(t *testing.T) {
 		maxStep     = 0.31
 		maxFacets   = 6000
 	)
-	for _, height := range []float64{0.1, 112, 113, 140, 170} {
-		facets := facetsOf(standOf(t, height))
-		if len(facets) > maxFacets {
-			t.Errorf("height %g: %d triangles, want at most %d", height, len(facets), maxFacets)
-		}
-		m := measureStand(facets)
-		t.Logf("height %g: %d triangles, overhang %.1f degrees, wall %.2f mm", height, len(facets), m.overhang, m.wall)
-		if m.overhang > maxOverhang {
-			t.Errorf("height %g: overhang = %g degrees, want at most %d", height, m.overhang, maxOverhang)
-		}
-		if m.step > maxStep {
-			t.Errorf("height %g: step = %g mm, want at most %g", height, m.step, maxStep)
-		}
-		if m.wall < minWall {
-			t.Errorf("height %g: wall = %g mm, want at least %g", height, m.wall, minWall)
-		}
+	tests := []struct {
+		name   string
+		height float64
+	}{
+		{name: "lowest", height: 0.1},
+		{name: "tallest with the shortest stand", height: 112},
+		{name: "longer stand", height: 113},
+		{name: "middle of the longer stands", height: 140},
+		{name: "tallest that fits the bed", height: 170},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			facets := facetsOf(standOf(t, tt.height))
+			if len(facets) > maxFacets {
+				t.Errorf("%d triangles, want at most %d", len(facets), maxFacets)
+			}
+			m := measureStand(facets)
+			t.Logf("%d triangles, %+v", len(facets), m)
+			if m.overhang > maxOverhang {
+				t.Errorf("overhang = %g degrees, want at most %d", m.overhang, maxOverhang)
+			}
+			if m.step > maxStep {
+				t.Errorf("step = %g mm, want at most %g", m.step, maxStep)
+			}
+			if m.wall < minWall {
+				t.Errorf("wall = %g mm, want at least %g", m.wall, minWall)
+			}
+		})
 	}
 }
 
@@ -431,21 +458,35 @@ func TestStandStability(t *testing.T) {
 	if got := lean / deg; math.Abs(got-16.64) > 0.01 {
 		t.Errorf("largest lean = %g degrees, want 16.64", got)
 	}
-	for _, height := range []float64{100, 112, 113, 170} {
-		back := float64(bounds(standOf(t, height)).maxY)
+	tests := []struct {
+		name          string
+		width, height float64
+	}{
+		{name: "default", width: 100, height: 100},
+		{name: "tallest with the shortest stand", width: 100, height: 112},
+		{name: "longer stand", width: 100, height: 113},
+		{name: "tallest that fits the bed", width: 100, height: 170},
 		// 幅が広いほど、低い所にあるタブの重さが効かない
-		for _, width := range []float64{100, 180} {
+		{name: "widest at the default height", width: 180, height: 100},
+		{name: "widest with the shortest stand", width: 180, height: 112},
+		{name: "widest with a longer stand", width: 180, height: 113},
+		{name: "widest and tallest that fits the bed", width: 180, height: 170},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			back := float64(bounds(standOf(t, tt.height)).maxY)
 			tab := params.TabWidthMM * params.TabLengthMM
 			// 下辺から、板に沿って測った重心
-			along := (width*height*height/2 - tab*params.TabLengthMM/2) / (width*height + tab)
+			along := (tt.width*tt.height*tt.height/2 - tab*params.TabLengthMM/2) / (tt.width*tt.height + tab)
 			y := mouth + along*math.Sin(lean) - thickness/2*math.Cos(lean)
 			z := params.StandHeightMM + along*math.Cos(lean) + thickness/2*math.Sin(lean)
 			margin := math.Atan((back-y)/z) / deg
-			t.Logf("%g x %g mm: %.2f degrees", width, height, margin)
+			t.Logf("tips over after %.2f degrees", margin)
 			if margin < 10 {
-				t.Errorf("%g x %g mm tips over after %g degrees, want at least 10", width, height, margin)
+				t.Errorf("tips over after %g degrees, want at least 10", margin)
 			}
-		}
+		})
 	}
 }
 
