@@ -31,6 +31,7 @@ web の検査の前に `make web-install` を流す。シェルで mise を有�
 | `apps/web` | `make web-fmt-check web-lint web-typecheck web-test` |
 | `.github`・`*.sh` | `make ci-lint`（シェルの整形は `make sh-fmt`） |
 | `.github/workflows` の `uses:` | `gh actions-lock` でロックを作り直す（gh と拡張の入れ方は[準備](docs/development.md#準備)） |
+| `.github/scripts/pr-gate*.sh` | `sh .github/scripts/pr-gate_test.sh` |
 | `.github/scripts/pr-type-label*.sh` | `sh .github/scripts/pr-type-label_test.sh` |
 | `.golangci.yml` | `make golangci` |
 | `renovate.json` | `make renovate-check` |
