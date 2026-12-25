@@ -35,6 +35,7 @@ argument-hint: "[ci|alerts|settings|docs|cleanup] [起点のコミット]"
 
 - OpenSSF Scorecard: `GITHUB_AUTH_TOKEN="$(gh auth token)" mise exec -- make scorecard | grep -vE '^\| +\|.*GitHubAction' | tr -s ' -'`
   - `Aggregate score` が出なければ全体を、`internal error` の行があればその検査を「見られなかった」にする（落ちた検査があっても総合の点は出る）
+  - 点数でなく `Warn` を見る。`uses:` は actions.lock で固定しているので、SHA でないという指摘は除く
   - 1 人の開発でリリース前なので、Code-Review と Branch-Protection のレビューの項目、Maintained、CII-Best-Practices、Packaging、Signed-Releases は「直すもの」にしない
 
 Scorecard が見ないもの:
