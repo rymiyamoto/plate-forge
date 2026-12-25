@@ -116,16 +116,14 @@ test("スタンド用のタブを付けたプレートと、差す台座を、�
   const threemf = await download(page, "3mf");
   expect(read3mf(threemf.data).extruders).toStrictEqual(["1", "2"]);
   await expect(button(page, "stand")).toHaveAccessibleDescription(
-    /プレートとは別に刷ってください。.*その行を消してください。/u,
+    /プレートとは別に刷ってください。すその短い側が手前です。.*その行を消してください。/u,
   );
   const stand = await download(page, "stand");
   expect(stand.name).toBe("stand.stl");
-  const { facets, ranges } = readStl(stand.data);
-  expect(facets).toBe(28);
-  expectRanges(ranges, [
-    [-50, 50],
-    [-20, 20],
-    [0, 13.5],
+  expectRanges(readStl(stand.data).ranges, [
+    [-47.5, 47.5],
+    [-12, 28],
+    [0, 12.5],
   ]);
 
   await tabCheckbox(page).uncheck();

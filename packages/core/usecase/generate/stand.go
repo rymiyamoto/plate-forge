@@ -27,18 +27,79 @@ func tabbedOutline(p params.Params) []outline.GridPoint {
 	return slices.Concat(tab[:3], body[1:], body[:1], tab[3:])
 }
 
-// タブを差す台座。底面が z=0 で、スロットは上に開く
-func Stand() ([]float32, error) {
-	slot := centered(params.SlotLengthMM, params.SlotWidthMM)
-	slices.Reverse(slot)
-	shape := outline.Polygon{
-		Outer: centered(params.StandWidthMM, params.StandDepthMM), Holes: [][]outline.GridPoint{slot},
+const (
+	// 1 段が 0.3 mm ほどになる数。層の高さ（0.2 mm）に近く、刷っても段が目立たない見込み
+	slopeSteps = 36
+	// 角の 1 つを分ける数。円からのずれは 0.03 mm まで
+	cornerSteps = 12
+	// 奥の斜面の反り。1 ならまっすぐで、大きいほど低い所で急に狭くなる
+	backCurve = 1.9
+)
+
+// タブを差す台座。底面が z=0、スロットの口の中心が xy の原点で、-Y が手前。プレートの縦だけで形が変わる
+func Stand(p params.Params) ([]float32, error) {
+	if _, err := validate(p, nil); err != nil {
+		return nil, fmt.Errorf("invalid params: %w", err)
 	}
-	positions, err := mesh.Pocket(shape, 0, params.StandFloorMM, params.StandHeightMM)
+	positions, err := mesh.Loft(moundLevels(p.StandBackMM()), slotLevels())
 	if err != nil {
-		return nil, fmt.Errorf("extrude stand: %w", err)
+		return nil, fmt.Errorf("loft stand: %w", err)
 	}
 	return positions, nil
+}
+
+func moundLevels(back float64) []mesh.Level {
+	levels := make([]mesh.Level, slopeSteps+1)
+	for i := range levels {
+		t := float64(i) / slopeSteps
+		levels[i] = mesh.Level{
+			Ring: rounded(
+				params.StandWidthMM-(params.StandWidthMM-params.StandTopWidthMM)*t,
+				params.StandFrontMM-(params.StandFrontMM-params.StandTopHalfMM)*t,
+				params.StandTopHalfMM+(back-params.StandTopHalfMM)*math.Pow(1-t, backCurve),
+			),
+			Z: params.StandRimMM + (params.StandHeightMM-params.StandRimMM)*t,
+		}
+	}
+	// 斜面の下の端と同じ形を底に置き、縁を垂直に立てる
+	return append([]mesh.Level{{Ring: levels[0].Ring}}, levels...)
+}
+
+// 手前 -front から奥 back までの、角の丸い長方形。右の奥の角から反時計回り
+func rounded(width, front, back float64) []outline.GridPoint {
+	const half = 0.5
+	center, halfDepth := (back-front)*half, (back+front)*half
+	radius := min(halfDepth, params.StandCornerMM)
+	corners := [...]struct{ x, y float64 }{{1, 1}, {-1, 1}, {-1, -1}, {1, -1}}
+	ring := make([]outline.GridPoint, 0, len(corners)*(cornerSteps+1))
+	for corner, side := range corners {
+		for i := range cornerSteps + 1 {
+			if corner%2 == 1 {
+				i = cornerSteps - i
+			}
+			// 向かい合う角を同じ値の符号違いで置く。半径が奥行きの半分のとき、角の境目の点がちょうど重なる
+			sin, cos := math.Sincos(float64(i) / cornerSteps * math.Pi * half)
+			ring = append(ring, outline.GridPoint{
+				X: toGrid(side.x * (width*half - radius + radius*cos)),
+				Y: toGrid(center + side.y*(halfDepth-radius+radius*sin)),
+			})
+		}
+	}
+	return ring
+}
+
+func slotLevels() []mesh.Level {
+	const tilt = params.SlotTiltDeg * math.Pi / 180
+	mouth := centered(params.SlotLengthMM, params.SlotWidthMM/math.Cos(tilt))
+	slices.Reverse(mouth)
+	floor := slices.Clone(mouth)
+	for i := range floor {
+		floor[i].Y -= toGrid(params.SlotDepthMM * math.Tan(tilt))
+	}
+	return []mesh.Level{
+		{Ring: floor, Z: params.StandHeightMM - params.SlotDepthMM},
+		{Ring: mouth, Z: params.StandHeightMM},
+	}
 }
 
 // 原点を中心にした四角。左下から反時計回り

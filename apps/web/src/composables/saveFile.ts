@@ -4,7 +4,7 @@ import type { ExportFormat } from "../model/plate";
 const revokeDelayMs = 60_000;
 
 export function exportFileName(logoName: string | undefined, format: ExportFormat): string {
-  // 台座は、どのロゴのプレートでも同じ形
+  // 台座は、ロゴによらず同じ形
   if (format === "stand") {
     return "stand.stl";
   }

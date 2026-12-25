@@ -303,11 +303,9 @@ func TestStandSizes(t *testing.T) {
 		{name: "tab length", got: params.TabLengthMM, want: 10},
 		{name: "slot length", got: params.SlotLengthMM, want: 81},
 		{name: "slot width", got: params.SlotWidthMM, want: 3.4},
-		{name: "slot depth", got: params.SlotDepthMM, want: 10.5},
-		{name: "stand width", got: params.StandWidthMM, want: 100},
-		{name: "stand depth", got: params.StandDepthMM, want: 40},
-		{name: "stand floor", got: params.StandFloorMM, want: 3},
-		{name: "stand height", got: params.StandHeightMM, want: 13.5},
+		{name: "slot depth", got: params.SlotDepthMM, want: 10.2},
+		{name: "slot tilt", got: params.SlotTiltDeg, want: 12},
+		{name: "stand height", got: params.StandHeightMM, want: 12.5},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -316,5 +314,17 @@ func TestStandSizes(t *testing.T) {
 				t.Errorf("got %g, want %g", tt.got, tt.want)
 			}
 		})
+	}
+}
+
+func TestStandBack(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ height, want float64 }{
+		{0.1, 28}, {100, 28}, {112, 28}, {112.1, 28.025}, {170, 42.5}, {1000, 250},
+	}
+	for _, tt := range tests {
+		if got := (params.Params{HeightMM: tt.height}).StandBackMM(); math.Abs(got-tt.want) > 1e-9 {
+			t.Errorf("StandBackMM() at %g mm = %g, want %g", tt.height, got, tt.want)
+		}
 	}
 }

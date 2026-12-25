@@ -28,10 +28,10 @@ domain/    寸法の決まり、輪郭、部品、三角形
 | `domain/params` | 寸法の既定値・範囲・警告、色を替える層、スタンドの寸法 |
 | `domain/outline` | 塗りを重ねて 1 つの領域にまとめ、0.001 mm の格子に置く |
 | `domain/trace` | 画像の濃い所と薄い所を分け、輪郭にする |
-| `domain/mesh` | 箱と、領域の押し出し |
+| `domain/mesh` | 箱、領域の押し出し、断面を重ねた殻 |
 | `domain/mesh/internal/earcut` | 多角形の三角形分割（mapbox/earcut を Go に書き直したもの） |
 | `domain/plate` | フィラメントの番号を付けた部品 |
-| `usecase/generate` | 土台・ロゴ・文字・タブを組み立てる。台座も作る |
+| `usecase/generate` | 土台・ロゴ・文字・タブを組み立てる。台座も作る（形を変えるのはプレートの縦だけ） |
 | `adapter/paramsjson` | 寸法と文字の JSON の読み取り |
 | `adapter/svg` | SVG の塗りの図形と、埋め込んだ PNG の読み取り |
 | `adapter/png` | PNG の復号 |

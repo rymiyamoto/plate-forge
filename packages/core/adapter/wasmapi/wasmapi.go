@@ -91,7 +91,7 @@ func (c *Core) Generate(paramsJSON string, logoData []byte) (generate.Result, er
 const (
 	FormatSTL = "stl"
 	Format3MF = "3mf"
-	// タブを差す台座だけの STL。寸法とロゴに左右されない
+	// タブを差す台座だけの STL。形を変えるのはプレートの縦だけ
 	FormatStand = "stand"
 )
 
@@ -117,10 +117,11 @@ func (c *Core) Export(format, paramsJSON string, logoData []byte) ([]byte, error
 
 // 色替えの一時停止がプレートの層の高さで効いてしまうので、プレートとは別のファイルにする
 func exportStand(paramsJSON string) ([]byte, error) {
-	if _, err := ParseParams(paramsJSON); err != nil {
+	p, err := ParseParams(paramsJSON)
+	if err != nil {
 		return nil, err
 	}
-	positions, err := generate.Stand()
+	positions, err := generate.Stand(p)
 	if err != nil {
 		return nil, fmt.Errorf("make the stand: %w", err)
 	}
