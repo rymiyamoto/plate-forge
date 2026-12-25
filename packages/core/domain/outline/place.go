@@ -18,7 +18,7 @@ var (
 
 // fills を塗りごとの fill-rule で描く順に重ねて 1 つにまとめ（切り抜く塗りしかなければ、それを残す）、
 // clip の外を捨て（nil なら切り取らない）、縦横比を保って widthMM×heightMM に収まる最大の大きさで、外接矩形の中心を原点に置く。
-// 置いたあとの大きさで格子（0.001 mm）より細かい部分は、つぶれて落ちる
+// 置いたあとの大きさで格子（0.001 mm）より細かい部分は、つぶれて落ちる。角だけで接する所は 0.01 mm ほど離す
 func Place(fills []Fill, clip *Rect, widthMM, heightMM float64) (Region, error) {
 	region, _, err := placeWithin(fills, clip, math.Inf(1), widthMM, heightMM)
 	return region, err
@@ -58,6 +58,10 @@ func placeWithin(fills []Fill, clip *Rect, scaleMM, widthMM, heightMM float64) (
 		scaleMM = scale / perScale
 	}
 	region, err := overlay(merged.centered(scale), NonZero.label)
+	if err != nil {
+		return nil, 0, err
+	}
+	region, err = region.separate()
 	if err != nil {
 		return nil, 0, err
 	}

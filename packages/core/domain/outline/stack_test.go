@@ -115,7 +115,7 @@ func TestPlaceCutout(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			checkClean(t, region)
+			checkSeparate(t, region)
 			holes := 0
 			for _, p := range region {
 				holes += len(p.Holes)
@@ -280,9 +280,12 @@ func checkCells(t *testing.T, fills []outline.Fill, size int) {
 		t.Error(err)
 		return
 	}
-	checkClean(t, region)
-	if got, want := doubleArea(region), int64(2*len(cells)*perMM*perMM); got != want {
-		t.Errorf("double area = %d, want %d", got, want)
+	checkSeparate(t, region)
+	// 角で接する 2 つは、どちらの角も縦横に 4 目盛り寄る。1 つの角で動く辺は 2 本で、長さは size まで
+	const moved = 2 * 2 * 4 * perMM
+	want := int64(2 * len(cells) * perMM * perMM)
+	if got, loss := doubleArea(region), int64(touchingCorners(cells)*moved*size); got > want || got < want-loss {
+		t.Errorf("double area = %d, want %d to %d", got, want-loss, want)
 	}
 	for c := range cells {
 		p := outline.Point{X: (c.X - (lo.X+hi.X)/2) * perMM, Y: (c.Y - (lo.Y+hi.Y)/2) * perMM}
@@ -290,6 +293,20 @@ func checkCells(t *testing.T, fills []outline.Fill, size int) {
 			t.Errorf("cell %v is not in the region", c)
 		}
 	}
+}
+
+// 残るマスが斜めに 2 つだけ並ぶ所の数
+func touchingCorners(cells map[outline.Point]bool) int {
+	n := 0
+	for c := range cells {
+		for _, dy := range []float64{-1, 1} {
+			if cells[outline.Point{X: c.X + 1, Y: c.Y + dy}] &&
+				!cells[outline.Point{X: c.X + 1, Y: c.Y}] && !cells[outline.Point{X: c.X, Y: c.Y + dy}] {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // 面積のある塗りが切り抜くものしかなければ、それが残る
@@ -347,11 +364,11 @@ func TestPlaceCutoutPolygons(t *testing.T) {
 		if err != nil {
 			t.Fatalf("seed %d: %v", seed, err)
 		}
-		checkClean(t, region)
+		checkSeparate(t, region)
 		for range 200 {
 			p := outline.Point{X: rng.Float64() * size, Y: rng.Float64() * size}
-			// 辺のすぐそばは、格子の丸めと寄せる分でどちらにもなる
-			if edgeNear(fills, p, 2.0/perMM+8*tolerance) {
+			// 辺のすぐそばは、格子の丸めと、頂点や接する角を寄せる分でどちらにもなる
+			if edgeNear(fills, p, 8.0/perMM+8*tolerance) {
 				continue
 			}
 			placed := outline.Point{X: (p.X - size/2) * perMM, Y: (p.Y - size/2) * perMM}
@@ -548,7 +565,7 @@ func TestPlaceCutoutSharedEdge(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			checkClean(t, region)
+			checkSeparate(t, region)
 			h := int64(math.Round(tt.height * perMM / 2))
 			if got, want := bounds(region), [4]int64{-50 * perMM, -h, 50 * perMM, h}; got != want {
 				t.Errorf("bounds = %v, want %v: %v", got, want, region)

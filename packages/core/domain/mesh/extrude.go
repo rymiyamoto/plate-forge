@@ -13,7 +13,8 @@ var (
 	errTriangulate = errors.New("outline could not be split into triangles")
 )
 
-// region を z0 から z1 まで押し出す。並びは Box と同じ。z の単位は mm
+// region を z0 から z1 まで押し出す。並びは Box と同じ。z の単位は mm。
+// 輪が 2 度通る点では、縦の辺を 4 枚以上の面が共有する
 func Extrude(region outline.Region, z0, z1 float64) ([]float32, error) {
 	lo, hi := float32(z0), float32(z1)
 	if !ascending(lo, hi) {
