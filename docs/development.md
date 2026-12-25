@@ -41,6 +41,7 @@ make web-fmt          # web を整形する
 make ci-lint          # workflow とシェル（actionlint・shellcheck・sh-fmt-check・zizmor）
 make sh-fmt           # シェルを整形する
 make renovate-check   # renovate.json の検査（ネットが要る）
+GITHUB_AUTH_TOKEN="$(gh auth token)" make scorecard   # 本家の main と GitHub の設定の点検（OpenSSF Scorecard）
 
 # WASM
 make wasm smoke wasm-size            # TinyGo でビルドし、入口と大きさを確かめる

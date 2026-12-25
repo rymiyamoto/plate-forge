@@ -2,7 +2,7 @@
 
 | 道具 | 版の場所 | 上げ方 |
 | --- | --- | --- |
-| TinyGo・golangci-lint・lefthook・actionlint・shellcheck・shfmt・zizmor | mise.toml と mise.lock | Renovate |
+| TinyGo・golangci-lint・lefthook・actionlint・shellcheck・shfmt・zizmor・scorecard | mise.toml と mise.lock | Renovate |
 | Go の系列の中のパッチ | mise.lock | Renovate |
 | Go の系列 | mise.toml と mise.lock | Renovate（Dependency Dashboard で承認すると PR が出る）。mise.lock は手で作り直す |
 | Node.js の系列 | `.node-version` と mise.lock | Renovate。mise.lock は手で作り直す |
@@ -67,10 +67,11 @@ make web-install
 | Node.js | `make web-install web-fmt-check web-lint web-typecheck web-test`、`make wasm smoke` |
 | lefthook | `lefthook validate` |
 | actionlint・shellcheck・shfmt・zizmor | `make ci-lint` |
+| scorecard | `make scorecard` |
 
 ## ほかに直すもの
 
-### TinyGo・shellcheck・shfmt
+### TinyGo・shellcheck・shfmt・scorecard
 
 mise.lock の値が配布元でなく mise のサービスから来る（`checksum_source = "mise-versions"`）。GitHub のリリースの digest と手で照らす。
 
