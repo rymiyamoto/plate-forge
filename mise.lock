@@ -131,6 +131,35 @@ url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-arm64.tar.gz"
 checksum = "sha256:e03baed9ebdf74d98987bff133984d3546458ace517fe6669c6e995ff0c61a32"
 url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-x64.tar.gz"
 
+[[tools.scorecard]]
+version = "5.7.0"
+backend = "aqua:ossf/scorecard"
+specifiers = ["5.7.0"]
+
+[tools.scorecard."platforms.linux-arm64"]
+checksum = "sha256:4e1e472e629689aff5877ddf160e3df0d0bc9a94694342d91b17a5f3f83581e2"
+checksum_source = "mise-versions"
+url = "https://github.com/ossf/scorecard/releases/download/v5.7.0/scorecard_5.7.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/ossf/scorecard/releases/assets/766054936"
+
+[tools.scorecard."platforms.linux-x64"]
+checksum = "sha256:3b08ec0a8681806c3e744ec9210742a502c7d66f06f25523b70f7128738235d3"
+checksum_source = "mise-versions"
+url = "https://github.com/ossf/scorecard/releases/download/v5.7.0/scorecard_5.7.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/ossf/scorecard/releases/assets/766054941"
+
+[tools.scorecard."platforms.macos-arm64"]
+checksum = "sha256:5b9d68508787a16edadabc9559743d0ef8388b730dbccaaf3052788947050202"
+checksum_source = "mise-versions"
+url = "https://github.com/ossf/scorecard/releases/download/v5.7.0/scorecard_5.7.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/ossf/scorecard/releases/assets/766054938"
+
+[tools.scorecard."platforms.macos-x64"]
+checksum = "sha256:d996794804b497d8bb267b8e7c6d5d91416437218cfbae97ecf85c7030c103dc"
+checksum_source = "mise-versions"
+url = "https://github.com/ossf/scorecard/releases/download/v5.7.0/scorecard_5.7.0_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/ossf/scorecard/releases/assets/766054939"
+
 [[tools.shellcheck]]
 version = "0.12.0"
 backend = "aqua:koalaman/shellcheck"

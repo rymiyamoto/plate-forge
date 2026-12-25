@@ -64,7 +64,7 @@ unexport CDPATH
 # smoke・check-gc・wasm-size は成果物を読むので、-j でも書いた順に動かす
 .NOTPARALLEL:
 
-.PHONY: lint fmt vet golangci go-build test govulncheck ci-lint actionlint shellcheck sh-fmt-check sh-fmt zizmor renovate-check wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
+.PHONY: lint fmt vet golangci go-build test govulncheck ci-lint actionlint shellcheck sh-fmt-check sh-fmt zizmor renovate-check scorecard wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
 	web-e2e-install web-e2e web-clean mutation mutation-diff mutation-merge
 
@@ -165,6 +165,13 @@ renovate-check:
 	$(NPM) install --prefix "$$tmp" --ignore-scripts --min-release-age=7 renovate && \
 	$(NPM) rebuild --prefix "$$tmp" re2 && \
 	"$$tmp/node_modules/.bin/renovate-config-validator" --strict
+
+# 点が低くても 0 で終わる。API の枠が尽きると戻るまで待つ。トークンが無いと枠が小さく、すぐ尽きるので先に止める
+scorecard:
+	@$(IN_ROOT) && \
+	$(call have,scorecard) && \
+	{ [ -n "$$GITHUB_AUTH_TOKEN" ] || { echo "GITHUB_AUTH_TOKEN が要る" >&2; exit 1; }; } && \
+	scorecard --repo=github.com/rymiyamoto/plate-forge --show-details
 
 # 流し方（gomu を一時の場所に入れる・先にテストを流す・ファイルごとの点を確かめる）は tools/cmd/mutation にある。
 # packages/core と tools/ の Go を流す。MUTATION_SHARD=1/4 のように渡すと、分けた 1 台分だけを流す（mutation-diff も）

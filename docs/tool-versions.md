@@ -2,7 +2,7 @@
 
 | 道具 | 版の場所 | 上げ方 |
 | --- | --- | --- |
-| TinyGo・golangci-lint・lefthook・actionlint・shellcheck・shfmt・zizmor | mise.toml と mise.lock | Renovate |
+| TinyGo・golangci-lint・lefthook・actionlint・shellcheck・shfmt・zizmor・scorecard | mise.toml と mise.lock | Renovate |
 | Go の系列の中のパッチ | mise.lock | Renovate |
 | Go の系列 | mise.toml と mise.lock | Renovate（Dependency Dashboard で承認すると PR が出る）。mise.lock は手で作り直す |
 | Node.js の系列 | `.node-version` と mise.lock | Renovate。mise.lock は手で作り直す |
@@ -67,10 +67,11 @@ make web-install
 | Node.js | `make web-install web-fmt-check web-lint web-typecheck web-test`、`make wasm smoke` |
 | lefthook | `lefthook validate` |
 | actionlint・shellcheck・shfmt・zizmor | `make ci-lint` |
+| scorecard | `GITHUB_AUTH_TOKEN="$(gh auth token)" make scorecard` |
 
 ## ほかに直すもの
 
-### TinyGo・shellcheck・shfmt
+### TinyGo・shellcheck・shfmt・scorecard
 
 mise.lock の値が配布元でなく mise のサービスから来る（`checksum_source = "mise-versions"`）。GitHub のリリースの digest と手で照らす。
 
@@ -111,4 +112,4 @@ CI で入れる道具は、`tools/cmd/check-mise-versions` の `ciTools`（`pins
 
 ## 必須のチェック
 
-ruleset で必須にしているのは `Verify actions.lock` と `Verify mise pins`。job の名前で結び付くので、名前を変えるときは ruleset も直す。
+ruleset で必須にしているのは `Verify actions.lock`・`Verify mise pins`・`All checks passed`。job の名前で結び付くので、名前を変えるときは ruleset も直す。

@@ -32,6 +32,7 @@ const (
 	shellcheckURL = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0."
 	shfmtURL      = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_"
 	zizmorURL     = "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-"
+	scorecardURL  = "https://github.com/ossf/scorecard/releases/download/v5.7.0/scorecard_5.7.0_"
 	tinygoURL     = "https://github.com/tinygo-org/tinygo/releases/download/v0.42.0/tinygo0.42.0."
 	goURL         = "https://dl.google.com/go/go1.27.3."
 	nodeURL       = "https://nodejs.org/dist/v26.4.1/node-v26.4.1-"
@@ -51,6 +52,7 @@ actionlint = "1.7.12"
 shellcheck = "0.12.0"
 shfmt = "3.15.0"
 zizmor = "1.33.1"
+scorecard = "5.7.0"
 jq = "1.8.2"
 
 [settings]
@@ -100,6 +102,10 @@ func tools() []tool {
 		newTool("node", "26.4.1", "core:node", nodeURL, map[string]string{
 			"linux-x64": "linux-x64.tar.gz", "linux-arm64": "linux-arm64.tar.gz",
 			"macos-x64": "darwin-x64.tar.gz", "macos-arm64": "darwin-arm64.tar.gz",
+		}),
+		newTool("scorecard", "5.7.0", "aqua:ossf/scorecard", scorecardURL, map[string]string{
+			"linux-x64": "linux_amd64.tar.gz", "linux-arm64": "linux_arm64.tar.gz",
+			"macos-x64": "darwin_amd64.tar.gz", "macos-arm64": "darwin_arm64.tar.gz",
 		}),
 		newTool("shellcheck", "0.12.0", "aqua:koalaman/shellcheck", shellcheckURL, map[string]string{
 			"linux-x64": "linux.x86_64.tar.xz", "linux-arm64": "linux.aarch64.tar.xz",
@@ -525,6 +531,7 @@ func TestLockVersion(t *testing.T) {
 	defaults := map[string]string{
 		"go": "1.27", "node": "26", "tinygo": "0.42.0", "golangci-lint": "2.16.0", "lefthook": "2.3.3",
 		"actionlint": "1.7.12", "shellcheck": "0.12.0", "shfmt": "3.15.0", "zizmor": "1.33.1",
+		"scorecard": "5.7.0",
 	}
 	tests := []struct {
 		tool, version string
@@ -567,6 +574,7 @@ func TestLockVersion(t *testing.T) {
 		{tool: "shellcheck", version: "0.12.1", want: mismatch},
 		{tool: "shfmt", version: "3.15.1", want: mismatch},
 		{tool: "zizmor", version: "1.33.2", want: mismatch},
+		{tool: "scorecard", version: "5.7.1", want: mismatch},
 		{tool: "go", version: "", want: malformed},
 		{tool: "go", version: "1.27.x", want: malformed},
 		{tool: "go", version: "1.27.", want: malformed},
@@ -667,6 +675,7 @@ func TestBackend(t *testing.T) {
 		{tool: "shellcheck", backend: "aqua:evil/shellcheck"},
 		{tool: "shfmt", backend: "aqua:evil/sh"},
 		{tool: "zizmor", backend: "aqua:evil/zizmor"},
+		{tool: "scorecard", backend: "aqua:evil/scorecard"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.tool+" "+tt.backend, func(t *testing.T) {
