@@ -32,8 +32,9 @@ const (
 	slopeSteps = 36
 	// 角の 1 つを分ける数。円からのずれは 0.03 mm まで
 	cornerSteps = 12
-	// 奥の斜面の反り。1 ならまっすぐで、大きいほど低い所で急に狭くなる
-	backCurve = 1.9
+	// 奥の斜面の反り。1 ならまっすぐで、大きいほど低い所が緩くなる。0.2 mm の層で 1 層に 0.67 mm 以上下がると、
+	// Bambu Studio の既定の設定では見える所の壁が 1 本になり、隙間が出る。この値なら 0.60 mm まで
+	backCurve = 1.4
 	half      = 0.5
 	// 手前の縁の寄りで奥行きの半分が縮む分。角の半径も同じだけ縮める
 	cornerFrontMM = (params.StandFrontMM - params.StandTopHalfMM) * half
@@ -62,15 +63,31 @@ func moundLevels(back float64) []mesh.Level {
 			Ring: rounded(
 				params.StandWidthMM-(params.StandWidthMM-params.StandTopWidthMM)*t,
 				params.StandFrontMM-(params.StandFrontMM-params.StandTopHalfMM)*t,
-				params.StandTopHalfMM+(back-params.StandTopHalfMM)*curve,
+				params.StandTopHalfMM+(params.StandSlopeBackMM-params.StandTopHalfMM)*curve,
 				// 奥行きの半分と同じ曲線で縮めないと、縮み方の変わる高さで四隅に折れ目が出る
 				params.StandTopHalfMM+cornerFrontMM*s+cornerBackMM*curve,
 			),
 			Z: params.StandRimMM + (params.StandHeightMM-params.StandRimMM)*t,
 		}
 	}
-	// 斜面の下の端と同じ形を底に置き、縁を垂直に立てる
-	return append([]mesh.Level{{Ring: levels[0].Ring}}, levels...)
+	foot := levels[0].Ring
+	if back > params.StandSlopeBackMM {
+		slope := foot
+		foot = withSides(rounded(params.StandWidthMM, params.StandFrontMM, back, params.StandCornerMM), slope)
+		for i := range levels {
+			levels[i].Ring = withSides(levels[i].Ring, levels[i].Ring)
+		}
+		levels = append([]mesh.Level{{Ring: foot, Z: params.StandRimMM}}, levels...)
+	}
+	// 上の段と同じ形を底に置き、縁を垂直に立てる
+	return append([]mesh.Level{{Ring: foot}}, levels...)
+}
+
+// 奥の 2 つの角の外側に、sides の同じ角の端の点を足す。足の縁の途中に斜面の角の端が来るので、
+// 足の輪にも点がないと辺が食い違う（T 字接合）
+func withSides(ring, sides []outline.GridPoint) []outline.GridPoint {
+	const back = 2 * (cornerSteps + 1)
+	return slices.Concat(sides[:1], ring[:back], sides[back-1:back], ring[back:])
 }
 
 // 手前 -front から奥 back までの、角の丸い長方形。右の奥の角から反時計回り

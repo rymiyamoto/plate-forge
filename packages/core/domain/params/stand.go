@@ -34,7 +34,8 @@ const (
 	// すその角の半径。上面では StandTopHalfMM まで縮む
 	StandCornerMM = 13.0
 
-	minStandBackMM = 28.0
+	// 斜面の奥の端。これより奥は縁と同じ高さの平らな足にする。斜面のまま伸ばすと、緩くなって隙間が出る
+	StandSlopeBackMM = 28.0
 	// 縦が長いほど重心が奥へ行く。既定の厚さ 2.6 mm の土台なら、遊びで寝きっても、あと 10 度傾けて倒れない
 	backPerHeight = 0.25
 	// タブを付けてベッドに収まる縦の上限。これより長いプレートは刷れないので、台座も伸ばさない
@@ -43,7 +44,7 @@ const (
 
 // スロットの口の中心から奥の縁まで
 func (p Params) StandBackMM() float64 {
-	return max(minStandBackMM, min(p.HeightMM, maxStandPlateMM)*backPerHeight)
+	return max(StandSlopeBackMM, min(p.HeightMM, maxStandPlateMM)*backPerHeight)
 }
 
 // スロットの幅からタブの厚さを引いた遊びの、差せてぐらつかない見込みの範囲。0.8 mm だけ実機で確かめた

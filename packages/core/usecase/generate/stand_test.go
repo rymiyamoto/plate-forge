@@ -232,17 +232,17 @@ func TestStand(t *testing.T) {
 	tests := []struct {
 		name   string
 		height float64
-		// 奥の縁と、斜面の 1/4・半分の高さでの奥の端
-		back, quarter, middle float32
+		back   float32
 	}{
-		{name: "lowest", height: 0.1, back: 28, quarter: 18.062, middle: 10.723},
-		{name: "default", height: 100, back: 28, quarter: 18.062, middle: 10.723},
-		{name: "tallest with the shortest stand", height: 112, back: 28, quarter: 18.062, middle: 10.723},
-		{name: "lowest that lengthens the stand", height: 112.1, back: 28.025, quarter: 18.077, middle: 10.730},
-		{name: "just below the bed limit", height: 169, back: 42.25, quarter: 26.312, middle: 14.542},
-		{name: "tallest that fits the bed", height: 170, back: 42.5, quarter: 26.457, middle: 14.609},
-		{name: "just above the bed limit", height: 171, back: 42.5, quarter: 26.457, middle: 14.609},
-		{name: "tallest", height: 1000, back: 42.5, quarter: 26.457, middle: 14.609},
+		{name: "lowest", height: 0.1, back: 28},
+		{name: "default", height: 100, back: 28},
+		{name: "tallest with the shortest stand", height: 112, back: 28},
+		{name: "longer by less than one grid step", height: 112.002, back: 28.0005},
+		{name: "lowest that lengthens the stand", height: 112.1, back: 28.025},
+		{name: "just below the bed limit", height: 169, back: 42.25},
+		{name: "tallest that fits the bed", height: 170, back: 42.5},
+		{name: "just above the bed limit", height: 171, back: 42.5},
+		{name: "tallest", height: 1000, back: 42.5},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -256,8 +256,8 @@ func TestStand(t *testing.T) {
 			for _, want := range []box{
 				{-47.5, -12, 0, 47.5, tt.back, 0},
 				{-47.5, -12, 1.6, 47.5, tt.back, 1.6},
-				{-46.625, -10.1, 4.325, 46.625, tt.quarter, 4.325},
-				{-45.75, -8.2, 7.05, 45.75, tt.middle, 7.05},
+				{-46.625, -10.1, 4.325, 46.625, 20.176, 4.325},
+				{-45.75, -8.2, 7.05, 45.75, 13.343, 7.05},
 				{-44, -4.4, 12.5, 44, 4.4, 12.5},
 			} {
 				var level []float32
@@ -274,20 +274,57 @@ func TestStand(t *testing.T) {
 	}
 }
 
-// 角を丸めた長方形の面積を高さで積分し、スロットを引く
+// 角を丸めた長方形の面積を高さで積分し、28 mm より奥の平らな足を足して、スロットを引く
 func standVolume(back float64) float64 {
 	area := func(s float64) float64 {
-		curve := math.Pow(1-s, 1.9)
-		depth := 12 - 7.6*s + 4.4 + (back-4.4)*curve
+		curve := math.Pow(1-s, 1.4)
+		depth := 12 - 7.6*s + 4.4 + 23.6*curve
 		radius := 4.4 + 3.8*(1-s) + 4.8*curve
 		return (95-7*s)*depth - (4-math.Pi)*radius*radius
 	}
 	const steps = 2000
-	volume := 1.6 * area(0)
+	volume := 1.6 * (area(0) + 95*(back-28))
 	for i := range steps {
 		volume += area((float64(i)+0.5)/steps) * 10.9 / steps
 	}
 	return volume - 81*3.4/math.Cos(12*math.Pi/180)*10.2
+}
+
+// 縦が 112 mm を超えた分は、縁と同じ高さの平らな足になる
+func TestStandFoot(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// 斜面の端から奥へ伸びる長さ
+		height, length float64
+	}{
+		{name: "lowest", height: 0.1, length: 0},
+		{name: "tallest without a foot", height: 112, length: 0},
+		{name: "longer by one grid step", height: 112.004, length: 0.001},
+		{name: "just above the tallest without a foot", height: 112.1, length: 0.025},
+		{name: "middle", height: 140, length: 7},
+		{name: "tallest that fits the bed", height: 170, length: 14.5},
+		{name: "over the bed limit", height: 200, length: 14.5},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			area := 0.0
+			for _, f := range facetsOf(standOf(t, tt.height)) {
+				if f[0][2] != f[1][2] || f[0][2] != f[2][2] || f.normal()[2] < 0 {
+					continue
+				}
+				if math.Abs(f[0][2]-params.StandRimMM) < 1e-6 {
+					u, w := f[1].sub(f[0]), f[2].sub(f[0])
+					area += (u[0]*w[1] - u[1]*w[0]) / 2
+				}
+			}
+			// 足の奥の縁は斜面の端の縁をそのまま奥へずらした形なので、面積は幅と長さの積になる
+			if want := params.StandWidthMM * tt.length; math.Abs(area-want) > 1e-3*want {
+				t.Errorf("foot area = %g, want %g", area, want)
+			}
+		})
+	}
 }
 
 func TestStandInvalid(t *testing.T) {
@@ -353,16 +390,20 @@ func TestStandPrintable(t *testing.T) {
 		minWall         = 2.0
 		maxStep         = 0.31
 		maxFacets       = 6000
+		// 0.2 mm の層で 1 層に下がる幅。これ以上だと、見える所の壁が 1 本になって隙間が出る
+		maxSetback = 0.66
 	)
 	tests := []struct {
 		name   string
 		height float64
 	}{
 		{name: "lowest", height: 0.1},
+		{name: "default", height: 100},
 		{name: "tallest with the shortest stand", height: 112},
 		{name: "longer stand", height: 113},
 		{name: "middle of the longer stands", height: 140},
 		{name: "tallest that fits the bed", height: 170},
+		{name: "over the bed limit", height: 200},
 		{name: "tallest", height: 1000},
 	}
 	for _, tt := range tests {
@@ -386,6 +427,9 @@ func TestStandPrintable(t *testing.T) {
 			if m.step > maxStep {
 				t.Errorf("step = %g mm, want at most %g", m.step, maxStep)
 			}
+			if m.setback >= maxSetback {
+				t.Errorf("setback = %g mm per layer, want less than %g", m.setback, maxSetback)
+			}
 			if m.wall < minWall {
 				t.Errorf("wall = %g mm, want at least %g", m.wall, minWall)
 			}
@@ -396,6 +440,8 @@ func TestStandPrintable(t *testing.T) {
 type standMeasure struct {
 	// 垂直からの張り出しの最大（度）、斜面の 1 段の高さの最大、スロットから外側までの最小
 	outerOverhang, slotOverhang, step, wall float64
+	// 0.2 mm の層で、斜面が 1 層ごとに内へ下がる幅の最大。平らな面は含めない
+	setback float64
 	// 左右が内を向く外側の面の数。角の半径が奥行きの半分を超えると、左右の端で面が裏返る
 	flipped int
 }
@@ -419,6 +465,8 @@ func measureStand(facets []facet) standMeasure {
 		// 縁は 1 段で立てる
 		if low > 0 {
 			m.step = max(m.step, high-low)
+			n := f.normal()
+			m.setback = max(m.setback, 0.2*n[2]/math.Hypot(n[0], n[1]))
 		}
 		m.wall = min(m.wall, slotDistance(f))
 	}
