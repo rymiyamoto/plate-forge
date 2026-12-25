@@ -8,7 +8,7 @@ import (
 // 角だけで接したまま押し出すと、その縦の辺を 4 枚以上の面が共有し、スライサーが形を直そうとして崩しうる。
 // 接する点を通る輪ごとに、角を自分の内側へ寄せて離す。どの点も 1 度だけ通る領域を返し、接していなければ r のまま
 func (r Region) separate() (Region, error) {
-	// 接する点は 1 周ごとに 1/10 ほどに減るので、目盛りほどの細かさで数万点が接する形でも 6 周ほどで終わり、ここまで届かない
+	// 目盛りほどの細かさで接する点が込み合う乱数の形でも、実測で多くて 7 周
 	const maxRounds = 16
 	return r.separateWithin(maxRounds)
 }
@@ -78,7 +78,7 @@ func pull(prev, at, next GridPoint) (GridPoint, bool) {
 		return at, true
 	}
 	// 端数がちょうど半分のとき CPU で丸めが割れないよう、積和を 1 度に丸める命令（FMA）になる式と math.Hypot を避ける。
-	// 2 乗の和は 2^49 までなので、float64 にしても誤差が出ない
+	// 座標が MaxGrid 以内なら 2 乗の和は 2^49 までで、float64 にしても誤差が出ない
 	squareA, squareB := float64(a.dot(a)), float64(b.dot(b))
 	product := math.Sqrt(squareA * squareB)
 	// 1 点に集まる細い角どうしが、丸めて同じ点に戻らないよう、幅が 2 目盛りになる所まで寄せる
