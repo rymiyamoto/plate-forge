@@ -163,6 +163,19 @@ func TestSeparate(t *testing.T) {
 	}
 }
 
+// 目盛りほどの細かさで重なり合い、離した角がまた別の点に接する
+func crowdedTriangles() [][]grid {
+	//nolint:gosec // 同じ種から同じ形を作り直すためで、秘密の値には使わない
+	rng := rand.New(rand.NewPCG(0, 20))
+	rings := make([][]grid, 60)
+	for i := range rings {
+		for range 3 {
+			rings[i] = append(rings[i], grid{X: rng.Int64N(41) - 20, Y: rng.Int64N(41) - 20})
+		}
+	}
+	return rings
+}
+
 // 1 周ごとに全体を重ね直すので、点の多い絵では周回数がそのまま時間とメモリになる
 func TestSeparateRounds(t *testing.T) {
 	t.Parallel()
@@ -206,6 +219,7 @@ func TestSeparateRounds(t *testing.T) {
 		},
 		{name: "short needles", rings: thin(100), rounds: 1},
 		{name: "longest needles", rings: thin(outline.MaxGrid), rounds: 1},
+		{name: "crowded triangles", rings: crowdedTriangles(), rounds: 4},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -219,6 +233,9 @@ func TestSeparateRounds(t *testing.T) {
 			got, err := outline.SeparateWithin(region, tt.rounds)
 			if err != nil {
 				t.Fatalf("%v within %d rounds", err, tt.rounds)
+			}
+			if capped := separated(t, region); !reflect.DeepEqual(capped, got) {
+				t.Errorf("Separate = %v, want %v", capped, got)
 			}
 			if shared := sharedPoints(got); len(shared) > 0 {
 				t.Errorf("points %v are passed more than once", shared)
