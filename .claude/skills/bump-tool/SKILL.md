@@ -1,6 +1,6 @@
 ---
 name: bump-tool
-description: mise で入れる道具（TinyGo・Go・golangci-lint・lefthook・Node.js・actionlint・shellcheck・shfmt・zizmor・scorecard）の版を上げるか、Renovate の更新の PR を仕上げる。「TinyGo を上げて」「golangci-lint の新しい版にして」「道具の版を更新して」と言われたときに使う
+description: mise で入れる道具（TinyGo・Go・golangci-lint・lefthook・Node.js・actionlint・shellcheck・shfmt・zizmor・scorecard・lychee）の版を上げるか、Renovate の更新の PR を仕上げる。「TinyGo を上げて」「golangci-lint の新しい版にして」「道具の版を更新して」と言われたときに使う
 argument-hint: "<道具> [版]"
 ---
 

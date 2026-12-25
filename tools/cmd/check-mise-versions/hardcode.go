@@ -20,15 +20,16 @@ var (
 	inlineComment   = regexp.MustCompile(`[ \t]#.*$`)
 	goCommentLine   = regexp.MustCompile(`^[ \t]*//`)
 	goInlineComment = regexp.MustCompile(`[ \t]//.*$`)
-	pinVariable     = regexp.MustCompile(`(tinygo|golangci_lint|actionlint|shellcheck|shfmt|zizmor)_(version|sha256)`)
-	pinnedTool      = regexp.MustCompile(`(tinygo|golangci|actionlint|shellcheck|shfmt|zizmor)`)
-	semver          = regexp.MustCompile(`[0-9]+\.[0-9]+\.[0-9]+`)
-	notHex          = regexp.MustCompile(`[^0-9a-f]+`)
+	pinVariable     = regexp.MustCompile(
+		`(tinygo|golangci_lint|actionlint|shellcheck|shfmt|zizmor|lychee)_(version|sha256)`)
+	pinnedTool = regexp.MustCompile(`(tinygo|golangci|actionlint|shellcheck|shfmt|zizmor|lychee)`)
+	semver     = regexp.MustCompile(`[0-9]+\.[0-9]+\.[0-9]+`)
+	notHex     = regexp.MustCompile(`[^0-9a-f]+`)
 	// このファイルも検査に掛かるので、[] で 1 文字を囲んで、式の行そのものには当てはまらないようにする
 	releaseURL = regexp.MustCompile(
 		`tinygo-org[/]tinygo|golangci[/]golangci-lint|` +
-			`rhysd[/]actionlint|koalaman[/]shellcheck|mvdan[/]sh|zizmorcore[/]zizmor`)
-	otherInstall = regexp.MustCompile(`(golangci-lint|actionlint|shellcheck|shfmt|zizmor)([@]|[-]action)`)
+			`rhysd[/]actionlint|koalaman[/]shellcheck|mvdan[/]sh|zizmorcore[/]zizmor|lycheeverse[/]lychee`)
+	otherInstall = regexp.MustCompile(`(golangci-lint|actionlint|shellcheck|shfmt|zizmor|lychee)([@]|[-]action)`)
 	toolchainEnv = regexp.MustCompile(`gotoolchai[n]`)
 	// local は go.mod による toolchain の取得を止める側の値なので、今使っている書き方に限って通す。
 	// 行で見る網なので、変数・$( ) を通して組み立てたものは追えない（意図して抜けるのは防げない）。

@@ -2,7 +2,7 @@
 
 | 道具 | 版の場所 | 上げ方 |
 | --- | --- | --- |
-| TinyGo・golangci-lint・lefthook・actionlint・shellcheck・shfmt・zizmor・scorecard | mise.toml と mise.lock | Renovate |
+| TinyGo・golangci-lint・lefthook・actionlint・shellcheck・shfmt・zizmor・scorecard・lychee | mise.toml と mise.lock | Renovate |
 | Go の系列の中のパッチ | mise.lock | Renovate |
 | Go の系列 | mise.toml と mise.lock | Renovate（Dependency Dashboard で承認すると PR が出る）。mise.lock は手で作り直す |
 | Node.js の系列 | `.node-version` と mise.lock | Renovate。mise.lock は手で作り直す |
@@ -11,7 +11,7 @@
 | npm・Go の依存 | `apps/web/package.json`・各 go.mod | Renovate |
 | GitHub Actions | workflow と actions.lock | Dependabot |
 
-CI は mise を使わず、`.github/scripts/tool-pin.sh` で mise.toml と mise.lock を読んで TinyGo・golangci-lint・actionlint・shellcheck・shfmt・zizmor を入れる。Go と Node.js は、系列の中のその時点の最新が入る。
+CI は mise を使わず、`.github/scripts/tool-pin.sh` で mise.toml と mise.lock を読んで TinyGo・golangci-lint・actionlint・shellcheck・shfmt・zizmor・lychee を入れる。Go と Node.js は、系列の中のその時点の最新が入る。
 `Verify mise pins` が、版の直書きや書き写した版のずれを落とす。手元では `go -C tools run ./cmd/check-mise-versions` で流せる。
 
 ## 更新の PR
@@ -68,12 +68,13 @@ make web-install
 | lefthook | `lefthook validate` |
 | actionlint・shellcheck・shfmt・zizmor | `make ci-lint` |
 | scorecard | `make scorecard` |
+| lychee | `make lychee` |
 
 ## ほかに直すもの
 
-### TinyGo・shellcheck・shfmt・scorecard
+### TinyGo・shellcheck・shfmt・scorecard・lychee
 
-mise.lock の値が配布元でなく mise のサービスから来る（`checksum_source = "mise-versions"`）。GitHub のリリースの digest と手で照らす。
+mise.lock の値が配布元でなく mise のサービスから来る（`checksum_source = "mise-versions"`）。GitHub のリリースの digest と手で照らす（lychee のタグは `lychee-v<版>`）。
 
 ```sh
 gh api repos/<持ち主>/<リポジトリ>/releases/tags/v<版> --jq '.assets[] | "\(.name) \(.digest)"'

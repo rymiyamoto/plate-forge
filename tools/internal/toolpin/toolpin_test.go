@@ -33,6 +33,7 @@ const (
 	shfmtURL      = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_"
 	zizmorURL     = "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-"
 	scorecardURL  = "https://github.com/ossf/scorecard/releases/download/v5.7.0/scorecard_5.7.0_"
+	lycheeURL     = "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-"
 	tinygoURL     = "https://github.com/tinygo-org/tinygo/releases/download/v0.42.0/tinygo0.42.0."
 	goURL         = "https://dl.google.com/go/go1.27.3."
 	nodeURL       = "https://nodejs.org/dist/v26.4.1/node-v26.4.1-"
@@ -53,6 +54,7 @@ shellcheck = "0.12.0"
 shfmt = "3.15.0"
 zizmor = "1.33.1"
 scorecard = "5.7.0"
+lychee = "0.24.2"
 jq = "1.8.2"
 
 [settings]
@@ -98,6 +100,10 @@ func tools() []tool {
 		newTool("lefthook", "2.3.3", "aqua:evilmartians/lefthook", lefthookURL, map[string]string{
 			"linux-x64": "Linux_x86_64.gz", "linux-arm64": "Linux_aarch64.gz",
 			"macos-x64": "MacOS_x86_64.gz", "macos-arm64": "MacOS_arm64.gz",
+		}),
+		newTool("lychee", "0.24.2", "aqua:lycheeverse/lychee", lycheeURL, map[string]string{
+			"linux-x64": "x86_64-unknown-linux-gnu.tar.gz", "linux-arm64": "aarch64-unknown-linux-gnu.tar.gz",
+			"macos-x64": "x86_64-apple-darwin.tar.gz", "macos-arm64": "aarch64-apple-darwin.tar.gz",
 		}),
 		newTool("node", "26.4.1", "core:node", nodeURL, map[string]string{
 			"linux-x64": "linux-x64.tar.gz", "linux-arm64": "linux-arm64.tar.gz",
@@ -531,7 +537,7 @@ func TestLockVersion(t *testing.T) {
 	defaults := map[string]string{
 		"go": "1.27", "node": "26", "tinygo": "0.42.0", "golangci-lint": "2.16.0", "lefthook": "2.3.3",
 		"actionlint": "1.7.12", "shellcheck": "0.12.0", "shfmt": "3.15.0", "zizmor": "1.33.1",
-		"scorecard": "5.7.0",
+		"scorecard": "5.7.0", "lychee": "0.24.2",
 	}
 	tests := []struct {
 		tool, version string
@@ -575,6 +581,7 @@ func TestLockVersion(t *testing.T) {
 		{tool: "shfmt", version: "3.15.1", want: mismatch},
 		{tool: "zizmor", version: "1.33.2", want: mismatch},
 		{tool: "scorecard", version: "5.7.1", want: mismatch},
+		{tool: "lychee", version: "0.24.3", want: mismatch},
 		{tool: "go", version: "", want: malformed},
 		{tool: "go", version: "1.27.x", want: malformed},
 		{tool: "go", version: "1.27.", want: malformed},
@@ -676,6 +683,7 @@ func TestBackend(t *testing.T) {
 		{tool: "shfmt", backend: "aqua:evil/sh"},
 		{tool: "zizmor", backend: "aqua:evil/zizmor"},
 		{tool: "scorecard", backend: "aqua:evil/scorecard"},
+		{tool: "lychee", backend: "aqua:evil/lychee"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.tool+" "+tt.backend, func(t *testing.T) {
