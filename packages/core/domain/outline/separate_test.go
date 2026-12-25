@@ -163,6 +163,100 @@ func TestSeparate(t *testing.T) {
 	}
 }
 
+// 1 周ごとに全体を重ね直すので、点の多い絵では周回数がそのまま時間とメモリになる
+func TestSeparateRounds(t *testing.T) {
+	t.Parallel()
+	const reach = 91_896
+	// 高さ 1〜2 目盛りで、1 点を共有する細長い形
+	needles := [][]grid{
+		gridRing(67842, 1, 73135, 0, -74482, -1, -74482, -1, -reach, 0, -74430, 1),
+		gridRing(73135, 0, -reach, 0, -74482, -1, -512, -1, -512, -1, 73135, 0),
+		gridRing(-74430, 1, -reach, 0, -74482, -1, -reach, 0, 67842, 1),
+	}
+	var checkers [][]grid
+	const side, size = 30, 2000
+	for i := range int64(side * side) {
+		if x, y := i%side, i/side; (x+y)%2 == 0 {
+			x, y = x*size, (y+1)*size
+			checkers = append(checkers, gridRing(x, y, x+size, y, x+size, y+size, x, y+size))
+		}
+	}
+	thin := func(length int64) [][]grid {
+		return [][]grid{
+			gridRing(0, 0, length, 0, length, 1), gridRing(0, 0, length, 2, length, 3), gridRing(0, 0, -length, 1, -length, 0),
+		}
+	}
+	tests := []struct {
+		name   string
+		rings  [][]grid
+		rounds int
+	}{
+		{name: "nothing shared", rings: checkers[:1]},
+		{name: "checkers", rings: checkers, rounds: 1},
+		{name: "needles", rings: needles, rounds: 1},
+		{name: "checkers and needles", rings: slices.Concat(checkers, needles), rounds: 1},
+		{
+			name: "pulled onto another point", rounds: 2,
+			rings: [][]grid{gridRing(-4, 1, 12, -5, 19, -1), gridRing(12, -3, 19, 0, 6, -3)},
+		},
+		// 角を外すと、残りの辺が丸めで同じ点に戻る
+		{
+			name: "sides of 1 against a slope", rounds: 1,
+			rings: [][]grid{gridRing(-1, -1, 1, -1, 1, 0, 0, 0), gridRing(0, 1, 1, 0, 2, -1, 3, 0)},
+		},
+		{name: "short needles", rings: thin(100), rounds: 1},
+		{name: "longest needles", rings: thin(outline.MaxGrid), rounds: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			region := merged(t, tt.rings)
+			for rounds := range tt.rounds {
+				if got, err := outline.SeparateWithin(region, rounds); err == nil || got != nil {
+					t.Errorf("%d polygons, err = %v within %d rounds, want an error", len(got), err, rounds)
+				}
+			}
+			got, err := outline.SeparateWithin(region, tt.rounds)
+			if err != nil {
+				t.Fatalf("%v within %d rounds", err, tt.rounds)
+			}
+			if shared := sharedPoints(got); len(shared) > 0 {
+				t.Errorf("points %v are passed more than once", shared)
+			}
+		})
+	}
+}
+
+func TestPull(t *testing.T) {
+	t.Parallel()
+	const far = 2 * outline.MaxGrid
+	tests := []struct {
+		name       string
+		prev, next grid
+		want       grid
+		dropped    bool
+	}{
+		// 寄せる距離がちょうど 5.5 目盛りで、計算の順によって丸めが割れる
+		{name: "halfway between units", prev: grid{X: -11, Y: -2}, next: grid{X: -11, Y: 2}, want: grid{X: -6}},
+		{name: "halfway to the other side", prev: grid{X: 11, Y: 2}, next: grid{X: 11, Y: -2}, want: grid{X: 6}},
+		// 途中の幅が 2 目盛りに届くか届かないか
+		{name: "too thin", prev: grid{X: 10, Y: 2}, next: grid{X: 10, Y: -1}, dropped: true},
+		{name: "just thick enough", prev: grid{X: 10, Y: 2}, next: grid{X: 10, Y: -2}, want: grid{X: 5}},
+		{name: "farthest", prev: grid{X: -far, Y: -far}, next: grid{X: -far, Y: far}, want: grid{X: -5}},
+		{name: "farthest and thin", prev: grid{X: far, Y: far}, next: grid{X: far, Y: far - 1}, dropped: true},
+		{name: "straight", prev: grid{X: far, Y: far}, next: grid{X: -far, Y: -far}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, kept := outline.PullCorner(tt.prev, grid{}, tt.next)
+			if kept == tt.dropped || (kept && got != tt.want) {
+				t.Errorf("pull = %v, kept %t, want %v, kept %t", got, kept, tt.want, !tt.dropped)
+			}
+		})
+	}
+}
+
 // 少ない点を使い回し、1 点に集まる角、細い角、短い辺を多く作る
 func reusing(rng *rand.Rand, size, height int64) [][]grid {
 	points := make([]grid, 4+rng.IntN(8))
@@ -180,7 +274,7 @@ func reusing(rng *rand.Rand, size, height int64) [][]grid {
 
 func TestSeparateRandom(t *testing.T) {
 	t.Parallel()
-	const rounds = 1000
+	const rounds, maxRounds = 1000, 3
 	for _, size := range []int64{3, 30, 1000, 100_000, outline.MaxGrid} {
 		t.Run(strconv.FormatInt(size, 10), func(t *testing.T) {
 			t.Parallel()
@@ -195,6 +289,9 @@ func TestSeparateRandom(t *testing.T) {
 				rings := reusing(rng, size, height)
 				before := merged(t, rings)
 				after := separated(t, before)
+				if _, err := outline.SeparateWithin(before, maxRounds); err != nil {
+					t.Errorf("%v within %d rounds", err, maxRounds)
+				}
 				if len(sharedPoints(before)) == 0 && !reflect.DeepEqual(before, after) {
 					t.Errorf("region without shared points changed from %v to %v", before, after)
 				}
