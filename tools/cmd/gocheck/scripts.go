@@ -36,7 +36,8 @@ func (c *checker) actionlint(ctx context.Context, _ options) int {
 }
 
 // 手元と CI で結果が変わらないようにする。--offline が無いと、環境変数にトークンがあるときだけ GitHub に問い合わせる。
-// --collect=all が無いと、個人の git の ignore に当たる workflow を黙って飛ばす。--no-config は zizmor.yml を読ませない
+// --collect=all が無いと、個人の git の ignore に当たる workflow を黙って飛ばす。
+// --no-config は zizmor.yml を読ませない
 func (c *checker) zizmor(ctx context.Context, _ options) int {
 	bin, err := c.pinned(ctx, subZizmor)
 	if err != nil {
