@@ -25,6 +25,7 @@ Renovate の PR では、CI のほかに次を見る。
 - 道具: 下の「上げ方」の 3 と「ほかに直すもの」。Go と Node.js の系列の PR は mise.lock が古いままなので `Verify mise pins` が落ちる。そのブランチで 2 から進める
 - npm: 新しい install スクリプトがあると CI の `make web-install` が止まる。[中身を見て承認する](development.md#npm-の-install-スクリプト)
 - Go の依存: go.mod の go 行が動いていないか
+- 脆弱性の修正: ロックの版が alert の修正版と同じか。待ちは版でなく名前で外れるので、package.json が `^` だと、もっと新しい若い版が入ることがある
 
 GitHub の Dependabot alerts と security updates は有効のままにする。脆弱性の修正が Renovate と Dependabot の両方から来たら、片方を閉じる。
 
@@ -40,12 +41,15 @@ GitHub の Dependabot alerts と security updates は有効のままにする。
 - mise の道具と Go は通常どおり 7 日待ち、Node.js のパッチは PR が出ない。急ぐなら[手で上げる](#上げ方)。Go の標準ライブラリは、手元で `make govulncheck` を流して確かめる（CI は最新のパッチの Go で流すので、mise.lock が古くても落ちない）
 
 待ちを外して PR が出るのは直すパッケージだけなので、一緒に上がる npm の依存が若いと、ロックが直らないか、OS ごとの本体が抜ける。
-そのときと手で急ぐときは、package.json を直して待ちを外す。範囲の中で直る間接の依存なら、下の `install` を `audit fix` にする。
+そのときと手で急ぐときは、package.json を直し、要る名前だけ待ちを外す。範囲の中で直る間接の依存なら、下の `install` を `audit fix` にする。
 
 ```sh
-npm install --prefix ./apps/web --min-release-age=0
-git diff apps/web/package-lock.json   # 直すのに要るものだけが動いたか
+npm install --prefix ./apps/web --package-lock-only --min-release-age-exclude='oxlint,@oxlint/*'   # 例。OS ごとの本体も書く
+git diff apps/web/package-lock.json   # 直すのに要るものだけが動き、本体が抜けていないか
+make web-install
 ```
+
+`ETARGET` で落ちたら、出た名前が要るものかを見て足す。
 
 ## 上げ方
 
