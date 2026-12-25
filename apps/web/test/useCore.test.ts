@@ -519,6 +519,16 @@ describe("fatal のあいだの表示", () => {
     expect(core.fatal.value).toBeDefined();
     expect(core.stale.value).toBe(false);
   });
+
+  it("ready のあとに落ちて止まったら、生成を頼んでも Worker に送らず、生成中にしない", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    last().onerror?.({ message: "boom", preventDefault() {} });
+    core.generate(params(1));
+    expect(core.fatal.value).toBeDefined();
+    expect(workers().map((w) => w.posted)).toStrictEqual([[]]);
+    expect(core.busy.value).toBe(false);
+  });
 });
 
 describe("済んだタイマー", () => {
