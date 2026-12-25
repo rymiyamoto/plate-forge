@@ -6,7 +6,7 @@ export interface Size {
 // コアが 1 枚を 1 秒ほどで読める大きさ。プレートの上では 0.1 mm より細かく、縮めても形は変わらない
 export const maxPixels = 2048 * 2048;
 
-// 展開すると 1 画素 4 バイトなので 256 MiB。スマホの 48 MP の写真は収まる
+// 展開後の 8 ビットの RGBA だけで 256 MiB（展開の途中で使う分は含まない）。スマホの 48 MP の写真は収まる
 export const maxDecodeSide = 8192;
 export const maxDecodePixels = maxDecodeSide * maxDecodeSide;
 
@@ -41,12 +41,14 @@ export function pngSize(png: Uint8Array<ArrayBuffer>): Size | undefined {
 // SOF0〜15 の範囲にある、寸法を持たない DHT・JPG・DAC
 const notFrame = new Set([0xc4, 0xc8, 0xcc]);
 const isFrame = (marker: number) => marker >= 0xc0 && marker <= 0xcf && !notFrame.has(marker);
-// 0xFF の後ろの 0、TEM、RST0〜7 には、長さも中身もない
-const isBare = (marker: number) => marker <= 0x01 || (marker >= 0xd0 && marker <= 0xd7);
-const [startOfImage, endOfImage, startOfScan] = [0xd8, 0xd9, 0xda];
+// 0xFF の後ろの 0、TEM、RST0〜7、SOI、EOI。長さを持たず、画素のデータより前には現れない
+const isBare = (marker: number) => marker <= 0x01 || (marker >= 0xd0 && marker <= 0xd9);
+const startOfScan = 0xda;
 
 // 画素のデータ（SOS）より前にある SOF の寸法。読む場所がブラウザとずれると上限をすり抜けるので、
-// 区切りの間のごみは libjpeg と同じく読み飛ばし、SOF が 2 つあれば（Safari は後のほうを使う）断る
+// 区切りの間のごみは libjpeg と同じく読み飛ばし、読み方の割れる次の 2 つは断る。
+// - 2 つ目の SOF: ImageIO（macOS）は後のほうを使う
+// - 長さのない区切り: Chromium は長さなしで、ImageIO は長さがあるものとして読む
 export function jpegSize(jpeg: Uint8Array<ArrayBuffer>): Size | undefined {
   const view = new DataView(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength);
   const [heightAt, widthAt, frameEnd] = [3, 5, 7];
@@ -62,7 +64,7 @@ export function jpegSize(jpeg: Uint8Array<ArrayBuffer>): Size | undefined {
     if (marker === startOfScan) {
       return size;
     }
-    if (marker === undefined || marker === startOfImage || marker === endOfImage) {
+    if (marker === undefined || isBare(marker)) {
       return undefined;
     }
     if (isFrame(marker)) {
@@ -74,15 +76,12 @@ export function jpegSize(jpeg: Uint8Array<ArrayBuffer>): Size | undefined {
         return undefined;
       }
     }
-    if (!isBare(marker)) {
-      // 長さは、長さの 2 バイトを含む
-      const length = at + 2 <= view.byteLength ? view.getUint16(at) : 0;
-      if (length < 2) {
-        return undefined;
-      }
-      at += length;
+    // 長さは、長さの 2 バイトを含む
+    const length = at + 2 <= view.byteLength ? view.getUint16(at) : 0;
+    if (length < 2) {
+      return undefined;
     }
-    at = jpeg.indexOf(0xff, at);
+    at = jpeg.indexOf(0xff, at + length);
   }
   return undefined;
 }

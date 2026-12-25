@@ -57,6 +57,7 @@ describe("PNG の寸法", () => {
 describe("JPEG の寸法", () => {
   const size = { width: 300, height: 200 };
   const sof = frame(300, 200);
+  const hidden = frame(8193, 8192);
   const thumbnail = segment(0xe1, jpegOf(frame(16, 12), [0xff, 0xd9]));
 
   it.each([
@@ -92,11 +93,16 @@ describe("JPEG の寸法", () => {
     { name: "中身のない区切りがある", jpeg: jpegOf([0xff, 0xe0, 0, 2], sof), want: size },
     { name: "0xFF が余分に続く", jpeg: jpegOf([0xff, 0xff, 0xff], sof), want: size },
     { name: "区切りの間にごみがある", jpeg: jpegOf([0x00, 0xc0, 0x12], sof), want: size },
-    ...[0x00, 0x01, 0xd0, 0xd7].map((marker) => ({
+    ...[0x00, 0x01, 0xd0, 0xd7, 0xd8, 0xd9].map((marker) => ({
       name: `長さのない ${marker.toString(16)} が前にある`,
-      jpeg: jpegOf([0xff, marker], sof),
-      want: size,
+      jpeg: jpegOf(segment(marker, []), sof),
+      want: undefined,
     })),
+    {
+      name: "長さがあると読むブラウザにだけ、別の SOF が見える",
+      jpeg: jpegOf([0xff, 0x01, 0, 6, 0xff, 0xe1, 0, 2 + hidden.length], hidden, sof),
+      want: undefined,
+    },
     { name: "SOF が 2 つある", jpeg: jpegOf(frame(16, 12), sof), want: undefined },
     {
       name: "画素のデータの後ろに別の SOF がある",
@@ -126,7 +132,8 @@ describe("JPEG の寸法", () => {
   });
 
   it("区切りが上限の大きさまで続いても終わる", () => {
-    const jpeg = new Uint8Array(10 * 1024 * 1024).map((_, i) => (i % 2 === 0 ? 0xff : 0x01));
+    const empty = [0xff, 0xe0, 0, 2];
+    const jpeg = new Uint8Array(10 * 1024 * 1024).map((_, i) => empty[i % 4] ?? 0);
     expect(jpegSize(jpeg)).toBeUndefined();
   });
 });
