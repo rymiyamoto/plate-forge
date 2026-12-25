@@ -14,11 +14,7 @@ import (
 const WarnTones = "image_tones"
 
 // SVG に埋め込んだ画像（adapter/svg）と同じ上限
-const (
-	maxPixels = 1 << 24
-	maxWidth  = 1 << 16
-	maxPoints = 60_000
-)
+const maxPoints = 60_000
 
 var errTooLarge = errors.New("image is too large")
 
@@ -35,7 +31,7 @@ func Parse(data []byte) (Drawing, error) {
 	if err != nil {
 		return Drawing{}, fmt.Errorf("open: %w", err)
 	}
-	if file.Width > maxWidth || int64(file.Width)*int64(file.Height) > maxPixels {
+	if !file.Fits(png.MaxPixels) {
 		return Drawing{}, fmt.Errorf("%w: %d×%d", errTooLarge, file.Width, file.Height)
 	}
 	img, err := file.Decode()

@@ -10,10 +10,6 @@ import (
 )
 
 const (
-	// ファイル全体の画像の画素数の合計。4096×4096 の 1 枚で、読む間のメモリは 130 MB ほど
-	maxPixels = 1 << 24
-	// 復号には 2 行分のメモリも使うので、画素数のわりに横に長いものを断る
-	maxWidth = 1 << 16
 	// 切り取るために見る輪郭の点の合計。切り取ると何も残らない絵は points を減らさないので、別に数える
 	maxClipped = 1 << 23
 	// 切り取る前の輪郭の点の合計。置いた後の点が少なくても、切り取る前の輪郭はメモリに残る
@@ -23,7 +19,8 @@ const (
 // パターンの中身を読む document と、その外側の document で分け合う
 type imageStore struct {
 	definitions definitions
-	pixels      int64
+	// ファイル全体の画像で、あと何画素まで復号してよいか
+	pixels int64
 	// 置いた画像の輪郭の点。同じ画像を何度も置いて膨らまないように数える
 	points budget
 	// 切り取るために、あと何点まで見てよいか
@@ -162,10 +159,9 @@ func (d *document) pay(p *picture, file *png.File) bool {
 	if p.paid {
 		return true
 	}
-	pixels := int64(file.Width) * int64(file.Height)
-	p.paid = file.Width <= maxWidth && pixels <= d.images.pixels
+	p.paid = file.Fits(d.images.pixels)
 	if p.paid {
-		d.images.pixels -= pixels
+		d.images.pixels -= file.Pixels()
 	}
 	return p.paid
 }

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rymiyamoto/plate-forge/packages/core/adapter/png"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
@@ -79,7 +80,7 @@ func (d *document) read() error {
 	// 入れ子の pattern は、外側を読むたびに内側も読む
 	const maxNested = 4
 	d.images = &imageStore{
-		definitions: define(d.xml.s), pixels: maxPixels, points: maxPoints, clippable: maxClipped,
+		definitions: define(d.xml.s), pixels: png.MaxPixels, points: maxPoints, clippable: maxClipped,
 		traceable: maxTraced,
 		readable:  maxNested * len(d.xml.s),
 	}

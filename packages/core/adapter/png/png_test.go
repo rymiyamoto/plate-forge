@@ -347,6 +347,44 @@ func TestOpenLargest(t *testing.T) {
 	}
 }
 
+func TestFits(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name          string
+		width, height uint32
+		limit         int64
+		pixels        int64
+		want          bool
+	}{
+		{"no pixels left", 1, 1, 0, 1, false},
+		{"small", 3, 5, png.MaxPixels, 15, true},
+		{"under what is left", 3, 5, 16, 15, true},
+		{"all that is left", 3, 5, 15, 15, true},
+		{"over what is left", 3, 5, 14, 15, false},
+		{"pixels at the limit", 4096, 4096, png.MaxPixels, 1 << 24, true},
+		{"pixels over the limit", 4096, 4097, png.MaxPixels, 1<<24 + 1<<12, false},
+		{"width at the limit", 1 << 16, 1, png.MaxPixels, 1 << 16, true},
+		{"width over the limit", 1<<16 + 1, 1, png.MaxPixels, 1<<16 + 1, false},
+		{"tall", 1, 1 << 24, png.MaxPixels, 1 << 24, true},
+		{"pixels that overflow 32 bits", 1 << 16, 1 << 16, png.MaxPixels, 1 << 32, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f, err := png.Open([]byte(header(tt.width, tt.height, 8, 0, 0, 0, 0)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := f.Pixels(); got != tt.pixels {
+				t.Errorf("Pixels() = %d, want %d", got, tt.pixels)
+			}
+			if got := f.Fits(tt.limit); got != tt.want {
+				t.Errorf("Fits(%d) = %t, want %t", tt.limit, got, tt.want)
+			}
+		})
+	}
+}
+
 // 仕様にある深さと色の組
 func TestOpenFormats(t *testing.T) {
 	t.Parallel()
