@@ -1,5 +1,6 @@
-// make fmt・vet・golangci・go-build・test・govulncheck と、make ci-lint・sh-fmt の中身。
-// packages/core と tools/ の Go、GitHub Actions の workflow、シェルスクリプトを検査する。
+// make fmt・vet・golangci・go-build・test・govulncheck と、
+// make ci-lint・sh-fmt・lychee の中身。packages/core と tools/ の Go、
+// GitHub Actions の workflow、シェルスクリプト、Markdown のリンクを検査する。
 // make でも手で流す go -C tools run でも tools/ で動くので、
 // tools/ の親をリポジトリの最上位として扱う
 package main
@@ -56,7 +57,8 @@ func cli(ctx context.Context, args []string, stdout, stderr *os.File, getenv fun
 const exitUsage = 2
 
 const usageLine = "使い方: go -C tools run ./cmd/gocheck " +
-	"<fmt|vet|golangci|build|test|actionlint|shellcheck|shfmt|shfmt-write|zizmor|govulncheck> [フラグ] [-- go test に足すフラグ]" +
+	"<fmt|vet|golangci|build|test|actionlint|shellcheck|shfmt|shfmt-write|zizmor|lychee|govulncheck> " +
+	"[フラグ] [-- go test に足すフラグ]" +
 	"（ふだんは make fmt などから呼ぶ）\n"
 
 const (
@@ -123,6 +125,7 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, usage io.Wri
 		subShfmt:       (*checker).shfmt,
 		subShfmtWrite:  (*checker).shfmtWrite,
 		subZizmor:      (*checker).zizmor,
+		subLychee:      (*checker).lychee,
 		subGovulncheck: (*checker).govulncheck,
 	}[sub]
 	if !ok {

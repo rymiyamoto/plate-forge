@@ -64,7 +64,7 @@ unexport CDPATH
 # smoke・check-gc・wasm-size は成果物を読むので、-j でも書いた順に動かす
 .NOTPARALLEL:
 
-.PHONY: lint fmt vet golangci go-build test govulncheck ci-lint actionlint shellcheck sh-fmt-check sh-fmt zizmor renovate-check scorecard wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
+.PHONY: lint fmt vet golangci go-build test govulncheck ci-lint actionlint shellcheck sh-fmt-check sh-fmt zizmor lychee renovate-check scorecard wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
 	web-e2e-install web-e2e web-clean mutation mutation-diff mutation-merge
 
@@ -155,6 +155,10 @@ sh-fmt:
 zizmor:
 	$(call require,GO)
 	@$(GOCHECK) zizmor -go $(call sq,$(GO))
+
+lychee:
+	$(call require,GO)
+	@$(GOCHECK) lychee -go $(call sq,$(GO))
 
 # install スクリプトは re2 だけ動かす。無いと JS の正規表現で確かめることになり、Renovate で使える (?m) が誤りになる
 renovate-check:

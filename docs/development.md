@@ -40,6 +40,7 @@ make web-fmt-check web-lint web-typecheck web-test
 make web-fmt          # web を整形する
 make ci-lint          # workflow とシェル（actionlint・shellcheck・sh-fmt-check・zizmor）
 make sh-fmt           # シェルを整形する
+make lychee           # .md のリンク切れ（リポジトリの中のファイルと見出しだけ）
 make renovate-check   # renovate.json の検査（ネットが要る）
 GITHUB_AUTH_TOKEN="$(gh auth token)" make scorecard   # 本家の main と GitHub の設定の点検（OpenSSF Scorecard）
 
@@ -66,8 +67,8 @@ make clean web-clean                 # WASM の成果物と、web の成果物�
 
 `lefthook.yml` が Makefile のターゲットを流す。
 
-- commit の前: 変わった側（Go か web）の整形の確かめと、web の lint。`.github` かシェルを変えたら `make ci-lint`
-- push の前: Go の vet・lint・テストと、`make ci-lint`、web の型検査・テストを毎回すべて流す
+- commit の前: 変わった側（Go か web）の整形の確かめと、web の lint。`.github` かシェルを変えたら `make ci-lint`、`.md` を変えたら `make lychee`
+- push の前: Go の vet・lint・テストと、`make ci-lint`・`make lychee`、web の型検査・テストを毎回すべて流す
 - commit に入れていない変更も含めて、作業ツリー全体を見る
 - ミューテーション・e2e・WASM は CI だけで流す
 

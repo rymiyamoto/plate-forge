@@ -16,6 +16,7 @@ const (
 	subShfmt      = "shfmt"
 	subShfmtWrite = "shfmt-write"
 	subZizmor     = "zizmor"
+	subLychee     = "lychee"
 )
 
 // actionlint は shellcheck を起こせないと黙って run: の中を見ないので、版まで確かめたものを絶対パスで渡す。
@@ -52,24 +53,33 @@ func (c *checker) zizmor(ctx context.Context, _ options) int {
 
 // ホームの .shellcheckrc で結果が変わらないよう --norc を付ける
 func (c *checker) shellcheck(ctx context.Context, _ options) int {
-	return c.shell(ctx, subShellcheck, "shellcheck は通った", "--norc")
+	return c.tracked(ctx, subShellcheck, shellFiles, "shellcheck は通った", "--norc")
 }
 
 // -i を渡すと、上の階層の .editorconfig を読まない。0 はタブ
 func (c *checker) shfmt(ctx context.Context, _ options) int {
-	return c.shell(ctx, subShfmt, "shfmt にかけてある", "-i", "0", "-d")
+	return c.tracked(ctx, subShfmt, shellFiles, "shfmt にかけてある", "-i", "0", "-d")
 }
 
 func (c *checker) shfmtWrite(ctx context.Context, _ options) int {
-	return c.shell(ctx, subShfmt, "shfmt にかけた", "-i", "0", "-w")
+	return c.tracked(ctx, subShfmt, shellFiles, "shfmt にかけた", "-i", "0", "-w")
 }
 
-func (c *checker) shell(ctx context.Context, tool, success string, flags ...string) int {
+// 外の URL は、相手が落ちたり制限したりすると理由なく落ちるので見ない。
+// --config と --include は、lychee.toml と .lycheeignore で検査が緩まないようにする
+func (c *checker) lychee(ctx context.Context, _ options) int {
+	return c.tracked(ctx, subLychee, markdownFiles, "リンクは切れていない",
+		"--offline", "--include-fragments", "--no-progress", "--root-dir", c.root,
+		configFlag, "/dev/null", "--include", "^file:")
+}
+
+// git が追っているファイルのうち pattern に当たるものを tool に渡す
+func (c *checker) tracked(ctx context.Context, tool, pattern, success string, flags ...string) int {
 	bin, err := c.pinned(ctx, tool)
 	if err != nil {
 		return fail(ctx, c.p, err.Error())
 	}
-	files, err := c.shellFiles(ctx)
+	files, err := c.trackedFiles(ctx, pattern)
 	if err != nil {
 		return fail(ctx, c.p, err.Error())
 	}
@@ -80,16 +90,20 @@ func (c *checker) shell(ctx context.Context, tool, success string, flags ...stri
 }
 
 var (
-	errNoShell       = errors.New("git が追っている *.sh が無い")
+	errNoFiles       = errors.New("git が追っているファイルが無い")
 	errPinnedVersion = errors.New("mise.toml の版と違う（mise install で入れ、mise exec -- を付けて流す）")
 )
 
-// git ls-files -s が出すシンボリックリンクのモード
-const symlinkMode = "120000 "
+const (
+	shellFiles    = "*.sh"
+	markdownFiles = "*.md"
+	// git ls-files -s が出すシンボリックリンクのモード
+	symlinkMode = "120000 "
+)
 
 // リンクは指す先のファイルとして 1 度だけ見る
-func (c *checker) shellFiles(ctx context.Context) ([]string, error) {
-	out, err := c.output(ctx, "", "git", "ls-files", "-s", "-z", "--", "*.sh")
+func (c *checker) trackedFiles(ctx context.Context, pattern string) ([]string, error) {
+	out, err := c.output(ctx, "", "git", "ls-files", "-s", "-z", "--", pattern)
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files を流せない: %w", err)
 	}
@@ -100,7 +114,7 @@ func (c *checker) shellFiles(ctx context.Context) ([]string, error) {
 		}
 	}
 	if len(files) == 0 {
-		return nil, errNoShell
+		return nil, fmt.Errorf("%w: %s", errNoFiles, pattern)
 	}
 
 	return files, nil

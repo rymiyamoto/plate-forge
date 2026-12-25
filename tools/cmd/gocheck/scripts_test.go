@@ -11,6 +11,7 @@ import (
 const (
 	pinScript = ": sh .github/scripts/tool-pin.sh series "
 	listShell = ": git ls-files -s -z -- *.sh"
+	listMD    = ": git ls-files -s -z -- *.md"
 	// 通常のファイル・実行できるファイル・シンボリックリンク
 	shellIndex = "100644 0a 0\ta.sh\x00100755 0b 0\tb c/d.sh\x00120000 0c 0\tlink.sh\x00"
 
@@ -18,11 +19,14 @@ const (
 	shellcheckVersion = ": /p/shellcheck --version"
 	shfmtVersion      = ": /p/shfmt --version"
 	zizmorVersion     = ": /p/zizmor --version"
+	lycheeVersion     = ": /p/lychee --version"
 
 	runActionlint = "> : /p/actionlint -shellcheck=/p/shellcheck -pyflakes="
 	runShellcheck = "> : /p/shellcheck --norc -- a.sh b c/d.sh"
 	runShfmt      = "> : /p/shfmt -i 0 -d -- a.sh b c/d.sh"
 	runZizmor     = "> : /p/zizmor --offline --no-progress --strict-collection --collect=all --no-config .github"
+	runLychee     = "> : /p/lychee --offline --include-fragments --no-progress --root-dir {root} --config /dev/null " +
+		"--include ^file: -- README.md .claude/a b.md"
 )
 
 func scriptReplies(changed map[string]reply) map[string]reply {
@@ -31,11 +35,14 @@ func scriptReplies(changed map[string]reply) map[string]reply {
 		pinScript + "shellcheck": {Out: "0.12.0\n"},
 		pinScript + "shfmt":      {Out: "3.15.0\n"},
 		pinScript + "zizmor":     {Out: "1.33.1\n"},
+		pinScript + "lychee":     {Out: "0.24.2\n"},
 		actionlintVersion:        {Out: "1.7.12\ninstalled by downloading from release page\n"},
 		shellcheckVersion:        {Out: "ShellCheck - shell script analysis tool\nversion: 0.12.0\nlicense: x\n"},
 		shfmtVersion:             {Out: "v3.15.0\n"},
 		zizmorVersion:            {Out: "zizmor 1.33.1\n"},
+		lycheeVersion:            {Out: "lychee 0.24.2\n"},
 		listShell:                {Out: shellIndex},
+		listMD:                   {Out: "100644 0a 0\tREADME.md\x00120000 0b 0\tlink.md\x00100644 0c 0\t.claude/a b.md\x00"},
 	}
 	maps.Copy(all, changed)
 
@@ -50,6 +57,7 @@ func TestScripts(t *testing.T) {
 	shellcheckReady := []string{goVersion, pinScript + "shellcheck", shellcheckVersion}
 	shfmtReady := []string{goVersion, pinScript + "shfmt", shfmtVersion}
 	zizmorCalls := []string{goVersion, pinScript + "zizmor", zizmorVersion, runZizmor}
+	lycheeReady := []string{goVersion, pinScript + "lychee", lycheeVersion, listMD}
 	failed := reply{Err: commandtest.ErrExit}
 	runCases(t, []runCase{
 		{
@@ -92,13 +100,13 @@ func TestScripts(t *testing.T) {
 		{
 			name: "シェルが無い", args: []string{subShellcheck}, replies: scriptReplies(map[string]reply{listShell: {}}),
 			wantCalls: append(shellcheckReady, listShell),
-			wantErr:   "NG git が追っている *.sh が無い\n", wantCode: 1,
+			wantErr:   "NG git が追っているファイルが無い: *.sh\n", wantCode: 1,
 		},
 		{
 			name: "リンクだけ", args: []string{subShfmt},
 			replies:   scriptReplies(map[string]reply{listShell: {Out: "120000 0c 0\tlink.sh\x00"}}),
 			wantCalls: append(shfmtReady, listShell),
-			wantErr:   "NG git が追っている *.sh が無い\n", wantCode: 1,
+			wantErr:   "NG git が追っているファイルが無い: *.sh\n", wantCode: 1,
 		},
 		{
 			name: "git が落ちる", args: []string{subShfmt}, replies: scriptReplies(map[string]reply{listShell: failed}),
@@ -120,6 +128,22 @@ func TestScripts(t *testing.T) {
 			name: "zizmor", args: []string{subZizmor}, replies: scriptReplies(nil),
 			wantCalls: zizmorCalls,
 			wantOut:   "[1/1] OK zizmor\nOK zizmor は通った\n",
+		},
+		{
+			name: "lychee はリンクを除く", args: []string{subLychee}, replies: scriptReplies(nil),
+			wantCalls: append(lycheeReady, runLychee),
+			wantOut:   "[1/1] OK lychee（2 個）\nOK リンクは切れていない\n",
+		},
+		{
+			name: "リンクが切れている", args: []string{subLychee}, replies: scriptReplies(map[string]reply{runLychee: failed}),
+			wantCalls: append(lycheeReady, runLychee),
+			wantOut:   "[1/1] NG lychee（2 個）\n",
+			wantErr:   "      exit status 1\nNG 1 個の検査で落ちた\n", wantCode: 1,
+		},
+		{
+			name: "Markdown が無い", args: []string{subLychee}, replies: scriptReplies(map[string]reply{listMD: {}}),
+			wantCalls: lycheeReady,
+			wantErr:   "NG git が追っているファイルが無い: *.md\n", wantCode: 1,
 		},
 		{
 			name: "zizmor の版を読むところで止められる", args: []string{subZizmor}, cancelAt: zizmorVersion,

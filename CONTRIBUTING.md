@@ -35,7 +35,8 @@ web の検査の前に `make web-install` を流す。シェルで mise を有�
 | `.golangci.yml` | `make golangci` |
 | `renovate.json` | `make renovate-check` |
 | `mise.toml`・`mise.lock`・`.node-version`・`lefthook.yml`・`Makefile`・`go.mod`・`.github` | `make test` と `go -C tools run ./cmd/check-mise-versions` |
-| `.gomuignore`、ドキュメントだけ | なし（`.gomuignore` は CI のミューテーションテストが見る） |
+| `.md`、ファイルの移動・削除 | `make lychee` |
+| `.gomuignore` だけ | なし（CI のミューテーションテストが見る） |
 
 WASM のビルドの確かめ、e2e、ミューテーションテストは CI で流れるので、手元で流さなくてもよい。
 
