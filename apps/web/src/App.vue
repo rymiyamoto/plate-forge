@@ -50,7 +50,7 @@ const colorChange = computed(() =>
   <div class="layout">
     <aside class="panel">
       <h1>plate-forge</h1>
-      <PlateFields :params="params" />
+      <PlateFields v-model="params" />
       <LogoPicker
         :name="logo?.name"
         :reading="reading"

@@ -9,7 +9,7 @@ import { defaultParams } from "../src/model/plate";
 
 function setup() {
   const params = reactive({ ...defaultParams });
-  const wrapper = mount(PlateFields, { props: { params } });
+  const wrapper = mount(PlateFields, { props: { modelValue: params } });
   const checked = () =>
     wrapper
       .findAll<HTMLInputElement>("input[type=radio]")
