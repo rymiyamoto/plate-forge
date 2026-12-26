@@ -129,6 +129,18 @@ describe("たたむ", () => {
     wrapper.unmount();
   });
 
+  it.each([
+    { name: "同じ注意なら、たたんだまま", warnings: ["base_too_thin", "svg_text"], shown: 0 },
+    { name: "違う注意なら開く", warnings: ["svg_text"], shown: 1 },
+  ])("結果を待つ間を挟んで、$name", async ({ warnings, shown }) => {
+    const { wrapper, titles, buttons } = await folded();
+    await wrapper.setProps({ warnings: undefined });
+    expect(buttons()).toStrictEqual([]);
+    await wrapper.setProps({ warnings });
+    expect(titles()).toHaveLength(shown);
+    wrapper.unmount();
+  });
+
   it("いちど直ってからまた出たら、開いて見せる", async () => {
     const { wrapper, titles } = await folded();
     await wrapper.setProps({ warnings: [] });

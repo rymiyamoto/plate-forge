@@ -45,15 +45,19 @@ const root = useTemplateRef<HTMLElement>("root");
 const detailed = ref(false);
 const hasDetails = computed(() => messages.value.some(({ message }) => message.details.length > 0));
 const folded = ref(false);
-// 別の注意が出たら、また開いて見せる
-watch(
-  () => codes.value.join(" "),
-  () => (folded.value = false),
-);
+const contents = computed(() => codes.value.join(" "));
+let foldedContents = "";
+// 別の注意が出たら、また開いて見せる。結果を待つ間は注意が消えるだけなので、そのままにする
+watch([() => warnings, contents], () => {
+  if (warnings && contents.value !== foldedContents) {
+    folded.value = false;
+  }
+});
 
 // 押したボタンが消えるので、キーボードの位置を代わりのボタンに移す
 async function fold(to: boolean) {
   folded.value = to;
+  foldedContents = contents.value;
   await nextTick();
   root.value?.querySelector<HTMLElement>(".fold")?.focus();
 }
