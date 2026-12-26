@@ -20,7 +20,7 @@ body:
       placeholder: |
         1. ロゴを選ぶ
         2. 土台の厚さを 3.0 mm にする
-        3. 「STL をダウンロード」を押す
+        3. 生成ファイルの「保存」を押す
     validations:
       required: true
   - type: input
