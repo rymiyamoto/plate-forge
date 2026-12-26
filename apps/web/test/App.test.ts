@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 
 import { flushPromises, mount } from "@vue/test-utils";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, nextTick, ref } from "vue";
 
+import App from "../src/App.vue";
 import type { Core } from "../src/composables/useCore";
 import { fonts } from "../src/model/font";
 import type { Message } from "../src/model/message";
@@ -18,11 +19,6 @@ vi.mock(import("../src/composables/useCore"), () => ({
   // 使う値だけを setup で入れる
   useCore: () => core as Core,
 }));
-
-// 初めの読み込みは、混んだ機械では数秒かかる。最初のテストの時間切れに含めない
-beforeAll(async () => {
-  await import("../src/App.vue");
-}, 60_000);
 
 beforeEach(() => stubPointer(false));
 
@@ -67,9 +63,6 @@ async function setup(
     retry: vi.fn<() => void>(),
     ...extra,
   });
-  // 定数（初期値や警告の文言）も読み込み直し、ミューテーションテストの変異をテストごとに効かせる
-  vi.resetModules();
-  const { default: App } = await import("../src/App.vue");
   return track(
     mount(App, {
       attachTo: document.body,
