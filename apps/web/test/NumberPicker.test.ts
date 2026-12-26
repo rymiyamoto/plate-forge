@@ -180,8 +180,10 @@ describe("一覧", () => {
 
   it.each([
     { from: 1, key: "PageUp", want: 1 },
+    { from: 1.2, key: "PageUp", want: 1 },
+    { from: 5.8, key: "PageDown", want: 6 },
     { from: 6, key: "ArrowDown", want: 6 },
-  ])("端の $from で $key を押しても $want のまま", async ({ from, key: name, want }) => {
+  ])("$from で $key を押しても、端の $want で止まる", async ({ from, key: name, want }) => {
     const { wrapper } = await setup(from);
     await key(name);
     expect(wrapper.props("modelValue")).toBe(want);

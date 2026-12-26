@@ -6,6 +6,7 @@ import { nextTick } from "vue";
 
 import NumberField from "../src/components/NumberField.vue";
 import NumberPicker from "../src/components/NumberPicker.vue";
+import { selectAll } from "../src/components/selectAll";
 import { rangeOf } from "../src/model/plateRange";
 import type { NumberKey } from "../src/model/plateRange";
 import { stubPointer } from "./pointer.ts";
@@ -243,6 +244,23 @@ describe("パソコンの欄", () => {
     await input.trigger("click");
     // 触れたときと、最初に離したとき。続けて押したらカーソルを置ける
     expect(select).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { name: "input", target: "input", want: 1 },
+    { name: "欄の余白", target: ".el-input", want: 1 },
+    { name: "input のない欄", target: ".empty", want: 0 },
+    { name: "欄の外", target: "p", want: 0 },
+  ])("$nameに触れたら、選ぶのは $want 回", ({ target, want }) => {
+    const box = document.createElement("div");
+    box.innerHTML =
+      '<p></p><div class="el-input"><input /></div><div class="el-input empty"></div>';
+    const select = vi.spyOn(HTMLInputElement.prototype, "select");
+    const element = box.querySelector(target);
+    element?.addEventListener("focus", (event) => selectAll(event as FocusEvent));
+    element?.dispatchEvent(new FocusEvent("focus"));
+    expect(select).toHaveBeenCalledTimes(want);
+    select.mockRestore();
   });
 });
 

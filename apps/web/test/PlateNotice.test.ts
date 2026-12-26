@@ -79,9 +79,12 @@ describe("注意", () => {
     wrapper.unmount();
   });
 
-  it("説明のない注意だけなら、くわしくを出さない", () => {
-    const { wrapper, buttons } = setup({ warnings: ["base_too_thin"] });
-    expect(buttons()).toStrictEqual(["土台を 2.6 mm にする", "小さくする"]);
+  it.each([
+    { code: "base_too_thin", want: ["土台を 2.6 mm にする", "小さくする"] },
+    { code: "unknown_code", want: ["小さくする"] },
+  ])("説明のない注意（$code）だけなら、くわしくを出さない", ({ code, want }) => {
+    const { wrapper, buttons } = setup({ warnings: [code] });
+    expect(buttons()).toStrictEqual(want);
     wrapper.unmount();
   });
 
@@ -141,10 +144,15 @@ describe("たたむ", () => {
     wrapper.unmount();
   });
 
-  it("いちど直ってからまた出たら、開いて見せる", async () => {
+  it.each([
+    { name: "すぐに", steps: [[]] },
+    { name: "結果を待つ間を挟んで", steps: [undefined, []] },
+  ])("$name直ってからまた出たら、開いて見せる", async ({ steps }) => {
     const { wrapper, titles } = await folded();
-    await wrapper.setProps({ warnings: [] });
-    await wrapper.setProps({ warnings: ["base_too_thin", "svg_text"] });
+    for (const warnings of [...steps, ["base_too_thin", "svg_text"]]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- 1 つずつ描き直させる
+      await wrapper.setProps({ warnings });
+    }
     expect(titles()).toHaveLength(2);
     wrapper.unmount();
   });
