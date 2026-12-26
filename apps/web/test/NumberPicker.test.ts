@@ -49,6 +49,12 @@ function scroll(row: number) {
   wheel().dispatchEvent(new Event("scroll"));
 }
 
+// 指で送る
+function swipe(row: number) {
+  wheel().dispatchEvent(new Event("touchstart"));
+  scroll(row);
+}
+
 // 押した行へは、ブラウザがなめらかに送る。通り過ぎる行の位置で止めて見る
 function glide(row: number) {
   scroll(row);
@@ -116,7 +122,7 @@ describe("一覧", () => {
 
   it("開く動きの途中のスクロールは、値にしない", async () => {
     const { changes, settleOpen } = await setup(2.6);
-    scroll(0);
+    swipe(0);
     vi.advanceTimersByTime(1000);
     expect(changes()).toStrictEqual([]);
     await settleOpen();
@@ -126,15 +132,15 @@ describe("一覧", () => {
   it("スクロールが止まったら、真ん中に近い値を知らせる", async () => {
     const { changes, settleOpen } = await setup(2.6);
     await settleOpen();
-    scroll(3);
+    swipe(3);
     vi.advanceTimersByTime(119);
-    scroll(9.4);
+    swipe(9.4);
     vi.advanceTimersByTime(119);
     expect(changes()).toStrictEqual([]);
     vi.advanceTimersByTime(1);
     expect(changes()).toStrictEqual([2.8]);
     await nextTick();
-    scroll(9);
+    swipe(9);
     vi.advanceTimersByTime(120);
     expect(changes()).toStrictEqual([2.8]);
   });
@@ -174,7 +180,8 @@ describe("一覧", () => {
   });
 
   it("値を押すと選び、すき間を押しても変えない", async () => {
-    const { changes } = await setup(2.6);
+    const { changes, settleOpen } = await setup(2.6);
+    await settleOpen();
     const scrollTo = vi.spyOn(wheel(), "scrollTo");
     wheel().click();
     expect(changes()).toStrictEqual([]);
@@ -183,16 +190,56 @@ describe("一覧", () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 2 * rowPx, behavior: "smooth" });
   });
 
-  it("開ききる前に押した値は、開ききっても残る", async () => {
+  it("開ききる前に押した値は、なめらかに送らず、開ききっても残る", async () => {
     const { changes, settleOpen } = await setup(2.6);
-    vi.spyOn(wheel(), "scrollTo").mockReturnValue();
+    const scrollTo = vi.spyOn(wheel(), "scrollTo").mockReturnValue();
     options()[10]?.click();
-    scroll(9);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 10 * rowPx, behavior: "instant" });
     await settleOpen();
     expect(wheel().scrollTop).toBe(10 * rowPx);
-    glide(10);
     expect(changes()).toStrictEqual([3]);
     expect(selected()).toStrictEqual(["3.0"]);
+  });
+
+  it.each([
+    { name: "開いた直後", act: () => Promise.resolve(), row: 8, want: [] },
+    {
+      name: "行を押したあと",
+      act: () => Promise.resolve(options()[20]?.click()),
+      row: 20,
+      want: [5],
+    },
+    {
+      name: "いまの行を押したあと",
+      act: () => Promise.resolve(options()[8]?.click()),
+      row: 8,
+      want: [2.6],
+    },
+    { name: "キーのあと", act: () => key("End"), row: 25, want: [6] },
+  ])("$name、行き過ぎて止まっても値は変えず、位置を合わせ直す", async ({ act, row, want }) => {
+    const { changes, settleOpen } = await setup(2.6);
+    await settleOpen();
+    vi.spyOn(wheel(), "scrollTo").mockReturnValue();
+    await act();
+    await nextTick();
+    glide(12);
+    expect(wheel().scrollTop).toBe(row * rowPx);
+    // 合わせ直したあとも、触れるまでは値にしない
+    glide(row - 2);
+    expect(wheel().scrollTop).toBe(row * rowPx);
+    expect(changes()).toStrictEqual(want);
+    swipe(3);
+    vi.advanceTimersByTime(120);
+    expect(changes()).toStrictEqual([...want, 1.6]);
+  });
+
+  it("1 画素に満たないずれは、合わせ直さない", async () => {
+    const { settleOpen } = await setup(2.6);
+    await settleOpen();
+    glide(8 + 0.9 / rowPx);
+    expect(wheel().scrollTop).toBeCloseTo(8 * rowPx + 0.9);
+    glide(8 + 1 / rowPx);
+    expect(wheel().scrollTop).toBe(8 * rowPx);
   });
 
   it.each(["完了", "数字を打って入れる"])(
@@ -202,10 +249,10 @@ describe("一覧", () => {
       await settleOpen();
       vi.spyOn(wheel(), "scrollTo").mockReturnValue();
       // 指で送った勢いが残っているうちに押す
-      scroll(7);
+      swipe(7);
       options()[20]?.click();
       await nextTick();
-      glide(12);
+      expect(vi.getTimerCount()).toBe(0);
       scroll(15);
       await click(text);
       drawer.vm.$emit("close");
@@ -214,32 +261,20 @@ describe("一覧", () => {
     },
   );
 
-  it.each([
-    { name: "着いたあと", interrupt: () => scroll(20) },
-    { name: "途中で触れたあと", interrupt: () => wheel().dispatchEvent(new Event("touchstart")) },
-    {
-      name: "途中でホイールを回したあと",
-      interrupt: () => wheel().dispatchEvent(new Event("wheel")),
+  it.each(["touchstart", "wheel"])(
+    "送っている途中でも、%s のあとは止まった所を選ぶ",
+    async (event) => {
+      const { changes, settleOpen } = await setup(2.6);
+      await settleOpen();
+      vi.spyOn(wheel(), "scrollTo").mockReturnValue();
+      options()[20]?.click();
+      await nextTick();
+      scroll(15);
+      wheel().dispatchEvent(new Event(event));
+      glide(3);
+      expect(changes()).toStrictEqual([5, 1.6]);
     },
-  ])("押した行へ$nameは、また送って選べる", async ({ interrupt }) => {
-    const { changes, settleOpen } = await setup(2.6);
-    await settleOpen();
-    vi.spyOn(wheel(), "scrollTo").mockReturnValue();
-    options()[20]?.click();
-    await nextTick();
-    scroll(15);
-    interrupt();
-    glide(3);
-    expect(changes()).toStrictEqual([5, 1.6]);
-  });
-
-  it("いまの行を押したあとも、送って選べる", async () => {
-    const { changes, settleOpen } = await setup(2.6);
-    await settleOpen();
-    options()[8]?.click();
-    glide(3);
-    expect(changes().at(-1)).toBe(1.6);
-  });
+  );
 
   it("開き直すと、変えた値を真ん中にし、開く途中のスクロールは値にしない", async () => {
     const { changes, settleOpen, opener, drawer, wrapper } = await setup(2.5);
@@ -274,7 +309,7 @@ describe("一覧", () => {
   it("止まりきる前に閉じても、真ん中の値にする", async () => {
     const { changes, settleOpen, drawer } = await setup(2.6);
     await settleOpen();
-    scroll(0);
+    swipe(0);
     drawer.vm.$emit("close");
     expect(changes()).toStrictEqual([1]);
     vi.advanceTimersByTime(1000);
@@ -356,7 +391,7 @@ describe("打ち込み", () => {
   it("止まりきる前に切り替えたら、真ん中の値から打つ", async () => {
     const { changes, settleOpen } = await setup(2.6);
     await settleOpen();
-    scroll(1);
+    swipe(1);
     await click("数字を打って入れる");
     expect(changes()).toStrictEqual([1.2]);
     expect(input().value).toBe("1.2");

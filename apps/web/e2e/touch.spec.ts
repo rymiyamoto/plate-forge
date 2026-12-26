@@ -64,12 +64,41 @@ test("シートが開ききる前や、送っている途中に押しても、�
   await expectReady(page, { ...defaultPlate, baseMm: 6 });
 });
 
+// 開く動きは 300 ms。終わる直前に押すと、押した行への送りと位置合わせが重なりやすい
+for (const ms of [250, 270, 285, 300, 320]) {
+  test(`シートを開いて ${ms} ms で行を押しても、押した値のまま`, async ({ page }) => {
+    await page.goto("/");
+    await expectReady(page);
+    await page.getByRole("button", { name: "厚み (mm)" }).tap();
+    const opener = page.getByRole("button", { name: /^土台の厚さ .* を変える$/u });
+    // 待ち時間がテストとの往復でぶれないよう、ページの中で押す
+    await opener.evaluate((button: HTMLElement, wait) => {
+      button.click();
+      setTimeout(() => {
+        const rows = [...document.querySelectorAll<HTMLElement>(".number-sheet [role=option]")];
+        rows.find((row) => row.textContent?.trim() === "3.0")?.click();
+      }, wait);
+    }, ms);
+    await expectReady(page, { ...defaultPlate, baseMm: 3 });
+    // ずれて止まれば、このあいだに値が変わる
+    await page.waitForTimeout(1000);
+    await expect(opener).toHaveAccessibleName("土台の厚さ 3 mm を変える");
+    const offset = await list(page).evaluate((e) => {
+      const row = e.querySelector("[aria-selected=true]")?.getBoundingClientRect();
+      const box = e.getBoundingClientRect();
+      return row && row.top + row.height / 2 - (box.top + box.height / 2);
+    });
+    expect(Math.abs(offset ?? Number.NaN)).toBeLessThan(2);
+  });
+}
+
 test("シートを指で送っても選べる", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
   await page.getByRole("button", { name: "厚み (mm)" }).tap();
   await openSheet(page, "土台の厚さ");
   // 2 行（88 px）送る
+  await list(page).dispatchEvent("touchstart");
   await list(page).evaluate((e) => e.scrollBy(0, 88));
   await expect(list(page).getByRole("option", { selected: true })).toHaveText("3.0");
   await expectReady(page, { ...defaultPlate, baseMm: 3 });

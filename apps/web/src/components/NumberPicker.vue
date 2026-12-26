@@ -34,7 +34,8 @@ const read = computed(() => readNumber(draft.value, range, modelValue));
 let settling: ReturnType<typeof setTimeout> | undefined;
 // 開いている途中は並びが決まらず、スクロールの位置が値と合わない
 let placed = false;
-// 押した行へ送っている途中の行き先。通り過ぎる行を値にしない
+// 画面の側で動かしたスクロールの行き先。値を変えるのは利用者の操作だけにし、どこで止まっても値にしない。
+// 送りが重なると、ブラウザは行き過ぎて止まることがある。指かホイールで触れたら消す
 let aim: number | undefined;
 
 function show() {
@@ -47,14 +48,16 @@ function show() {
 // 開ききる前に押されることもあるので、開いたときの値でなく、いまの値に合わせる
 async function place() {
   await nextTick();
-  aim = undefined;
-  if (wheel.value) {
-    wheel.value.scrollTop = values.value.indexOf(modelValue) * rowPx;
-  }
+  aim = values.value.indexOf(modelValue);
+  align(aim);
 }
 
-function isAt(index: number) {
-  return Math.abs((wheel.value?.scrollTop ?? Number.NaN) - index * rowPx) < 1;
+function align(index: number) {
+  const top = index * rowPx;
+  // 端数の画素では、入れた値のとおりにならない
+  if (wheel.value && Math.abs(wheel.value.scrollTop - top) >= 1) {
+    wheel.value.scrollTop = top;
+  }
 }
 
 async function onOpened() {
@@ -65,6 +68,10 @@ async function onOpened() {
 function settle() {
   clearTimeout(settling);
   settling = undefined;
+  if (aim !== undefined) {
+    align(aim);
+    return;
+  }
   const mm = values.value[Math.round((wheel.value?.scrollTop ?? Number.NaN) / rowPx)];
   if (mm !== undefined && mm !== modelValue) {
     emit("update:modelValue", mm);
@@ -72,12 +79,6 @@ function settle() {
 }
 
 function onScroll() {
-  if (aim !== undefined) {
-    if (isAt(aim)) {
-      aim = undefined;
-    }
-    return;
-  }
   if (placed) {
     clearTimeout(settling);
     settling = setTimeout(settle, settleMs);
@@ -90,7 +91,7 @@ function choose(index: number, behavior: ScrollBehavior) {
   if (mm !== undefined) {
     clearTimeout(settling);
     settling = undefined;
-    aim = isAt(at) ? undefined : at;
+    aim = at;
     emit("update:modelValue", mm);
     wheel.value?.scrollTo({ top: at * rowPx, behavior });
   }
@@ -99,7 +100,7 @@ function choose(index: number, behavior: ScrollBehavior) {
 function onPick(event: MouseEvent) {
   const option = (event.target as Element).closest("[role=option]");
   if (option) {
-    choose([...(wheel.value?.children ?? [])].indexOf(option), "smooth");
+    choose([...(wheel.value?.children ?? [])].indexOf(option), placed ? "smooth" : "instant");
   }
 }
 
