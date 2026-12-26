@@ -1,6 +1,7 @@
 import {
   chooseLogo,
   defaultPlate,
+  enter,
   expect,
   expectReady,
   field,
@@ -41,7 +42,7 @@ test("寸法を変えると描き直す", async ({ page }) => {
   await expectReady(page);
   await openFields(page);
   const before = await preview(page).screenshot();
-  await field(page, "widthMm").fill("60");
+  await enter(field(page, "widthMm"), "60");
   await expect(preview(page)).toHaveAccessibleName(previewName({ ...defaultPlate, widthMm: 60 }));
   expect(await preview(page).screenshot()).not.toStrictEqual(before);
 });
@@ -62,8 +63,8 @@ test("サイズを選ぶと横と縦が変わり、自由にすると今の寸�
   }
   await pick(page, "サイズ", "自由");
   await expect(field(page, "widthMm")).toHaveValue("130");
-  await field(page, "widthMm").fill("160");
-  await field(page, "heightMm").fill("160");
+  await enter(field(page, "widthMm"), "160");
+  await enter(field(page, "heightMm"), "160");
   await expectReady(page);
   // 大と同じ寸法でも、自由のまま
   await expect(option(page, "サイズ", "自由")).toBeChecked();
@@ -113,7 +114,7 @@ for (const { key, under, min, max, over, range } of rows) {
       { good: max, bad: over },
     ]) {
       const want = { ...defaultPlate, [key]: Number(good) };
-      await input.fill(good);
+      await enter(input, good);
       await expectReady(page, want);
       for (const { typed, problem } of [
         { typed: bad, problem: `${range} mm で入れてください` },
@@ -132,11 +133,40 @@ for (const { key, under, min, max, over, range } of rows) {
   });
 }
 
+test("1 文字ずつ打っても、途中の桁を値にしない", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  await openFields(page);
+  for (const { key, typed, problem, kept } of [
+    { key: "widthMm", typed: "200", problem: "20〜180 mm で入れてください", kept: "160" },
+    { key: "baseMm", typed: "65", problem: "1〜6 mm で入れてください", kept: "2.6" },
+    { key: "baseMm", typed: "3.05", problem: "小数は 1 桁までです", kept: "2.6" },
+  ] as const) {
+    const input = field(page, key);
+    await input.click();
+    await input.pressSequentially(typed);
+    await expect(input).toHaveAccessibleDescription(problem);
+    // Enter では、打った文字と理由を残す
+    await input.press("Enter");
+    await expect(input).toHaveValue(typed);
+    await expect(input).toHaveAccessibleDescription(problem);
+    await input.blur();
+    await expect(input).toHaveValue(kept);
+    await expectReady(page);
+  }
+  const width = field(page, "widthMm");
+  await width.click();
+  await width.pressSequentially("120");
+  await expectReady(page);
+  await width.blur();
+  await expectReady(page, { ...defaultPlate, widthMm: 120 });
+});
+
 test("全角で打っても受け付ける", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
   await openFields(page);
-  await field(page, "baseMm").fill("２．８");
+  await enter(field(page, "baseMm"), "２．８");
   await expectReady(page, { ...defaultPlate, baseMm: 2.8 });
 });
 
@@ -145,15 +175,15 @@ test("注意はたためて、中身が変わるとまた開く", async ({ page 
   await expectReady(page);
   await openFields(page);
   const base = field(page, "baseMm");
-  await base.fill("2");
+  await enter(base, "2");
   await expect(warnings(page)).toHaveText([warningTexts.baseTooThin]);
   await page.getByRole("button", { name: "小さくする" }).click();
   await expect(warnings(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "注意 1 件を開く" })).toBeFocused();
-  await base.fill("2.2");
+  await enter(base, "2.2");
   await expectReady(page, { ...defaultPlate, baseMm: 2.2 });
   await expect(warnings(page)).toHaveCount(0);
-  await base.fill("4");
+  await enter(base, "4");
   await expect(warnings(page)).toHaveText([warningTexts.baseTooThick]);
 });
 

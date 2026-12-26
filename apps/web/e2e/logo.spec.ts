@@ -5,6 +5,7 @@ import {
   chooseLogo,
   defaultPlate,
   draw,
+  enter,
   expect,
   expectReady,
   field,
@@ -45,12 +46,12 @@ test("SVG を選ぶとロゴが 2 つ目の部品になり、寸法を変えて�
 
   await openFields(page);
   // 余白は短い辺の 1 割ずつなので、幅 170 mm では 138 × 128 mm に収まる 138 × 69 mm
-  await field(page, "widthMm").fill("170");
+  await enter(field(page, "widthMm"), "170");
   await expectReady(page, { ...defaultPlate, widthMm: 170 }, "138 × 69 × 1.6");
-  await field(page, "raiseMm").fill("2");
+  await enter(field(page, "raiseMm"), "2");
   await expectReady(page, { ...defaultPlate, widthMm: 170 }, "138 × 69 × 2");
-  await field(page, "raiseMm").fill("1.6");
-  await field(page, "widthMm").fill("160");
+  await enter(field(page, "raiseMm"), "1.6");
+  await enter(field(page, "widthMm"), "160");
   await expectReady(page, defaultPlate, logoSize);
 
   await page.getByRole("button", { name: "画像を外す" }).click();
@@ -68,11 +69,11 @@ test("盛り上げが 0 mm なら、ロゴが出ないことを知らせる", as
   await expectReady(page, defaultPlate, logoSize);
 
   await openFields(page);
-  await field(page, "raiseMm").fill("0");
+  await enter(field(page, "raiseMm"), "0");
   await expectReady(page);
   await expect(warnings(page)).toHaveText([warningTexts.notRaised]);
 
-  await field(page, "raiseMm").fill("0.1");
+  await enter(field(page, "raiseMm"), "0.1");
   await expectReady(page, defaultPlate, "128 × 64 × 0.1");
   await expect(warnings(page)).toHaveText([warningTexts.raiseBelowLayer]);
   await expect(

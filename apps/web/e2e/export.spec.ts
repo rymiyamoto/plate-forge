@@ -13,6 +13,7 @@ import {
   chooseLogo,
   defaultPlate,
   draw,
+  enter,
   expect,
   expectReady,
   field,
@@ -143,7 +144,7 @@ test("タブが台座に合わない寸法を知らせ、すぐ直せる", async
     { key: "heightMm", value: "170", want: [] },
     { key: "baseMm", value: "2.3", want: [warningTexts.baseTooThin, warningTexts.tabTooLoose] },
   ] as const) {
-    await field(page, key).fill(value);
+    await enter(field(page, key), value);
     await expect(warnings(page)).toHaveText([...want]);
   }
   await page.getByRole("button", { name: "土台を 2.6 mm にする" }).click();
@@ -156,7 +157,7 @@ test("タブの分だけ縦の上限を下げ、後から付けて超えたら�
   await expectReady(page);
   await openFields(page);
   const height = field(page, "heightMm");
-  await height.fill("180");
+  await enter(height, "180");
   await expectReady(page, { ...defaultPlate, heightMm: 180 });
   await expect(warnings(page)).toHaveCount(0);
 
@@ -217,13 +218,13 @@ test("色替えの行は、土台・積層ピッチ・初層の高さに追う",
       shown: [warningTexts.baseOffLayers],
     },
   ] as const) {
-    await field(page, key).fill(value);
+    await enter(field(page, key), value);
     await expect(line(page)).toHaveText(want);
     await expect(warnings(page)).toHaveText([...shown]);
   }
 
   // 受け付けない値では、行を変えない
-  await field(page, "firstLayerMm").fill("0");
+  await enter(field(page, "firstLayerMm"), "0");
   await expect(page.getByText("0.08〜0.6 mm で入れてください")).toBeVisible();
   await expect(line(page)).toHaveText(gcode("2.5", "2.6"));
 });

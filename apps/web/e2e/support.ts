@@ -73,6 +73,12 @@ export async function openFields(page: Page): Promise<void> {
   await expect(field(page, "firstLayerMm")).toBeVisible();
 }
 
+// 数字は、Enter か欄を離れたときに決まる
+export async function enter(input: Locator, text: string): Promise<void> {
+  await input.fill(text);
+  await input.press("Enter");
+}
+
 // 3D に重ねて出る注意
 export const warnings = (page: Page): Locator =>
   page.getByRole("main").locator(".warning").getByRole("listitem");

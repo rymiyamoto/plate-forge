@@ -14,6 +14,7 @@ import {
 import {
   chooseLogo,
   defaultPlate,
+  enter,
   expect,
   expectReady,
   field,
@@ -76,7 +77,7 @@ test("文字だけのプレートを、STL と 3MF で保存する", async ({ pa
 
   await editor(page).fill(`${sample}\n2 行目`);
   await expect(preview(page)).toHaveAccessibleName(withText);
-  await size(page).fill("9");
+  await enter(size(page), "9");
   await expectSavable(page);
   await expect(warnings(page)).toHaveCount(0);
   await expect(line(page)).toHaveText(gcode("2.7", "2.9"));
@@ -261,18 +262,18 @@ test("刷れない文字と大きさ、長すぎる文字を知らせる", async
     { mm: "6", want: [] },
     { mm: "60", want: [] },
   ]) {
-    await size(page).fill(mm);
+    await enter(size(page), mm);
     await expect(warnings(page)).toHaveText(want);
   }
   for (const mm of ["5", "61"]) {
     await size(page).fill(mm);
     await expect(page.getByText("6〜60 mm で入れてください")).toBeVisible();
   }
-  await size(page).fill("60");
+  await enter(size(page), "60");
   await editor(page).fill("漢字漢字");
   await expect(warnings(page)).toHaveText([/文字を縮めました/u]);
   await openFields(page);
-  await field(page, "raiseMm").fill("0");
+  await enter(field(page, "raiseMm"), "0");
   await expect(warnings(page)).toHaveText([/文字を縮めました/u, warningTexts.notRaised]);
 
   await editor(page).fill("字".repeat(201));

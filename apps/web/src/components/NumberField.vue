@@ -21,7 +21,7 @@ const emit = defineEmits<{ "update:modelValue": [mm: number] }>();
 const touch = isTouch();
 const problemId = useId();
 const root = useTemplateRef<HTMLElement>("root");
-// 打っている途中の文字。欄から離れるまで持つ
+// 打っている途中の文字。決めるか、欄から離れるまで持つ
 const draft = ref<string>();
 const problem = computed(() => {
   const read = draft.value === undefined ? {} : readNumber(draft.value, range, modelValue);
@@ -29,19 +29,30 @@ const problem = computed(() => {
 });
 
 // ElInputNumber は、打ち込まれた値を範囲に丸めて知らせる。黙って丸めないよう、打ち込みは打たれた文字から読み、
-// 部品の知らせは −/+ と矢印キーの分だけを使う。変換の確定は、部品が次の tick で知らせる
+// 部品の知らせは −/+ と矢印キーの分だけを使う。変換の確定は、部品が次の tick で知らせる。
+// 途中の桁（200 の 20）を値にしないよう、打つ間は検査だけをし、値にするのは change（Enter か、離れたとき）にする
 let typing = false;
 
 async function onTyped(event: Event) {
   if (!(event as InputEvent).isComposing) {
     draft.value = (event.target as HTMLInputElement).value;
-    const read = readNumber(draft.value, range, modelValue);
-    if ("value" in read) {
-      emit("update:modelValue", read.value);
-    }
   }
   await nextTick();
   typing = false;
+}
+
+function onChange(event: Event) {
+  if (draft.value === undefined) {
+    return;
+  }
+  const read = readNumber(draft.value, range, modelValue);
+  if ("value" in read) {
+    emit("update:modelValue", read.value);
+    draft.value = undefined;
+  } else {
+    // 部品に届くと元の値の表示に戻る。Enter のあとも、打った文字と理由を残す
+    event.stopPropagation();
+  }
 }
 
 function onStep(mm: number | null | undefined) {
@@ -81,7 +92,7 @@ watch(problem, (text) => {
       <div
         v-else
         ref="root"
-        @change="draft = undefined"
+        @change.capture="onChange"
         @compositionend.capture="typing = true"
         @compositionend="onTyped"
         @focusout="draft = undefined"

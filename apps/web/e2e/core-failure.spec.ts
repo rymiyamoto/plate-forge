@@ -2,6 +2,7 @@ import type { Route } from "@playwright/test";
 
 import {
   defaultPlate,
+  enter,
   expect,
   expectReady,
   field,
@@ -102,15 +103,15 @@ test("WASM のメモリが大きくなったら、結果を残したまま知ら
   expect(loads).toBe(1);
   await openFields(page);
 
-  await field(page, "widthMm").fill("124");
+  await enter(field(page, "widthMm"), "124");
   await expect.poll(() => loads).toBe(2);
   // 作り直しの途中で止めてある
   await expectReady(page, { ...defaultPlate, widthMm: 124 });
   await expect(page.getByText("生成中…")).toHaveCount(0);
 
-  await field(page, "widthMm").fill("125");
+  await enter(field(page, "widthMm"), "125");
   await expect(page.getByText("生成中…")).toBeVisible();
-  await field(page, "widthMm").fill("126");
+  await enter(field(page, "widthMm"), "126");
   await Promise.all(held.map((route) => fulfillWith(route, growMemory)));
   await expectReady(page, { ...defaultPlate, widthMm: 126 });
   await expect(page.getByText("生成中…")).toHaveCount(0);
@@ -150,7 +151,7 @@ test("生成中にコアが落ちたら作り直し、入力を変えると戻�
   expect(loads).toBe(1);
   await openFields(page);
 
-  await field(page, "widthMm").fill("123");
+  await enter(field(page, "widthMm"), "123");
   const alert = page.getByRole("alert");
   await expect(alert).toContainText(
     "コアの内部でエラーが起きたため作り直しました: e2e で起こした障害",
@@ -167,6 +168,6 @@ test("生成中にコアが落ちたら作り直し、入力を変えると戻�
   await expect(alert).toContainText("e2e で起こした障害");
   await expect(page.getByRole("button", { name: "再試行" })).toBeVisible();
 
-  await field(page, "widthMm").fill("124");
+  await enter(field(page, "widthMm"), "124");
   await expectReady(page, { ...defaultPlate, widthMm: 124 });
 });
