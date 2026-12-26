@@ -20,7 +20,7 @@ export interface Plate {
   // 空白でも目に見えない文字でもない文字がある
   hasText: ComputedRef<boolean>;
   logo: Logo;
-  // PNG か JPG のロゴがあり、盛り上げる所（params.logoArea）を選べる
+  // PNG か JPG のロゴがあり、ロゴにする部分（params.logoArea）を選べる
   areaSelectable: ComputedRef<boolean>;
   font: FontLoader;
   core: Core;

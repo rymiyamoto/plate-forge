@@ -28,6 +28,8 @@ export interface Checked {
 export const noMutants = [
   // Worker とやり取りする型だけ
   "src/core/protocol.ts",
+  // 知らせの型だけ
+  "src/model/message.ts",
 ];
 
 // 門に掛かるはずのファイル（web からの相対パス）。mutate の glob の書き間違いや、Stryker が . で始まる名前を

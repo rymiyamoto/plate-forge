@@ -3,13 +3,14 @@ import type { ComputedRef } from "vue";
 
 import { fonts } from "../model/font";
 import type { FontId } from "../model/font";
+import type { Message } from "../model/message";
 import { fetchFont } from "./fontFile";
 
 export interface FontLoader {
   // 今選んでいるフォントの中身。同じフォントなら、いつも同じ配列
   font: ComputedRef<Uint8Array | undefined>;
   loading: ComputedRef<boolean>;
-  error: ComputedRef<string | undefined>;
+  error: ComputedRef<Message | undefined>;
   retry: () => void;
 }
 
@@ -17,7 +18,7 @@ export interface FontLoader {
 // 結果はフォントごとに分けて持つので、遅れて届いても今の選択とは混ざらない
 export function useFont(wanted: () => FontId | undefined): FontLoader {
   const loaded = shallowReactive(new Map<FontId, Uint8Array>());
-  const errors = shallowReactive(new Map<FontId, string>());
+  const errors = shallowReactive(new Map<FontId, Message>());
   const inFlight = new Map<FontId, AbortController>();
 
   async function load(id: FontId) {
@@ -34,10 +35,16 @@ export function useFont(wanted: () => FontId | undefined): FontLoader {
     } catch (error_) {
       // 止めたときに投げるものは、ブラウザによっては理由にならない
       const cause: unknown = abort.signal.aborted ? abort.signal.reason : error_;
-      errors.set(
-        id,
-        `${font.label} を読み込めませんでした。通信を確かめて再試行してください。続くときは、ページを再読み込みするか、別のフォントを選んでください（${cause instanceof Error ? cause.message : String(cause)}）`,
-      );
+      errors.set(id, {
+        title: `${font.label} を読み込めませんでした`,
+        details: [
+          "読み込めるまで、文字は入らず、保存もできません",
+          "通信を確かめて再試行してください",
+          "続くときは、ページを再読み込みするか、別のフォントを選んでください",
+          "文字を消すと、文字なしで保存できます",
+          `詳細: ${cause instanceof Error ? cause.message : String(cause)}`,
+        ],
+      });
     } finally {
       inFlight.delete(id);
     }

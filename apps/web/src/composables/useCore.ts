@@ -3,6 +3,7 @@ import type { ComputedRef, Ref, ShallowRef } from "vue";
 
 import { createCoreClient, sameInput } from "../core/coreClient";
 import type { CoreInput } from "../core/protocol";
+import type { Message } from "../model/message";
 import type { ExportFormat, GenerateResult, PlateParams } from "../model/plate";
 import { coreText } from "../model/text";
 import { exportFileName, saveFile } from "./saveFile";
@@ -10,8 +11,9 @@ import { exportFileName, saveFile } from "./saveFile";
 export interface Core {
   version: Ref<string | undefined>;
   result: ShallowRef<GenerateResult | undefined>;
-  error: ComputedRef<string | undefined>;
-  fatal: Ref<string | undefined>;
+  // コアが返した文は、直し方を付けずにそのまま title に入れる
+  error: ComputedRef<Message | undefined>;
+  fatal: ShallowRef<Message | undefined>;
   stale: ComputedRef<boolean>;
   busy: Ref<boolean>;
   retryable: ComputedRef<boolean>;
@@ -24,7 +26,7 @@ export interface Core {
   exportable: ComputedRef<boolean>;
   // 書き出しているファイルの名前
   exporting: Ref<string | undefined>;
-  exportError: Ref<string | undefined>;
+  exportError: ShallowRef<Message | undefined>;
   exportFile: (format: ExportFormat, logoName?: string) => void;
   generate: (params: PlateParams, logo?: Uint8Array, font?: Uint8Array) => void;
   retry: () => void;
@@ -33,9 +35,9 @@ export interface Core {
 export function useCore(): Core {
   const version = ref<string>();
   const result = shallowRef<GenerateResult>();
-  const lastError = ref<string>();
+  const lastError = shallowRef<Message>();
   // retry まで要求を送らない
-  const fatal = ref<string>();
+  const fatal = shallowRef<Message>();
   const busy = ref(false);
   const loadedBytes = ref<number>();
   const resultInput = shallowRef<CoreInput>();
@@ -75,7 +77,7 @@ export function useCore(): Core {
       !stale.value,
   );
   const exporting = ref<string>();
-  const exportError = ref<string>();
+  const exportError = shallowRef<Message>();
   const exportable = computed(() => current.value && !fatal.value && !exporting.value);
 
   const client = createCoreClient({
@@ -108,7 +110,7 @@ export function useCore(): Core {
     inputError(input, message) {
       busy.value = false;
       failedInput.value = input;
-      lastError.value = message;
+      lastError.value = { title: message, details: [] };
       crashed.value = false;
       retrying.value = false;
     },
@@ -118,7 +120,10 @@ export function useCore(): Core {
       try {
         saveFile(job.fileName, data);
       } catch (error_) {
-        exportError.value = `ファイルを保存できませんでした: ${String(error_)}`;
+        exportError.value = {
+          title: "ファイルを保存できませんでした",
+          details: [`詳細: ${String(error_)}`],
+        };
       }
     },
     exportFailed(message) {

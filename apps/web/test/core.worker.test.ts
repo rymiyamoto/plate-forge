@@ -135,6 +135,11 @@ function send(widthMm: unknown = 100) {
   return env.posted.map((p) => p.msg);
 }
 
+const loadHints = [
+  "開発中なら make web-wasm で apps/web/public/wasm を作ってから再試行してください",
+  "公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください",
+];
+
 describe("読み込み", () => {
   it("WASM を読めたら ready を送る", async () => {
     await expect(load()).resolves.toStrictEqual({ kind: "ready", version: "test" });
@@ -148,7 +153,8 @@ describe("読み込み", () => {
         env.fetch = async () =>
           new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } });
       },
-      pattern: /WASM ではありません（Content-Type: text\/html）.*make web-wasm/u,
+      pattern: /WASM ではありません（Content-Type: text\/html）$/u,
+      hints: loadHints,
     },
     {
       name: "4 バイトより短い応答も弾く",
@@ -156,6 +162,7 @@ describe("読み込み", () => {
         env.fetch = async () => new Response(new Uint8Array([0x00, 0x61]));
       },
       pattern: /WASM ではありません/u,
+      hints: loadHints,
     },
     {
       name: "HTTP のエラーを返す",
@@ -163,6 +170,7 @@ describe("読み込み", () => {
         env.fetch = async () => new Response("nf", { status: 404 });
       },
       pattern: /HTTP 404/u,
+      hints: loadHints,
     },
     {
       name: "Error でない失敗も文字列にして返す",
@@ -171,6 +179,7 @@ describe("読み込み", () => {
         env.fetch = () => Promise.reject("offline");
       },
       pattern: /core\.wasm を取得できませんでした（offline）/u,
+      hints: loadHints,
     },
     {
       name: "Content-Type がなければ「なし」と返す",
@@ -178,6 +187,7 @@ describe("読み込み", () => {
         env.fetch = async () => new Response(new Uint8Array([0x3c, 0x21, 0x64, 0x6f]));
       },
       pattern: /WASM ではありません（Content-Type: なし）/u,
+      hints: loadHints,
     },
     {
       name: "wasm_exec.js を読めなければ手がかりを付けて返す",
@@ -186,7 +196,8 @@ describe("読み込み", () => {
           throw new Error("NetworkError");
         };
       },
-      pattern: /wasm_exec\.js を読み込めませんでした.*make web-wasm/u,
+      pattern: /wasm_exec\.js を読み込めませんでした（NetworkError）$/u,
+      hints: loadHints,
     },
     {
       name: "wasm_exec.js が Go を定義しなければ返す",
@@ -194,6 +205,7 @@ describe("読み込み", () => {
         env.importScripts = () => {};
       },
       pattern: /wasm_exec\.js が Go を定義しませんでした/u,
+      hints: [],
     },
     {
       name: "Go の run が投げたら返す",
@@ -201,6 +213,7 @@ describe("読み込み", () => {
         env.runError = new Error("_start で落ちた");
       },
       pattern: /コアの読み込みに失敗しました: _start で落ちた/u,
+      hints: [],
     },
     {
       name: "Go の run が空の文で投げたら見出しだけを返す",
@@ -209,6 +222,7 @@ describe("読み込み", () => {
         env.runError = new Error("");
       },
       pattern: /^コアの読み込みに失敗しました$/u,
+      hints: [],
     },
     {
       name: "Go の run が空白だけの文で投げたら見出しだけを返す",
@@ -216,6 +230,7 @@ describe("読み込み", () => {
         env.runError = new Error(" ");
       },
       pattern: /^コアの読み込みに失敗しました$/u,
+      hints: [],
     },
     {
       name: "Go の run の文の前後の空白は落とす",
@@ -223,6 +238,7 @@ describe("読み込み", () => {
         env.runError = new Error(" _start で落ちた ");
       },
       pattern: /^コアの読み込みに失敗しました: _start で落ちた$/u,
+      hints: [],
     },
     {
       name: "Go の run が文の無い TypeError を投げたら名前を返す",
@@ -231,6 +247,7 @@ describe("読み込み", () => {
         env.runError = new TypeError("");
       },
       pattern: /^コアの読み込みに失敗しました: TypeError$/u,
+      hints: [],
     },
     {
       name: "コアが plateForge を置かなければ返す",
@@ -238,12 +255,14 @@ describe("読み込み", () => {
         env.setsCore = false;
       },
       pattern: /plateForge を置きませんでした/u,
+      hints: [],
     },
-  ])("$name", async ({ arrange, pattern }) => {
+  ])("$name", async ({ arrange, pattern, hints }) => {
     arrange();
     const msg = await load();
     expect(msg.kind).toBe("init-error");
     expect(msg.kind === "init-error" && msg.message).toMatch(pattern);
+    expect(msg.kind === "init-error" && msg.hints).toStrictEqual(hints);
   });
 
   const flip = (i: number) => magic.map((b, j) => (j === i ? b ^ 0xff : b));

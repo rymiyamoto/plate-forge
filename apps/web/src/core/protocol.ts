@@ -18,7 +18,8 @@ export type StartupResponse =
   | { kind: "ready"; version: string }
   // core.wasm の読み込んだバイト数（展開後）
   | { kind: "progress"; loaded: number }
-  | { kind: "init-error"; message: string };
+  // hints は直し方
+  | { kind: "init-error"; message: string; hints: string[] };
 
 export type RequestResponse =
   // Worker の中のタイマーは同期の WASM 呼び出しの間は発火しないので、メインスレッドはこれを受けてからタイマーを張る

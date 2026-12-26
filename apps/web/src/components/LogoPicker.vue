@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import { ElAlert, ElButton, ElSegmented } from "element-plus";
 import { computed, useTemplateRef } from "vue";
+import type { Message } from "../model/message";
 import type { LogoArea } from "../model/plate";
+import HelpTip from "./HelpTip.vue";
 
 const { name, reading, error, area } = defineProps<{
   name: string | undefined;
   reading: string | undefined;
-  error: string | undefined;
+  error: Message | undefined;
   // 選べないロゴなら undefined
   area: LogoArea | undefined;
 }>();
@@ -14,18 +17,19 @@ const emit = defineEmits<{
   clear: [];
   "update:area": [value: LogoArea];
 }>();
-const chosenArea = computed({
-  get: () => area,
-  set: (value) => value && emit("update:area", value),
-});
-const areas: Record<LogoArea, string> = {
-  auto: "自動",
-  dark: "濃い所",
-  different: "背景と違う色",
-};
+
+const areas: { value: LogoArea; label: string }[] = [
+  { value: "auto", label: "自動" },
+  { value: "dark", label: "濃い部分" },
+  { value: "different", label: "背景以外" },
+];
+const chosen = computed(() => name !== undefined || reading !== undefined);
+const status = computed(() =>
+  reading === undefined ? (name ?? "") : `${reading} を読み込んでいます…`,
+);
 
 const input = useTemplateRef<HTMLInputElement>("input");
-const chooseButton = useTemplateRef<HTMLButtonElement>("chooseButton");
+const section = useTemplateRef<HTMLElement>("section");
 
 function onChange(ev: Event) {
   const el = ev.target as HTMLInputElement;
@@ -38,80 +42,80 @@ function onChange(ev: Event) {
 }
 
 function onClear() {
-  // 押したボタンは消えるので、キーボードの位置を残す
-  chooseButton.value?.focus();
+  // 押したボタンは消えるので、キーボードの位置を選ぶボタンに残す
+  section.value?.querySelector("button")?.focus();
   emit("clear");
 }
 </script>
 
 <template>
-  <fieldset class="logo">
-    <legend>ロゴ（SVG・PNG・JPG）</legend>
-    <!-- 標準の表示は、値を消すと選んだ後でも「選択されていません」になるので、ボタンと名前を自前で出す -->
+  <section ref="section" class="section">
+    <h2>画像</h2>
     <input
       ref="input"
       accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg"
-      aria-label="ロゴのファイル"
+      aria-label="画像のファイル"
       hidden
       name="logo"
       type="file"
       @change="onChange"
     />
-    <p id="logo-name" class="name" role="status">
-      <template v-if="reading">{{ reading }} を読み込んでいます…</template>
-      <template v-else>{{ name ?? "選んでいません" }}</template>
-    </p>
-    <div class="buttons">
-      <button ref="chooseButton" type="button" aria-describedby="logo-name" @click="input?.click()">
-        ファイルを選ぶ
-      </button>
-      <button v-if="name || reading" type="button" @click="onClear">ロゴを外す</button>
+    <div class="file" :class="{ chosen }">
+      <span class="name" role="status">{{ status }}</span>
+      <!-- 選ぶ前と後で同じボタンのままにし、選んだあともキーボードの位置を失わせない -->
+      <ElButton
+        :aria-label="chosen ? '画像を変える' : undefined"
+        :link="chosen"
+        :type="chosen ? 'primary' : 'default'"
+        @click="input?.click()"
+      >
+        {{ chosen ? "変える" : "ファイルを選ぶ（SVG・PNG・JPG）" }}
+      </ElButton>
+      <ElButton v-if="chosen" aria-label="画像を外す" link type="primary" @click="onClear"
+      >外す</ElButton>
     </div>
-    <label v-if="area" class="area">
-      盛り上げる所
-      <select v-model="chosenArea" name="logoArea">
-        <option v-for="(label, id) in areas" :key="id" :value="id">{{ label }}</option>
-      </select>
-    </label>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-  </fieldset>
+    <ElAlert v-if="error" :closable="false" show-icon type="error">
+      <template #title>
+        {{ error.title }}
+        <p v-for="line in error.details" :key="line">{{ line }}</p>
+      </template>
+    </ElAlert>
+    <div v-if="area" class="field">
+      <span class="label">ロゴにする部分<HelpTip label="ロゴにする部分" topic="area" /></span>
+      <ElSegmented
+        aria-label="ロゴにする部分"
+        block
+        :model-value="area"
+        :options="areas"
+        @update:model-value="(value) => emit('update:area', value as LogoArea)"
+      />
+    </div>
+  </section>
 </template>
 
 <style scoped>
-.logo {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  font-size: 0.875rem;
+.file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
-.logo legend {
-  padding: 0;
+.file .el-button {
+  flex: 1 1 auto;
+  margin-left: 0;
+}
+.file.chosen .el-button {
+  flex: none;
 }
 .name {
-  margin: 4px 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.chosen .name {
+  flex: 1;
 }
-.area {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 8px;
-}
-.area select {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 4px 6px;
-  font: inherit;
-}
-.error {
-  margin: 8px 0 0;
-  color: #cf222e;
-  overflow-wrap: anywhere;
+/* 隠すと、次に入る文が読み上げられない。間だけを詰める */
+.name:empty {
+  position: absolute;
 }
 </style>

@@ -253,7 +253,7 @@ describe("mutation-per-file.ts の入口", () => {
     // レポートと src・scripts の場所はスクリプトからの相対で決まり、手元の本物と重なるので、読むところだけ差し替える
     const read: string[] = [];
     const web = path.dirname(import.meta.dirname);
-    const onDisk = ["src/a.ts", "src/b.ts", "src/core/protocol.ts"];
+    const onDisk = ["src/a.ts", "src/b.ts", "src/core/protocol.ts", "src/model/message.ts"];
     vi.doMock(import("node:fs"), async (importOriginal) => ({
       ...(await importOriginal()),
       readFileSync: ((url: URL, encoding: string) => {

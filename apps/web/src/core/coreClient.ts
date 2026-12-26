@@ -1,3 +1,4 @@
+import type { Message } from "../model/message";
 import type { ExportFormat, GenerateResult } from "../model/plate";
 import { setDeadline } from "./deadline";
 import type { Deadline } from "./deadline";
@@ -15,12 +16,17 @@ const exportTimeoutMs = 20_000;
 // メモリは倍々に増えるので、作り直すのは 1 GiB になったとき。TinyGo 0.42.0 で測ると、点が 20,000 個の SVG は 200 回でも
 // 512 MiB に収まって作り直さず、59,000 個だと 5 回目で 1 GiB になり、放っておくと 78 回目に 4 GiB で落ちた
 const maxMemoryBytes = 512 * 1024 * 1024;
-const crashHint = "入力を変えるか、再試行してください";
-const stoppedMessage = "コアが止まっているため、書き出せませんでした";
-const exportHint = "もう一度ダウンロードするか、入力を変えてください";
+const crashHints = ["入力を変えるか、再試行してください"];
+const stoppedMessage: Message = {
+  title: "コアが止まっているため、書き出せませんでした",
+  details: [],
+};
+const exportHints = ["もう一度保存するか、入力を変えてください"];
 // 土台と文字だけなら、上限の 200 文字でも 0.5 秒ほどで終わるので、ロゴがあるときの時間切れはロゴのせいとみてよい
-const slowLogoHint =
-  "ロゴが複雑すぎるかもしれません。形を減らすか単純にして選び直すか、ロゴを外してください";
+const slowLogoHints = [
+  "ロゴが複雑すぎるかもしれません",
+  "形を減らすか単純にして選び直すか、ロゴを外してください",
+];
 
 export interface ExportJob {
   input: CoreInput;
@@ -59,11 +65,11 @@ export interface CoreEvents {
   inputError: (input: CoreInput, message: string) => void;
   exported: (job: ExportJob, data: Uint8Array<ArrayBuffer>) => void;
   // 書き出しが終わらずに止まったときも、始められなかったときも知らせる
-  exportFailed: (message: string) => void;
+  exportFailed: (message: Message) => void;
   // 生成中に止まった。このあと自動で作り直す
-  crashed: (input: CoreInput, message: string) => void;
+  crashed: (input: CoreInput, message: Message) => void;
   // 止めてある。自動では作り直さず、start を待つ
-  fatal: (message: string) => void;
+  fatal: (message: Message) => void;
   stopped: () => void;
 }
 
@@ -113,7 +119,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     events.stopped();
   }
 
-  function fail(message: string) {
+  function fail(message: Message) {
     stop();
     events.fatal(message);
     if (exportJob) {
@@ -121,7 +127,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     }
   }
 
-  function failExport(message: string) {
+  function failExport(message: Message) {
     exportJob = undefined;
     events.exportFailed(message);
   }
@@ -145,22 +151,25 @@ export function createCoreClient(events: CoreEvents): CoreClient {
   }
 
   // 生成も書き出しもしていないときに落ちたら、作り直しても同じように落ちて際限なく繰り返しうるので retry を待つ
-  function crash(message: string, hint?: string) {
+  function crash(message: string, hints?: string[]) {
+    const title = message.replace(/[。.]$/u, "");
     if (!running) {
-      fail(`${message}（生成していないときにコアが止まったため、自動では作り直しません）`);
+      fail({
+        title,
+        details: ["生成していないときにコアが止まったため、自動では作り直しません"],
+      });
       return;
     }
     const { input, file } = running;
-    const text = `${message.replace(/[。.]$/u, "")}。`;
     if (file) {
       // プレビューの結果は正しいままなので、生成の失敗にはしない
       recycle();
-      failExport(text + (hint ?? exportHint));
+      failExport({ title, details: hints ?? exportHints });
       return;
     }
     crashedInput = input;
     stop();
-    events.crashed(input, text + (hint ?? crashHint));
+    events.crashed(input, { title, details: hints ?? crashHints });
     start();
   }
 
@@ -180,12 +189,12 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         if (!running || msg.id !== running.id) {
           return;
         }
-        const hint = running.input.logo ? slowLogoHint : undefined;
+        const hints = running.input.logo ? slowLogoHints : undefined;
         const work = workName(running);
         const limitMs = running.file ? exportTimeoutMs : generateTimeoutMs;
         running.timer?.cancel();
         running.timer = setDeadline(limitMs, () =>
-          crash(`${work}が ${limitMs / 1000} 秒で終わらなかったため止めました`, hint),
+          crash(`${work}が ${limitMs / 1000} 秒で終わらなかったため止めました`, hints),
         );
         return;
       }
@@ -220,7 +229,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
           return;
         }
         if (done.file) {
-          failExport(msg.message);
+          failExport({ title: msg.message, details: [] });
         } else {
           events.inputError(done.input, msg.message);
         }
@@ -231,7 +240,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         if (!running || msg.id !== running.id) {
           return;
         }
-        // 文が空だと「: 。」だけが残るので、見出しだけにする
+        // 文が空だと「: 」だけが残るので、見出しだけにする
         const detail = msg.message.trim();
         const head = "コアの内部でエラーが起きたため作り直しました";
         crash(detail ? `${head}: ${detail}` : head);

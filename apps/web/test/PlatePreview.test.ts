@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PlatePreview from "../src/components/PlatePreview.vue";
 import type { PlatePart } from "../src/model/plate";
+import { defaultColors } from "../src/model/plateColor";
 import { createDimensions } from "../src/preview/dimensions";
 import { aspect, framing, partColor } from "../src/preview/plateView";
 import { fakeText } from "./fake-text";
@@ -115,7 +116,7 @@ function part(name: string, filament: number, size = 10): PlatePart {
 }
 
 function setup(parts: PlatePart[] = [], stale = false) {
-  const wrapper = mount(PlatePreview, { props: { parts, stale } });
+  const wrapper = mount(PlatePreview, { props: { parts, stale, colors: defaultColors } });
   const canvas = wrapper.find("canvas").element;
   return { wrapper, canvas };
 }
@@ -148,12 +149,12 @@ function bedGrid() {
 
 describe("色・視点・縦横比", () => {
   it.each([
-    { filament: 0, want: 0x888888 },
-    { filament: 1, want: 0xf2f2f2 },
-    { filament: 2, want: 0x2b6cb0 },
-    { filament: 3, want: 0x888888 },
+    { filament: 0, want: "#888888" },
+    { filament: 1, want: "#c8372d" },
+    { filament: 2, want: "#2f8f5b" },
+    { filament: 3, want: "#888888" },
   ])("フィラメント $filament の色は $want", ({ filament, want }) => {
-    expect(partColor(filament)).toBe(want);
+    expect(partColor(filament, { base: "#c8372d", raised: "#2f8f5b" })).toBe(want);
   });
 
   it("空の箱には視点を決めない", () => {
@@ -279,6 +280,32 @@ describe("描画", () => {
     expect(camera().position.distanceTo(want.position)).toBeCloseTo(0);
   });
 
+  it("色を変えたら、形と視点はそのままで塗り直して描く", async () => {
+    const { wrapper } = setup([part("base", 1), part("logo", 2), part("tab", 3)]);
+    const hex = () =>
+      meshes().map((m) => (m.material as THREE.MeshStandardMaterial).color.getHexString());
+    expect(hex()).toStrictEqual(["f2f2f2", "2b6cb0", "888888"]);
+    const before = meshes();
+    camera().position.set(1, 2, 3);
+    gl.render.mockClear();
+    await wrapper.setProps({ colors: { base: "#c8372d", raised: "#2f8f5b" } });
+    expect(hex()).toStrictEqual(["c8372d", "2f8f5b", "888888"]);
+    expect(meshes()).toStrictEqual(before);
+    expect(camera().position.toArray()).toStrictEqual([1, 2, 3]);
+    expect(gl.render).toHaveBeenCalledTimes(1);
+    // 次に届いた部品も、選んだ色で塗る
+    await wrapper.setProps({ parts: [part("base", 1)] });
+    expect(hex()).toStrictEqual(["c8372d"]);
+  });
+
+  it("注意と状態を、3D に重ねる", () => {
+    const wrapper = mount(PlatePreview, {
+      props: { parts: [], stale: false, colors: defaultColors },
+      slots: { notice: "注意", status: "生成中" },
+    });
+    expect(wrapper.get(".overlay").text()).toMatch(/^注意\s*生成中$/u);
+  });
+
   it("ロゴを付け外ししても、動かした視点を戻さない", async () => {
     const { wrapper } = setup([part("base", 1)]);
     const moved = new THREE.Vector3(12, 34, 56);
@@ -344,7 +371,9 @@ describe("描画", () => {
     "WebGL を使えない（$name）なら理由を出し、部品が届いても投げない",
     async ({ thrown, want }) => {
       gl.fail = thrown;
-      const wrapper = mount(PlatePreview, { props: { parts: [] } });
+      const wrapper = mount(PlatePreview, {
+        props: { parts: [], stale: false, colors: defaultColors },
+      });
       await wrapper.vm.$nextTick();
       expect(wrapper.get("[role=alert]").text()).toBe(`3D の表示（WebGL）を使えません: ${want}`);
       await wrapper.setProps({ parts: [part("base", 1)] });
@@ -574,7 +603,7 @@ describe("プレビューの読み上げ名", () => {
       label: "プレートのプレビュー（tab・フィラメント 3: 1 × 1 × 1 mm）",
     },
   ])("形 $parts.length 個の$result は「$label」", async ({ parts, stale, label }) => {
-    const wrapper = mount(PlatePreview, { props: { parts: [partOf(1, [1, 1, 1])] } });
+    const { wrapper } = setup([partOf(1, [1, 1, 1])]);
     await wrapper.setProps({ parts, stale });
     const canvas = wrapper.find("canvas");
     expect(canvas.attributes("role")).toBe("img");
@@ -582,7 +611,7 @@ describe("プレビューの読み上げ名", () => {
   });
 
   it("形が変わらなくても、古さが変わったら言い直す", async () => {
-    const wrapper = mount(PlatePreview, { props: { parts: [partOf(1, [170, 100, 2.6])] } });
+    const { wrapper } = setup([partOf(1, [170, 100, 2.6])]);
     const canvas = () => wrapper.find("canvas").attributes("aria-label");
     await wrapper.setProps({ stale: true });
     expect(canvas()).toBe(`プレートのプレビュー（${plate}）（前の入力の結果）`);

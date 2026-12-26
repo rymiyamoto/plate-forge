@@ -5,6 +5,7 @@ import { saveFile } from "../src/composables/saveFile";
 import { useCore } from "../src/composables/useCore";
 import type { WorkerRequest, WorkerResponse } from "../src/core/protocol";
 import type { PlateParams } from "../src/model/plate";
+import { lines } from "./message-lines.ts";
 
 vi.mock(import("../src/composables/saveFile"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -150,7 +151,7 @@ describe("要求の送り方", () => {
     expect(workers()).toHaveLength(1);
     vi.advanceTimersByTime(5000);
     expect(workers()).toHaveLength(2);
-    expect(core.error.value).toContain("生成を始めなかった");
+    expect(lines(core.error.value)).toContain("生成を始めなかった");
   });
 
   // Worker は id を読めない要求の panic を id -1 で返すので、送る要求の id は -1 にならない
@@ -176,7 +177,10 @@ describe("要求の送り方", () => {
   );
 
   it.each([
-    { name: "onmessage", fire: (w: FakeWorker) => w.emit({ kind: "init-error", message: "x" }) },
+    {
+      name: "onmessage",
+      fire: (w: FakeWorker) => w.emit({ kind: "init-error", message: "x", hints: ["直し方"] }),
+    },
     {
       name: "onerror",
       fire: (w: FakeWorker) => w.onerror?.({ message: "x", preventDefault() {} }),
@@ -203,13 +207,13 @@ describe("入力エラー", () => {
     last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     core.generate(params(""));
     last().emit({ kind: "input-error", id: lastSent().id, message: "bad", memoryBytes });
-    expect(core.error.value).toBe("bad");
+    expect(lines(core.error.value)).toBe("bad");
     expect(core.stale.value).toBe(true);
     expect(workers()).toHaveLength(1);
 
     core.generate(params(120));
     expect(core.stale.value).toBe(false);
-    expect(core.error.value).toBe("bad");
+    expect(lines(core.error.value)).toBe("bad");
     last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     expect(core.error.value).toBeUndefined();
   });
@@ -225,7 +229,7 @@ describe("作り直し", () => {
     first.emit({ kind: "panic", id: lastSent().id, message: "RuntimeError: unreachable" });
     expect(first.terminated).toBe(true);
     expect(workers()).toHaveLength(2);
-    expect(core.error.value).toContain("作り直しました");
+    expect(lines(core.error.value)).toContain("作り直しました");
     expect(core.stale.value).toBe(false);
     last().emit({ kind: "ready", version: "v" });
     expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toStrictEqual([5]);
@@ -239,7 +243,7 @@ describe("作り直し", () => {
     first.emit({ kind: "nope" } as unknown as WorkerResponse);
     expect(first.terminated).toBe(true);
     expect(workers()).toHaveLength(2);
-    expect(core.error.value).toContain('知らない応答: {"kind":"nope"}');
+    expect(lines(core.error.value)).toContain('知らない応答: {"kind":"nope"}');
   });
 
   it("落ちた入力と同じ未着手の要求は送らない", () => {
@@ -258,7 +262,7 @@ describe("作り直し", () => {
     last().emit({ kind: "ready", version: "v" });
     last().onerror?.({ message: "boom", preventDefault() {} });
     expect(workers()).toHaveLength(1);
-    expect(core.fatal.value).toContain("自動では作り直しません");
+    expect(lines(core.fatal.value)).toContain("自動では作り直しません");
     core.retry();
     expect(workers()).toHaveLength(2);
   });
@@ -275,7 +279,7 @@ describe.each([
     advance: (ms: number) => vi.advanceTimersByTime(ms),
     expired: (core: ReturnType<typeof useCore>) =>
       workers().length === 2 &&
-      Boolean(core.error.value?.includes("5 秒たっても生成を始めなかった")),
+      Boolean(lines(core.error.value)?.includes("5 秒たっても生成を始めなかった")),
   },
   {
     name: "生成の 10 秒",
@@ -288,7 +292,7 @@ describe.each([
     },
     advance: (ms: number) => vi.advanceTimersByTime(ms),
     expired: (core: ReturnType<typeof useCore>) =>
-      workers().length === 2 && Boolean(core.error.value?.includes("10 秒で終わらなかった")),
+      workers().length === 2 && Boolean(lines(core.error.value)?.includes("10 秒で終わらなかった")),
   },
   {
     name: "書き出しの 20 秒",
@@ -304,7 +308,7 @@ describe.each([
     advance: (ms: number) => vi.advanceTimersByTime(ms),
     expired: (core: ReturnType<typeof useCore>) =>
       workers().length === 2 &&
-      Boolean(core.exportError.value?.includes("書き出しが 20 秒で終わらなかった")),
+      Boolean(lines(core.exportError.value)?.includes("書き出しが 20 秒で終わらなかった")),
   },
   {
     name: "初期化の無通信の 15 秒",
@@ -312,7 +316,7 @@ describe.each([
     arrange: () => {},
     advance: (ms: number) => vi.advanceTimersByTime(ms),
     expired: (core: ReturnType<typeof useCore>) =>
-      Boolean(core.fatal.value?.includes("15 秒進まなかった")) && last().terminated,
+      Boolean(lines(core.fatal.value)?.includes("15 秒進まなかった")) && last().terminated,
   },
   {
     name: "初期化の全体の 5 分",
@@ -326,7 +330,7 @@ describe.each([
       }
     },
     expired: (core: ReturnType<typeof useCore>) =>
-      Boolean(core.fatal.value?.includes("5 分")) && last().terminated,
+      Boolean(lines(core.fatal.value)?.includes("5 分")) && last().terminated,
   },
 ])("$name", ({ ms, arrange, advance, expired }) => {
   it.each([
@@ -351,26 +355,26 @@ describe("時間切れの文", () => {
       name: "ロゴがない生成",
       logo: undefined,
       arrange: started,
-      want: `生成が 10 秒で終わらなかったため止めました。${crashHint}`,
+      want: `生成が 10 秒で終わらなかったため止めました\n${crashHint}`,
     },
     {
       name: "ロゴがある生成",
       logo: new Uint8Array([1]),
       arrange: started,
-      want: "生成が 10 秒で終わらなかったため止めました。ロゴが複雑すぎるかもしれません。形を減らすか単純にして選び直すか、ロゴを外してください",
+      want: "生成が 10 秒で終わらなかったため止めました\nロゴが複雑すぎるかもしれません\n形を減らすか単純にして選び直すか、ロゴを外してください",
     },
     {
       name: "ロゴがあっても、生成が始まらないとき",
       logo: new Uint8Array([1]),
       arrange: () => {},
-      want: `コアが 5 秒たっても生成を始めなかったため作り直しました。${crashHint}`,
+      want: `コアが 5 秒たっても生成を始めなかったため作り直しました\n${crashHint}`,
     },
     {
       name: "文字だけの生成",
       logo: undefined,
       font: new Uint8Array([2]),
       arrange: started,
-      want: `生成が 10 秒で終わらなかったため止めました。${crashHint}`,
+      want: `生成が 10 秒で終わらなかったため止めました\n${crashHint}`,
     },
   ])("$name", ({ logo, font, arrange, want }) => {
     const { core } = setup();
@@ -378,7 +382,7 @@ describe("時間切れの文", () => {
     core.generate(params(1, font && "あ"), logo, font);
     arrange();
     vi.advanceTimersByTime(10_000);
-    expect(core.error.value).toBe(want);
+    expect(lines(core.error.value)).toBe(want);
     last().emit({ kind: "ready", version: "v" });
     expect(core.retryable.value).toBe(true);
   });
@@ -447,22 +451,22 @@ describe("初期化", () => {
     vi.advanceTimersByTime(14_000);
     expect(core.fatal.value).toBeUndefined();
     vi.advanceTimersByTime(1000);
-    expect(core.fatal.value).toContain("15 秒進まなかった");
+    expect(lines(core.fatal.value)).toContain("15 秒進まなかった");
     expect(last().terminated).toBe(true);
   });
 
   // 末尾の句点だけを落とす
   it.each([
-    { name: "末尾がピリオド", message: "Unexpected token '<'.", want: "Unexpected token '<'。" },
-    { name: "末尾が句点", message: "読めません。", want: "読めません。" },
-    { name: "句点なし", message: "読めません", want: "読めません。" },
-    { name: "途中に句点", message: "a。b", want: "a。b。" },
-    { name: "空", message: "", want: "Worker の読み込みか実行に失敗しました。" },
-    { name: "空白だけ", message: " ", want: "Worker の読み込みか実行に失敗しました。" },
+    { name: "末尾がピリオド", message: "Unexpected token '<'.", want: "Unexpected token '<'" },
+    { name: "末尾が句点", message: "読めません。", want: "読めません" },
+    { name: "句点なし", message: "読めません", want: "読めません" },
+    { name: "途中に句点", message: "a。b", want: "a。b" },
+    { name: "空", message: "", want: "Worker の読み込みか実行に失敗しました" },
+    { name: "空白だけ", message: " ", want: "Worker の読み込みか実行に失敗しました" },
     {
       name: "無い（ただの Event）",
       message: undefined,
-      want: "Worker の読み込みか実行に失敗しました。",
+      want: "Worker の読み込みか実行に失敗しました",
     },
   ])("ready の前の onerror で文が $name なら、再読み込みを勧める", ({ message, want }) => {
     const { core } = setup();
@@ -474,8 +478,8 @@ describe("初期化", () => {
       },
     });
     expect(prevented).toBe(true);
-    expect(core.fatal.value).toBe(
-      `コアを起動できませんでした: ${want}新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください`,
+    expect(lines(core.fatal.value)).toBe(
+      `コアを起動できませんでした: ${want}\n新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください`,
     );
   });
 });
@@ -506,7 +510,7 @@ describe("fatal のあいだの表示", () => {
       core.generate(params(next));
     }
     expect(core.fatal.value).toBeDefined();
-    expect(core.error.value).toBe(error);
+    expect(lines(core.error.value)).toBe(error);
     expect(core.stale.value).toBe(stale);
   });
 
@@ -560,7 +564,7 @@ describe("済んだタイマー", () => {
 describe("そのほかの応答", () => {
   it("init-error のあと retry して ready になれば、5 分進めても前の起動の見張りで fatal にならない", () => {
     const { core } = setup();
-    last().emit({ kind: "init-error", message: "読めない" });
+    last().emit({ kind: "init-error", message: "読めない", hints: ["直し方"] });
     core.retry();
     last().emit({ kind: "ready", version: "v" });
     vi.advanceTimersByTime(5 * 60_000);
@@ -570,8 +574,8 @@ describe("そのほかの応答", () => {
 
   it("init-error を受けたら fatal にして Worker を止める", () => {
     const { core } = setup();
-    last().emit({ kind: "init-error", message: "読めない" });
-    expect(core.fatal.value).toBe("読めない");
+    last().emit({ kind: "init-error", message: "読めない", hints: ["直し方"] });
+    expect(core.fatal.value).toStrictEqual({ title: "読めない", details: ["直し方"] });
     expect(last().terminated).toBe(true);
   });
 
@@ -587,18 +591,18 @@ describe("そのほかの応答", () => {
   const panicHead = "コアの内部でエラーが起きたため作り直しました";
 
   it.each([
-    { name: "末尾が句点", message: "落ちた。", want: `${panicHead}: 落ちた。` },
-    { name: "末尾がピリオド", message: "failed.", want: `${panicHead}: failed。` },
-    { name: "句点なし", message: "落ちた", want: `${panicHead}: 落ちた。` },
-    { name: "途中に句点", message: "a。b", want: `${panicHead}: a。b。` },
-    { name: "空", message: "", want: `${panicHead}。` },
-    { name: "空白だけ", message: " ", want: `${panicHead}。` },
-  ])("panic の文が $name なら、句点を重ねずに出す", ({ message, want }) => {
+    { name: "末尾が句点", message: "落ちた。", want: `${panicHead}: 落ちた` },
+    { name: "末尾がピリオド", message: "failed.", want: `${panicHead}: failed` },
+    { name: "句点なし", message: "落ちた", want: `${panicHead}: 落ちた` },
+    { name: "途中に句点", message: "a。b", want: `${panicHead}: a。b` },
+    { name: "空", message: "", want: `${panicHead}` },
+    { name: "空白だけ", message: " ", want: `${panicHead}` },
+  ])("panic の文が $name なら、末尾の句点を落として見出しにする", ({ message, want }) => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(1));
     last().emit({ kind: "panic", id: lastSent().id, message });
-    expect(core.error.value).toBe(`${want}入力を変えるか、再試行してください`);
+    expect(lines(core.error.value)).toBe(`${want}\n入力を変えるか、再試行してください`);
   });
 
   it("処理できない応答は生成中なら作り直す", () => {
@@ -607,7 +611,7 @@ describe("そのほかの応答", () => {
     core.generate(params(1));
     last().onmessage?.({ data: null as unknown as WorkerResponse });
     expect(workers()).toHaveLength(2);
-    expect(core.error.value).toContain("Worker からの応答を処理できませんでした");
+    expect(lines(core.error.value)).toContain("Worker からの応答を処理できませんでした");
   });
 
   it.each([
@@ -637,8 +641,8 @@ describe("そのほかの応答", () => {
     }
     last().emit({ kind: "unknown" } as unknown as WorkerResponse);
     expect(workers()).toHaveLength(n);
-    expect(core.error.value).toStrictEqual(error);
-    expect(core.fatal.value).toStrictEqual(fatal);
+    expect(lines(core.error.value)).toStrictEqual(error);
+    expect(lines(core.fatal.value)).toStrictEqual(fatal);
   });
 
   it("onmessageerror は生成中なら作り直す", () => {
@@ -647,7 +651,7 @@ describe("そのほかの応答", () => {
     core.generate(params(1));
     last().onmessageerror?.();
     expect(workers()).toHaveLength(2);
-    expect(core.error.value).toContain("受け取れませんでした");
+    expect(lines(core.error.value)).toContain("受け取れませんでした");
   });
 
   it("スコープを閉じたら Worker を止める", () => {
@@ -665,7 +669,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     const json = lastSent().paramsJSON;
     last().emit({ kind: "started", id: lastSent().id });
     last().emit({ kind: "panic", id: lastSent().id, message: "x" });
-    expect(core.error.value).toMatch(/入力を変えるか、再試行してください$/u);
+    expect(lines(core.error.value)).toMatch(/入力を変えるか、再試行してください$/u);
     last().emit({ kind: "ready", version: "v" });
     expect(last().posted).toHaveLength(0);
     expect(core.retryable.value).toBe(true);
@@ -682,7 +686,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     core.generate(params(1));
     last().emit({ kind: "started", id: lastSent().id });
     vi.advanceTimersByTime(10_000);
-    expect(core.error.value).toContain("10 秒で終わらなかった");
+    expect(lines(core.error.value)).toContain("10 秒で終わらなかった");
     expect(core.retryable.value).toBe(true);
     core.retry();
     expect(last().posted).toHaveLength(0);
@@ -700,10 +704,10 @@ describe("panic やタイムアウトのあとの再試行", () => {
   it("再試行のあと作り直しの初期化が止まったら、再試行中を下ろし、fatal と前の失敗の文を出す", () => {
     const { core } = retryBeforeReady();
     vi.advanceTimersByTime(15_000);
-    expect(core.fatal.value).toContain("15 秒進まなかった");
+    expect(lines(core.fatal.value)).toContain("15 秒進まなかった");
     expect(core.retrying.value).toBe(false);
-    expect(core.error.value).toBe(
-      "コアの内部でエラーが起きたため作り直しました: x。入力を変えるか、再試行してください",
+    expect(lines(core.error.value)).toBe(
+      "コアの内部でエラーが起きたため作り直しました: x\n入力を変えるか、再試行してください",
     );
   });
 
@@ -720,7 +724,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     last().emit({ kind: "ready", version: "v" });
     last().emit({ kind: "panic", id: lastSent().id, message: "y" });
     expect(core.retrying.value).toBe(false);
-    expect(core.error.value).toContain("再試行してください");
+    expect(lines(core.error.value)).toContain("再試行してください");
     last().emit({ kind: "ready", version: "v" });
     expect(core.retryable.value).toBe(true);
   });
@@ -735,7 +739,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
       memoryBytes,
     });
     expect(core.retrying.value).toBe(false);
-    expect(core.error.value).toContain("out of range");
+    expect(lines(core.error.value)).toContain("out of range");
   });
 
   it("fatal の retry は Worker を作り直すだけで、panic で止めた入力は送らない", () => {
@@ -919,14 +923,14 @@ function failPost(times: number) {
 describe("要求を渡すところで投げたとき", () => {
   const logo = new Uint8Array([1]);
   const failed =
-    "コアに入力を渡せませんでした: DataCloneError: 写しを作れません。入力を変えるか、再試行してください";
+    "コアに入力を渡せませんでした: DataCloneError: 写しを作れません\n入力を変えるか、再試行してください";
 
   it("1 回だけなら、作り直してエラーと再試行を出し、再試行で同じ入力を送る", () => {
     const core = ready();
     failPost(1);
     core.generate(params(1), logo);
     expect(core.busy.value).toBe(false);
-    expect(core.error.value).toBe(failed);
+    expect(lines(core.error.value)).toBe(failed);
     expect(core.stale.value).toBe(true);
     expect(core.retryable.value).toBe(true);
     expect(workers().map((w) => w.terminated)).toStrictEqual([true, false]);
@@ -960,7 +964,7 @@ describe("要求を渡すところで投げたとき", () => {
     failPost(1);
     last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
     expect(core.busy.value).toBe(false);
-    expect(core.error.value).toBe(failed);
+    expect(lines(core.error.value)).toBe(failed);
     expect(core.retryable.value).toBe(true);
   });
 
@@ -975,7 +979,7 @@ describe("要求を渡すところで投げたとき", () => {
       expect(post).toHaveBeenCalledTimes(count - 1);
       expect(core.busy.value).toBe(false);
       expect(core.retrying.value).toBe(false);
-      expect(core.error.value).toBe(failed);
+      expect(lines(core.error.value)).toBe(failed);
       expect(core.retryable.value).toBe(true);
       core.retry();
     }
@@ -1099,7 +1103,7 @@ describe("メモリを空けるための作り直し", () => {
       const { core } = recycle(bytes, { kind, waiting });
       expect(workers().map((w) => w.terminated)).toStrictEqual(recycled ? [true, false] : [false]);
       expect(core.result.value).toBe(kind === "result" ? result : undefined);
-      expect(core.error.value).toBe(kind === "result" ? undefined : "入力エラー");
+      expect(lines(core.error.value)).toBe(kind === "result" ? undefined : "入力エラー");
       expect(core.fatal.value).toBeUndefined();
       expect(core.retryable.value).toBe(false);
       expect(core.version.value).toBe("v");
@@ -1176,7 +1180,7 @@ describe("メモリを空けるための作り直し", () => {
   const startFailures = [
     {
       name: "init-error",
-      fail: () => last().emit({ kind: "init-error", message: "読めない" }),
+      fail: () => last().emit({ kind: "init-error", message: "読めない", hints: ["直し方"] }),
       want: "読めない",
     },
     {
@@ -1201,7 +1205,7 @@ describe("メモリを空けるための作り直し", () => {
     ({ fail, want, waiting }) => {
       const { core } = recycle(limit + 1, { waiting });
       fail();
-      expect(core.fatal.value).toContain(want);
+      expect(lines(core.fatal.value)).toContain(want);
       expect(core.busy.value).toBe(false);
       expect(core.result.value).toBe(result);
       expect(core.error.value).toBeUndefined();
@@ -1223,7 +1227,7 @@ describe("メモリを空けるための作り直し", () => {
     last().emit({ kind: "ready", version: "v" });
     last().emit({ kind: "panic", id: lastSent().id, message: "x" });
     expect(workers()).toHaveLength(3);
-    expect(core.error.value).toContain("作り直しました: x");
+    expect(lines(core.error.value)).toContain("作り直しました: x");
     expect(core.busy.value).toBe(false);
     // 落ちたあとの作り直しでは、待たせても生成中にしない
     core.generate(params(3));
@@ -1264,7 +1268,7 @@ describe("書き出し", () => {
   const ring = new Uint8Array([1]);
   const data = new Uint8Array([7, 8, 9]);
   const limit = 512 * 1024 * 1024;
-  const exportHint = "もう一度ダウンロードするか、入力を変えてください";
+  const exportHint = "もう一度保存するか、入力を変えてください";
   const exported = (bytes = memoryBytes) =>
     last().emit({ kind: "exported", id: lastSent().id, data, memoryBytes: bytes });
 
@@ -1407,13 +1411,13 @@ describe("書き出し", () => {
       name: "panic",
       logo: undefined,
       fail: () => last().emit({ kind: "panic", id: lastSent().id, message: "x" }),
-      want: `コアの内部でエラーが起きたため作り直しました: x。${exportHint}`,
+      want: `コアの内部でエラーが起きたため作り直しました: x\n${exportHint}`,
     },
     {
       name: "始まらない",
       logo: ring,
       fail: () => vi.advanceTimersByTime(5000),
-      want: `コアが 5 秒たっても書き出しを始めなかったため作り直しました。${exportHint}`,
+      want: `コアが 5 秒たっても書き出しを始めなかったため作り直しました\n${exportHint}`,
     },
     {
       name: "ロゴがなくて終わらない",
@@ -1422,7 +1426,7 @@ describe("書き出し", () => {
         started();
         vi.advanceTimersByTime(20_000);
       },
-      want: `書き出しが 20 秒で終わらなかったため止めました。${exportHint}`,
+      want: `書き出しが 20 秒で終わらなかったため止めました\n${exportHint}`,
     },
     {
       name: "ロゴがあって終わらない",
@@ -1431,18 +1435,18 @@ describe("書き出し", () => {
         started();
         vi.advanceTimersByTime(20_000);
       },
-      want: "書き出しが 20 秒で終わらなかったため止めました。ロゴが複雑すぎるかもしれません。形を減らすか単純にして選び直すか、ロゴを外してください",
+      want: "書き出しが 20 秒で終わらなかったため止めました\nロゴが複雑すぎるかもしれません\n形を減らすか単純にして選び直すか、ロゴを外してください",
     },
     {
       name: "Worker のエラー",
       logo: undefined,
       fail: () => last().onerror?.({ message: "boom", preventDefault() {} }),
-      want: `boom。${exportHint}`,
+      want: `boom\n${exportHint}`,
     },
   ])("$name なら、結果を残して作り直し、また書き出せる", ({ logo, fail, want }) => {
     const { core } = exporting(logo);
     fail();
-    expect(core.exportError.value).toBe(want);
+    expect(lines(core.exportError.value)).toBe(want);
     expect(core.exporting.value).toBeUndefined();
     expect(workers().map((w) => w.terminated)).toStrictEqual([true, false]);
     // 生成の失敗にはしない
@@ -1477,14 +1481,14 @@ describe("書き出し", () => {
     core.generate(params(width));
     last().emit({ kind: "panic", id: lastSent().id, message: "x" });
     expect(core.busy.value).toBe(true);
-    expect(core.exportError.value).toContain("作り直しました: x");
+    expect(lines(core.exportError.value)).toContain("作り直しました: x");
     last().emit({ kind: "ready", version: "v" });
     expect(sent()).toStrictEqual([[width, undefined]]);
     finish();
     expect(core.busy.value).toBe(false);
     expect(core.exportable.value).toBe(true);
     // 失敗は、次に入力を変えるまで出しておく
-    expect(core.exportError.value).toContain("作り直しました: x");
+    expect(lines(core.exportError.value)).toContain("作り直しました: x");
     core.generate(params(3));
     expect(core.exportError.value).toBeUndefined();
   });
@@ -1523,7 +1527,7 @@ describe("書き出し", () => {
       expect(saveFile).toHaveBeenCalledTimes(saved);
       expect(core.exporting.value).toBeUndefined();
       expect(core.busy.value).toBe(false);
-      expect(core.error.value).toContain("作り直しました: x");
+      expect(lines(core.error.value)).toContain("作り直しました: x");
       expect(core.retryable.value).toBe(true);
       core.retry();
       if (kinds().length === 0) {
@@ -1549,7 +1553,7 @@ describe("書き出し", () => {
     const { core } = exporting();
     core.generate(params(2));
     last().emit({ kind: "input-error", id: lastSent().id, message: "bad", memoryBytes });
-    expect(core.exportError.value).toBe("bad");
+    expect(lines(core.exportError.value)).toBe("bad");
     expect(core.exporting.value).toBeUndefined();
     expect(core.error.value).toBeUndefined();
     expect(workers()).toHaveLength(1);
@@ -1588,9 +1592,9 @@ describe("書き出し", () => {
     last().emit({ kind: "panic", id: lastSent().id, message: "x" });
     core.exportFile("stl");
     vi.advanceTimersByTime(15_000);
-    expect(core.fatal.value).toContain("15 秒進まなかった");
+    expect(lines(core.fatal.value)).toContain("15 秒進まなかった");
     expect(core.exporting.value).toBeUndefined();
-    expect(core.exportError.value).toBe("コアが止まっているため、書き出せませんでした");
+    expect(lines(core.exportError.value)).toBe("コアが止まっているため、書き出せませんでした");
     expect(core.exportable.value).toBe(false);
     core.retry();
     last().emit({ kind: "ready", version: "v" });
@@ -1602,8 +1606,8 @@ describe("書き出し", () => {
     const { core } = shown(ring);
     failPost(1);
     core.exportFile("stl");
-    expect(core.exportError.value).toBe(
-      `コアに入力を渡せませんでした: DataCloneError: 写しを作れません。${exportHint}`,
+    expect(lines(core.exportError.value)).toBe(
+      `コアに入力を渡せませんでした: DataCloneError: 写しを作れません\n${exportHint}`,
     );
     expect(core.exporting.value).toBeUndefined();
     expect(core.stale.value).toBe(false);
@@ -1616,7 +1620,9 @@ describe("書き出し", () => {
       throw new Error("容量がありません");
     });
     exported();
-    expect(core.exportError.value).toBe("ファイルを保存できませんでした: Error: 容量がありません");
+    expect(lines(core.exportError.value)).toBe(
+      "ファイルを保存できませんでした\n詳細: Error: 容量がありません",
+    );
     expect(core.exporting.value).toBeUndefined();
     expect(core.fatal.value).toBeUndefined();
     expect(core.exportable.value).toBe(true);
@@ -1647,7 +1653,7 @@ describe("書き出し", () => {
     expect(workers()).toHaveLength(1);
     vi.advanceTimersByTime(5000);
     expect(workers()).toHaveLength(2);
-    expect(core.exportError.value ?? core.error.value).toContain(error);
+    expect(lines(core.exportError.value ?? core.error.value)).toContain(error);
     expect(core.exporting.value).toBeUndefined();
   });
 

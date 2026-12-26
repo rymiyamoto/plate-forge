@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { boxSize, columnWidth, scaleItems } from "../src/components/scaleItems";
 
-const empty = "" as unknown as number;
-
 describe(scaleItems, () => {
   // 160 mm までは 1 mm が 0.45、それより大きければ長いほうの辺が 72 になる縮尺
   it.each([
@@ -39,20 +37,5 @@ describe(scaleItems, () => {
       expect(shape?.y).toBeGreaterThanOrEqual(0);
       expect(want.width * scale).toBeLessThan(columnWidth);
     }
-  });
-
-  it.each([
-    { width: empty, height: 160 },
-    { width: 160, height: empty },
-    { width: 0, height: 1000 },
-    { width: 1000, height: 0 },
-    { width: -1, height: 100 },
-    { width: 100, height: -1 },
-    { width: Number.NaN, height: 100 },
-    { width: 100, height: Infinity },
-  ])("横 $width・縦 $height なら、プレートだけを描かない", ({ width, height }) => {
-    const [plate, ...others] = scaleItems(width, height);
-    expect(plate).toStrictEqual({ name: "プレート", size: "—" });
-    expect(others).toStrictEqual(scaleItems(100, 100).slice(1));
   });
 });

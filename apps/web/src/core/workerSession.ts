@@ -1,3 +1,4 @@
+import type { Message } from "../model/message";
 import { setDeadline } from "./deadline";
 import type { Deadline } from "./deadline";
 import type { RequestResponse, WorkerRequest, WorkerResponse } from "./protocol";
@@ -7,14 +8,15 @@ const initIdleTimeoutMs = 15_000;
 // 約 50 kbit/s でも 5 分で約 1.8 MiB 読める
 const initTotalTimeoutMs = 5 * 60_000;
 // ハッシュ付きの Worker のスクリプトは新しい版の公開で消え、古いページには SPA のフォールバックの index.html が返る
-const reloadHint =
-  "新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください";
+const reloadHints = [
+  "新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください",
+];
 
 export interface WorkerSessionEvents {
   progress: (loadedBytes: number) => void;
   ready: (version: string) => void;
   response: (msg: RequestResponse) => void;
-  startFailed: (message: string) => void;
+  startFailed: (message: Message) => void;
   crashed: (message: string) => void;
 }
 
@@ -51,9 +53,10 @@ export function startWorkerSession(events: WorkerSessionEvents): WorkerSession {
     if (ready) {
       events.crashed(msg);
     } else {
-      events.startFailed(
-        `コアを起動できませんでした: ${msg.replace(/[。.]$/u, "")}。${reloadHint}`,
-      );
+      events.startFailed({
+        title: `コアを起動できませんでした: ${msg.replace(/[。.]$/u, "")}`,
+        details: reloadHints,
+      });
     }
   };
   worker.onmessageerror = () => {
@@ -63,17 +66,19 @@ export function startWorkerSession(events: WorkerSessionEvents): WorkerSession {
   };
   armIdleTimer();
   const totalTimer = setDeadline(initTotalTimeoutMs, () =>
-    events.startFailed(
-      `コアの読み込みが ${initTotalTimeoutMs / 60_000} 分で終わらなかったため止めました`,
-    ),
+    events.startFailed({
+      title: `コアの読み込みが ${initTotalTimeoutMs / 60_000} 分で終わらなかったため止めました`,
+      details: [],
+    }),
   );
 
   function armIdleTimer() {
     idleTimer?.cancel();
     idleTimer = setDeadline(initIdleTimeoutMs, () =>
-      events.startFailed(
-        `コアの読み込みが ${initIdleTimeoutMs / 1000} 秒進まなかったため止めました`,
-      ),
+      events.startFailed({
+        title: `コアの読み込みが ${initIdleTimeoutMs / 1000} 秒進まなかったため止めました`,
+        details: [],
+      }),
     );
   }
 
@@ -100,7 +105,7 @@ export function startWorkerSession(events: WorkerSessionEvents): WorkerSession {
         return;
       }
       case "init-error": {
-        events.startFailed(msg.message);
+        events.startFailed({ title: msg.message, details: msg.hints });
         return;
       }
       default: {

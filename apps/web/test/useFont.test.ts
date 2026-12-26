@@ -7,6 +7,7 @@ import { fetchFont } from "../src/composables/fontFile";
 import { useFont } from "../src/composables/useFont";
 import { fonts } from "../src/model/font";
 import type { FontId } from "../src/model/font";
+import { lines } from "./message-lines.ts";
 
 vi.mock(import("../src/composables/fontFile"), () => ({ fetchFont: vi.fn<typeof fetchFont>() }));
 
@@ -34,7 +35,7 @@ function setup(first?: FontId) {
   if (!loader) {
     throw new Error("useFont の戻り値が無い");
   }
-  const state = () => [loader.font.value, loader.loading.value, loader.error.value];
+  const state = () => [loader.font.value, loader.loading.value, lines(loader.error.value)];
   const choose = async (id?: FontId) => {
     wanted.value = id;
     await nextTick();
@@ -53,7 +54,14 @@ async function reply(i: number, result: Uint8Array | Error) {
 
 const calls = () => fetched.mock.calls.map(([font, cache]) => [font, cache]);
 const failure = (label: string, cause: string) =>
-  `${label} を読み込めませんでした。通信を確かめて再試行してください。続くときは、ページを再読み込みするか、別のフォントを選んでください（${cause}）`;
+  [
+    `${label} を読み込めませんでした`,
+    "読み込めるまで、文字は入らず、保存もできません",
+    "通信を確かめて再試行してください",
+    "続くときは、ページを再読み込みするか、別のフォントを選んでください",
+    "文字を消すと、文字なしで保存できます",
+    `詳細: ${cause}`,
+  ].join("\n");
 const { mplusRounded1c: mplus, zenMaruGothic: zen } = fonts;
 const [a, b] = [new Uint8Array([1]), new Uint8Array([2])];
 const idle = [undefined, false, undefined];

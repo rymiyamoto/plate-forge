@@ -1,99 +1,80 @@
 <script setup lang="ts">
-import { computed, ref, useId, useTemplateRef, watch } from "vue";
+import { ElButton } from "element-plus";
+import { ref, useTemplateRef, watch } from "vue";
+import type { ColorChange } from "../model/plate";
+import HelpTip from "./HelpTip.vue";
 
-const { heightMm, thin, gcode, ready } = defineProps<{
-  heightMm: number;
+const { change, needed, filled, thin, ready } = defineProps<{
+  change: ColorChange | undefined;
+  // 単色のプリンターで、手で色を替える
+  needed: boolean;
+  // ロゴか文字を入れてある
+  filled: boolean;
   // 盛り上げが積層ピッチより薄く、盛り上げの層ができるとは限らない
   thin: boolean;
-  gcode: string;
   ready: boolean;
 }>();
 
-const start = computed(() => {
-  const layer = `上の面が高さ ${heightMm} mm の層から始まります。`;
-  return thin
-    ? `盛り上げが積層ピッチより薄いので、盛り上げが 1 層も刷られず、次の行でも止まらないことがあります。刷られるときは、${layer}`
-    : `盛り上げは、${layer}`;
-});
-
-const id = useId();
-const line = useTemplateRef<HTMLTextAreaElement>("line");
-const message = ref("");
+const line = useTemplateRef<HTMLElement>("line");
+const message = ref<string[]>([]);
 
 watch(
-  () => gcode,
-  () => (message.value = ""),
+  () => change?.gcode,
+  () => (message.value = []),
 );
 
 async function copy() {
-  if (!ready) {
+  if (!ready || !change) {
     return;
   }
-  const copied = gcode;
-  let text = "コピーしました";
+  const { gcode } = change;
+  let text = ["コピーしました"];
   try {
     // 許可されていないか、https でないと使えない
-    await navigator.clipboard.writeText(copied);
+    await navigator.clipboard.writeText(gcode);
   } catch {
-    line.value?.focus();
-    line.value?.select();
-    text = "コピーできませんでした。選んである行を、キーボードか右クリックでコピーしてください";
+    if (line.value) {
+      line.value.focus();
+      getSelection()?.selectAllChildren(line.value);
+    }
+    text = ["コピーできませんでした", "選んである行を、キーボードか右クリックでコピーしてください"];
   }
   // 待つあいだに行が変わっていたら、写したのは古い行
-  if (copied === gcode) {
+  if (gcode === change?.gcode) {
     message.value = text;
   }
 }
 </script>
 
 <template>
-  <section class="guide" :aria-labelledby="`${id}-title`">
-    <h2 :id="`${id}-title`">単色機（STL）での色替え</h2>
-    <p :id="`${id}-help`">
-      {{ start }}Bambu Studio の「Layer change G-code」の末尾に次の行を足すと、この層の前で一時停止するので、フィラメントを替えてください。既にある内容は消さずに残します。
+  <div class="gcode">
+    <h2>色替えの G-code<HelpTip label="色替え" topic="gcode" /></h2>
+    <p v-if="!needed" class="hint">多色で刷るときは要りません</p>
+    <template v-else-if="change">
+      <div class="output">
+        <code ref="line" tabindex="-1">{{ change.gcode }}</code>
+        <ElButton :aria-disabled="!ready" aria-label="G-code をコピー" @click="copy"
+        >コピー</ElButton>
+      </div>
+      <p v-if="thin" class="hint">
+        盛り上げが積層ピッチより薄いので、1 層も刷られず、この行でも止まらないことがあります
+      </p>
+      <p class="hint">高さ {{ change.heightMm }} mm の層の前で止まり、フィラメントを替えられます</p>
+    </template>
+    <p v-else class="hint">
+      {{ filled ? "色を替える高さが決まると、ここに出ます" : "画像か文字を入れると、ここに出ます" }}
     </p>
-    <textarea
-      ref="line"
-      aria-label="Layer change G-code に足す行"
-      :aria-describedby="`${id}-help`"
-      readonly
-      rows="3"
-      spellcheck="false"
-      :value="gcode"
-    />
-    <button type="button" :aria-disabled="!ready" @click="copy">行をコピー</button>
-    <p aria-live="polite" class="status">{{ message }}</p>
-    <p>
-      足した行はプリンターの設定に残り、次の造形でも同じ高さで止まります。刷り終わったら、足した行だけを消してください。
-    </p>
-    <p>
-      積層ピッチと初層の高さは、Bambu Studio の設定に合わせてください。違うと、止まる層がずれます。AMS で 3MF を使うときは、この行は要りません。
-    </p>
-  </section>
+    <div aria-live="polite" class="hint">
+      <p v-for="text in message" :key="text">{{ text }}</p>
+    </div>
+  </div>
 </template>
 
 <style scoped>
-.guide {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 0.875rem;
-}
-.guide h2 {
-  margin: 0;
-  font-size: 1rem;
-}
-.guide p {
-  margin: 0;
-}
-.guide textarea {
-  box-sizing: border-box;
-  width: 100%;
-  resize: vertical;
-  overflow-wrap: anywhere;
-}
-.guide button[aria-disabled="true"] {
-  opacity: 0.5;
-  cursor: not-allowed;
+code {
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--field);
+  font-size: 12px;
 }
 </style>

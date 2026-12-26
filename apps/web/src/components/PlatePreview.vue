@@ -2,13 +2,16 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import type { PlatePart } from "../model/plate";
+import type { PlateColors } from "../model/plateColor";
 import { plateLabel } from "../preview/plateLabel";
 import { createPlateScene } from "../preview/plateScene";
 import type { PlateScene } from "../preview/plateScene";
 
-// 既定値を変異させると、defineProps がローカルの値を参照するとして Vue のコンパイラが通らない
-// Stryker disable next-line all
-const { parts, stale = false } = defineProps<{ parts: PlatePart[]; stale?: boolean }>();
+const { parts, colors, stale } = defineProps<{
+  parts: PlatePart[];
+  colors: PlateColors;
+  stale: boolean;
+}>();
 
 const container = ref<HTMLDivElement>();
 const webglError = ref<string>();
@@ -22,7 +25,7 @@ let scene: PlateScene | undefined;
 let observer: ResizeObserver | undefined;
 
 function show() {
-  scene?.show(parts);
+  scene?.show(parts, colors);
   label();
 }
 
@@ -74,6 +77,10 @@ onMounted(() => {
 });
 
 watch(() => parts, show);
+watch(
+  () => colors,
+  () => scene?.paint(colors),
+);
 watch(() => stale, label);
 
 onBeforeUnmount(() => {
@@ -87,13 +94,20 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="container" class="preview" :class="{ stale: stale && parts.length > 0 }">
-    <p v-if="webglError" class="error" role="alert">{{ webglError }}</p>
-    <p v-else-if="contextLost" class="stale-note">
-      <template v-if="contextLostLong"
-      >3D の表示が使えなくなり、戻りません。ページを再読み込みしてください</template>
-      <template v-else>3D の表示が一時的に使えなくなりました。戻るのを待っています</template>
-    </p>
-    <p v-else-if="stale && parts.length > 0" class="stale-note">前の入力の結果を表示しています</p>
+    <!-- 上に知らせ、下に状態を置き、低い画面でも重ねずに知らせのほうをスクロールさせる -->
+    <div class="overlay">
+      <slot name="notice" />
+      <div class="notes">
+        <p v-if="webglError" class="note error" role="alert">{{ webglError }}</p>
+        <p v-else-if="contextLost" class="note stale-note">
+          <template v-if="contextLostLong">3D の表示が使えなくなり、戻りません<br>ページを再読み込みしてください</template>
+          <template v-else>3D の表示が一時的に使えなくなりました<br>戻るのを待っています</template>
+        </p>
+        <p v-else-if="stale && parts.length > 0" class="note stale-note"
+        >前の入力の結果を表示しています</p>
+        <slot name="status" />
+      </div>
+    </div>
   </div>
 </template>
 
@@ -102,26 +116,44 @@ onBeforeUnmount(() => {
   position: relative;
   width: 100%;
   height: 100%;
-  min-height: 320px;
   overflow: hidden;
 }
 .preview.stale :deep(canvas) {
   opacity: 0.35;
   filter: grayscale(1);
 }
-.stale-note {
+/* 重なりのない所は、下の 3D を回せるように通す */
+.overlay {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  margin: 0;
-  padding: 4px 8px;
-  background: #fff8c5;
-  border: 1px solid #d4a72c;
-  border-radius: 4px;
-  font-size: 0.875rem;
+  inset: 12px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
 }
-.error {
-  color: #cf222e;
-  padding: 16px;
+.notes {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: auto;
+}
+.notes :deep(.note) {
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--panel);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.notes .stale-note {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.notes .error {
+  background: var(--error-bg);
+  color: var(--error-ink);
 }
 </style>

@@ -4,12 +4,13 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 import LogoPicker from "../src/components/LogoPicker.vue";
+import type { Message } from "../src/model/message";
 import type { LogoArea } from "../src/model/plate";
 
 interface Props {
   name?: string | undefined;
   reading?: string | undefined;
-  error?: string | undefined;
+  error?: Message | undefined;
   area?: LogoArea | undefined;
 }
 
@@ -19,35 +20,46 @@ function setup({ name, reading, error, area }: Props = {}) {
 
 describe("表示", () => {
   it.each([
-    { props: {}, status: "選んでいません", clear: false },
-    { props: { name: "a.svg" }, status: "a.svg", clear: true },
-    { props: { reading: "b.svg" }, status: "b.svg を読み込んでいます…", clear: true },
+    { props: {}, status: "", buttons: ["ファイルを選ぶ（SVG・PNG・JPG）"] },
+    { props: { name: "a.svg" }, status: "a.svg", buttons: ["変える", "外す"] },
+    {
+      props: { reading: "b.svg" },
+      status: "b.svg を読み込んでいます…",
+      buttons: ["変える", "外す"],
+    },
     {
       props: { name: "a.svg", reading: "b.svg" },
       status: "b.svg を読み込んでいます…",
-      clear: true,
+      buttons: ["変える", "外す"],
     },
-  ])("$props なら「$status」、外すボタンは $clear", ({ props, status, clear }) => {
+  ])("$props なら「$status」と $buttons", ({ props, status, buttons }) => {
     const wrapper = setup(props);
-    expect(wrapper.get("legend").text()).toBe("ロゴ（SVG・PNG・JPG）");
+    expect(wrapper.get("h2").text()).toBe("画像");
     expect(wrapper.get("[role=status]").text()).toBe(status);
-    expect(wrapper.findAll("button").map((b) => b.text())).toStrictEqual(
-      clear ? ["ファイルを選ぶ", "ロゴを外す"] : ["ファイルを選ぶ"],
+    expect(wrapper.findAll("button").map((b) => b.text())).toStrictEqual(buttons);
+    expect(wrapper.findAll("button").map((b) => b.attributes("aria-label"))).toStrictEqual(
+      buttons.length === 2 ? ["画像を変える", "画像を外す"] : [undefined],
     );
     expect(wrapper.find("[role=alert]").exists()).toBe(false);
     wrapper.unmount();
   });
 
-  it("エラーを出す", () => {
-    const wrapper = setup({ error: "読めません" });
-    expect(wrapper.get("[role=alert]").text()).toBe("読めません");
+  it("エラーと直し方を出す", () => {
+    const wrapper = setup({ error: { title: "読めません", details: ["選び直してください"] } });
+    expect(wrapper.get("[role=alert]").text()).toMatch(/^読めません/u);
+    expect(wrapper.findAll("[role=alert] p").map((p) => p.text())).toStrictEqual([
+      "選び直してください",
+    ]);
     wrapper.unmount();
   });
 
-  it("選ぶボタンの説明に、選んだファイルの名前を使う", () => {
-    const wrapper = setup({ name: "a.svg" });
-    const id = wrapper.get("button").attributes("aria-describedby");
-    expect(wrapper.get("[role=status]").attributes("id")).toBe(id);
+  it("選んだあとも同じボタンのままで、キーボードの位置を失わない", async () => {
+    const wrapper = setup();
+    const { element } = wrapper.get("button");
+    element.focus();
+    await wrapper.setProps({ name: "a.svg" });
+    expect(wrapper.get("button").element).toBe(element);
+    expect(document.activeElement).toBe(element);
     wrapper.unmount();
   });
 });
@@ -55,7 +67,7 @@ describe("表示", () => {
 describe("操作", () => {
   it("ボタンで、読める形式のファイルの選択を開く", async () => {
     const wrapper = setup();
-    const input = wrapper.get("input");
+    const input = wrapper.get<HTMLInputElement>("input[type=file]");
     expect(input.attributes("accept")).toBe(
       ".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg",
     );
@@ -71,7 +83,7 @@ describe("操作", () => {
     { name: "ファイルの一覧が無くても落ちずに、渡さない", files: null, count: 0 },
   ])("$name。欄は空に戻し、同じファイルを選び直せるようにする", async ({ files, count }) => {
     const wrapper = setup();
-    const input = wrapper.get("input");
+    const input = wrapper.get<HTMLInputElement>("input[type=file]");
     Object.defineProperty(input.element, "files", { value: files });
     const setValue = vi.spyOn(input.element, "value", "set");
     await input.trigger("change");
@@ -91,28 +103,29 @@ describe("操作", () => {
   });
 });
 
-describe("盛り上げる所", () => {
+describe("ロゴにする部分", () => {
   it("選べないロゴなら出さない", () => {
     const wrapper = setup({ name: "a.svg" });
-    expect(wrapper.find("select").exists()).toBe(false);
+    expect(wrapper.find("[role=radiogroup]").exists()).toBe(false);
     wrapper.unmount();
   });
 
   it.each([
-    { area: "auto", next: "dark" },
-    { area: "dark", next: "different" },
-    { area: "different", next: "auto" },
-  ] as const)("今の $area を出し、$next を選ぶと知らせる", async ({ area, next }) => {
+    { area: "auto", index: 0, next: "dark", to: 1 },
+    { area: "dark", index: 1, next: "different", to: 2 },
+    { area: "different", index: 2, next: "auto", to: 0 },
+  ] as const)("今の $area を出し、$next を選ぶと知らせる", async ({ area, index, next, to }) => {
     const wrapper = setup({ name: "a.png", area });
-    const select = wrapper.get("select");
-    expect(select.element.value).toBe(area);
-    expect(wrapper.get("label").text()).toContain("盛り上げる所");
-    expect(select.findAll("option").map((o) => [o.element.value, o.text()])).toStrictEqual([
-      ["auto", "自動"],
-      ["dark", "濃い所"],
-      ["different", "背景と違う色"],
+    const group = wrapper.get("[role=radiogroup]");
+    expect(group.attributes("aria-label")).toBe("ロゴにする部分");
+    expect(group.findAll("label").map((l) => l.text())).toStrictEqual([
+      "自動",
+      "濃い部分",
+      "背景以外",
     ]);
-    await select.setValue(next);
+    const radios = group.findAll<HTMLInputElement>("input");
+    expect(radios.findIndex((r) => r.element.checked)).toBe(index);
+    await radios[to]?.setValue();
     expect(wrapper.emitted("update:area")).toStrictEqual([[next]]);
     wrapper.unmount();
   });

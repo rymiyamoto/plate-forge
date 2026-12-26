@@ -1,0 +1,212 @@
+<script setup lang="ts">
+import { ElAlert, ElButton } from "element-plus";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import type { Message } from "../model/message";
+import type { PlateParams } from "../model/plate";
+import { coreErrorMessage } from "./coreErrorMessage";
+import { quickFixes } from "./quickFixes";
+import { notRaised, notRaisedCode, warningMessages } from "./warningMessages";
+
+interface Failure {
+  message: Message;
+  // 同じ入力で試し直せるときだけ
+  retry: (() => void) | undefined;
+}
+
+const { failures, warnings, params, filled } = defineProps<{
+  failures: Failure[];
+  // コアが返した警告のコード。いまの入力の結果がなければ undefined
+  warnings: string[] | undefined;
+  params: PlateParams;
+  // ロゴか文字を入れてある
+  filled: boolean;
+}>();
+const emit = defineEmits<{ fix: [change: Partial<PlateParams>] }>();
+
+const errors = computed(() =>
+  failures.map(({ message, retry }) => ({ message: coreErrorMessage(message), retry })),
+);
+const codes = computed(() => {
+  if (!warnings) {
+    return [];
+  }
+  return filled && params.raiseMm === 0 ? [...warnings, notRaisedCode] : warnings;
+});
+const messages = computed(() =>
+  codes.value.map((code) => ({
+    code,
+    message:
+      code === notRaisedCode ? notRaised : (warningMessages[code] ?? { title: code, details: [] }),
+  })),
+);
+const fixes = computed(() => quickFixes(codes.value, params));
+
+const root = useTemplateRef<HTMLElement>("root");
+const detailed = ref(false);
+const hasDetails = computed(() => messages.value.some(({ message }) => message.details.length > 0));
+const folded = ref(false);
+// 別の注意が出たら、また開いて見せる
+watch(
+  () => codes.value.join(" "),
+  () => (folded.value = false),
+);
+
+// 押したボタンが消えるので、キーボードの位置を代わりのボタンに移す
+async function fold(to: boolean) {
+  folded.value = to;
+  await nextTick();
+  root.value?.querySelector<HTMLElement>(".fold")?.focus();
+}
+
+// 直ると注意ごと消えるので、キーボードの位置は残る入れ物に置く
+function press(run: () => void) {
+  root.value?.focus();
+  run();
+}
+</script>
+
+<template>
+  <div ref="root" class="notices" tabindex="-1">
+    <ElAlert
+      v-for="{ message, retry } in errors"
+      :key="message.title"
+      class="failure"
+      :closable="false"
+      show-icon
+      type="error"
+    >
+      <template #title>
+        {{ message.title }}
+        <p v-for="line in message.details" :key="line">{{ line }}</p>
+        <div v-if="retry" class="actions">
+          <ElButton @click="press(retry)">再試行</ElButton>
+        </div>
+      </template>
+    </ElAlert>
+    <template v-if="messages.length > 0">
+      <button
+        v-if="folded"
+        type="button"
+        class="chip fold"
+        :aria-label="`注意 ${messages.length} 件を開く`"
+        @click="fold(false)"
+      >
+        <i aria-hidden="true">!</i>注意 {{ messages.length }} 件
+      </button>
+      <ElAlert v-else class="warning" :closable="false" role="status" show-icon type="warning">
+        <template #title>
+          <ul>
+            <li v-for="{ code, message } in messages" :key="code">
+              {{ message.title }}
+              <template v-if="detailed">
+                <p v-for="line in message.details" :key="line">{{ line }}</p>
+              </template>
+            </li>
+          </ul>
+          <div class="actions">
+            <ElButton
+              v-for="{ label, change } in fixes"
+              :key="label"
+              @click="press(() => emit('fix', change))"
+            >
+              {{ label }}
+            </ElButton>
+            <ElButton
+              v-if="hasDetails"
+              link
+              :aria-expanded="detailed"
+              @click="detailed = !detailed"
+            >
+              {{ detailed ? "説明を閉じる" : "くわしく" }}
+            </ElButton>
+            <ElButton class="fold" link @click="fold(true)">小さくする</ElButton>
+          </div>
+        </template>
+      </ElAlert>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.notices {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 0;
+  max-width: 520px;
+  overflow: auto;
+  outline: none;
+}
+.notices > * {
+  flex: none;
+  pointer-events: auto;
+}
+.notices .el-alert {
+  width: auto;
+}
+.failure {
+  border: 1px solid var(--el-color-error-light-5);
+}
+.warning {
+  border: 1px solid var(--el-color-warning-light-5);
+}
+ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 7px;
+}
+.actions .el-button {
+  min-height: 32px;
+  margin-left: 0;
+  color: inherit;
+}
+.actions .el-button:not(.is-link) {
+  padding: 0 9px;
+  border-color: currentColor;
+  background: var(--panel);
+}
+.actions .el-button.is-link {
+  padding: 0;
+  text-decoration: underline;
+}
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px 0 9px;
+  border: 1px solid var(--el-color-warning-light-5);
+  border-radius: 22px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.chip i {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--el-color-warning);
+  color: var(--panel);
+  font: 700 13px/18px system-ui;
+  text-align: center;
+}
+@media (pointer: coarse) {
+  .chip,
+  .actions .el-button {
+    min-height: 44px;
+  }
+}
+</style>

@@ -1,11 +1,14 @@
 import { describe, expect, it, test } from "vitest";
 
 import { coreErrorMessage } from "../src/components/coreErrorMessage";
+import { lines } from "./message-lines.ts";
 import { findRepoFiles, readRepoFile } from "./repo-root.ts";
 
-const complex = "形が複雑すぎます。重なりを合体させるか、パスを単純化してください";
-const broken = "ファイルが壊れているか、途中で切れています。書き出し直してください";
-const unknown = "読めないところがあります。別の設定かツールで書き出し直してください";
+const converted = (title: string) => lines(coreErrorMessage({ title, details: [] }));
+
+const complex = "形が複雑すぎます\n重なりを合体させるか、パスを単純化してください";
+const broken = "ファイルが壊れているか、途中で切れています\n書き出し直してください";
+const unknown = "読めないところがあります\n別の設定かツールで書き出し直してください";
 
 const coreSource = () =>
   findRepoFiles("packages/core/**/*.go")
@@ -19,7 +22,7 @@ describe("SVG のエラー", () => {
     {
       detail: "line 2: <html>: not an SVG: the root element is <html>",
       word: "not an SVG",
-      hint: "SVG ではないファイルのようです。SVG・PNG・JPG のどれかで書き出したファイルを選んでください",
+      hint: "SVG ではないファイルのようです\nSVG・PNG・JPG のどれかで書き出したファイルを選んでください",
     },
     {
       detail: "line 1: <path>: d: offset 9: svg is too complex: more than 200000 points",
@@ -39,17 +42,17 @@ describe("SVG のエラー", () => {
     {
       detail: "line 1: <polygon>: points: coordinate out of range",
       word: "coordinate out of range",
-      hint: "座標が大きすぎます。図形を小さくして、原点の近くに置いてください",
+      hint: "座標が大きすぎます\n図形を小さくして、原点の近くに置いてください",
     },
     {
       detail: "line 1: <circle>: r: % needs a viewBox",
       word: "% needs a viewBox",
-      hint: "% の寸法が決まりません。viewBox を付けて書き出してください",
+      hint: "% の寸法が決まりません\nviewBox を付けて書き出してください",
     },
     {
       detail: 'line 1: <rect>: width: offset 1: unsupported unit, found "em"',
       word: "unsupported unit",
-      hint: "読めない単位があります。寸法を px か mm にして書き出してください",
+      hint: "読めない単位があります\n寸法を px か mm にして書き出してください",
     },
     { detail: "line 2: <svg> is not closed", word: "is not closed", hint: broken },
     { detail: "line 1: unexpected </svg>", word: "unexpected <", hint: broken },
@@ -102,8 +105,8 @@ describe("SVG のエラー", () => {
       hint: unknown,
     })),
   ])("$detail", ({ detail, word, hint }) => {
-    expect(coreErrorMessage(`generate: invalid svg: ${detail}`)).toBe(
-      `SVG を読めませんでした。${hint}（詳細: ${detail}）`,
+    expect(converted(`generate: invalid svg: ${detail}`)).toBe(
+      `SVG を読めませんでした\n${hint}\n詳細: ${detail}`,
     );
     expect(coreSource()).toContain(word);
   });
@@ -111,13 +114,13 @@ describe("SVG のエラー", () => {
 
 describe("画像のエラー", () => {
   const fine =
-    "絵が細かすぎます。写真や砂目のある絵ではなく、白と黒のはっきりした絵にするか、画像を縮めてください";
+    "絵が細かすぎます\n写真や砂目のある絵ではなく、白と黒のはっきりした絵にするか、画像を縮めてください";
 
   it.each([
     {
       detail: "image is too large: 65537×1",
       word: "image is too large",
-      hint: "画像が大きすぎます。縮めてから選んでください",
+      hint: "画像が大きすぎます\n縮めてから選んでください",
     },
     {
       detail: "trace: image is too complex to trace",
@@ -141,32 +144,32 @@ describe("画像のエラー", () => {
       hint: broken,
     },
   ])("$detail", ({ detail, word, hint }) => {
-    expect(coreErrorMessage(`generate: invalid image: ${detail}`)).toBe(
-      `画像を読めませんでした。${hint}（詳細: ${detail}）`,
+    expect(converted(`generate: invalid image: ${detail}`)).toBe(
+      `画像を読めませんでした\n${hint}\n詳細: ${detail}`,
     );
     expect(coreSource()).toContain(word);
   });
 });
 
 describe("文字とフォントのエラー", () => {
-  const longText = "文字が長すぎます。空白と改行も数えて、200 文字までにしてください";
+  const longText = "文字が長すぎます\n空白と改行も数えて、200 文字までにしてください";
   const badSize = "文字の大きさは、1〜1000 mm の数にしてください";
 
   it.each([
     {
       message: "invalid font: no font is set",
       word: "no font is set",
-      want: "フォントを読めませんでした。別のフォントを選んでください（詳細: no font is set）",
+      want: "フォントを読めませんでした\n別のフォントを選んでください\n詳細: no font is set",
     },
     {
       message: "invalid text: text is too complex: more than 60000 points",
       word: "text is too complex",
-      want: "文字の形を読めませんでした。形が複雑すぎます。文字を減らしてください（詳細: text is too complex: more than 60000 points）",
+      want: "文字の形を読めませんでした\n形が複雑すぎます\n文字を減らしてください\n詳細: text is too complex: more than 60000 points",
     },
     {
       message: "invalid text: place text: outline does not settle on the grid",
       word: "place text",
-      want: "文字の形を読めませんでした。別の文字か、別のフォントにしてください（詳細: place text: outline does not settle on the grid）",
+      want: "文字の形を読めませんでした\n別の文字か、別のフォントにしてください\n詳細: place text: outline does not settle on the grid",
     },
     {
       message: "invalid params: text must be at most 200 characters: 201",
@@ -189,7 +192,7 @@ describe("文字とフォントのエラー", () => {
       want: badSize,
     },
   ])("$message", ({ message, word, want }) => {
-    expect(coreErrorMessage(`generate: ${message}`)).toBe(want);
+    expect(converted(`generate: ${message}`)).toBe(want);
     expect(coreSource()).toContain(word);
   });
 
@@ -205,5 +208,6 @@ test.each([
   "generate: invalid params: widthMm must be a number",
   "コアが止まりました: generate: invalid svg: x",
 ])("直し方の決まっていないエラーはそのまま出す: %s", (message) => {
-  expect(coreErrorMessage(message)).toBe(message);
+  const given = { title: message, details: ["直し方"] };
+  expect(coreErrorMessage(given)).toBe(given);
 });

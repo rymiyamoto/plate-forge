@@ -20,8 +20,10 @@ const wasmExecUrl = "/wasm/wasm_exec.js";
 const wasmUrl = "/wasm/core.wasm";
 // 名前が固定なので、ファイルが無いのは make web-wasm を流していないときくらい（SPA のフォールバックで index.html が返る）。
 // wasm_exec.js と core.wasm の TinyGo の版が食い違うと、読み込みで落ちることがある（版は見ていない）
-const loadHint =
-  "開発中なら make web-wasm で apps/web/public/wasm を作ってから再試行してください。公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください";
+const loadHints = [
+  "開発中なら make web-wasm で apps/web/public/wasm を作ってから再試行してください",
+  "公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください",
+];
 // packages/core/adapter/wasmapi の Recover と packages/core/cmd/wasm の generate・export・setFont が panic を error で返すときの接頭辞
 const internalErrorPrefix = "generate: internal error:";
 
@@ -34,11 +36,16 @@ class PlainTypeError extends TypeError {
   override name = "PlainTypeError";
 }
 
+// 取りに行ったファイルが使えなかった。直し方（loadHints）を添える
+class LoadError extends Error {
+  override name = "LoadError";
+}
+
 function describe(e: unknown): string {
   if (!(e instanceof Error)) {
     return String(e);
   }
-  if (e instanceof PlainTypeError) {
+  if (e instanceof PlainTypeError || e instanceof LoadError) {
     return e.message;
   }
   if (!e.message.trim()) {
@@ -140,7 +147,7 @@ async function fetchWasm(): Promise<ArrayBuffer> {
     }
     buf = await readWithProgress(res);
   } catch (error) {
-    throw new Error(`${wasmUrl} を取得できませんでした（${describe(error)}）。${loadHint}`, {
+    throw new LoadError(`${wasmUrl} を取得できませんでした（${describe(error)}）`, {
       cause: error,
     });
   }
@@ -148,7 +155,7 @@ async function fetchWasm(): Promise<ArrayBuffer> {
   // 4 バイトに足りない分は undefined になり、どのバイトとも一致しない
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
   if (head[0] !== 0x00 || head[1] !== 0x61 || head[2] !== 0x73 || head[3] !== 0x6d) {
-    throw new Error(`${wasmUrl} が WASM ではありません（Content-Type: ${type}）。${loadHint}`);
+    throw new LoadError(`${wasmUrl} が WASM ではありません（Content-Type: ${type}）`);
   }
   return buf;
 }
@@ -157,7 +164,7 @@ async function load(): Promise<string> {
   try {
     self.importScripts(wasmExecUrl);
   } catch (error) {
-    throw new Error(`${wasmExecUrl} を読み込めませんでした（${describe(error)}）。${loadHint}`, {
+    throw new LoadError(`${wasmExecUrl} を読み込めませんでした（${describe(error)}）`, {
       cause: error,
     });
   }
@@ -189,6 +196,7 @@ async function start() {
     post({
       kind: "init-error",
       message: withDetail("コアの読み込みに失敗しました", describe(error)),
+      hints: error instanceof LoadError ? loadHints : [],
     });
   }
 }
