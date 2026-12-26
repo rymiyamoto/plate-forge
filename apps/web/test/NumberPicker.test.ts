@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { flushPromises, mount } from "@vue/test-utils";
+import { config, flushPromises, mount } from "@vue/test-utils";
 import { ElDrawer } from "element-plus";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
@@ -97,6 +97,7 @@ async function setup(modelValue: number, of: NumberKey = "baseMm", tab = false) 
 beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
 
 afterEach(() => {
+  config.global.stubs.transition = true;
   document.body.innerHTML = "";
   vi.useRealTimers();
 });
@@ -120,14 +121,27 @@ describe("一覧", () => {
     expect(changes()).toStrictEqual([]);
   });
 
-  it("開く動きの途中のスクロールは、値にしない", async () => {
+  it("開く動きの途中に触れずに動いたスクロールは、値にせず、開ききったら戻す", async () => {
     const { changes, settleOpen } = await setup(2.6);
-    swipe(0);
-    vi.advanceTimersByTime(1000);
+    glide(0);
     expect(changes()).toStrictEqual([]);
     await settleOpen();
     expect(wheel().scrollTop).toBe(8 * rowPx);
   });
+
+  it.each(["touchstart", "wheel"])(
+    "開ききる前に %s で送ったら、開ききっても位置を戻さず、送った値にする",
+    async (event) => {
+      const { changes, settleOpen } = await setup(2.6);
+      wheel().dispatchEvent(new Event(event));
+      scroll(4);
+      await settleOpen();
+      expect(wheel().scrollTop).toBe(4 * rowPx);
+      scroll(3);
+      vi.advanceTimersByTime(120);
+      expect(changes()).toStrictEqual([1.6]);
+    },
+  );
 
   it("スクロールが止まったら、真ん中に近い値を知らせる", async () => {
     const { changes, settleOpen } = await setup(2.6);
@@ -314,6 +328,40 @@ describe("一覧", () => {
     expect(changes()).toStrictEqual([1]);
     vi.advanceTimersByTime(1000);
     expect(changes()).toStrictEqual([1]);
+  });
+
+  it.each([
+    { name: "完了", close: () => click("完了") },
+    {
+      name: "外側",
+      close: () => {
+        const mask = get(".number-sheet");
+        for (const name of ["mousedown", "mouseup", "click"]) {
+          mask.dispatchEvent(new MouseEvent(name, { bubbles: true }));
+        }
+        return flushPromises();
+      },
+    },
+    {
+      name: "Esc",
+      close: () => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape" }));
+        return flushPromises();
+      },
+    },
+  ])("$name で閉じ始めたあとは、スクロールしても、触れても、値を変えない", async ({ close }) => {
+    // 閉じる動きの出来事は、transition を差し替えたままだと起きない
+    config.global.stubs.transition = false;
+    const { changes, settleOpen, drawer } = await setup(2.6);
+    await settleOpen();
+    swipe(13);
+    await close();
+    expect(drawer.emitted("close")).toHaveLength(1);
+    expect(changes()).toStrictEqual([3.6]);
+    glide(0);
+    swipe(0);
+    vi.advanceTimersByTime(1000);
+    expect(changes()).toStrictEqual([3.6]);
   });
 });
 

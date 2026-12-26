@@ -32,8 +32,8 @@ const values = computed(() => choices(range, opened.value));
 const read = computed(() => readNumber(draft.value, range, modelValue));
 
 let settling: ReturnType<typeof setTimeout> | undefined;
-// 開いている途中は並びが決まらず、スクロールの位置が値と合わない
-let placed = false;
+// opening は開く動きの途中、closed は閉じ始めてから。隠れると scrollTop が 0 に戻るので、ready のときだけスクロールを見る
+let phase: "opening" | "ready" | "closed" = "closed";
 // 画面の側で動かしたスクロールの行き先。値を変えるのは利用者の操作だけにし、どこで止まっても値にしない。
 // 送りが重なると、ブラウザは行き過ぎて止まることがある。指かホイールで触れたら消す
 let aim: number | undefined;
@@ -41,7 +41,7 @@ let aim: number | undefined;
 function show() {
   opened.value = modelValue;
   typing.value = false;
-  placed = false;
+  phase = "opening";
   open.value = true;
 }
 
@@ -61,8 +61,18 @@ function align(index: number) {
 }
 
 async function onOpened() {
-  await place();
-  placed = true;
+  // 開ききる前に触れていれば、送っている位置を戻さない
+  if (phase === "opening") {
+    await place();
+    phase = "ready";
+  }
+}
+
+function onTouch() {
+  if (phase !== "closed") {
+    phase = "ready";
+    aim = undefined;
+  }
 }
 
 function settle() {
@@ -79,7 +89,7 @@ function settle() {
 }
 
 function onScroll() {
-  if (placed) {
+  if (phase === "ready") {
     clearTimeout(settling);
     settling = setTimeout(settle, settleMs);
   }
@@ -100,7 +110,10 @@ function choose(index: number, behavior: ScrollBehavior) {
 function onPick(event: MouseEvent) {
   const option = (event.target as Element).closest("[role=option]");
   if (option) {
-    choose([...(wheel.value?.children ?? [])].indexOf(option), placed ? "smooth" : "instant");
+    choose(
+      [...(wheel.value?.children ?? [])].indexOf(option),
+      phase === "ready" ? "smooth" : "instant",
+    );
   }
 }
 
@@ -135,6 +148,7 @@ function onClose() {
   if (settling !== undefined) {
     settle();
   }
+  phase = "closed";
 }
 
 async function swap() {
@@ -209,8 +223,8 @@ async function swap() {
           @click="onPick"
           @keydown="onKeyDown"
           @scroll.passive="onScroll"
-          @touchstart.passive="aim = undefined"
-          @wheel.passive="aim = undefined"
+          @touchstart.passive="onTouch"
+          @wheel.passive="onTouch"
         >
           <div
             v-for="mm in values"

@@ -104,6 +104,49 @@ test("シートを指で送っても選べる", async ({ page }) => {
   await expectReady(page, { ...defaultPlate, baseMm: 3 });
 });
 
+const closers = [
+  { name: "完了", point: (page: Page) => done(page).boundingBox() },
+  { name: "外側", point: () => Promise.resolve({ x: 195, y: 60, width: 0, height: 0 }) },
+];
+for (const { name, point } of closers) {
+  test(`はじいてすぐ「${name}」で閉じても、あとから値が変わらない`, async ({ page }) => {
+    await page.goto("/");
+    await expectReady(page);
+    await page.getByRole("button", { name: "厚み (mm)" }).tap();
+    await openSheet(page, "土台の厚さ");
+    // 開ききってから位置が決まるのを待つ
+    await page.waitForTimeout(500);
+    const box = await list(page).boundingBox();
+    const at = await point(page);
+    if (!box || !at) {
+      throw new Error("シートが見えない");
+    }
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    // 慣性は、ブラウザに本物の指の動きを送らないと付かない
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (const moved of [33, 66, 100]) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y: y - moved }],
+      });
+      await page.waitForTimeout(8);
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(50);
+    await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+    const opener = page.getByRole("button", { name: /^土台の厚さ .* を変える$/u });
+    await expect(sheet(page)).toBeHidden();
+    const closed = await opener.getAttribute("aria-label");
+    // 送れていなければ、このテストは何も確かめていない
+    expect(closed).not.toBe("土台の厚さ 2.6 mm を変える");
+    expect(closed).not.toBe("土台の厚さ 1 mm を変える");
+    await page.waitForTimeout(1000);
+    await expect(opener).toHaveAccessibleName(closed ?? "");
+  });
+}
+
 test("シートでも打ち込め、範囲の外は断り、外を押して閉じると元の値のまま", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
