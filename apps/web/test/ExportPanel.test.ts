@@ -57,7 +57,7 @@ describe("プライムタワーの案内", () => {
     const wrapper = setup({ raised: true });
     const tower = wrapper.get(".tower");
     expect(tower.text()).toBe(
-      "3MF を開いて「プライムタワーが近すぎる」と出たら、A キー（自動レイアウト）で離してください。離れないときは、プレートを小さくしてください。",
+      "3MF を開いて「プライムタワーが近すぎる」と出たら、A キー（自動レイアウト）で離してください。大（160 mm）は空きが足りず離せないので、中か小にしてください。",
     );
     expect(tower.attributes("id")).toMatch(/./u);
     expect(wrapper.findAll("button").map((b) => b.attributes("aria-describedby"))).toStrictEqual([
