@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { flushPromises, mount } from "@vue/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, nextTick, ref } from "vue";
 
 import type { Core } from "../src/composables/useCore";
@@ -18,6 +18,11 @@ vi.mock(import("../src/composables/useCore"), () => ({
   // 使う値だけを setup で入れる
   useCore: () => core as Core,
 }));
+
+// 初めの読み込みは、混んだ機械では数秒かかる。最初のテストの時間切れに含めない
+beforeAll(async () => {
+  await import("../src/App.vue");
+}, 60_000);
 
 beforeEach(() => stubPointer(false));
 

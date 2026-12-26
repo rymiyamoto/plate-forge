@@ -12,7 +12,10 @@ import { track, unmountAll } from "./mounted.ts";
 
 const topics = Object.values(helpTopics);
 
-afterEach(unmountAll);
+afterEach(() => {
+  vi.restoreAllMocks();
+  unmountAll();
+});
 
 async function openTip() {
   const outside = document.createElement("canvas");
@@ -44,6 +47,10 @@ const fire = async (target: EventTarget, event: Event) => {
 };
 
 const down = () => new Event("pointerdown", { bubbles: true });
+
+// Element Plus もキーを見張り続けるので、この部品のものを名前で選ぶ
+const own = (listener: unknown) =>
+  typeof listener === "function" && /^on(?:PointerDown|KeyDown)$/u.test(listener.name);
 
 describe("吹き出し", () => {
   it("押すと、名前の付いた説明を 1 行ずつ出し、渡した図を添える", async () => {
@@ -81,24 +88,47 @@ describe("吹き出し", () => {
     expect(isOpen()).toBe(open);
   });
 
-  it.each(["閉じた", "消えた"])("%sあとは、外側を見張らない", async (how) => {
-    const { wrapper, press } = await openTip();
-    const remove = vi.spyOn(document, "removeEventListener");
+  // 3D の操作は、出来事をほかへ伝えない
+  it.each([
+    { name: "押し始め", event: down },
+    {
+      name: "Esc",
+      event: () => new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    },
+  ])("伝播を止める所での$nameでも閉じる", async ({ event }) => {
+    const { isOpen, outside } = await openTip();
+    outside.addEventListener(event().type, (e) => e.stopPropagation());
+    await fire(outside, event());
+    expect(isOpen()).toBe(false);
+  });
+
+  it.each(["閉じた", "消えた"])("%sあとは、押した所もキーも見張らない", async (how) => {
+    const live = new Map<unknown, string>();
+    const { addEventListener, removeEventListener } = document;
+    vi.spyOn(document, "addEventListener").mockImplementation((type, listener, capture) => {
+      if (own(listener)) {
+        live.set(listener, `${type} ${String(capture)}`);
+      }
+      addEventListener.call(document, type, listener, capture);
+    });
+    vi.spyOn(document, "removeEventListener").mockImplementation((type, listener, capture) => {
+      // ブラウザと同じく、capture まで同じものだけを外す
+      if (live.get(listener) === `${type} ${String(capture)}`) {
+        live.delete(listener);
+      }
+      removeEventListener.call(document, type, listener, capture);
+    });
+    const { wrapper, press, outside } = await openTip();
+    expect(live.size).toBe(2);
     if (how === "閉じた") {
       await press(false);
     } else {
       wrapper.unmount();
     }
-    // Element Plus も同じ種類の出来事を見張るので、この部品のものを名前で選ぶ
-    expect(
-      remove.mock.calls
-        .map(([type, listener]) => [type, typeof listener === "function" ? listener.name : ""])
-        .filter(([, name]) => name === "onPointerDown" || name === "onKeyDown"),
-    ).toStrictEqual([
-      ["pointerdown", "onPointerDown"],
-      ["keydown", "onKeyDown"],
-    ]);
-    remove.mockRestore();
+    expect(live.size).toBe(0);
+    const closest = vi.spyOn(outside, "closest");
+    await fire(outside, down());
+    expect(closest).not.toHaveBeenCalled();
   });
 
   it("画面の端から離して置く", async () => {
