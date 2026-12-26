@@ -69,7 +69,7 @@ describe("選ぶ", () => {
     expect(chosen()).toBe(3);
     await wrapper.setProps({ params: { ...defaultParams, widthMm: 100, heightMm: 100 } });
     expect(chosen()).toBe(3);
-    expect(wrapper.find(".hint").exists()).toBe(false);
+    expect(wrapper.get(".hint").text()).toBe("好きな大きさを入れられます");
     await choose(0);
     expect(chosen()).toBe(0);
   });

@@ -69,6 +69,7 @@ function choose(value: unknown) {
         :tip="`最大 ${maxHeight}${params.tab ? '（タブの分を除く）' : ''}`"
         @update:model-value="(heightMm) => emit('change', { heightMm })"
       />
+      <p class="hint">好きな大きさを入れられます</p>
     </template>
     <p v-else class="hint">
       横 {{ params.widthMm }} × 縦 {{ params.heightMm }} mm<br />{{ size?.like }}
