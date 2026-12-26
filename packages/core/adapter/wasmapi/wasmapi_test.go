@@ -134,6 +134,18 @@ func TestGenerate(t *testing.T) {
 			wantParts: both, wantWarn: []string{params.WarnExceedsBed, raster.WarnTones},
 		},
 		{
+			name: "image on a colored background", params: `{"logoArea":"different"}`, logo: image(t, 0, 255),
+			wantParts: both, wantWarn: []string{},
+		},
+		{
+			name: "image in one color", params: `{"logoArea":"different"}`, logo: image(t, 0),
+			wantParts: base, wantWarn: []string{wasmapi.WarnImageNoShapes},
+		},
+		{
+			name: "unknown logo area", params: `{"logoArea":"light"}`, logo: image(t, 0),
+			wantErr: `invalid params: logoArea must be auto, dark or different: "light"`,
+		},
+		{
 			name: "transparent image", params: def, logo: image(t),
 			wantParts: base, wantWarn: []string{wasmapi.WarnImageNoShapes},
 		},

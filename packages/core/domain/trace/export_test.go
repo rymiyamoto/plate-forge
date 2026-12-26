@@ -31,3 +31,10 @@ func CountTones(most Color, deepest int, colors []Color) Tally {
 	got := palette{main: newTint(most), deepest: deepest}.count(countsOf(colors))
 	return Tally{Total: got.total, Lighter: got.lighter, Darker: got.darker, Others: got.others}
 }
+
+// 画像のふちから背景の色が決まったか
+func Background(img Image) (Color, bool) { return img.background() }
+
+func ColorDifference(a, b [3]uint8) int {
+	return NewColor(a[0], a[1], a[2]).differsBy(NewColor(b[0], b[1], b[2]))
+}

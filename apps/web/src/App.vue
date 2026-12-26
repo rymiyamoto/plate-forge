@@ -10,7 +10,7 @@ import { notRaised, warningMessages } from "./components/warningMessages";
 import { usePlate } from "./composables/usePlate";
 import type { PlateParams } from "./model/plate";
 
-const { params, fontId, hasText, core, ...inputs } = usePlate();
+const { params, fontId, hasText, areaSelectable, core, ...inputs } = usePlate();
 const {
   version,
   result,
@@ -47,7 +47,7 @@ const colorChange = computed(() =>
 
 // 範囲の検査はコアに任せる（min や max では入力を止められない）
 const fields: {
-  key: Exclude<keyof PlateParams, "tab" | "text" | "textMm">;
+  key: Exclude<keyof PlateParams, "tab" | "text" | "textMm" | "logoArea">;
   label: string;
   step: number;
 }[] = [
@@ -76,6 +76,8 @@ const fields: {
         :name="logo?.name"
         :reading="reading"
         :error="logoError"
+        :area="areaSelectable ? params.logoArea : undefined"
+        @update:area="(area) => (params.logoArea = area)"
         @select="select"
         @clear="clear"
       />

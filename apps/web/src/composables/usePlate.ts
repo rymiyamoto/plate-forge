@@ -6,6 +6,7 @@ import type { FontId } from "../model/font";
 import { defaultParams } from "../model/plate";
 import type { PlateParams } from "../model/plate";
 import { coreText } from "../model/text";
+import { logoFormat } from "./logoFormat";
 import { useCore } from "./useCore";
 import type { Core } from "./useCore";
 import { useFont } from "./useFont";
@@ -19,6 +20,8 @@ export interface Plate {
   // 空白でも目に見えない文字でもない文字がある
   hasText: ComputedRef<boolean>;
   logo: Logo;
+  // PNG か JPG のロゴがあり、盛り上げる所（params.logoArea）を選べる
+  areaSelectable: ComputedRef<boolean>;
   font: FontLoader;
   core: Core;
 }
@@ -33,6 +36,15 @@ export function usePlate(): Plate {
   // 数 MB あるので、文字を入れるまで取りに行かない
   const font = useFont(() => (hasText.value ? fontId.value : undefined));
 
+  const areaSelectable = computed(() => {
+    const bytes = logo.logo.value?.bytes;
+    return bytes !== undefined && logoFormat(bytes) !== "svg";
+  });
+  // 前の絵に合わせた選び方を、次の絵に引き継がない。生成が 1 回で済むよう、下の watch より先に置く
+  watch(logo.logo, () => {
+    params.logoArea = defaultParams.logoArea;
+  });
+
   // 文字がないあいだは、文字の大きさを変えても生成しない
   const used = computed(() =>
     JSON.stringify(hasText.value ? params : { ...params, text: "", textMm: 0 }),
@@ -43,5 +55,5 @@ export function usePlate(): Plate {
     { immediate: true },
   );
 
-  return { params, fontId, hasText, logo, font, core };
+  return { params, fontId, hasText, logo, areaSelectable, font, core };
 }

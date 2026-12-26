@@ -36,6 +36,27 @@ type Params struct {
 	Text string
 	// 文字の em（全角 1 文字ぶんの正方形の一辺）
 	TextMM float64
+	// PNG・JPG のロゴだけに効く
+	LogoArea LogoArea
+}
+
+// ロゴの画像のうち、盛り上げる所
+type LogoArea string
+
+const (
+	LogoAuto      LogoArea = "auto"
+	LogoDark      LogoArea = "dark"
+	LogoDifferent LogoArea = "different" // 背景と違う色
+)
+
+// プレートの組み立てには使わないので、Validate と分ける
+func (p Params) ValidateLogoArea() error {
+	switch p.LogoArea {
+	case LogoAuto, LogoDark, LogoDifferent:
+		return nil
+	default:
+		return fmt.Errorf("logoArea must be auto, dark or different: %.32q", string(p.LogoArea))
+	}
 }
 
 // 大きさは、アイコンを載せる前提の正方形。厚さと層の高さは、A1 mini で 170×100 mm のプレートがうまく刷れた値
@@ -51,6 +72,7 @@ func Default() Params {
 	return Params{
 		WidthMM: defaultWidthMM, HeightMM: defaultHeightMM, BaseMM: defaultBaseMM, RaiseMM: defaultRaiseMM,
 		LayerMM: defaultLayerMM, FirstLayerMM: defaultLayerMM, TextMM: defaultTextMM,
+		LogoArea: LogoAuto,
 	}
 }
 

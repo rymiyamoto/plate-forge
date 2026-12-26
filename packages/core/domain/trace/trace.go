@@ -1,4 +1,4 @@
-// 画像の暗い所と、不透明な所の輪郭を取る
+// 画像の濃い所か、背景と違う色の所と、不透明な所の輪郭を取る
 package trace
 
 import (
@@ -26,18 +26,19 @@ type Image struct {
 type Shapes struct {
 	// 盛り上げる所
 	Dark []outline.Ring
-	// 不透明な所。Dark に重なる所も含む。明るい所がなければ nil
+	// 不透明な所。Dark に重なる所も含む。明るい所がないか、背景と違う色で分けたときは nil
 	Opaque []outline.Ring
 	// 白のほかに 2 色以上か濃淡があり、2 つに分けると見た目と違う形になりうる
 	Toned bool
-	// 透明な所のない絵で、暗い所はあるが、どれも細かすぎて Dark に残らなかった
+	// 透明な所のない絵で、暗い所はあるが、どれも細かすぎて Dark に残らなかった。
+	// 背景と違う色で分けたときは、違う所がないか、粒しかない
 	Specks bool
 }
 
 // 不透明度と濃さの中間（127.5）。値は整数なので、ちょうど境目の画素はない
 const threshold = 128
 
-// 輪の点の合計が maxPoints を超えるか、画像が細かすぎれば ErrTooComplex
+// 濃い所を盛り上げる。輪の点の合計が maxPoints を超えるか、画像が細かすぎれば ErrTooComplex
 func Trace(img Image, maxPoints int) (Shapes, error) {
 	deepest := img.deepest()
 	dark := img.dark(peak(deepest))
@@ -72,6 +73,11 @@ func (img Image) deepest() int {
 			total++
 		}
 	}
+	return strongest(&counts, total)
+}
+
+// 値ごとの画素の数 counts から、汚れを除いていちばん大きい値。total は counts の合計で、0 なら 0
+func strongest(counts *[math.MaxUint8 + 1]int, total int) int {
 	left := dirt(total)
 	for depth := math.MaxUint8; depth > 0; depth-- {
 		if left -= counts[depth]; left < 0 {

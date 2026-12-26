@@ -174,6 +174,42 @@ for (const { name, file, drawing, warnings } of [
   });
 }
 
+test("紺の地の多色の絵は、背景と違う色を盛り上げ、見方を切り替えられる", async ({ page }) => {
+  await page.goto("/");
+  const area = page.getByRole("combobox", { name: "盛り上げる所" });
+  await expectReady(page);
+  await expect(area).toHaveCount(0);
+
+  const [width, height] = framed.size;
+  const drawing = await draw(page, {
+    type: "image/png",
+    size: framed.size,
+    rects: [
+      ["#1b2a41", 0, 0, width, height],
+      ["#e85d4a", 80, 80, 140, 160],
+      ["#9aa0a6", 260, 80, 140, 160],
+    ],
+  });
+  await chooseLogo(page, "a.png", drawing);
+  await expectReady(page, defaultPlate, logoSize);
+  await expect(area).toHaveValue("auto");
+  await expect(page.getByRole("listitem")).toHaveText([warningTexts.imageTones]);
+
+  // 背景ごと盛り上がり、絵の全体の 3:2 になる
+  await area.selectOption("濃い所");
+  await expectReady(page, defaultPlate, "80 × 53.33 × 1.6");
+  await area.selectOption("背景と違う色");
+  await expectReady(page, defaultPlate, logoSize);
+
+  await area.selectOption("濃い所");
+  await chooseLogo(page, "b.png", drawing);
+  await expectReady(page, defaultPlate, logoSize);
+  await expect(area).toHaveValue("auto");
+  await chooseLogo(page, "ring.svg", goodSvg);
+  await expectReady(page, defaultPlate, logoSize);
+  await expect(area).toHaveCount(0);
+});
+
 // 右へ 90 度回して見せる指定（EXIF の Orientation が 6）を、JPEG の先頭に足す
 function turned(jpeg: Buffer): Buffer {
   const exif = Buffer.from(

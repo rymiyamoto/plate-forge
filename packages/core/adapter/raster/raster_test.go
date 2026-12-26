@@ -16,6 +16,7 @@ import (
 
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/raster"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
+	"github.com/rymiyamoto/plate-forge/packages/core/domain/params"
 )
 
 const cell = 8
@@ -25,6 +26,7 @@ func picture(rows ...string) *image.NRGBA {
 	colors := map[byte]color.NRGBA{
 		'#': {A: 255}, '.': {R: 255, G: 255, B: 255, A: 255},
 		'y': {R: 255, G: 220, A: 255}, 'p': {R: 255, G: 209, B: 220, A: 255}, 'r': {R: 230, B: 18, A: 255},
+		'n': {R: 27, G: 42, B: 65, A: 255},
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, len(rows[0])*cell, len(rows)*cell))
 	for y := range img.Rect.Dy() {
@@ -108,7 +110,7 @@ func TestParse(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := raster.Parse(encode(t, tt.img))
+			got, err := raster.Parse(encode(t, tt.img), params.LogoDark)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -128,7 +130,7 @@ func TestParse(t *testing.T) {
 // 上が正になる
 func TestParseUpright(t *testing.T) {
 	t.Parallel()
-	got, err := raster.Parse(encode(t, picture("#...", "....")))
+	got, err := raster.Parse(encode(t, picture("#...", "....")), params.LogoDark)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,6 +149,65 @@ func TestParseUpright(t *testing.T) {
 	}
 }
 
+func TestParseArea(t *testing.T) {
+	t.Parallel()
+	navy := []string{"nnnn", "nr.n", "nnnn"}
+	hollow := []string{"    ", " ## ", " #. ", "    "}
+	tests := []struct {
+		name     string
+		rows     []string
+		area     params.LogoArea
+		want     float64
+		warnings []string
+	}{
+		{"dark on navy", navy, params.LogoDark, 11, []string{raster.WarnTones}},
+		{"auto on navy", navy, params.LogoAuto, 2, []string{raster.WarnTones}},
+		{"different on navy", navy, params.LogoDifferent, 2, []string{raster.WarnTones}},
+		{"dark on transparent", hollow, params.LogoDark, 3, []string{}},
+		{"auto on transparent", hollow, params.LogoAuto, 3, []string{}},
+		{"different on transparent", hollow, params.LogoDifferent, 4, []string{raster.WarnTones}},
+		{"dark in one color", []string{"nn"}, params.LogoDark, 2, []string{}},
+		{"auto in one color", []string{"nn"}, params.LogoAuto, 2, []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := raster.Parse(encode(t, picture(tt.rows...)), tt.area)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got.Warnings, tt.warnings) {
+				t.Errorf("warnings = %v, want %v", got.Warnings, tt.warnings)
+			}
+			area := 0.0
+			for _, f := range got.Fills {
+				if !f.Cutout {
+					area = areaOf(f.Rings)
+				}
+			}
+			if math.Abs(area-tt.want) > .05 {
+				t.Errorf("area = %.3f, want %g", area, tt.want)
+			}
+		})
+	}
+	got, err := raster.Parse(encode(t, picture("nn")), params.LogoDifferent)
+	if err != nil || got.Fills != nil || len(got.Warnings) > 0 {
+		t.Errorf("one color by the background = %+v, %v, want nothing", got, err)
+	}
+}
+
+// 1 文字を 1 とした、輪の囲む広さ
+func areaOf(rings []outline.Ring) float64 {
+	area := 0.0
+	for _, r := range rings {
+		for i, p := range r {
+			q := r[(i+1)%len(r)]
+			area += (p.X*q.Y - q.X*p.Y) / 2 / cell / cell
+		}
+	}
+	return math.Abs(area)
+}
+
 // 盛り上げる所がないときは、エラーにせず空にする
 func TestParseNothing(t *testing.T) {
 	t.Parallel()
@@ -156,7 +217,7 @@ func TestParseNothing(t *testing.T) {
 	for name, img := range map[string]image.Image{"transparent": picture("  ", "  "), "speck": speck} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, err := raster.Parse(encode(t, img))
+			got, err := raster.Parse(encode(t, img), params.LogoDark)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -167,7 +228,7 @@ func TestParseNothing(t *testing.T) {
 	}
 }
 
-// 1 色のロゴでは、JPEG の雑音と縁のぼかしがあっても、背景を拾わず警告もしない
+// 1 色のロゴでは、背景が何色でも、JPEG の雑音と縁のぼかしがあっても、背景を拾わず警告もしない
 func TestParseJPEG(t *testing.T) {
 	t.Parallel()
 	const size, inner, outer = 200, 40, 80
@@ -175,21 +236,32 @@ func TestParseJPEG(t *testing.T) {
 		r := math.Hypot(x-size/2, y-size/2)
 		return inner < r && r < outer
 	}
-	black := color.NRGBA{A: 255}
-	yellow := color.NRGBA{R: 255, G: 220, A: 255}
+	paint := func(r, g, b uint8) color.NRGBA { return color.NRGBA{R: r, G: g, B: b, A: 255} }
+	black, white, yellow, navy := paint(0, 0, 0), paint(255, 255, 255), paint(255, 220, 0), paint(27, 42, 65)
+	const dark, auto = params.LogoDark, params.LogoAuto
 	tests := []struct {
 		name        string
 		front, back color.NRGBA
+		area        params.LogoArea
 		want        []string
 	}{
-		{"black", black, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"yellow", yellow, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"orange", color.NRGBA{R: 243, G: 152, A: 255}, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"light blue", color.NRGBA{R: 135, G: 206, B: 235, A: 255}, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"middle gray", color.NRGBA{R: 128, G: 128, B: 128, A: 255}, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"pastel pink", color.NRGBA{R: 255, G: 209, B: 220, A: 255}, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"cream", color.NRGBA{R: 255, G: 245, B: 225, A: 255}, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, nil},
-		{"black on yellow", black, yellow, []string{raster.WarnTones}},
+		{"black", black, white, dark, nil},
+		{"yellow", yellow, white, dark, nil},
+		{"orange", paint(243, 152, 0), white, dark, nil},
+		{"light blue", paint(135, 206, 235), white, dark, nil},
+		{"middle gray", paint(128, 128, 128), white, dark, nil},
+		{"pastel pink", paint(255, 209, 220), white, dark, nil},
+		{"cream", paint(255, 245, 225), white, dark, nil},
+		{"black on yellow", black, yellow, dark, []string{raster.WarnTones}},
+		{"black on yellow by itself", black, yellow, auto, nil},
+		{"yellow on black", yellow, black, auto, nil},
+		{"white on black", white, black, auto, nil},
+		{"gray on navy", paint(154, 160, 166), navy, auto, nil},
+		{"red on navy", paint(232, 93, 74), navy, auto, nil},
+		{"black on navy", black, navy, auto, nil},
+		{"green on red", paint(46, 204, 113), paint(231, 76, 60), auto, nil},
+		{"dark gray on black", paint(40, 40, 40), black, auto, nil},
+		{"black on white by the background", black, white, params.LogoDifferent, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -211,7 +283,7 @@ func TestParseJPEG(t *testing.T) {
 					R: mix(tt.front.R, tt.back.R), G: mix(tt.front.G, tt.back.G), B: mix(tt.front.B, tt.back.B), A: 255,
 				})
 			}
-			got, err := raster.Parse(encode(t, compress(t, img)))
+			got, err := raster.Parse(encode(t, compress(t, img)), tt.area)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -222,7 +294,9 @@ func TestParseJPEG(t *testing.T) {
 				return
 			}
 			_, area := place(t, got.Fills, outer*2, outer*2)
-			if want := math.Pi * (outer*outer - inner*inner); math.Abs(area-want) > want*.02 {
+			// 境目を画像全体で 1 つにするので、背景から遠い色は 0.3 画素ほど太る
+			slack := map[params.LogoArea]float64{dark: .02, auto: .03, params.LogoDifferent: .03}[tt.area]
+			if want := math.Pi * (outer*outer - inner*inner); math.Abs(area-want) > want*slack {
 				t.Errorf("area = %.0f, want %.0f", area, want)
 			}
 		})
@@ -272,7 +346,7 @@ func TestParseErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := raster.Parse(tt.in)
+			_, err := raster.Parse(tt.in, params.LogoDark)
 			got := ""
 			if err != nil {
 				got = err.Error()
