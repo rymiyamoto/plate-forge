@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PlatePreview from "../src/components/PlatePreview.vue";
 import type { PlatePart } from "../src/model/plate";
+import { createDimensions } from "../src/preview/dimensions";
 import { aspect, framing, partColor } from "../src/preview/plateView";
+import { fakeText } from "./fake-text";
 
 const gl = vi.hoisted(() => ({
   // 投げる値。undefined なら作れる
@@ -98,6 +100,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 // 底面 z=0 から高さ size mm の斜めの面（三角形 2 つ）
@@ -154,7 +157,7 @@ describe("色・視点・縦横比", () => {
   });
 
   it("空の箱には視点を決めない", () => {
-    expect(framing(new THREE.Box3(), 40)).toBeUndefined();
+    expect(framing(new THREE.Box3(), 40, 1)).toBeUndefined();
   });
 
   // 外接球の半径 r が縦の画角 fov にちょうど収まる距離は r / sin(fov / 2)
@@ -165,13 +168,26 @@ describe("色・視点・縦横比", () => {
   ])("画角 $fov 度で中心 $center・一辺 $size の箱を斜め上から収める", ({ fov, center, size }) => {
     const c = new THREE.Vector3(...center);
     const box = new THREE.Box3().setFromCenterAndSize(c, new THREE.Vector3(size, size, size));
-    const view = must(framing(box, fov), "視点");
+    const view = must(framing(box, fov, 1), "視点");
     const dist = (Math.sqrt(3) * size) / 2 / Math.sin(((fov / 2) * Math.PI) / 180);
     expect(view.target.toArray()).toStrictEqual(c.toArray());
     const off = view.position.clone().sub(c);
     expect(off.x).toBeCloseTo(0);
     expect(off.y).toBeCloseTo(-dist / Math.SQRT2);
     expect(off.z).toBeCloseTo(dist / Math.SQRT2);
+  });
+
+  // 画角 90 度なら、横の画角の半分の正接は縦横比になる。横長では縦の画角で決まる
+  it.each([
+    { ratio: 0, tan: 1 },
+    { ratio: 0.1, tan: 0.1 },
+    { ratio: 0.5, tan: 0.5 },
+    { ratio: 1, tan: 1 },
+    { ratio: 2, tan: 1 },
+  ])("縦横比 $ratio なら、狭いほうの画角に収める", ({ ratio, tan }) => {
+    const box = new THREE.Box3(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0));
+    const { position } = must(framing(box, 90, ratio), "視点");
+    expect(position.length()).toBeCloseTo(1 / Math.sin(Math.atan(tan)));
   });
 
   it.each([
@@ -255,10 +271,9 @@ describe("描画", () => {
       await wrapper.setProps({ parts: [part("base", 1, 10)] });
     }
     expect(camera().position.equals(before)).toBe(!empty);
-    const want = must(
-      framing(new THREE.Box3().setFromObject(meshes()[0] as THREE.Mesh), camera().fov),
-      "視点",
-    );
+    const box = new THREE.Box3().setFromObject(meshes()[0] as THREE.Mesh);
+    box.union(must(createDimensions([part("base", 1, 10)]), "寸法").box);
+    const want = must(framing(box, camera().fov, camera().aspect), "視点");
     expect(camera().position.distanceTo(want.position)).toBeCloseTo(0);
     await wrapper.setProps({ parts: [part("base", 1, 100)] });
     expect(camera().position.distanceTo(want.position)).toBeCloseTo(0);
@@ -337,6 +352,78 @@ describe("描画", () => {
       expect(() => wrapper.unmount()).not.toThrow();
     },
   );
+});
+
+const dimensions = () =>
+  scene().children.filter((c) => c.children.some((d) => d instanceof THREE.LineSegments));
+const texts = (drawn: ReturnType<typeof fakeText>) =>
+  drawn.filter((d) => d.op === "fill").map((d) => d.text);
+
+describe("寸法の表示", () => {
+  it("描いた土台に合わせて作り直し、前のものを捨て、土台がなくなれば消す", async () => {
+    const drawn = fakeText();
+    const { wrapper } = setup([part("base", 1, 100), part("logo", 2, 50)]);
+    expect(texts(drawn)).toStrictEqual(["100 mm", "100 mm"]);
+    expect(dimensions()).toHaveLength(1);
+    const disposed = vi.fn<() => void>();
+    const lines = dimensions()[0]?.children[0] as THREE.LineSegments;
+    lines.geometry.addEventListener("dispose", disposed);
+
+    // 古い結果のあいだも、描いている形のまま
+    await wrapper.setProps({ stale: true });
+    expect(texts(drawn)).toHaveLength(2);
+    expect(disposed).not.toHaveBeenCalled();
+
+    await wrapper.setProps({ parts: [part("base", 1, 60)], stale: false });
+    expect(disposed).toHaveBeenCalledTimes(1);
+    expect(texts(drawn).slice(2)).toStrictEqual(["60 mm", "60 mm"]);
+    expect(dimensions()).toHaveLength(1);
+
+    await wrapper.setProps({ parts: [part("logo", 2)] });
+    expect(dimensions()).toHaveLength(0);
+    await wrapper.setProps({ parts: [] });
+    expect(dimensions()).toHaveLength(0);
+  });
+
+  it("外したら捨てる", () => {
+    fakeText();
+    const { wrapper } = setup([part("base", 1)]);
+    const disposed = vi.fn<() => void>();
+    const lines = dimensions()[0]?.children[0] as THREE.LineSegments;
+    lines.geometry.addEventListener("dispose", disposed);
+    wrapper.unmount();
+    expect(disposed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { width: 1020, height: 800 },
+    { width: 381, height: 900 },
+    { width: 375, height: 320 },
+    { width: 100, height: 1000 },
+  ])("$width × $height の画面の最初の視点で、数字が切れない", ({ width, height }) => {
+    fakeText();
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+    setup([part("base", 1, 160)]);
+    const view = camera();
+    expect(view.aspect).toBe(width / height);
+    view.updateMatrixWorld();
+    const sprites = (dimensions()[0]?.children ?? []).filter((c) => c instanceof THREE.Sprite);
+    expect(sprites).toHaveLength(2);
+    for (const { position, scale } of sprites) {
+      for (const [x, y] of [
+        [-0.5, -0.5],
+        [0.5, 0.5],
+      ] as const) {
+        // スプライトは、画面と平行な板として描かれる
+        const corner = position.clone().applyMatrix4(view.matrixWorldInverse);
+        corner.add(new THREE.Vector3(x * scale.x, y * scale.y, 0));
+        corner.applyMatrix4(view.projectionMatrix);
+        expect(Math.abs(corner.x)).toBeLessThan(1);
+        expect(Math.abs(corner.y)).toBeLessThan(1);
+      }
+    }
+  });
 });
 
 describe("前の入力の表示", () => {
