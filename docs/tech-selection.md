@@ -10,6 +10,7 @@
 | ロゴ | SVG・PNG・JPG |
 | フォント | `golang.org/x/image/font/sfnt`。日本語の 3 本を同梱する |
 | 3MF の色分け | 1 オブジェクト 2 パーツと `model_settings.config` |
+| 画面の部品 | Element Plus。使う部品だけを読む |
 | 配信 | Vite＋`@cloudflare/vite-plugin`、Workers Static Assets |
 | JS と WASM の受け渡し | Web Worker の中で動かし、寸法と文字は JSON、ロゴとフォントは `Uint8Array`、頂点は `Float32Array` で渡す |
 
@@ -74,6 +75,14 @@ Mac の Bambu Studio（A1 mini）で開いて選んだ（2026-12-19）。
 - **不採用:** 標準の `<basematerials>` だけで色を付ける。開くときに色の割り当ての手順が増える。ほかのスライサー向けの選択肢としては残る
 - 標準の `archive/zip` は `core.wasm` が約 180 KB 増えるので、無圧縮の zip を自前で書いた
 - プライムタワーの場所は空けない。Bambu Studio は、書いた位置によらずプレートを中央に置く。画面で自動レイアウトを案内する（[A1 mini での印刷](printing.md)）
+
+## 画面の部品
+
+- Element Plus は、数字の欄・選択肢の並び・下からのシート・吹き出しがそろい、日本語の文言もある
+- 部品は使うものだけを import し、CSS も `base.css` と部品ごとのファイルだけを `style.css` で読む。`dist/index.css` は使わない。部品を足したら CSS も足す
+- `style-src 'self'` のまま使える。style 属性を HTML の文字列で入れる作り（`v-html`、テンプレートの静的な style 属性、テキストエリアの autosize）は CSP に止められるので避ける。違反が出ると e2e が落ちる
+- `ElInputNumber` は、範囲の外の値を黙って丸めて知らせる。打ち込みは部品の知らせを使わず、自前で読む（`components/NumberField.vue`）
+- JS は gzip で 182 KB から 266 KB に、CSS は 1 KB から 14 KB に増えた
 
 ## 配信
 
