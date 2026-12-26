@@ -59,10 +59,11 @@ func (p Params) ValidateLogoArea() error {
 	}
 }
 
-// 大きさは、アイコンを載せる前提の正方形。厚さと層の高さは、A1 mini で 170×100 mm のプレートがうまく刷れた値
+// 大きさは、A1 mini のベッドに、タブを足しても余裕を残して収まる正方形。
+// 厚さと層の高さは、A1 mini で 170×100 mm のプレートがうまく刷れた値
 const (
-	defaultWidthMM  = 100.0
-	defaultHeightMM = 100.0
+	defaultWidthMM  = 160.0
+	defaultHeightMM = 160.0
 	defaultBaseMM   = 2.6
 	defaultRaiseMM  = 1.6
 	defaultLayerMM  = 0.2 // 初層も同じ

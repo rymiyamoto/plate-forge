@@ -10,7 +10,7 @@ export const partLabels: Readonly<Record<string, string>> = {
 };
 
 // 頂点は float32 なので、0.01 mm に丸めて 2.5999999 を 2.6 と言う
-function mm(v: number): string {
+export function mm(v: number): string {
   return String(Math.round(v * 100) / 100);
 }
 

@@ -35,8 +35,8 @@ test("土台だけを、STL と 3MF で保存する", async ({ page }) => {
   const { facets, ranges } = readStl(stl.data);
   expect(facets).toBe(12);
   expectRanges(ranges, [
-    [-50, 50],
-    [-50, 50],
+    [-80, 80],
+    [-80, 80],
     [0, 2.6],
   ]);
   const threemf = await download(page, "3mf");
@@ -59,8 +59,8 @@ test("穴のあるロゴを、STL では 1 つに、3MF では部品ごとに分
   // 土台の 12 枚に、曲線と穴のあるロゴが加わる
   expect(facets).toBeGreaterThan(100);
   expectRanges(ranges, [
-    [-50, 50],
-    [-50, 50],
+    [-80, 80],
+    [-80, 80],
     [0, 4.2],
   ]);
   await expect(button(page, "3mf")).toHaveAccessibleDescription(/プライムタワーが近すぎる/u);
@@ -84,8 +84,8 @@ for (const { file, type } of [
     expect(read3mf(threemf.data).extruders).toStrictEqual(["1", "2"]);
     const stl = await download(page, "stl");
     expectRanges(readStl(stl.data).ranges, [
-      [-50, 50],
-      [-50, 50],
+      [-80, 80],
+      [-80, 80],
       [0, 4.2],
     ]);
   });
@@ -96,7 +96,7 @@ const tabCheckbox = (page: Page) =>
 
 test("スタンド用のタブを付けたプレートと、差す台座を、別々に保存する", async ({ page }) => {
   // タブは土台とひと続きで、縦に 10 mm 伸びる
-  const tabbedPlate = { ...defaultPlate, heightMm: 110 };
+  const tabbedPlate = { ...defaultPlate, heightMm: 170 };
   await page.goto("/");
   await expectReady(page);
   await tabCheckbox(page).press("Space");
@@ -106,8 +106,8 @@ test("スタンド用のタブを付けたプレートと、差す台座を、�
   const tabbed = readStl(stl.data);
   expect(tabbed.facets).toBe(28);
   expectRanges(tabbed.ranges, [
-    [-50, 50],
-    [-60, 50],
+    [-80, 80],
+    [-90, 80],
     [0, 2.6],
   ]);
 
@@ -122,7 +122,7 @@ test("スタンド用のタブを付けたプレートと、差す台座を、�
   expect(stand.name).toBe("stand.stl");
   expectRanges(readStl(stand.data).ranges, [
     [-47.5, 47.5],
-    [-12, 28],
+    [-12, 40],
     [0, 12.5],
   ]);
 

@@ -8,16 +8,21 @@ export function partColor(filament: number): number {
   return filamentColors[filament] ?? unknownFilamentColor;
 }
 
-// 斜め上（-Y と +Z のあいだ）から、外接球が縦の画角にちょうど収まる距離で見る
+// 斜め上（-Y と +Z のあいだ）から、外接球が縦と横の狭いほうの画角にちょうど収まる距離で見る
 export function framing(
   box: THREE.Box3,
   fovDeg: number,
+  // 幅 / 高さ。大きさがまだ決まらないあいだは 0
+  aspectRatio: number,
 ): { position: THREE.Vector3; target: THREE.Vector3 } | undefined {
   if (box.isEmpty()) {
     return undefined;
   }
   const sphere = box.getBoundingSphere(new THREE.Sphere());
-  const dist = sphere.radius / Math.sin(THREE.MathUtils.degToRad(fovDeg / 2));
+  const vertical = THREE.MathUtils.degToRad(fovDeg / 2);
+  const half =
+    aspectRatio > 0 ? Math.atan(Math.tan(vertical) * Math.min(aspectRatio, 1)) : vertical;
+  const dist = sphere.radius / Math.sin(half);
   const dir = new THREE.Vector3(0, -1, 1).normalize();
   return {
     position: sphere.center.clone().addScaledVector(dir, dist),

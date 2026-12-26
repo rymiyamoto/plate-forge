@@ -39,13 +39,13 @@ test("SVG を選ぶとロゴが 2 つ目の部品になり、寸法を変えて�
   await expect(page.getByRole("listitem")).toHaveCount(0);
   expect(await preview(page).screenshot()).not.toStrictEqual(plain);
 
-  // 余白は短い辺の 1 割ずつなので、幅 170 mm では 150 × 80 mm に収まる 150 × 75 mm
+  // 余白は短い辺の 1 割ずつなので、幅 170 mm では 138 × 128 mm に収まる 138 × 69 mm
   await field(page, "widthMm").fill("170");
-  await expectReady(page, { ...defaultPlate, widthMm: 170 }, "150 × 75 × 1.6");
+  await expectReady(page, { ...defaultPlate, widthMm: 170 }, "138 × 69 × 1.6");
   await field(page, "raiseMm").fill("2");
-  await expectReady(page, { ...defaultPlate, widthMm: 170 }, "150 × 75 × 2");
+  await expectReady(page, { ...defaultPlate, widthMm: 170 }, "138 × 69 × 2");
   await field(page, "raiseMm").fill("1.6");
-  await field(page, "widthMm").fill("100");
+  await field(page, "widthMm").fill("160");
   await expectReady(page, defaultPlate, logoSize);
 
   await page.getByRole("button", { name: "ロゴを外す" }).click();
@@ -67,7 +67,7 @@ test("盛り上げが 0 mm なら、ロゴが出ないことを知らせる", as
   await expect(page.getByRole("listitem")).toHaveText([warningTexts.notRaised]);
 
   await field(page, "raiseMm").fill("0.1");
-  await expectReady(page, defaultPlate, "80 × 40 × 0.1");
+  await expectReady(page, defaultPlate, "128 × 64 × 0.1");
   await expect(page.getByRole("listitem")).toHaveText([warningTexts.raiseBelowLayer]);
   await expect(
     page.getByText("盛り上げが 1 層も刷られず、次の行でも止まらないことがあります"),
@@ -197,7 +197,7 @@ test("紺の地の多色の絵は、背景と違う色を盛り上げ、見方�
 
   // 背景ごと盛り上がり、絵の全体の 3:2 になる
   await area.selectOption("濃い所");
-  await expectReady(page, defaultPlate, "80 × 53.33 × 1.6");
+  await expectReady(page, defaultPlate, "128 × 85.33 × 1.6");
   await area.selectOption("背景と違う色");
   await expectReady(page, defaultPlate, logoSize);
 
@@ -231,7 +231,7 @@ test("JPG の向きを、ブラウザの表示にそろえる", async ({ page })
     ],
   });
   await chooseLogo(page, "upright.jpg", portrait);
-  await expectReady(page, defaultPlate, "40 × 80 × 1.6");
+  await expectReady(page, defaultPlate, "64 × 128 × 1.6");
   await chooseLogo(page, "turned.jpg", turned(portrait));
   await expectReady(page, defaultPlate, logoSize);
 });

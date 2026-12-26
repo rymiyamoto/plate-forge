@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 import type { PlatePart } from "../model/plate";
+import { createDimensions } from "./dimensions";
+import type { Dimensions } from "./dimensions";
 import { aspect, framing, partColor } from "./plateView";
 
 // A1 mini（mm）
@@ -39,6 +41,7 @@ export function createPlateScene(pixelRatio: number): PlateScene {
   scene.add(bed);
   const meshes = new THREE.Group();
   scene.add(meshes);
+  let dimensions: Dimensions | undefined;
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.addEventListener("change", render);
@@ -50,7 +53,11 @@ export function createPlateScene(pixelRatio: number): PlateScene {
   }
 
   function frame() {
-    const view = framing(new THREE.Box3().setFromObject(meshes), camera.fov);
+    const box = new THREE.Box3().setFromObject(meshes);
+    if (dimensions) {
+      box.union(dimensions.box);
+    }
+    const view = framing(box, camera.fov, camera.aspect);
     if (!view) {
       return;
     }
@@ -66,6 +73,11 @@ export function createPlateScene(pixelRatio: number): PlateScene {
       (m.material as THREE.Material).dispose();
     }
     meshes.clear();
+    if (dimensions) {
+      scene.remove(dimensions.group);
+      dimensions.dispose();
+      dimensions = undefined;
+    }
   }
 
   function show(parts: PlatePart[]) {
@@ -81,6 +93,10 @@ export function createPlateScene(pixelRatio: number): PlateScene {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = part.name;
       meshes.add(mesh);
+    }
+    dimensions = createDimensions(parts);
+    if (dimensions) {
+      scene.add(dimensions.group);
     }
     if (!framed) {
       frame();

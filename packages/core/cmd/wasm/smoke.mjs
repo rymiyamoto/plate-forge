@@ -122,7 +122,9 @@ const transferred = () => {
 };
 const svgOf = (body) => new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${body}</svg>`);
 const square = '<rect x="10" y="10" width="20" height="20"/>';
-// 既定のプレートは 100×100×2.6 mm、盛り上げは 1.6 mm。余白は四方に 10 mm なので、正方形は 1 辺 80 mm になる
+// 形を見る例は、既定の大きさによらないよう 100×100 mm にそろえる
+const small = (extra = {}) => JSON.stringify({ widthMm: 100, heightMm: 100, ...extra });
+// 土台は 2.6 mm、盛り上げは 1.6 mm。余白は四方に 10 mm なので、正方形は 1 辺 80 mm になる
 const squareLogo = { min: [-40, -40, 2.6], max: [40, 40, 4.2], volume: 80 * 80 * 1.6 };
 // 1 辺 100 の四角に、半径 2 の丸い穴を 20×20 個あける
 const holes = Array.from(
@@ -132,69 +134,69 @@ const holes = Array.from(
 // square と同じ所が黒い、1 辺 20 画素の絵
 const squareImage = pngOf(20, 20, (x, y) => (x >= 2 && x < 6 && y >= 2 && y < 6 ? 0 : 255));
 const okCases = [
-  { name: "既定値", args: ["{}"], warnings: [], first: [-50, -50, 0] },
-  { name: "一部の項目だけ", args: ['{"widthMm":120}'], warnings: [], first: [-60, -50, 0] },
-  { name: "幅が最小", args: ['{"widthMm":0.1}'], warnings: [], first: [-0.05, -50, 0] },
-  { name: "幅が中ほど", args: ['{"widthMm":500}'], warnings: ["exceeds_bed"], first: [-250, -50, 0] },
-  { name: "幅が最大", args: ['{"widthMm":1000}'], warnings: ["exceeds_bed"], first: [-500, -50, 0] },
-  { name: "警告", args: ['{"widthMm":200,"baseMm":2}'], warnings: ["exceeds_bed", "base_too_thin"], first: [-100, -50, 0] },
-  { name: "ロゴに null", args: ["{}", null], warnings: [], first: [-50, -50, 0] },
-  { name: "ロゴに長さ 0 の Uint8Array", args: ["{}", new Uint8Array(0)], warnings: [], first: [-50, -50, 0] },
-  { name: "ロゴに送り出し済みの Uint8Array", args: ["{}", transferred()], warnings: [], first: [-50, -50, 0] },
-  { name: "ロゴに undefined", args: ["{}", undefined], warnings: [], first: [-50, -50, 0] },
-  { name: "塗りの四角", args: ["{}", svgOf(square)], warnings: [], first: [-50, -50, 0], logo: squareLogo },
+  { name: "既定値", args: ["{}"], warnings: [], first: [-80, -80, 0] },
+  { name: "一部の項目だけ", args: ['{"widthMm":120}'], warnings: [], first: [-60, -80, 0] },
+  { name: "幅が最小", args: [small({ widthMm: 0.1 })], warnings: [], first: [-0.05, -50, 0] },
+  { name: "幅が中ほど", args: [small({ widthMm: 500 })], warnings: ["exceeds_bed"], first: [-250, -50, 0] },
+  { name: "幅が最大", args: [small({ widthMm: 1000 })], warnings: ["exceeds_bed"], first: [-500, -50, 0] },
+  { name: "警告", args: [small({ widthMm: 200, baseMm: 2 })], warnings: ["exceeds_bed", "base_too_thin"], first: [-100, -50, 0] },
+  { name: "ロゴに null", args: [small(), null], warnings: [], first: [-50, -50, 0] },
+  { name: "ロゴに長さ 0 の Uint8Array", args: [small(), new Uint8Array(0)], warnings: [], first: [-50, -50, 0] },
+  { name: "ロゴに送り出し済みの Uint8Array", args: [small(), transferred()], warnings: [], first: [-50, -50, 0] },
+  { name: "ロゴに undefined", args: [small(), undefined], warnings: [], first: [-50, -50, 0] },
+  { name: "塗りの四角", args: [small(), svgOf(square)], warnings: [], first: [-50, -50, 0], logo: squareLogo },
   {
     name: "画像の黒い所",
-    args: ["{}", svgOf(`<image width="100" height="100" href="${dataURI(squareImage)}"/>`)],
+    args: [small(), svgOf(`<image width="100" height="100" href="${dataURI(squareImage)}"/>`)],
     warnings: [],
     first: [-50, -50, 0],
     logo: squareLogo,
   },
-  { name: "PNG", args: ["{}", squareImage], warnings: [], first: [-50, -50, 0], logo: squareLogo },
+  { name: "PNG", args: [small(), squareImage], warnings: [], first: [-50, -50, 0], logo: squareLogo },
   {
     name: "黒い背景に、白い四角の PNG",
-    args: ["{}", pngOf(20, 20, (x, y) => (x >= 2 && x < 6 && y >= 2 && y < 6 ? 255 : 0))],
+    args: [small(), pngOf(20, 20, (x, y) => (x >= 2 && x < 6 && y >= 2 && y < 6 ? 255 : 0))],
     warnings: [],
     first: [-50, -50, 0],
     logo: squareLogo,
   },
   {
     name: "背景と違う色で分けた PNG",
-    args: ['{"logoArea":"different"}', squareImage],
+    args: [small({ logoArea: "different" }), squareImage],
     warnings: [],
     first: [-50, -50, 0],
     logo: squareLogo,
   },
   {
     name: "濃淡のある PNG",
-    args: ["{}", pngOf(20, 20, (x) => (x < 10 ? 0 : 100))],
+    args: [small(), pngOf(20, 20, (x) => (x < 10 ? 0 : 100))],
     warnings: ["image_tones"],
     first: [-50, -50, 0],
     logo: squareLogo,
   },
   {
     name: "黒い所が細かすぎる PNG",
-    args: ["{}", pngOf(20, 20, (x, y) => (x === 9 && y === 9 ? 0 : 255))],
+    args: [small(), pngOf(20, 20, (x, y) => (x === 9 && y === 9 ? 0 : 255))],
     warnings: ["image_no_shapes"],
     first: [-50, -50, 0],
   },
   {
     name: "読めない画像",
-    args: ["{}", svgOf(`<image width="100" height="100" href="a.png"/>${square}`)],
+    args: [small(), svgOf(`<image width="100" height="100" href="a.png"/>${square}`)],
     warnings: ["svg_image"],
     first: [-50, -50, 0],
     logo: squareLogo,
   },
   {
     name: "幅いっぱいになる横長の四角",
-    args: ['{"widthMm":170}', svgOf('<rect width="100" height="10"/>')],
+    args: [small({ widthMm: 170 }), svgOf('<rect width="100" height="10"/>')],
     warnings: [],
     first: [-85, -50, 0],
     logo: { min: [-75, -7.5, 2.6], max: [75, 7.5, 4.2], volume: 150 * 15 * 1.6 },
   },
   {
     name: "穴あき",
-    args: ["{}", svgOf('<path fill-rule="evenodd" d="M0 0H80V80H0ZM20 20H60V60H20Z"/>')],
+    args: [small(), svgOf('<path fill-rule="evenodd" d="M0 0H80V80H0ZM20 20H60V60H20Z"/>')],
     warnings: [],
     first: [-50, -50, 0],
     logo: { ...squareLogo, volume: (80 * 80 - 40 * 40) * 1.6 },
@@ -203,7 +205,7 @@ const okCases = [
     // 土台のままの白の上に、穴を白で描いた「ロ」の形。白の余白は大きさに入らない
     name: "白い背景に、穴のある文字",
     args: [
-      "{}",
+      small(),
       svgOf(
         '<rect width="100" height="100" fill="#fff"/><path d="M10 10H50V50H10Z"/><path fill="#fefefe" d="M20 20H40V40H20Z"/>',
       ),
@@ -214,7 +216,7 @@ const okCases = [
   },
   {
     name: "丸い穴が 400 個",
-    args: ["{}", svgOf(`<path fill-rule="evenodd" d="M0 0H100V100H0Z${holes.join("")}"/>`)],
+    args: [small(), svgOf(`<path fill-rule="evenodd" d="M0 0H100V100H0Z${holes.join("")}"/>`)],
     warnings: [],
     first: [-50, -50, 0],
     // 円は折れ線になるので、体積は少しずれる
@@ -222,36 +224,36 @@ const okCases = [
   },
   {
     name: "viewBox からはみ出した分は切り取る",
-    args: ["{}", svgOf('<rect x="50" y="0" width="500" height="50"/>')],
+    args: [small(), svgOf('<rect x="50" y="0" width="500" height="50"/>')],
     warnings: [],
     first: [-50, -50, 0],
     logo: squareLogo,
   },
   {
     name: "読めないものがある SVG",
-    args: ['{"widthMm":200}', svgOf(`${square}<text>a</text>`)],
+    args: [small({ widthMm: 200 }), svgOf(`${square}<text>a</text>`)],
     warnings: ["exceeds_bed", "svg_text"],
     first: [-100, -50, 0],
     logo: squareLogo,
   },
   {
     name: "盛り上げが積層ピッチより薄い",
-    args: ['{"raiseMm":0.1}', svgOf(square)],
+    args: [small({ raiseMm: 0.1 }), svgOf(square)],
     warnings: ["raise_below_layer"],
     first: [-50, -50, 0],
     logo: { min: [-40, -40, 2.6], max: [40, 40, 2.7], volume: 80 * 80 * 0.1 },
   },
-  { name: "盛り上げが 0", args: ['{"raiseMm":0}', svgOf(square)], warnings: [], first: [-50, -50, 0] },
-  { name: "図形のない SVG", args: ["{}", svgOf("")], warnings: ["svg_no_shapes"], first: [-50, -50, 0] },
+  { name: "盛り上げが 0", args: [small({ raiseMm: 0 }), svgOf(square)], warnings: [], first: [-50, -50, 0] },
+  { name: "図形のない SVG", args: [small(), svgOf("")], warnings: ["svg_no_shapes"], first: [-50, -50, 0] },
   {
     name: "文字だけの SVG",
-    args: ["{}", svgOf("<text>a</text>")],
+    args: [small(), svgOf("<text>a</text>")],
     warnings: ["svg_text", "svg_no_shapes"],
     first: [-50, -50, 0],
   },
   {
     name: "図形が viewBox の外にしかない SVG",
-    args: ["{}", svgOf('<rect x="100" width="20" height="20"/>')],
+    args: [small(), svgOf('<rect x="100" width="20" height="20"/>')],
     warnings: ["svg_no_shapes"],
     first: [-50, -50, 0],
   },
@@ -260,32 +262,32 @@ for (const { name, args, warnings, first, logo } of okCases) {
   check(name, () => expectParts(pf.generate(...args), warnings, first.map(Math.fround), logo));
 }
 
-// 既定のプレートに、下辺の中央から -Y へ伸びる 80×10 のタブが付く。タブは土台の厚さで、盛り上げに左右されない
+// 100×100 mm のプレートに、下辺の中央から -Y へ伸びる 80×10 のタブが付く。タブは土台の厚さで、盛り上げに左右されない
 const tabbedBase = { name: "base", filament: 1, min: [-50, -60, 0], max: [50, 50, 2.6], volume: (100 * 100 + 80 * 10) * 2.6 };
 const tabCases = [
-  { name: "タブ", args: ['{"tab":true}'], warnings: [], parts: [tabbedBase] },
+  { name: "タブ", args: [small({ tab: true })], warnings: [], parts: [tabbedBase] },
   {
     name: "ロゴとタブ",
-    args: ['{"tab":true}', svgOf(square)],
+    args: [small({ tab: true }), svgOf(square)],
     warnings: [],
     parts: [tabbedBase, { name: "logo", filament: 2, ...squareLogo }],
   },
   {
     name: "幅がタブと同じ",
-    args: ['{"tab":true,"widthMm":80}'],
+    args: [small({ tab: true, widthMm: 80 })],
     warnings: [],
     parts: [{ ...tabbedBase, min: [-40, -60, 0], max: [40, 50, 2.6], volume: 80 * 110 * 2.6 }],
   },
-  { name: "盛り上げが 0 のタブ", args: ['{"tab":true,"raiseMm":0}'], warnings: [], parts: [tabbedBase] },
+  { name: "盛り上げが 0 のタブ", args: [small({ tab: true, raiseMm: 0 })], warnings: [], parts: [tabbedBase] },
   {
     name: "薄すぎるタブ",
-    args: ['{"tab":true,"baseMm":2.3}'],
+    args: [small({ tab: true, baseMm: 2.3 })],
     warnings: ["base_too_thin", "tab_too_loose"],
     parts: [{ ...tabbedBase, max: [50, 50, 2.3], volume: (100 * 100 + 80 * 10) * 2.3 }],
   },
   {
     name: "厚すぎるタブ",
-    args: ['{"tab":true,"baseMm":3.3}'],
+    args: [small({ tab: true, baseMm: 3.3 })],
     warnings: ["base_too_thick", "tab_too_thick"],
     parts: [{ ...tabbedBase, max: [50, 50, 3.3], volume: (100 * 100 + 80 * 10) * 3.3 }],
   },
@@ -331,14 +333,14 @@ const flatBase = { name: "base", filament: 1, min: [-50, -50, 0], max: [50, 50, 
 const textCases = [
   {
     name: "文字だけ",
-    args: [JSON.stringify({ text: "□□" })],
+    args: [small({ text: "□□" })],
     warnings: [],
     parts: [flatBase, { name: "text", min: [-10, -5, 2.6], max: [10, 5, 4.2], volume: 20 * 10 * 1.6 }],
   },
   {
     // 80×80 mm の中に、65 mm の正方形・5 mm の間・10 mm の文字が並ぶ
     name: "ロゴと文字",
-    args: [JSON.stringify({ text: "回", textMm: 10 }), svgOf(square)],
+    args: [small({ text: "回", textMm: 10 }), svgOf(square)],
     warnings: [],
     parts: [
       flatBase,
@@ -350,7 +352,7 @@ const textCases = [
     // 2 行目は字下げの分だけ右へずれる。円に近い輪の広さは、囲む四角の 5/6 で、
     // 折れ線にすると、全体の体積が 0.15% ほど減る
     name: "曲線のある 2 行",
-    args: [JSON.stringify({ text: "o\r\n\t□", textMm: 20 })],
+    args: [small({ text: "o\r\n\t□", textMm: 20 })],
     warnings: [],
     parts: [
       flatBase,
@@ -359,19 +361,19 @@ const textCases = [
   },
   {
     name: "縮めて小さくなり、読めない文字もある",
-    args: [JSON.stringify({ text: `${"回".repeat(20)}\u{1f600}` })],
+    args: [small({ text: `${"回".repeat(20)}\u{1f600}` })],
     warnings: ["text_shrunk", "text_too_small", "text_missing_glyphs"],
     parts: [flatBase, { name: "text", min: [-40, -2, 2.6], max: [40, 2, 4.2], volume: 20 * (4 * 4 - 2 * 2) * 1.6 }],
   },
   {
     name: "文字とタブ",
-    args: [JSON.stringify({ text: "□□", tab: true })],
+    args: [small({ text: "□□", tab: true })],
     warnings: [],
     parts: [tabbedBase, { name: "text", min: [-10, -5, 2.6], max: [10, 5, 4.2], volume: 20 * 10 * 1.6 }],
   },
   {
     name: "ロゴと文字とタブ",
-    args: [JSON.stringify({ text: "回", textMm: 10, tab: true }), svgOf(square)],
+    args: [small({ text: "回", textMm: 10, tab: true }), svgOf(square)],
     warnings: [],
     parts: [
       tabbedBase,
@@ -379,8 +381,8 @@ const textCases = [
       { name: "text", min: [-5, -40, 2.6], max: [5, -30, 4.2], volume: (10 * 10 - 5 * 5) * 1.6 },
     ],
   },
-  { name: "字形のない文字だけ", args: ['{"text":"x"}'], warnings: ["text_missing_glyphs"], parts: [flatBase] },
-  { name: "空白だけ", args: ['{"text":" \\n"}'], warnings: [], parts: [flatBase] },
+  { name: "字形のない文字だけ", args: [small({ text: "x" })], warnings: ["text_missing_glyphs"], parts: [flatBase] },
+  { name: "空白だけ", args: [small({ text: " \n" })], warnings: [], parts: [flatBase] },
 ];
 for (const { name, args, warnings, parts } of textCases) {
   check(`文字: ${name}`, () => {
@@ -509,7 +511,7 @@ check("positions を転送できる", () => {
   const moved = structuredClone(positions, { transfer: [positions.buffer] });
   assert.equal(positions.length, 0, "転送元が切り離されていない");
   assert.equal(moved.length, 12 * 9);
-  assert.deepEqual(Array.from(moved.slice(0, 3)), [-50, -50, 0]);
+  assert.deepEqual(Array.from(moved.slice(0, 3)), [-80, -80, 0]);
 });
 
 // 定義や輪郭の持ち方が悪いと、TinyGo の GC だけが極端に遅くなり、メモリも膨らむ。標準の Go では分からない。
@@ -647,7 +649,7 @@ for (const { name, args, pattern } of exportErrorCases) {
   });
 }
 
-check("エラーを返したあとも使える（panic のあとは見ていない）", () => expectParts(pf.generate("{}"), [], [-50, -50, 0]));
+check("エラーを返したあとも使える（panic のあとは見ていない）", () => expectParts(pf.generate("{}"), [], [-80, -80, 0]));
 // 例外のあとの状態は保証しないので最後に置く（呼び出し側は Worker を作り直す）
 check("Uint8Array の検査を通るが読めない svg は例外", () =>
   assert.throws(() => pf.generate("{}", Object.create(Uint8Array.prototype)), TypeError));
