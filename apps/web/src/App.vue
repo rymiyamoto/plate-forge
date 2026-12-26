@@ -4,11 +4,11 @@ import ColorChangeGuide from "./components/ColorChangeGuide.vue";
 import { coreErrorMessage } from "./components/coreErrorMessage";
 import ExportPanel from "./components/ExportPanel.vue";
 import LogoPicker from "./components/LogoPicker.vue";
+import PlateFields from "./components/PlateFields.vue";
 import PlatePreview from "./components/PlatePreview.vue";
 import TextEditor from "./components/TextEditor.vue";
 import { notRaised, warningMessages } from "./components/warningMessages";
 import { usePlate } from "./composables/usePlate";
-import type { PlateParams } from "./model/plate";
 
 const { params, fontId, hasText, areaSelectable, core, ...inputs } = usePlate();
 const {
@@ -44,34 +44,13 @@ const warnings = computed(() => {
 const colorChange = computed(() =>
   stale.value || textOmitted.value ? undefined : result.value?.colorChange,
 );
-
-// 範囲の検査はコアに任せる（min や max では入力を止められない）
-const fields: {
-  key: Exclude<keyof PlateParams, "tab" | "text" | "textMm" | "logoArea">;
-  label: string;
-  step: number;
-}[] = [
-  { key: "widthMm", label: "横 (mm)", step: 1 },
-  { key: "heightMm", label: "縦 (mm)", step: 1 },
-  { key: "baseMm", label: "土台の厚さ (mm)", step: 0.1 },
-  { key: "raiseMm", label: "盛り上げ (mm)", step: 0.1 },
-  { key: "layerMm", label: "積層ピッチ (mm)", step: 0.02 },
-  { key: "firstLayerMm", label: "初層の高さ (mm)", step: 0.02 },
-];
 </script>
 
 <template>
   <div class="layout">
     <aside class="panel">
       <h1>plate-forge</h1>
-      <label v-for="f in fields" :key="f.key">
-        {{ f.label }}
-        <input v-model.number="params[f.key]" type="number" :step="f.step" :name="f.key" />
-      </label>
-      <label class="check">
-        <input v-model="params.tab" name="tab" type="checkbox" />
-        スタンド用のタブを付ける
-      </label>
+      <PlateFields v-model="params" />
       <LogoPicker
         :name="logo?.name"
         :reading="reading"
@@ -152,20 +131,6 @@ const fields: {
 .panel h1 {
   font-size: 1.25rem;
   margin: 0 0 8px;
-}
-.panel label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.875rem;
-}
-.panel .check {
-  flex-direction: row;
-  align-items: center;
-}
-.panel input {
-  font: inherit;
-  padding: 4px 6px;
 }
 .error {
   color: #cf222e;

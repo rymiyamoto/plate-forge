@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import {
   defaultPlate,
   expect,
@@ -36,6 +38,33 @@ test("寸法を変えると描き直す", async ({ page }) => {
   await field(page, "widthMm").fill("60");
   await expect(preview(page)).toHaveAccessibleName(previewName({ ...defaultPlate, widthMm: 60 }));
   expect(await preview(page).screenshot()).not.toStrictEqual(before);
+});
+
+const sizeRadio = (page: Page, name: RegExp) => page.getByRole("radio", { name });
+
+test("プレートの大きさを選ぶと横と縦が変わり、数字を直すと選択が外れる", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  await expect(sizeRadio(page, /^大 160 × 160 mm/u)).toBeChecked();
+  for (const { name, mm } of [
+    { name: /^小 100 × 100 mm/u, mm: 100 },
+    { name: /^中 130 × 130 mm/u, mm: 130 },
+    { name: /^大 160 × 160 mm/u, mm: 160 },
+  ]) {
+    await sizeRadio(page, name).check();
+    await expect(field(page, "widthMm")).toHaveValue(String(mm));
+    await expect(field(page, "heightMm")).toHaveValue(String(mm));
+    await expectReady(page, { ...defaultPlate, widthMm: mm, heightMm: mm });
+    await expect(page.getByRole("listitem")).toHaveCount(0);
+  }
+
+  await field(page, "widthMm").fill("");
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
+  // 矢印キーでも選べる
+  await sizeRadio(page, /^小/u).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(sizeRadio(page, /^中/u)).toBeChecked();
+  await expectReady(page, { ...defaultPlate, widthMm: 130, heightMm: 130 });
 });
 
 interface Row {
