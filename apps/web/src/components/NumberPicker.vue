@@ -34,6 +34,8 @@ const read = computed(() => readNumber(draft.value, range, modelValue));
 let settling: ReturnType<typeof setTimeout> | undefined;
 // 開いている途中は並びが決まらず、スクロールの位置が値と合わない
 let placed = false;
+// 押した行へ送っている途中の行き先。通り過ぎる行を値にしない
+let aim: number | undefined;
 
 function show() {
   opened.value = modelValue;
@@ -42,11 +44,17 @@ function show() {
   open.value = true;
 }
 
+// 開ききる前に押されることもあるので、開いたときの値でなく、いまの値に合わせる
 async function place() {
   await nextTick();
+  aim = undefined;
   if (wheel.value) {
-    wheel.value.scrollTop = values.value.indexOf(opened.value) * rowPx;
+    wheel.value.scrollTop = values.value.indexOf(modelValue) * rowPx;
   }
+}
+
+function isAt(index: number) {
+  return Math.abs((wheel.value?.scrollTop ?? Number.NaN) - index * rowPx) < 1;
 }
 
 async function onOpened() {
@@ -64,6 +72,12 @@ function settle() {
 }
 
 function onScroll() {
+  if (aim !== undefined) {
+    if (isAt(aim)) {
+      aim = undefined;
+    }
+    return;
+  }
   if (placed) {
     clearTimeout(settling);
     settling = setTimeout(settle, settleMs);
@@ -74,6 +88,9 @@ function choose(index: number, behavior: ScrollBehavior) {
   const at = Math.min(Math.max(index, 0), values.value.length - 1);
   const mm = values.value[at];
   if (mm !== undefined) {
+    clearTimeout(settling);
+    settling = undefined;
+    aim = isAt(at) ? undefined : at;
     emit("update:modelValue", mm);
     wheel.value?.scrollTo({ top: at * rowPx, behavior });
   }
@@ -191,6 +208,8 @@ async function swap() {
           @click="onPick"
           @keydown="onKeyDown"
           @scroll.passive="onScroll"
+          @touchstart.passive="aim = undefined"
+          @wheel.passive="aim = undefined"
         >
           <div
             v-for="mm in values"

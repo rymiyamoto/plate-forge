@@ -43,6 +43,27 @@ test("数字は下からのシートで選び、3D は上に残る", async ({ pa
   await expect(page.getByRole("button", { name: "土台の厚さ 3 mm を変える" })).toBeVisible();
 });
 
+test("シートが開ききる前や、送っている途中に押しても、押した値になる", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  await page.getByRole("button", { name: "厚み (mm)" }).tap();
+  const opener = page.getByRole("button", { name: /^土台の厚さ .* を変える$/u });
+  await opener.tap();
+  // 動く的を狙わず、開く途中の出来事だけを起こす
+  await list(page).getByRole("option", { name: "3.0", exact: true }).dispatchEvent("click");
+  await expect(sheet(page)).toBeInViewport({ ratio: 1 });
+  // 開ききってから位置が決まるのを待つ
+  await page.waitForTimeout(500);
+  await expect(list(page).getByRole("option", { selected: true })).toHaveText("3.0");
+  await expectReady(page, { ...defaultPlate, baseMm: 3 });
+
+  await list(page).getByRole("option", { name: "6.0", exact: true }).dispatchEvent("click");
+  await done(page).dispatchEvent("click");
+  await expect(sheet(page)).toBeHidden();
+  await expect(opener).toHaveAccessibleName("土台の厚さ 6 mm を変える");
+  await expectReady(page, { ...defaultPlate, baseMm: 6 });
+});
+
 test("シートを指で送っても選べる", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);

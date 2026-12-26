@@ -49,6 +49,12 @@ function scroll(row: number) {
   wheel().dispatchEvent(new Event("scroll"));
 }
 
+// 押した行へは、ブラウザがなめらかに送る。通り過ぎる行の位置で止めて見る
+function glide(row: number) {
+  scroll(row);
+  vi.advanceTimersByTime(200);
+}
+
 async function key(name: string) {
   const event = new KeyboardEvent("keydown", { key: name, cancelable: true });
   wheel().dispatchEvent(event);
@@ -175,6 +181,82 @@ describe("一覧", () => {
     options()[2]?.click();
     expect(changes()).toStrictEqual([1.4]);
     expect(scrollTo).toHaveBeenCalledWith({ top: 2 * rowPx, behavior: "smooth" });
+  });
+
+  it("開ききる前に押した値は、開ききっても残る", async () => {
+    const { changes, settleOpen } = await setup(2.6);
+    vi.spyOn(wheel(), "scrollTo").mockReturnValue();
+    options()[10]?.click();
+    scroll(9);
+    await settleOpen();
+    expect(wheel().scrollTop).toBe(10 * rowPx);
+    glide(10);
+    expect(changes()).toStrictEqual([3]);
+    expect(selected()).toStrictEqual(["3.0"]);
+  });
+
+  it.each(["完了", "数字を打って入れる"])(
+    "押した行へ送っている途中に「%s」を押しても、押した値のまま",
+    async (text) => {
+      const { changes, settleOpen, drawer } = await setup(2.6);
+      await settleOpen();
+      vi.spyOn(wheel(), "scrollTo").mockReturnValue();
+      // 指で送った勢いが残っているうちに押す
+      scroll(7);
+      options()[20]?.click();
+      await nextTick();
+      glide(12);
+      scroll(15);
+      await click(text);
+      drawer.vm.$emit("close");
+      vi.advanceTimersByTime(1000);
+      expect(changes()).toStrictEqual([5]);
+    },
+  );
+
+  it.each([
+    { name: "着いたあと", interrupt: () => scroll(20) },
+    { name: "途中で触れたあと", interrupt: () => wheel().dispatchEvent(new Event("touchstart")) },
+    {
+      name: "途中でホイールを回したあと",
+      interrupt: () => wheel().dispatchEvent(new Event("wheel")),
+    },
+  ])("押した行へ$nameは、また送って選べる", async ({ interrupt }) => {
+    const { changes, settleOpen } = await setup(2.6);
+    await settleOpen();
+    vi.spyOn(wheel(), "scrollTo").mockReturnValue();
+    options()[20]?.click();
+    await nextTick();
+    scroll(15);
+    interrupt();
+    glide(3);
+    expect(changes()).toStrictEqual([5, 1.6]);
+  });
+
+  it("いまの行を押したあとも、送って選べる", async () => {
+    const { changes, settleOpen } = await setup(2.6);
+    await settleOpen();
+    options()[8]?.click();
+    glide(3);
+    expect(changes().at(-1)).toBe(1.6);
+  });
+
+  it("開き直すと、変えた値を真ん中にし、開く途中のスクロールは値にしない", async () => {
+    const { changes, settleOpen, opener, drawer, wrapper } = await setup(2.5);
+    await settleOpen();
+    await wrapper.setProps({ modelValue: 3.3 });
+    await click("完了");
+    await opener.trigger("click");
+    drawer.vm.$emit("open");
+    await flushPromises();
+    // 刻みから外れた前の値は消え、いまの値が混ざる
+    expect(options().map((o) => o.textContent?.trim())).not.toContain("2.5");
+    expect(selected()).toStrictEqual(["3.3"]);
+    expect(wheel().scrollTop).toBe(12 * rowPx);
+    glide(0);
+    expect(changes()).toStrictEqual([]);
+    await settleOpen();
+    expect(wheel().scrollTop).toBe(12 * rowPx);
   });
 
   it.each([
