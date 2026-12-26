@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PlateParams } from "../model/plate";
 import PlateSizePicker from "./PlateSizePicker.vue";
+import ScaleFigure from "./ScaleFigure.vue";
 
 // 画面の入力（usePlate の params）を受け取り、中身をその場で書き換える
 const params = defineModel<PlateParams>({ required: true });
@@ -28,6 +29,7 @@ function resize(mm: number) {
 <template>
   <div class="fields">
     <PlateSizePicker :width-mm="params.widthMm" :height-mm="params.heightMm" @select="resize" />
+    <ScaleFigure :width-mm="params.widthMm" :height-mm="params.heightMm" />
     <label v-for="f in fields" :key="f.key">
       {{ f.label }}
       <input v-model.number="params[f.key]" type="number" :step="f.step" :name="f.key" />

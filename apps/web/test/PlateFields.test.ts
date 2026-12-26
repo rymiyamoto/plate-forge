@@ -15,7 +15,8 @@ function setup() {
       .findAll<HTMLInputElement>("input[type=radio]")
       .filter((r) => r.element.checked)
       .map((r) => r.element.value);
-  return { params, wrapper, checked };
+  const drawn = () => wrapper.findAll("svg rect").length;
+  return { params, wrapper, checked, drawn };
 }
 
 describe("プレートの大きさ", () => {
@@ -59,5 +60,32 @@ describe("プレートの大きさ", () => {
     expect(checked()).toStrictEqual([]);
     await input.setValue("160");
     expect(checked()).toStrictEqual(["160"]);
+  });
+});
+
+describe("大きさの比べ", () => {
+  it("描いたものを読み上げの名前で伝え、寸法を文字で添える", () => {
+    const { wrapper, drawn } = setup();
+    const svg = wrapper.get("svg");
+    expect(svg.attributes("role")).toBe("img");
+    expect(svg.attributes("aria-label")).toBe("プレート・CD・文庫本を同じ縮尺で並べた図");
+    expect(svg.attributes("viewBox")).toBe("0 -1 228 74");
+    expect(drawn()).toBe(3);
+    expect(wrapper.findAll("figcaption span").map((s) => s.text())).toStrictEqual([
+      "プレート160 × 160",
+      "CD直径 120",
+      "文庫本105 × 148",
+      "同じ縮尺、単位は mm",
+    ]);
+  });
+
+  it("横の欄が空のあいだは、プレートだけを描かない", async () => {
+    const { wrapper, drawn } = setup();
+    await wrapper.get("input[name=widthMm]").setValue("");
+    expect(drawn()).toBe(2);
+    expect(wrapper.find("svg .plate").exists()).toBe(false);
+    expect(wrapper.get("svg").attributes("aria-label")).toBe("CD・文庫本を同じ縮尺で並べた図");
+    await wrapper.get("input[name=widthMm]").setValue("80");
+    expect(Number(wrapper.get("svg .plate").attributes("width"))).toBeCloseTo(36);
   });
 });

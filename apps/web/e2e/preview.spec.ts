@@ -58,8 +58,12 @@ test("プレートの大きさを選ぶと横と縦が変わり、数字を直�
     await expect(page.getByRole("listitem")).toHaveCount(0);
   }
 
+  const figure = (names: string) =>
+    page.getByRole("img", { name: `${names}を同じ縮尺で並べた図`, exact: true });
+  await expect(figure("プレート・CD・文庫本")).toBeVisible();
   await field(page, "widthMm").fill("");
   await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(figure("CD・文庫本")).toBeVisible();
   // 矢印キーでも選べる
   await sizeRadio(page, /^小/u).focus();
   await page.keyboard.press("ArrowDown");
