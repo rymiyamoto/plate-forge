@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import type { PlateParams } from "../model/plate";
 import PlateSizePicker from "./PlateSizePicker.vue";
 import ScaleFigure from "./ScaleFigure.vue";
 
 // 画面の入力（usePlate の params）を受け取り、中身をその場で書き換える
-const params = defineModel<PlateParams>({ required: true });
+// 引数のある defineModel は、Stryker が引数を変異させると setup の外に出て動かない
+const { params } = defineProps<{ params: PlateParams }>();
+const plate = computed(() => params);
 
 // 範囲の検査はコアに任せる（min や max では入力を止められない）
 const fields: {
@@ -21,8 +24,8 @@ const fields: {
 ];
 
 function resize(mm: number) {
-  params.value.widthMm = mm;
-  params.value.heightMm = mm;
+  plate.value.widthMm = mm;
+  plate.value.heightMm = mm;
 }
 </script>
 
@@ -32,10 +35,10 @@ function resize(mm: number) {
     <ScaleFigure :width-mm="params.widthMm" :height-mm="params.heightMm" />
     <label v-for="f in fields" :key="f.key">
       {{ f.label }}
-      <input v-model.number="params[f.key]" type="number" :step="f.step" :name="f.key" />
+      <input v-model.number="plate[f.key]" type="number" :step="f.step" :name="f.key" />
     </label>
     <label class="check">
-      <input v-model="params.tab" name="tab" type="checkbox" />
+      <input v-model="plate.tab" name="tab" type="checkbox" />
       スタンド用のタブを付ける
     </label>
   </div>
