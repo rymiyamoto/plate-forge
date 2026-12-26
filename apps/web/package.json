@@ -16,6 +16,7 @@
     "mutation": "stryker run stryker.config.ts"
   },
   "dependencies": {
+    "element-plus": "^2.14.10",
     "three": "^0.187.0",
     "vue": "^3.5.48"
   },
