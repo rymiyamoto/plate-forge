@@ -1,0 +1,190 @@
+// @vitest-environment happy-dom
+
+import { flushPromises, mount } from "@vue/test-utils";
+import { ElDrawer, ElPopover } from "element-plus";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import HelpDrawer from "../src/components/HelpDrawer.vue";
+import HelpTip from "../src/components/HelpTip.vue";
+import { helpTopics } from "../src/components/helpTopics";
+import { fonts } from "../src/model/font";
+import { track, unmountAll } from "./mounted.ts";
+
+const topics = Object.values(helpTopics);
+
+afterEach(unmountAll);
+
+async function openTip() {
+  const outside = document.createElement("canvas");
+  document.body.replaceChildren(outside);
+  const wrapper = track(
+    mount(HelpTip, {
+      props: { topic: "color", label: "色" },
+      slots: { default: "図" },
+      attachTo: document.body,
+    }),
+  );
+  const button = wrapper.get("button");
+  const isOpen = () => button.attributes("aria-expanded") === "true";
+  expect(isOpen()).toBe(false);
+  const press = async (want: boolean) => {
+    button.element.click();
+    // ElPopover は、開け閉めを次のタイマーまで遅らせる
+    await vi.waitFor(() => expect(isOpen()).toBe(want));
+  };
+  await press(true);
+  return { wrapper, button, press, isOpen, outside };
+}
+
+const tip = () => document.querySelector<HTMLElement>(".help-tip");
+
+const fire = async (target: EventTarget, event: Event) => {
+  target.dispatchEvent(event);
+  await flushPromises();
+};
+
+const down = () => new Event("pointerdown", { bubbles: true });
+
+describe("吹き出し", () => {
+  it("押すと、名前の付いた説明を 1 行ずつ出し、渡した図を添える", async () => {
+    const { button } = await openTip();
+    expect(button.attributes("aria-label")).toBe("色のヘルプ");
+    expect(tip()?.querySelector("b")?.textContent).toBe(helpTopics.color.title);
+    expect([...(tip()?.querySelectorAll("li") ?? [])].map((l) => l.textContent)).toStrictEqual(
+      helpTopics.color.lines,
+    );
+    expect(tip()?.textContent).toContain("図");
+  });
+
+  // 3D の上では click が起きない
+  it("3D など、外側を押し始めただけで閉じる", async () => {
+    const { isOpen, outside } = await openTip();
+    await fire(outside, down());
+    expect(isOpen()).toBe(false);
+  });
+
+  it("中を押しても閉じず、もう一度ボタンを押すと閉じる", async () => {
+    const { isOpen, button, press } = await openTip();
+    await fire(tip()?.querySelector("li") ?? document, down());
+    expect(isOpen()).toBe(true);
+    await fire(button.element, down());
+    expect(isOpen()).toBe(true);
+    await press(false);
+  });
+
+  it.each([
+    { key: "Escape", open: false },
+    { key: "a", open: true },
+  ])("$key を押したあと、開いているのは $open", async ({ key, open }) => {
+    const { isOpen } = await openTip();
+    await fire(document.body, new KeyboardEvent("keydown", { key, bubbles: true }));
+    expect(isOpen()).toBe(open);
+  });
+
+  it.each(["閉じた", "消えた"])("%sあとは、外側を見張らない", async (how) => {
+    const { wrapper, press } = await openTip();
+    const remove = vi.spyOn(document, "removeEventListener");
+    if (how === "閉じた") {
+      await press(false);
+    } else {
+      wrapper.unmount();
+    }
+    // Element Plus も同じ種類の出来事を見張るので、この部品のものを名前で選ぶ
+    expect(
+      remove.mock.calls
+        .map(([type, listener]) => [type, typeof listener === "function" ? listener.name : ""])
+        .filter(([, name]) => name === "onPointerDown" || name === "onKeyDown"),
+    ).toStrictEqual([
+      ["pointerdown", "onPointerDown"],
+      ["keydown", "onKeyDown"],
+    ]);
+    remove.mockRestore();
+  });
+
+  it("画面の端から離して置く", async () => {
+    const { wrapper } = await openTip();
+    expect(wrapper.getComponent(ElPopover).props("popperOptions")).toStrictEqual({
+      modifiers: [{ name: "preventOverflow", options: { padding: 12, altAxis: true } }],
+    });
+  });
+});
+
+async function openDrawer(version?: string) {
+  const wrapper = track(
+    mount(HelpDrawer, { props: { open: true, version }, attachTo: document.body }),
+  );
+  await flushPromises();
+  return { wrapper, sections: [...document.querySelectorAll("details")] };
+}
+
+describe("ヘルプの引き出し", () => {
+  it("すべての項目を畳んで並べ、このツールについてだけを開いておく", async () => {
+    const { sections } = await openDrawer("1.2.3");
+    expect(sections.map((d) => d.querySelector("summary")?.textContent)).toStrictEqual(
+      topics.map(({ title }) => title),
+    );
+    expect(sections.map((d) => d.open)).toStrictEqual(
+      topics.map((_, i) => i === topics.length - 1),
+    );
+    expect(
+      [...(sections[0]?.querySelectorAll("li") ?? [])].map((l) => l.textContent),
+    ).toStrictEqual(helpTopics.gcode.lines);
+  });
+
+  it.each([
+    { version: "1.2.3", want: "コアの版：1.2.3" },
+    { version: undefined, want: "コアの版：読み込み中" },
+  ])("版が $version なら「$want」", async ({ version, want }) => {
+    const { sections } = await openDrawer(version);
+    expect(sections.filter((d) => d.textContent?.includes("コアの版"))).toHaveLength(1);
+    expect(sections.at(-1)?.textContent).toContain(want);
+  });
+
+  it("ソフトウェアとフォントのライセンスを、別のタブで開ける", async () => {
+    await openDrawer();
+    expect(
+      [...document.querySelectorAll("a")].map((a) => [
+        a.textContent?.trim(),
+        a.getAttribute("href"),
+        a.target,
+      ]),
+    ).toStrictEqual([
+      ["使っているソフトウェアのライセンス", "/THIRD_PARTY_LICENSES.txt", "_blank"],
+      ...Object.values(fonts).map(({ label, url }) => [
+        `${label} のライセンス`,
+        url.replace(/\.\w+$/u, "-OFL.txt"),
+        "_blank",
+      ]),
+    ]);
+  });
+
+  it("閉じるよう頼まれたら知らせる", async () => {
+    const { wrapper } = await openDrawer();
+    wrapper.getComponent(ElDrawer).vm.$emit("update:modelValue", false);
+    expect(wrapper.emitted("close")).toHaveLength(1);
+  });
+});
+
+describe("ヘルプの中身", () => {
+  // 前の画面にあった案内を落とさない
+  it.each([
+    { topic: "gcode", words: ["Layer change G-code", "末尾", "消さずに", "足した行だけを消す"] },
+    { topic: "gcode", words: ["積層ピッチと初層の高さは、Bambu Studio の設定と同じ"] },
+    { topic: "stand", words: ["別に刷る", "短い側が手前", "先にその行を消す"] },
+    { topic: "printer", words: ["プライムタワー", "A キー", "中か小", "大は空きが足りない"] },
+    { topic: "size", words: ["A1 mini 向けの最大級", "180 mm 四方", "170 mm"] },
+    { topic: "color", words: ["STL・3MF）には入らない"] },
+    { topic: "area", words: ["自動", "濃い部分", "背景以外"] },
+  ] as const)("$topic に $words がある", ({ topic, words }) => {
+    for (const word of words) {
+      expect(helpTopics[topic].lines.join("\n")).toContain(word);
+    }
+  });
+
+  it.each(topics)("「$title」は、1 行に 1 つのことを句点なしで書く", ({ title, lines }) => {
+    expect(title).not.toBe("");
+    expect(lines).not.toStrictEqual([]);
+    expect(lines).not.toContain("");
+    expect(lines.join("")).not.toContain("。");
+  });
+});
