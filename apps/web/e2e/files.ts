@@ -1,25 +1,34 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect } from "./support";
+import { expect, pick } from "./support";
 
+// プレートの名前はロゴのファイルに追う
 const labels = {
-  stl: "STL をダウンロード（単色機向け）",
-  "3mf": "3MF をダウンロード（AMS 向け）",
-  stand: "台座の STL をダウンロード",
+  stl: /^(?!stand\.).*\.stl を保存$/u,
+  "3mf": /\.3mf を保存$/u,
+  stand: "stand.stl を保存",
 } as const;
 type Format = keyof typeof labels;
 
 export const button = (page: Page, format: Format): Locator =>
-  page.getByRole("button", { name: labels[format], exact: true });
+  page.getByRole("button", { name: labels[format] });
 export const line = (page: Page): Locator =>
-  page.getByRole("textbox", { name: "Layer change G-code に足す行" });
+  page.getByRole("region", { name: "できたもの" }).locator("code");
 export const gcode = (above: string, below: string): string =>
   `{if layer_z > ${above} and layer_z < ${below}}M400 U1{endif}`;
+
+// 単色なら STL、多色なら 3MF を出す
+export async function pickPrinter(page: Page, format: "stl" | "3mf"): Promise<void> {
+  await pick(page, "プリンター", format === "stl" ? "単色" : "多色");
+}
 
 export async function download(
   page: Page,
   format: Format,
 ): Promise<{ name: string; data: Buffer }> {
+  if (format !== "stand") {
+    await pickPrinter(page, format);
+  }
   const started = page.waitForEvent("download");
   await button(page, format).click();
   const file = await started;

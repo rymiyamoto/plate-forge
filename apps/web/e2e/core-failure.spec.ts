@@ -5,6 +5,7 @@ import {
   expect,
   expectReady,
   field,
+  openFields,
   preview,
   staleNote,
   stalePreviewName,
@@ -18,7 +19,7 @@ const loadFailures = [
     name: "core.wasm が 404",
     url: "**/wasm/core.wasm",
     response: { status: 404, contentType: "text/plain", body: "not found" },
-    message: "コアの読み込みに失敗しました: /wasm/core.wasm を取得できませんでした（HTTP 404）。",
+    message: "コアの読み込みに失敗しました: /wasm/core.wasm を取得できませんでした（HTTP 404）",
   },
   {
     // SPA のフォールバックで index.html が返るときと同じ形
@@ -26,7 +27,7 @@ const loadFailures = [
     url: "**/wasm/core.wasm",
     response: { status: 200, contentType: "text/html", body: "<!doctype html><html></html>" },
     message:
-      "コアの読み込みに失敗しました: /wasm/core.wasm が WASM ではありません（Content-Type: text/html）。",
+      "コアの読み込みに失敗しました: /wasm/core.wasm が WASM ではありません（Content-Type: text/html）",
   },
   {
     name: "wasm_exec.js が 404",
@@ -43,7 +44,6 @@ for (const f of loadFailures) {
     const alert = page.getByRole("alert");
     await expect(alert).toContainText(f.message);
     await expect(alert).toContainText(loadHint);
-    await expect(page.getByText("core 読み込み中…")).toBeVisible();
     await expect(preview(page)).toHaveAccessibleName("プレートのプレビュー（まだ形がありません）");
 
     await page.unroute(f.url);
@@ -100,6 +100,7 @@ test("WASM のメモリが大きくなったら、結果を残したまま知ら
   await page.goto("/");
   await expectReady(page);
   expect(loads).toBe(1);
+  await openFields(page);
 
   await field(page, "widthMm").fill("124");
   await expect.poll(() => loads).toBe(2);
@@ -147,12 +148,14 @@ test("生成中にコアが落ちたら作り直し、入力を変えると戻�
   await page.goto("/");
   await expectReady(page);
   expect(loads).toBe(1);
+  await openFields(page);
 
   await field(page, "widthMm").fill("123");
   const alert = page.getByRole("alert");
   await expect(alert).toContainText(
-    "コアの内部でエラーが起きたため作り直しました: e2e で起こした障害。入力を変えるか、再試行してください",
+    "コアの内部でエラーが起きたため作り直しました: e2e で起こした障害",
   );
+  await expect(alert).toContainText("入力を変えるか、再試行してください");
   await expect(page.getByText(staleNote)).toBeVisible();
   await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate));
   // 作り直した Worker がもう一度 wasm_exec.js を読む

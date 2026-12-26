@@ -11,6 +11,9 @@ import {
   framed,
   goodSvg,
   logoSize,
+  openFields,
+  option,
+  pick,
   preview,
   previewName,
   shape,
@@ -18,12 +21,13 @@ import {
   stalePreviewName,
   test,
   warningTexts,
+  warnings,
   wrap,
 } from "./support";
 
-const noLogo = "選んでいません";
+const noLogo = "";
 
-const logoStatus = (page: Page) => page.getByRole("status");
+const logoStatus = (page: Page) => page.getByRole("complementary").locator(".name");
 
 test("SVG を選ぶとロゴが 2 つ目の部品になり、寸法を変えても残り、外すと土台だけに戻る", async ({
   page,
@@ -36,9 +40,10 @@ test("SVG を選ぶとロゴが 2 つ目の部品になり、寸法を変えて�
   await chooseLogo(page, "ring.svg", goodSvg);
   await expectReady(page, defaultPlate, logoSize);
   await expect(logoStatus(page)).toHaveText("ring.svg");
-  await expect(page.getByRole("listitem")).toHaveCount(0);
+  await expect(warnings(page)).toHaveCount(0);
   expect(await preview(page).screenshot()).not.toStrictEqual(plain);
 
+  await openFields(page);
   // 余白は短い辺の 1 割ずつなので、幅 170 mm では 138 × 128 mm に収まる 138 × 69 mm
   await field(page, "widthMm").fill("170");
   await expectReady(page, { ...defaultPlate, widthMm: 170 }, "138 × 69 × 1.6");
@@ -48,10 +53,10 @@ test("SVG を選ぶとロゴが 2 つ目の部品になり、寸法を変えて�
   await field(page, "widthMm").fill("160");
   await expectReady(page, defaultPlate, logoSize);
 
-  await page.getByRole("button", { name: "ロゴを外す" }).click();
+  await page.getByRole("button", { name: "画像を外す" }).click();
   await expectReady(page);
   await expect(logoStatus(page)).toHaveText(noLogo);
-  await expect(page.getByRole("button", { name: "ロゴを外す" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "画像を外す" })).toHaveCount(0);
   await expect(chooseButton(page)).toBeFocused();
   // 視点を戻していないので、選ぶ前と同じ絵になる
   expect(await preview(page).screenshot()).toStrictEqual(plain);
@@ -62,15 +67,18 @@ test("盛り上げが 0 mm なら、ロゴが出ないことを知らせる", as
   await chooseLogo(page, "ring.svg", goodSvg);
   await expectReady(page, defaultPlate, logoSize);
 
+  await openFields(page);
   await field(page, "raiseMm").fill("0");
   await expectReady(page);
-  await expect(page.getByRole("listitem")).toHaveText([warningTexts.notRaised]);
+  await expect(warnings(page)).toHaveText([warningTexts.notRaised]);
 
   await field(page, "raiseMm").fill("0.1");
   await expectReady(page, defaultPlate, "128 × 64 × 0.1");
-  await expect(page.getByRole("listitem")).toHaveText([warningTexts.raiseBelowLayer]);
+  await expect(warnings(page)).toHaveText([warningTexts.raiseBelowLayer]);
   await expect(
-    page.getByText("盛り上げが 1 層も刷られず、次の行でも止まらないことがあります"),
+    page.getByText(
+      "盛り上げが積層ピッチより薄いので、1 層も刷られず、この行でも止まらないことがあります",
+    ),
   ).toBeVisible();
 });
 
@@ -81,9 +89,14 @@ test("壊れた SVG は理由と場所を示し、同じ名前の直した SVG �
 
   await chooseLogo(page, "ring.svg", goodSvg.replace("</svg>", ""));
   const alert = page.getByRole("alert");
-  await expect(alert).toHaveText(
-    "SVG を読めませんでした。ファイルが壊れているか、途中で切れています。書き出し直してください（詳細: line 4: <svg> is not closed）",
-  );
+  for (const text of [
+    "SVG を読めませんでした",
+    "ファイルが壊れているか、途中で切れています",
+    "書き出し直してください",
+    "詳細: line 4: <svg> is not closed",
+  ]) {
+    await expect(alert).toContainText(text);
+  }
   await expect(page.getByText(staleNote)).toBeVisible();
   await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate, logoSize));
 
@@ -93,7 +106,7 @@ test("壊れた SVG は理由と場所を示し、同じ名前の直した SVG �
 
   await chooseLogo(page, "photo.svg", "\u0089PNG");
   await expect(alert).toContainText("SVG ではないファイルのようです");
-  await page.getByRole("button", { name: "ロゴを外す" }).click();
+  await page.getByRole("button", { name: "画像を外す" }).click();
   await expectReady(page);
 });
 
@@ -102,7 +115,7 @@ test("線だけの図形は省いたことを知らせ、残りの形でロゴ�
   const line = `<path fill="none" stroke="#000" d="M0 0L200 100"/>`;
   await chooseLogo(page, "line.svg", wrap(shape + line));
   await expectReady(page, defaultPlate, logoSize);
-  await expect(page.getByRole("listitem")).toHaveText([warningTexts.strokeOnly]);
+  await expect(warnings(page)).toHaveText([warningTexts.strokeOnly]);
 });
 
 test("白い背景は盛り上げず、警告も出さずに、残りの形でロゴを作る", async ({ page }) => {
@@ -110,25 +123,25 @@ test("白い背景は盛り上げず、警告も出さずに、残りの形で�
   const background = `<rect width="200" height="100" fill="white"/>`;
   await chooseLogo(page, "background.svg", wrap(background + shape));
   await expectReady(page, defaultPlate, logoSize);
-  await expect(page.getByRole("listitem")).toHaveCount(0);
+  await expect(warnings(page)).toHaveCount(0);
 });
 
 const [paper, box] = framed.rects;
 
-for (const { name, file, drawing, warnings } of [
-  { name: "PNG", file: "a.png", drawing: { ...framed, type: "image/png" }, warnings: [] },
-  { name: "JPG", file: "a.jpg", drawing: { ...framed, type: "image/jpeg" }, warnings: [] },
+for (const { name, file, drawing, want } of [
+  { name: "PNG", file: "a.png", drawing: { ...framed, type: "image/png" }, want: [] },
+  { name: "JPG", file: "a.jpg", drawing: { ...framed, type: "image/jpeg" }, want: [] },
   {
     name: "背景が透明な PNG",
     file: "a.png",
     drawing: { type: "image/png", size: framed.size, rects: [box] },
-    warnings: [],
+    want: [],
   },
   {
     name: "黄色い JPG",
     file: "a.jpeg",
     drawing: { type: "image/jpeg", size: framed.size, rects: [paper, ["#fd0", 80, 80, 320, 160]] },
-    warnings: [],
+    want: [],
   },
   {
     name: "黄色い地に黒の PNG",
@@ -138,7 +151,7 @@ for (const { name, file, drawing, warnings } of [
       size: framed.size,
       rects: [paper, ["#fd0", 80, 80, 320, 160], ["black", 160, 112, 160, 96]],
     },
-    warnings: [warningTexts.imageTones],
+    want: [warningTexts.imageTones],
   },
   {
     name: "縮めて読む大きな PNG",
@@ -151,32 +164,33 @@ for (const { name, file, drawing, warnings } of [
         ["black", 1024, 1536, 2048, 1024],
       ],
     },
-    warnings: [],
+    want: [],
   },
   {
     name: "縮めて読む、背景が透明な PNG",
     file: "a.png",
     drawing: { type: "image/png", size: [4096, 4096], rects: [["white", 1024, 1536, 2048, 1024]] },
-    warnings: [],
+    want: [],
   },
 ] satisfies {
   name: string;
   file: string;
   drawing: Parameters<typeof draw>[1];
-  warnings: string[];
+  want: string[];
 }[]) {
   test(`${name}からロゴを作る`, async ({ page }) => {
     await page.goto("/");
     await chooseLogo(page, file, await draw(page, drawing));
     await expectReady(page, defaultPlate, logoSize);
     await expect(logoStatus(page)).toHaveText(file);
-    await expect(page.getByRole("listitem")).toHaveText(warnings);
+    await expect(warnings(page)).toHaveText(want);
   });
 }
 
 test("紺の地の多色の絵は、背景と違う色を盛り上げ、見方を切り替えられる", async ({ page }) => {
   await page.goto("/");
-  const area = page.getByRole("combobox", { name: "盛り上げる所" });
+  const group = "ロゴにする部分";
+  const area = page.getByRole("radiogroup", { name: group, exact: true });
   await expectReady(page);
   await expect(area).toHaveCount(0);
 
@@ -192,19 +206,19 @@ test("紺の地の多色の絵は、背景と違う色を盛り上げ、見方�
   });
   await chooseLogo(page, "a.png", drawing);
   await expectReady(page, defaultPlate, logoSize);
-  await expect(area).toHaveValue("auto");
-  await expect(page.getByRole("listitem")).toHaveText([warningTexts.imageTones]);
+  await expect(option(page, group, "自動")).toBeChecked();
+  await expect(warnings(page)).toHaveText([warningTexts.imageTones]);
 
   // 背景ごと盛り上がり、絵の全体の 3:2 になる
-  await area.selectOption("濃い所");
+  await pick(page, group, "濃い部分");
   await expectReady(page, defaultPlate, "128 × 85.33 × 1.6");
-  await area.selectOption("背景と違う色");
+  await pick(page, group, "背景以外");
   await expectReady(page, defaultPlate, logoSize);
 
-  await area.selectOption("濃い所");
+  await pick(page, group, "濃い部分");
   await chooseLogo(page, "b.png", drawing);
   await expectReady(page, defaultPlate, logoSize);
-  await expect(area).toHaveValue("auto");
+  await expect(option(page, group, "自動")).toBeChecked();
   await chooseLogo(page, "ring.svg", goodSvg);
   await expectReady(page, defaultPlate, logoSize);
   await expect(area).toHaveCount(0);
@@ -260,7 +274,7 @@ test("ファイルは小さくても画素が多すぎる画像は、展開せ�
   png.writeUInt32BE(8192, 20);
   await chooseLogo(page, "huge.png", png);
   await expect(page.getByRole("alert")).toContainText(
-    "huge.png の画像は大きすぎます（8193 × 8192 画素。",
+    "huge.png の画像は大きすぎます（8193 × 8192 画素）",
   );
   await expect(logoStatus(page)).toHaveText(noLogo);
 });
@@ -273,7 +287,7 @@ test("埋め込んだ PNG を模様にした図形は、黒い所だけでロゴ
     <image id="i" width="480" height="320" href="data:image/png;base64,${png.toString("base64")}"/></defs>`;
   await chooseLogo(page, "image.svg", wrap(image));
   await expectReady(page, defaultPlate, logoSize);
-  await expect(page.getByRole("listitem")).toHaveCount(0);
+  await expect(warnings(page)).toHaveCount(0);
 });
 
 const utf16Svg = Buffer.from(`\uFEFF<?xml version="1.0" encoding="UTF-16"?>${goodSvg}`, "utf16le");
@@ -333,7 +347,7 @@ for (const { width, height } of [
     const name = `${"a".repeat(100)}.svg`;
     await chooseLogo(page, name, wrap(`${shape}<text>a</text><style/>`));
     await expectReady(page, defaultPlate, logoSize);
-    await expect(page.getByRole("listitem")).toHaveCount(2);
+    await expect(warnings(page)).toHaveCount(2);
     expect(await overflow()).toBe(0);
 
     await chooseLogo(page, name, goodSvg.replace("</svg>", ""));
@@ -345,9 +359,15 @@ for (const { width, height } of [
 test("画面とコアに入るソフトウェアの著作権表示を開ける", async ({ page }) => {
   await page.goto("/");
   const opened = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "ヘルプ", exact: true }).click();
   await page.getByRole("link", { name: "使っているソフトウェアのライセンス" }).click();
   const licenses = await opened;
-  for (const text of ["Yuxi (Evan) You", "© 2010-2026 three.js authors", "The TinyGo Authors"]) {
+  for (const text of [
+    "Yuxi (Evan) You",
+    "© 2010-2026 three.js authors",
+    "The TinyGo Authors",
+    "Element Plus",
+  ]) {
     await expect(licenses.getByText(text)).toBeVisible();
   }
 });

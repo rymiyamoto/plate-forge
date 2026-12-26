@@ -1,5 +1,3 @@
-import type { Page } from "@playwright/test";
-
 import {
   button,
   download,
@@ -7,6 +5,7 @@ import {
   failFirstExport,
   gcode,
   line,
+  pickPrinter,
   read3mf,
   readStl,
 } from "./files";
@@ -20,11 +19,14 @@ import {
   framed,
   goodSvg,
   logoSize,
+  openFields,
   preview,
   previewName,
   staleNote,
+  tabSwitch,
   test,
   warningTexts,
+  warnings,
 } from "./support";
 
 test("土台だけを、STL と 3MF で保存する", async ({ page }) => {
@@ -42,9 +44,10 @@ test("土台だけを、STL と 3MF で保存する", async ({ page }) => {
   const threemf = await download(page, "3mf");
   expect(threemf.name).toBe("plate.3mf");
   expect(read3mf(threemf.data)).toStrictEqual({ facets: [12], extruders: ["1"] });
-  // ロゴがなければ、色替えとプライムタワーの案内は出ない
+  // ロゴがなければ、色替えの行は出ない
+  await pickPrinter(page, "stl");
   await expect(line(page)).toHaveCount(0);
-  await expect(button(page, "3mf")).toHaveAccessibleDescription("");
+  await expect(page.getByText("画像か文字を入れると、ここに出ます")).toBeVisible();
   // タブを付けなければ、台座は要らない
   await expect(button(page, "stand")).toHaveCount(0);
 });
@@ -63,10 +66,11 @@ test("穴のあるロゴを、STL では 1 つに、3MF では部品ごとに分
     [-80, 80],
     [0, 4.2],
   ]);
-  await expect(button(page, "3mf")).toHaveAccessibleDescription(/プライムタワーが近すぎる/u);
   const threemf = await download(page, "3mf");
   expect(threemf.name).toBe("ring.v2.3mf");
   expect(read3mf(threemf.data)).toStrictEqual({ facets: [12, facets - 12], extruders: ["1", "2"] });
+  // 多色なら、手で色を替える行は要らない
+  await expect(line(page)).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(preview(page)).toHaveAccessibleName(previewName(defaultPlate, logoSize));
 });
@@ -91,17 +95,14 @@ for (const { file, type } of [
   });
 }
 
-const tabCheckbox = (page: Page) =>
-  page.getByRole("checkbox", { name: "スタンド用のタブを付ける", exact: true });
-
 test("スタンド用のタブを付けたプレートと、差す台座を、別々に保存する", async ({ page }) => {
   // タブは土台とひと続きで、縦に 10 mm 伸びる
   const tabbedPlate = { ...defaultPlate, heightMm: 170 };
   await page.goto("/");
   await expectReady(page);
-  await tabCheckbox(page).press("Space");
+  await tabSwitch(page).press("Space");
   await expect(preview(page)).toHaveAccessibleName(previewName(tabbedPlate));
-  await expect(page.getByRole("listitem")).toHaveCount(0);
+  await expect(warnings(page)).toHaveCount(0);
   const stl = await download(page, "stl");
   const tabbed = readStl(stl.data);
   expect(tabbed.facets).toBe(28);
@@ -115,9 +116,6 @@ test("スタンド用のタブを付けたプレートと、差す台座を、�
   await expect(preview(page)).toHaveAccessibleName(previewName(tabbedPlate, logoSize));
   const threemf = await download(page, "3mf");
   expect(read3mf(threemf.data).extruders).toStrictEqual(["1", "2"]);
-  await expect(button(page, "stand")).toHaveAccessibleDescription(
-    /プレートとは別に刷ってください。すその短い側が手前です。.*その行を消してください。/u,
-  );
   const stand = await download(page, "stand");
   expect(stand.name).toBe("stand.stl");
   expectRanges(readStl(stand.data).ranges, [
@@ -126,31 +124,55 @@ test("スタンド用のタブを付けたプレートと、差す台座を、�
     [0, 12.5],
   ]);
 
-  await tabCheckbox(page).uncheck();
+  await tabSwitch(page).press("Space");
   await expectReady(page, defaultPlate, logoSize);
   await expect(button(page, "stand")).toHaveCount(0);
 });
 
-test("タブが台座に合わない寸法と、タブを足してベッドを超える縦を知らせる", async ({ page }) => {
+test("タブが台座に合わない寸法を知らせ、すぐ直せる", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
-  await tabCheckbox(page).check();
-  for (const { key, value, warnings } of [
-    { key: "baseMm", value: "2.3", warnings: [warningTexts.baseTooThin, warningTexts.tabTooLoose] },
-    {
-      key: "baseMm",
-      value: "3.3",
-      warnings: [warningTexts.baseTooThick, warningTexts.tabTooThick],
-    },
-    { key: "baseMm", value: "3.2", warnings: [warningTexts.baseTooThick] },
-    { key: "baseMm", value: "2.4", warnings: [] },
-    { key: "raiseMm", value: "0", warnings: [] },
-    { key: "heightMm", value: "170.1", warnings: [warningTexts.exceedsBed] },
-    { key: "heightMm", value: "170", warnings: [] },
+  await tabSwitch(page).press("Space");
+  await openFields(page);
+  for (const { key, value, want } of [
+    { key: "baseMm", value: "2.3", want: [warningTexts.baseTooThin, warningTexts.tabTooLoose] },
+    { key: "baseMm", value: "3.3", want: [warningTexts.baseTooThick, warningTexts.tabTooThick] },
+    { key: "baseMm", value: "3.2", want: [warningTexts.baseTooThick] },
+    { key: "baseMm", value: "2.4", want: [] },
+    { key: "raiseMm", value: "0", want: [] },
+    { key: "heightMm", value: "170", want: [] },
+    { key: "baseMm", value: "2.3", want: [warningTexts.baseTooThin, warningTexts.tabTooLoose] },
   ] as const) {
     await field(page, key).fill(value);
-    await expect(page.getByRole("listitem")).toHaveText([...warnings]);
+    await expect(warnings(page)).toHaveText([...want]);
   }
+  await page.getByRole("button", { name: "土台を 2.6 mm にする" }).click();
+  await expect(warnings(page)).toHaveCount(0);
+  await expect(field(page, "baseMm")).toHaveValue("2.6");
+});
+
+test("タブの分だけ縦の上限を下げ、後から付けて超えたら知らせて、すぐ直せる", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  await openFields(page);
+  const height = field(page, "heightMm");
+  await height.fill("180");
+  await expectReady(page, { ...defaultPlate, heightMm: 180 });
+  await expect(warnings(page)).toHaveCount(0);
+
+  await tabSwitch(page).press("Space");
+  await expect(warnings(page)).toHaveText([warningTexts.exceedsBed]);
+  // 入れてあった値は、黙って変えない
+  await expect(height).toHaveValue("180");
+  await height.fill("171");
+  await expect(page.getByText("20〜170 mm で入れてください")).toBeVisible();
+  await height.blur();
+  await expect(height).toHaveValue("180");
+
+  await page.getByRole("button", { name: "縦を 170 mm にする" }).click();
+  await expect(height).toHaveValue("170");
+  await expect(warnings(page)).toHaveCount(0);
+  await expectReady(page, { ...defaultPlate, heightMm: 180 });
 });
 
 test("今の入力の結果でないあいだは保存できず、直すと保存できる", async ({ page }) => {
@@ -158,17 +180,18 @@ test("今の入力の結果でないあいだは保存できず、直すと保�
   await expectReady(page);
   let downloads = 0;
   page.on("download", () => downloads++);
-  await field(page, "widthMm").fill("0");
+  await chooseLogo(page, "ring.svg", goodSvg.replace("</svg>", ""));
   await expect(page.getByText(staleNote)).toBeVisible();
   for (const format of ["stl", "3mf"] as const) {
+    await pickPrinter(page, format);
     await expect(button(page, format)).toHaveAttribute("aria-disabled", "true");
     // aria-disabled のボタンは click() が待ち続けるので、キーボードで押す
     await button(page, format).press("Enter");
   }
-  await field(page, "widthMm").fill("60");
-  await expectReady(page, { ...defaultPlate, widthMm: 60 });
+  await chooseLogo(page, "ring.svg", goodSvg);
+  await expectReady(page, defaultPlate, logoSize);
   const { data } = await download(page, "stl");
-  expectRanges(readStl(data).ranges, [[-30, 30]]);
+  expectRanges(readStl(data).ranges, [[-80, 80]]);
   expect(downloads).toBe(1);
 });
 
@@ -176,37 +199,39 @@ test("色替えの行は、土台・積層ピッチ・初層の高さに追う",
   await page.goto("/");
   await chooseLogo(page, "ring.svg", goodSvg);
   await expectReady(page, defaultPlate, logoSize);
-  await expect(line(page)).toHaveValue(gcode("2.7", "2.9"));
-  await expect(page.getByText("高さ 2.8 mm の層から")).toBeVisible();
-  await expect(page.getByRole("listitem")).toHaveCount(0);
+  await openFields(page);
+  await expect(line(page)).toHaveText(gcode("2.7", "2.9"));
+  await expect(page.getByText("高さ 2.8 mm の層の前で止まり")).toBeVisible();
+  await expect(warnings(page)).toHaveCount(0);
 
-  for (const { key, value, want, warnings } of [
-    { key: "baseMm", value: "3", want: gcode("3.1", "3.3"), warnings: [] },
-    { key: "baseMm", value: "2.4", want: gcode("2.5", "2.7"), warnings: [] },
+  for (const { key, value, want, shown } of [
+    { key: "baseMm", value: "3", want: gcode("3.1", "3.3"), shown: [] },
+    { key: "baseMm", value: "2.4", want: gcode("2.5", "2.7"), shown: [] },
     // 2.4 = 0.2 + 0.1 × 22
-    { key: "layerMm", value: "0.1", want: gcode("2.45", "2.55"), warnings: [] },
+    { key: "layerMm", value: "0.1", want: gcode("2.45", "2.55"), shown: [] },
     // 0.25 + 0.1 × 21 = 2.35 の次の層は 2.35〜2.45 で、中央がちょうど土台の上面なので、その次から
     {
       key: "firstLayerMm",
       value: "0.25",
       want: gcode("2.5", "2.6"),
-      warnings: [warningTexts.baseOffLayers],
+      shown: [warningTexts.baseOffLayers],
     },
   ] as const) {
     await field(page, key).fill(value);
-    await expect(line(page)).toHaveValue(want);
-    await expect(page.getByRole("listitem")).toHaveText([...warnings]);
+    await expect(line(page)).toHaveText(want);
+    await expect(warnings(page)).toHaveText([...shown]);
   }
 
+  // 受け付けない値では、行を変えない
   await field(page, "firstLayerMm").fill("0");
-  await expect(page.getByRole("alert")).toContainText("firstLayerMm must be between 0.05 and 1 mm");
-  await expect(line(page)).toHaveCount(0);
+  await expect(page.getByText("0.08〜0.6 mm で入れてください")).toBeVisible();
+  await expect(line(page)).toHaveText(gcode("2.5", "2.6"));
 });
 
 test.describe("行のコピー", () => {
   for (const { name, permissions, message } of [
     { name: "許されていれば写す", permissions: ["clipboard-write"], message: "コピーしました" },
-    { name: "断られたら行を選ぶ", permissions: [], message: "コピーできませんでした。" },
+    { name: "断られたら行を選ぶ", permissions: [], message: "コピーできませんでした" },
   ]) {
     test(name, async ({ page, context }) => {
       await context.grantPermissions(permissions);
@@ -218,7 +243,7 @@ test.describe("行のコピー", () => {
       await page.goto("/");
       await chooseLogo(page, "ring.svg", goodSvg);
       await expectReady(page, defaultPlate, logoSize);
-      await page.getByRole("button", { name: "行をコピー" }).press("Enter");
+      await page.getByRole("button", { name: "G-code をコピー" }).press("Enter");
       await expect(page.getByText(message)).toBeVisible();
       if (permissions.length === 0) {
         await expect(line(page)).toBeFocused();
@@ -239,9 +264,11 @@ test("書き出し中にコアが落ちても、プレビューを残して作�
   await page.goto("/");
   await expectReady(page);
   await button(page, "stl").click();
-  await expect(page.getByRole("alert")).toHaveText(
-    "コアの内部でエラーが起きたため作り直しました: e2e で起こした障害。もう一度ダウンロードするか、入力を変えてください",
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText(
+    "コアの内部でエラーが起きたため作り直しました: e2e で起こした障害",
   );
+  await expect(alert).toContainText("もう一度保存するか、入力を変えてください");
   await expect(preview(page)).toHaveAccessibleName(previewName(defaultPlate));
   await expect(page.getByText(staleNote)).toHaveCount(0);
   const { data } = await download(page, "stl");
@@ -250,16 +277,25 @@ test("書き出し中にコアが落ちても、プレビューを残して作�
   await expectReady(page);
 });
 
-test("低い画面では、パネルの中をスクロールして案内の最後まで届く", async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 400 });
-  await page.goto("/");
-  await chooseLogo(page, "ring.svg", goodSvg);
-  await expectReady(page, defaultPlate, logoSize);
-  const last = page.getByRole("link", { name: "使っているソフトウェアのライセンス" });
-  await expect(last).not.toBeInViewport();
-  await page.getByRole("heading", { name: "plate-forge" }).hover();
-  await page.mouse.wheel(0, 5000);
-  await expect(last).toBeInViewport();
-  // プレビューは画面に残る
-  await expect(preview(page)).toBeInViewport({ ratio: 1 });
-});
+for (const { name, height } of [
+  { name: "設定だけをスクロールして", height: 600 },
+  { name: "低い画面では、ページごとスクロールして", height: 400 },
+]) {
+  test(`${name}設定の最後まで届き、3D は画面に残る`, async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height });
+    await page.goto("/");
+    await chooseLogo(page, "ring.svg", goodSvg);
+    await expectReady(page, defaultPlate, logoSize);
+    const last = page.getByRole("button", { name: "積層の設定 (mm)" });
+    await expect(last).not.toBeInViewport();
+    await page.getByRole("heading", { name: "画像", exact: true }).hover();
+    await expect(async () => {
+      await page.mouse.wheel(0, 200);
+      await expect(last).toBeInViewport({ ratio: 1, timeout: 200 });
+    }).toPass();
+    await expect(preview(page)).toBeInViewport({ ratio: 0.9 });
+    // 保存と色替えの行まで届く
+    await page.getByRole("button", { name: "G-code をコピー" }).scrollIntoViewIfNeeded();
+    await expect(line(page)).toBeInViewport();
+  });
+}

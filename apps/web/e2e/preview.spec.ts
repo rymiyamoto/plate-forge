@@ -1,376 +1,199 @@
-import type { Page } from "@playwright/test";
-
 import {
+  chooseLogo,
   defaultPlate,
   expect,
   expectReady,
   field,
+  goodSvg,
+  logoSize,
+  openFields,
+  option,
+  pick,
   preview,
   previewName,
-  staleNote,
-  stalePreviewName,
   test,
   warningTexts,
+  warnings,
 } from "./support";
-import type { Plate, fieldLabels } from "./support";
 
 test("開くとコアが読み込まれ、既定の寸法の土台を描く", async ({ page }) => {
-  await page.goto("/");
+  const response = await page.goto("/");
+  // 違反が 0 件なのは、配信が CSP を付けているときだけ意味がある
+  expect(response?.headers()["content-security-policy"]).toContain("style-src 'self';");
   await expectReady(page);
+  await openFields(page);
   for (const [key, value] of [
     ["widthMm", "160"],
     ["heightMm", "160"],
     ["baseMm", "2.6"],
     ["raiseMm", "1.6"],
-    ["layerMm", "0.2"],
-    ["firstLayerMm", "0.2"],
+    ["layerMm", "0.20"],
+    ["firstLayerMm", "0.20"],
   ] as const) {
     await expect(field(page, key)).toHaveValue(value);
   }
-  await expect(page.getByRole("listitem")).toHaveCount(0);
-  await expect(page.getByText("読み込み中")).toHaveCount(0);
+  await expect(warnings(page)).toHaveCount(0);
+  await expect(page.getByText("読み込んでいます")).toHaveCount(0);
 });
 
 test("寸法を変えると描き直す", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
+  await openFields(page);
   const before = await preview(page).screenshot();
   await field(page, "widthMm").fill("60");
   await expect(preview(page)).toHaveAccessibleName(previewName({ ...defaultPlate, widthMm: 60 }));
   expect(await preview(page).screenshot()).not.toStrictEqual(before);
 });
 
-const sizeRadio = (page: Page, name: RegExp) => page.getByRole("radio", { name });
-
-test("プレートの大きさを選ぶと横と縦が変わり、数字を直すと選択が外れる", async ({ page }) => {
+test("サイズを選ぶと横と縦が変わり、自由にすると今の寸法から直せる", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
-  await expect(sizeRadio(page, /^大 160 × 160 mm/u)).toBeChecked();
-  for (const { name, mm } of [
-    { name: /^小 100 × 100 mm/u, mm: 100 },
-    { name: /^中 130 × 130 mm/u, mm: 130 },
-    { name: /^大 160 × 160 mm/u, mm: 160 },
+  await expect(option(page, "サイズ", "大")).toBeChecked();
+  for (const { label, mm } of [
+    { label: "小", mm: 100 },
+    { label: "大", mm: 160 },
+    { label: "中", mm: 130 },
   ]) {
-    await sizeRadio(page, name).check();
-    await expect(field(page, "widthMm")).toHaveValue(String(mm));
-    await expect(field(page, "heightMm")).toHaveValue(String(mm));
+    await pick(page, "サイズ", label);
     await expectReady(page, { ...defaultPlate, widthMm: mm, heightMm: mm });
-    await expect(page.getByRole("listitem")).toHaveCount(0);
+    await expect(page.getByText(`横 ${mm} × 縦 ${mm} mm`)).toBeVisible();
+    await expect(field(page, "widthMm")).toHaveCount(0);
   }
+  await pick(page, "サイズ", "自由");
+  await expect(field(page, "widthMm")).toHaveValue("130");
+  await field(page, "widthMm").fill("160");
+  await field(page, "heightMm").fill("160");
+  await expectReady(page);
+  // 大と同じ寸法でも、自由のまま
+  await expect(option(page, "サイズ", "自由")).toBeChecked();
 
-  const figure = (names: string) =>
-    page.getByRole("img", { name: `${names}を同じ縮尺で並べた図`, exact: true });
-  await expect(figure("プレート・CD・文庫本")).toBeVisible();
-  await field(page, "widthMm").fill("");
-  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
-  await expect(figure("CD・文庫本")).toBeVisible();
   // 矢印キーでも選べる
-  await sizeRadio(page, /^小/u).focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(sizeRadio(page, /^中/u)).toBeChecked();
-  await expectReady(page, { ...defaultPlate, widthMm: 130, heightMm: 130 });
+  await option(page, "サイズ", "自由").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(option(page, "サイズ", "大")).toBeChecked();
 });
 
-interface Row {
-  name: string;
-  key: keyof typeof fieldLabels;
-  value: string;
-  // 受け付けたときは形と警告、受け付けないときはコアのエラーの文
-  want: { plate: Partial<Plate>; warnings: string[] } | { error: string };
-}
+test("3D の色を選んでも、形と視点は変わらない", async ({ page }) => {
+  await page.goto("/");
+  await chooseLogo(page, "ring.svg", goodSvg);
+  await expectReady(page, defaultPlate, logoSize);
+  const before = await preview(page).screenshot();
+  const raised = page.getByRole("radiogroup", { name: "盛り上げの色" });
+  await raised.getByRole("radio", { name: "赤" }).press("Space");
+  await expect(async () => {
+    const after = await preview(page).screenshot();
+    expect(after.equals(before)).toBe(false);
+  }).toPass();
+  await raised.getByRole("radio", { name: "青" }).press("Space");
+  await expect(async () => {
+    const after = await preview(page).screenshot();
+    expect(after.equals(before)).toBe(true);
+  }).toPass();
+  await expectReady(page, defaultPlate, logoSize);
+});
 
-// 範囲は packages/core/domain/params/params.go（寸法は 0.1〜1000 mm、盛り上げは 0 か 0.1〜1000 mm、
-// ベッドは 180 mm、土台の推奨は 2.4〜3.0 mm、積層ピッチと初層は 0.05〜1 mm）
-const rows: Row[] = [
-  // 横（寸法の範囲とベッド）
-  { name: "横が空欄", key: "widthMm", value: "", want: { error: "widthMm must be a number" } },
-  {
-    name: "横が 0",
-    key: "widthMm",
-    value: "0",
-    want: { error: "widthMm must be between 0.1 and 1000 mm: 0" },
-  },
-  {
-    name: "横が下限より小さい",
-    key: "widthMm",
-    value: "0.09",
-    want: { error: "widthMm must be between 0.1 and 1000 mm: 0.09" },
-  },
-  {
-    name: "横が下限",
-    key: "widthMm",
-    value: "0.1",
-    want: { plate: { widthMm: 0.1 }, warnings: [] },
-  },
-  {
-    name: "横が範囲の中",
-    key: "widthMm",
-    value: "120",
-    want: { plate: { widthMm: 120 }, warnings: [] },
-  },
-  {
-    name: "横がベッドちょうど",
-    key: "widthMm",
-    value: "180",
-    want: { plate: { widthMm: 180 }, warnings: [] },
-  },
-  {
-    name: "横がベッドをわずかに超える",
-    key: "widthMm",
-    value: "180.1",
-    want: { plate: { widthMm: 180.1 }, warnings: [warningTexts.exceedsBed] },
-  },
-  {
-    name: "横がベッドより大きい",
-    key: "widthMm",
-    value: "181",
-    want: { plate: { widthMm: 181 }, warnings: [warningTexts.exceedsBed] },
-  },
-  {
-    name: "横が上限",
-    key: "widthMm",
-    value: "1000",
-    want: { plate: { widthMm: 1000 }, warnings: [warningTexts.exceedsBed] },
-  },
-  {
-    name: "横が上限より大きい",
-    key: "widthMm",
-    value: "1000.1",
-    want: { error: "widthMm must be between 0.1 and 1000 mm: 1000.1" },
-  },
-  // 縦（横と同じ範囲とベッド）
-  { name: "縦が空欄", key: "heightMm", value: "", want: { error: "heightMm must be a number" } },
-  {
-    name: "縦が 0",
-    key: "heightMm",
-    value: "0",
-    want: { error: "heightMm must be between 0.1 and 1000 mm: 0" },
-  },
-  {
-    name: "縦が下限より小さい",
-    key: "heightMm",
-    value: "0.09",
-    want: { error: "heightMm must be between 0.1 and 1000 mm: 0.09" },
-  },
-  {
-    name: "縦が下限",
-    key: "heightMm",
-    value: "0.1",
-    want: { plate: { heightMm: 0.1 }, warnings: [] },
-  },
-  {
-    name: "縦が範囲の中",
-    key: "heightMm",
-    value: "50",
-    want: { plate: { heightMm: 50 }, warnings: [] },
-  },
-  {
-    name: "縦がベッドちょうど",
-    key: "heightMm",
-    value: "180",
-    want: { plate: { heightMm: 180 }, warnings: [] },
-  },
-  {
-    name: "縦がベッドをわずかに超える",
-    key: "heightMm",
-    value: "180.1",
-    want: { plate: { heightMm: 180.1 }, warnings: [warningTexts.exceedsBed] },
-  },
-  {
-    name: "縦がベッドより大きい",
-    key: "heightMm",
-    value: "181",
-    want: { plate: { heightMm: 181 }, warnings: [warningTexts.exceedsBed] },
-  },
-  {
-    name: "縦が上限",
-    key: "heightMm",
-    value: "1000",
-    want: { plate: { heightMm: 1000 }, warnings: [warningTexts.exceedsBed] },
-  },
-  {
-    name: "縦が上限より大きい",
-    key: "heightMm",
-    value: "1000.1",
-    want: { error: "heightMm must be between 0.1 and 1000 mm: 1000.1" },
-  },
-  // 土台（寸法の範囲と推奨の範囲）
-  {
-    name: "土台が下限より小さい",
-    key: "baseMm",
-    value: "0.09",
-    want: { error: "baseMm must be between 0.1 and 1000 mm: 0.09" },
-  },
-  {
-    name: "土台が下限",
-    key: "baseMm",
-    value: "0.1",
-    want: { plate: { baseMm: 0.1 }, warnings: [warningTexts.baseTooThin] },
-  },
-  {
-    name: "土台が推奨より薄い",
-    key: "baseMm",
-    value: "2.3",
-    want: { plate: { baseMm: 2.3 }, warnings: [warningTexts.baseTooThin] },
-  },
-  {
-    name: "土台が推奨の下端",
-    key: "baseMm",
-    value: "2.4",
-    want: { plate: { baseMm: 2.4 }, warnings: [] },
-  },
-  {
-    name: "土台が推奨の中",
-    key: "baseMm",
-    value: "2.7",
-    want: { plate: { baseMm: 2.7 }, warnings: [] },
-  },
-  {
-    name: "土台が推奨の上端",
-    key: "baseMm",
-    value: "3",
-    want: { plate: { baseMm: 3 }, warnings: [] },
-  },
-  {
-    name: "土台が推奨より厚い",
-    key: "baseMm",
-    value: "3.1",
-    want: { plate: { baseMm: 3.1 }, warnings: [warningTexts.baseTooThick] },
-  },
-  {
-    name: "土台が上限",
-    key: "baseMm",
-    value: "1000",
-    want: { plate: { baseMm: 1000 }, warnings: [warningTexts.baseTooThick] },
-  },
-  {
-    name: "土台が上限より大きい",
-    key: "baseMm",
-    value: "1000.1",
-    want: { error: "baseMm must be between 0.1 and 1000 mm: 1000.1" },
-  },
-  // 盛り上げ（0 か寸法の範囲。ロゴがないと形に出ない）
-  { name: "盛り上げなし", key: "raiseMm", value: "0", want: { plate: {}, warnings: [] } },
-  {
-    name: "盛り上げが 0 と下限のあいだ",
-    key: "raiseMm",
-    value: "0.05",
-    want: { error: "raiseMm must be 0 or between 0.1 and 1000 mm: 0.05" },
-  },
-  { name: "盛り上げが下限", key: "raiseMm", value: "0.1", want: { plate: {}, warnings: [] } },
-  { name: "盛り上げが範囲の中", key: "raiseMm", value: "50", want: { plate: {}, warnings: [] } },
-  { name: "盛り上げが上限", key: "raiseMm", value: "1000", want: { plate: {}, warnings: [] } },
-  {
-    name: "盛り上げが上限より大きい",
-    key: "raiseMm",
-    value: "1000.1",
-    want: { error: "raiseMm must be 0 or between 0.1 and 1000 mm: 1000.1" },
-  },
-  // 積層ピッチと初層の高さ（0.05〜1 mm。ロゴがないと形にも警告にも出ない）
-  {
-    name: "積層ピッチが空欄",
-    key: "layerMm",
-    value: "",
-    want: { error: "layerMm must be a number" },
-  },
-  {
-    name: "積層ピッチが下限より小さい",
-    key: "layerMm",
-    value: "0.04",
-    want: { error: "layerMm must be between 0.05 and 1 mm: 0.04" },
-  },
-  { name: "積層ピッチが下限", key: "layerMm", value: "0.05", want: { plate: {}, warnings: [] } },
-  {
-    name: "積層ピッチが範囲の中",
-    key: "layerMm",
-    value: "0.28",
-    want: { plate: {}, warnings: [] },
-  },
-  { name: "積層ピッチが上限", key: "layerMm", value: "1", want: { plate: {}, warnings: [] } },
-  {
-    name: "積層ピッチが上限より大きい",
-    key: "layerMm",
-    value: "1.01",
-    want: { error: "layerMm must be between 0.05 and 1 mm: 1.01" },
-  },
-  {
-    name: "初層が空欄",
-    key: "firstLayerMm",
-    value: "",
-    want: { error: "firstLayerMm must be a number" },
-  },
-  {
-    name: "初層が下限より小さい",
-    key: "firstLayerMm",
-    value: "0.04",
-    want: { error: "firstLayerMm must be between 0.05 and 1 mm: 0.04" },
-  },
-  { name: "初層が下限", key: "firstLayerMm", value: "0.05", want: { plate: {}, warnings: [] } },
-  { name: "初層が範囲の中", key: "firstLayerMm", value: "0.28", want: { plate: {}, warnings: [] } },
-  { name: "初層が上限", key: "firstLayerMm", value: "1", want: { plate: {}, warnings: [] } },
-  {
-    name: "初層が上限より大きい",
-    key: "firstLayerMm",
-    value: "1.01",
-    want: { error: "firstLayerMm must be between 0.05 and 1 mm: 1.01" },
-  },
-];
+// 範囲は src/model/plateRange.ts。項目ごとの細かい境目は test/readNumber.test.ts で見る
+const rows = [
+  { key: "widthMm", under: "19", min: "20", max: "180", over: "181", range: "20〜180" },
+  { key: "heightMm", under: "19", min: "20", max: "180", over: "181", range: "20〜180" },
+  { key: "baseMm", under: "0.9", min: "1.0", max: "6.0", over: "6.1", range: "1〜6" },
+] as const;
 
-for (const { name, key, value, want } of rows) {
-  test(`入力の検査: ${name}${value === "" ? "" : `（${value}）`}`, async ({ page }) => {
+for (const { key, under, min, max, over, range } of rows) {
+  test(`入力の検査: ${key} は ${range} mm だけを受け付け、ほかは理由を出して元に戻す`, async ({
+    page,
+  }) => {
     await page.goto("/");
     await expectReady(page);
-    // 結果が既定と変わらない行でも応答を待てるよう、どの欄でも受け付けない値で先にエラーを出しておく
-    await field(page, key).fill("-1");
-    await expect(page.getByRole("alert")).toContainText(`${key} must be`);
-    await expect(page.getByText(staleNote)).toBeVisible();
-    await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate));
-
-    await field(page, key).fill(value);
-    if ("error" in want) {
-      await expect(page.getByRole("alert")).toContainText(
-        `generate: invalid params: ${want.error}`,
-      );
-      await expect(page.getByText(staleNote)).toBeVisible();
-      await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate));
-      await expect(page.getByRole("listitem")).toHaveCount(0);
-      // 入力の誤りは同じ入力で再試行しても変わらないので、再試行を出さない
-      await expect(page.getByRole("button", { name: "再試行" })).toHaveCount(0);
-      return;
+    await openFields(page);
+    const input = field(page, key);
+    for (const { good, bad } of [
+      { good: min, bad: under },
+      { good: max, bad: over },
+    ]) {
+      const want = { ...defaultPlate, [key]: Number(good) };
+      await input.fill(good);
+      await expectReady(page, want);
+      for (const { typed, problem } of [
+        { typed: bad, problem: `${range} mm で入れてください` },
+        { typed: "", problem: "数字を入れてください" },
+        { typed: "abc", problem: "数字だけで入れてください" },
+      ]) {
+        await input.fill(typed);
+        await expect(input).toHaveAccessibleDescription(problem);
+        await expect(page.getByText(problem)).toBeVisible();
+      }
+      await input.blur();
+      await expect(input).toHaveValue(good);
+      await expect(input).toHaveAccessibleDescription("");
+      await expectReady(page, want);
     }
-    await expectReady(page, { ...defaultPlate, ...want.plate });
-    await expect(page.getByText(staleNote)).toHaveCount(0);
-    await expect(page.getByRole("listitem")).toHaveText(want.warnings);
   });
 }
 
-test("受け付けない値を正しい値に戻すと、エラーが消えて描き直す", async ({ page }) => {
+test("全角で打っても受け付ける", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
-  const widthError = "widthMm must be between 0.1 and 1000 mm: 0";
-  await field(page, "widthMm").fill("0");
-  await expect(page.getByRole("alert")).toContainText(widthError);
-  await field(page, "heightMm").fill("50");
-  await expect(page.getByRole("alert")).toContainText(widthError);
-  await expect(page.getByText(staleNote)).toBeVisible();
-  await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate));
-  await field(page, "widthMm").fill("120");
-  await expectReady(page, { ...defaultPlate, widthMm: 120, heightMm: 50 });
-  await expect(page.getByText(staleNote)).toHaveCount(0);
+  await openFields(page);
+  await field(page, "baseMm").fill("２．８");
+  await expectReady(page, { ...defaultPlate, baseMm: 2.8 });
 });
 
-test("警告の出ていた結果が古くなったら、警告も消す", async ({ page }) => {
+test("注意はたためて、中身が変わるとまた開く", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
-  await field(page, "widthMm").fill("181");
-  await expectReady(page, { ...defaultPlate, widthMm: 181 });
-  await expect(page.getByRole("listitem")).toHaveText([warningTexts.exceedsBed]);
-  await field(page, "heightMm").fill("0");
-  await expect(page.getByRole("alert")).toContainText(
-    "heightMm must be between 0.1 and 1000 mm: 0",
-  );
-  await expect(preview(page)).toHaveAccessibleName(
-    stalePreviewName({ ...defaultPlate, widthMm: 181 }),
-  );
-  await expect(page.getByRole("listitem")).toHaveCount(0);
+  await openFields(page);
+  const base = field(page, "baseMm");
+  await base.fill("2");
+  await expect(warnings(page)).toHaveText([warningTexts.baseTooThin]);
+  await page.getByRole("button", { name: "小さくする" }).click();
+  await expect(warnings(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "注意 1 件を開く" })).toBeFocused();
+  await base.fill("2.2");
+  await expectReady(page, { ...defaultPlate, baseMm: 2.2 });
+  await expect(warnings(page)).toHaveCount(0);
+  await base.fill("4");
+  await expect(warnings(page)).toHaveText([warningTexts.baseTooThick]);
+});
+
+test("ヘルプの吹き出しは、3D・外側・Esc のどれでも閉じる", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  const button = page.getByRole("button", { name: "サイズのヘルプ" });
+  const tip = page.getByRole("dialog", { name: "サイズの選び方" });
+  for (const close of [
+    () => preview(page).click({ position: { x: 600, y: 300 } }),
+    () => page.getByRole("heading", { name: "plate-forge" }).click(),
+    () => page.keyboard.press("Escape"),
+  ]) {
+    await button.click();
+    await expect(tip).toBeVisible();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      tip.getByRole("img", { name: "プレート・CD・文庫本を同じ縮尺で並べた図" }),
+    ).toBeVisible();
+    await close();
+    await expect(tip).toBeHidden();
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+  }
+});
+
+test("右上のヘルプから、印刷の案内とコアの版を読める", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  await page.getByRole("button", { name: "ヘルプ", exact: true }).click();
+  const help = page.getByRole("dialog", { name: "ヘルプ" });
+  await expect(help.getByText(/^コアの版：\d+\.\d+\.\d+/u)).toBeVisible();
+  for (const { title, line } of [
+    { title: "プリンターの選び方", line: /プライムタワーが近すぎる/u },
+    { title: "台座の刷り方", line: "すその短い側が手前" },
+    { title: "単色のプリンターでの色替え", line: /^刷り終わったら、足した行だけを消す/u },
+  ]) {
+    await help.getByText(title, { exact: true }).click();
+    await expect(help.getByText(line)).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+  await expect(page.getByRole("button", { name: "ヘルプ", exact: true })).toBeFocused();
 });
