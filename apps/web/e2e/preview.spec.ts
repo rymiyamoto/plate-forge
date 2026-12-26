@@ -16,8 +16,8 @@ test("開くとコアが読み込まれ、既定の寸法の土台を描く", as
   await page.goto("/");
   await expectReady(page);
   for (const [key, value] of [
-    ["widthMm", "100"],
-    ["heightMm", "100"],
+    ["widthMm", "160"],
+    ["heightMm", "160"],
     ["baseMm", "2.6"],
     ["raiseMm", "1.6"],
     ["layerMm", "0.2"],

@@ -55,7 +55,7 @@ func checkArea(t *testing.T, res generate.Result, name string, want *area) {
 	}
 }
 
-// 既定のプレートは 100×100 mm で、余白の内側は 80×80 mm、ロゴと文字の間は 5 mm
+// 100×100 mm のプレートで、余白の内側は 80×80 mm、ロゴと文字の間は 5 mm
 func TestPlateTextArrangement(t *testing.T) {
 	t.Parallel()
 	shrunk := []string{generate.WarnTextShrunk}
@@ -119,6 +119,7 @@ func TestPlateTextArrangement(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
+			p.WidthMM, p.HeightMM = 100, 100
 			p.Text, p.TextMM = "a", tt.textMM
 			if tt.width > 0 {
 				p.WidthMM = tt.width
@@ -215,6 +216,7 @@ func TestPlateTextColorChange(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
+			p.WidthMM, p.HeightMM = 100, 100
 			p.RaiseMM, p.LayerMM, p.Tab = tt.raise, tt.layer, tt.tab
 			res, err := generate.Plate(p, tt.logo, tt.text)
 			if err != nil {
@@ -272,6 +274,7 @@ func TestPlateTextTooSmall(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := params.Default()
+			p.WidthMM, p.HeightMM = 100, 100
 			p.Text, p.TextMM = tt.text, tt.size
 			fill := tt.fill
 			if fill == nil {

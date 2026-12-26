@@ -21,8 +21,8 @@ export type LogoArea = "auto" | "dark" | "different";
 
 // packages/core/domain/params/params.go の Default と合わせる
 export const defaultParams: PlateParams = {
-  widthMm: 100,
-  heightMm: 100,
+  widthMm: 160,
+  heightMm: 160,
   baseMm: 2.6,
   raiseMm: 1.6,
   layerMm: 0.2,

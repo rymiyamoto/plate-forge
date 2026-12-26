@@ -268,7 +268,7 @@ func TestValidateErrorMessages(t *testing.T) {
 func TestContractValues(t *testing.T) {
 	t.Parallel()
 	want := params.Params{
-		WidthMM: 100, HeightMM: 100, BaseMM: 2.6, RaiseMM: 1.6, LayerMM: 0.2, FirstLayerMM: 0.2, TextMM: 10,
+		WidthMM: 160, HeightMM: 160, BaseMM: 2.6, RaiseMM: 1.6, LayerMM: 0.2, FirstLayerMM: 0.2, TextMM: 10,
 		LogoArea: "auto",
 	}
 	if got := params.Default(); got != want {

@@ -21,7 +21,9 @@ func TestPlateTab(t *testing.T) {
 		area   float64
 		facets int
 	}{
-		{name: "default", width: 100, height: 100, want: box{-50, -60, 0, 50, 50, 2.6}, area: 10800, facets: 28},
+		{name: "small", width: 100, height: 100, want: box{-50, -60, 0, 50, 50, 2.6}, area: 10800, facets: 28},
+		{name: "medium", width: 130, height: 130, want: box{-65, -75, 0, 65, 65, 2.6}, area: 17700, facets: 28},
+		{name: "default", width: 160, height: 160, want: box{-80, -90, 0, 80, 80, 2.6}, area: 26400, facets: 28},
 		{name: "wide", width: 170, height: 100, want: box{-85, -60, 0, 85, 50, 2.6}, area: 17800, facets: 28},
 		{name: "narrowest", width: 0.1, height: 100, want: box{-40, -60, 0, 40, 50, 2.6}, area: 810, facets: 28},
 		{name: "narrower than the tab", width: 79.9, height: 50, want: box{-40, -35, 0, 40, 25, 2.6}, area: 4795, facets: 28},
@@ -235,10 +237,12 @@ func TestStand(t *testing.T) {
 		back   float32
 	}{
 		{name: "lowest", height: 0.1, back: 28},
-		{name: "default", height: 100, back: 28},
+		{name: "small", height: 100, back: 28},
 		{name: "tallest with the shortest stand", height: 112, back: 28},
 		{name: "longer by less than one grid step", height: 112.002, back: 28.0005},
 		{name: "lowest that lengthens the stand", height: 112.1, back: 28.025},
+		{name: "medium", height: 130, back: 32.5},
+		{name: "default", height: 160, back: 40},
 		{name: "just below the bed limit", height: 169, back: 42.25},
 		{name: "tallest that fits the bed", height: 170, back: 42.5},
 		{name: "just above the bed limit", height: 171, back: 42.5},
@@ -302,7 +306,8 @@ func TestStandFoot(t *testing.T) {
 		{name: "tallest without a foot", height: 112, length: 0},
 		{name: "longer by one grid step", height: 112.004, length: 0.001},
 		{name: "just above the tallest without a foot", height: 112.1, length: 0.025},
-		{name: "middle", height: 140, length: 7},
+		{name: "medium", height: 130, length: 4.5},
+		{name: "default", height: 160, length: 12},
 		{name: "tallest that fits the bed", height: 170, length: 14.5},
 		{name: "over the bed limit", height: 200, length: 14.5},
 	}
@@ -398,10 +403,11 @@ func TestStandPrintable(t *testing.T) {
 		height float64
 	}{
 		{name: "lowest", height: 0.1},
-		{name: "default", height: 100},
+		{name: "small", height: 100},
 		{name: "tallest with the shortest stand", height: 112},
 		{name: "longer stand", height: 113},
-		{name: "middle of the longer stands", height: 140},
+		{name: "medium", height: 130},
+		{name: "default", height: 160},
 		{name: "tallest that fits the bed", height: 170},
 		{name: "over the bed limit", height: 200},
 		{name: "tallest", height: 1000},
@@ -529,12 +535,14 @@ func TestStandStability(t *testing.T) {
 		name          string
 		width, height float64
 	}{
-		{name: "default", width: 100, height: 100},
+		{name: "small", width: 100, height: 100},
+		{name: "medium", width: 130, height: 130},
+		{name: "default", width: 160, height: 160},
 		{name: "tallest with the shortest stand", width: 100, height: 112},
 		{name: "longer stand", width: 100, height: 113},
 		{name: "tallest that fits the bed", width: 100, height: 170},
 		// 幅が広いほど、低い所にあるタブの重さが効かない
-		{name: "widest at the default height", width: 180, height: 100},
+		{name: "widest at the small height", width: 180, height: 100},
 		{name: "widest with the shortest stand", width: 180, height: 112},
 		{name: "widest with a longer stand", width: 180, height: 113},
 		{name: "widest and tallest that fits the bed", width: 180, height: 170},

@@ -77,8 +77,8 @@ test("文字だけのプレートを、STL と 3MF で保存する", async ({ pa
   const { facets, ranges } = readStl(stl.data);
   expect(facets).toBeGreaterThan(1000);
   expectRanges(ranges, [
-    [-50, 50],
-    [-50, 50],
+    [-80, 80],
+    [-80, 80],
     [0, 4.2],
   ]);
   const threemf = await download(page, "3mf");
@@ -244,7 +244,7 @@ test("刷れない文字と大きさ、長すぎる文字を知らせる", async
   for (const { mm, warnings } of [
     { mm: "5.9", warnings: [/6 mm より小さい/u] },
     { mm: "6", warnings: [] },
-    { mm: "45", warnings: [/文字を縮めました/u] },
+    { mm: "72", warnings: [/文字を縮めました/u] },
   ]) {
     await size(page).fill(mm);
     await expect(page.getByRole("listitem")).toHaveText(warnings);
