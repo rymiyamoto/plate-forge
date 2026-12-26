@@ -193,8 +193,9 @@ test("ヘルプの吹き出しは、3D・外側・Esc のどれでも閉じる",
   const button = page.getByRole("button", { name: "サイズのヘルプ" });
   const tip = page.getByRole("dialog", { name: "サイズの選び方" });
   for (const close of [
-    () => preview(page).click({ position: { x: 600, y: 300 } }),
-    () => page.getByRole("heading", { name: "plate-forge" }).click(),
+    () => preview(page).click(),
+    // 吹き出しの高さは字の高さで変わるので、横に離れた所を押す
+    () => page.getByRole("heading", { name: "生成ファイル" }).click(),
     () => page.keyboard.press("Escape"),
   ]) {
     await button.click();
