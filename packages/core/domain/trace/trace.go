@@ -42,7 +42,10 @@ const threshold = 128
 func Trace(img Image, maxPoints int) (Shapes, error) {
 	deepest := img.deepest()
 	dark := img.dark(peak(deepest))
-	t := tracer{width: img.Width, height: img.Height, points: maxPoints, level: dark}
+	t := tracer{
+		width: img.Width, height: img.Height, points: maxPoints,
+		level: dark, pixelArt: img.pixelArt(dark, img.Alpha),
+	}
 	if err := t.trace(); err != nil {
 		return Shapes{}, err
 	}

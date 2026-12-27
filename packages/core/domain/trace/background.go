@@ -50,7 +50,10 @@ func (img Image) raiseOn(back Color, maxPoints int) (Shapes, error) {
 			diff[i] = min(diff[i], img.Alpha[i])
 		}
 	}
-	t := tracer{width: img.Width, height: img.Height, points: maxPoints, level: diff}
+	t := tracer{
+		width: img.Width, height: img.Height, points: maxPoints,
+		level: diff, pixelArt: img.pixelArt(diff, nil),
+	}
 	if err := t.trace(); err != nil {
 		return Shapes{}, err
 	}

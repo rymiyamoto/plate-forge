@@ -13,6 +13,8 @@ const (
 	softTolerance = 0.25
 	// 1 画素の幅の線は、両側がこれだけずれても重ならない
 	hardTolerance = 0.35
+	// 1 画素の点とみなす面積の上限。階調のない絵の輪郭は、1 画素だけなら 0.5、2 画素なら 1.5。ドット絵では 1 と 2
+	dot = 1
 )
 
 func (v vertex) tolerance() float64 {
@@ -24,10 +26,8 @@ func (v vertex) tolerance() float64 {
 
 // 点を減らす。1 画素のごみは nil
 func simplify(raw []vertex) outline.Ring {
-	// 1 画素だけの点の輪郭は 0.5、2 画素なら 1.5
-	const speck = 1
 	size := math.Abs(area(pointsOf(raw)))
-	if size <= speck {
+	if size <= dot {
 		return nil
 	}
 	leveled := level(sharpen(raw))
