@@ -7,6 +7,7 @@ import { plateSizeOf, plateSizes } from "../model/plateSize";
 import HelpTip from "./HelpTip.vue";
 import NumberField from "./NumberField.vue";
 import ScaleFigure from "./ScaleFigure.vue";
+import SmoothHeight from "./SmoothHeight.vue";
 
 const { params } = defineProps<{ params: PlateParams }>();
 const emit = defineEmits<{ change: [change: Partial<PlateParams>] }>();
@@ -56,28 +57,30 @@ function choose(value: unknown) {
         <small>{{ (item as (typeof options)[number]).note }}</small>
       </template>
     </ElSegmented>
-    <template v-if="chosen === 'free'">
-      <NumberField
-        :controls="false"
-        label="横"
-        :model-value="params.widthMm"
-        :range="rangeOf('widthMm', params.tab)"
-        :tip="`最大 ${rangeOf('widthMm', params.tab).max}`"
-        @update:model-value="(widthMm) => emit('change', { widthMm })"
-      />
-      <NumberField
-        :controls="false"
-        label="縦"
-        :model-value="params.heightMm"
-        :range="rangeOf('heightMm', params.tab)"
-        :tip="`最大 ${maxHeight}${params.tab ? '（タブの分を除く）' : ''}`"
-        @update:model-value="(heightMm) => emit('change', { heightMm })"
-      />
-      <p class="hint">横と縦を自由に指定できます</p>
-    </template>
-    <p v-else class="hint">
-      横 {{ params.widthMm }} × 縦 {{ params.heightMm }} mm<br />{{ size?.like }}
-    </p>
+    <SmoothHeight>
+      <template v-if="chosen === 'free'">
+        <NumberField
+          :controls="false"
+          label="横"
+          :model-value="params.widthMm"
+          :range="rangeOf('widthMm', params.tab)"
+          :tip="`最大 ${rangeOf('widthMm', params.tab).max}`"
+          @update:model-value="(widthMm) => emit('change', { widthMm })"
+        />
+        <NumberField
+          :controls="false"
+          label="縦"
+          :model-value="params.heightMm"
+          :range="rangeOf('heightMm', params.tab)"
+          :tip="`最大 ${maxHeight}${params.tab ? '（タブの分を除く）' : ''}`"
+          @update:model-value="(heightMm) => emit('change', { heightMm })"
+        />
+        <p class="hint">横と縦を自由に指定できます</p>
+      </template>
+      <p v-else class="hint">
+        横 {{ params.widthMm }} × 縦 {{ params.heightMm }} mm<br />{{ size?.like }}
+      </p>
+    </SmoothHeight>
   </section>
 </template>
 

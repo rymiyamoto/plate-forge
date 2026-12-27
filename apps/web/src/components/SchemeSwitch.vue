@@ -55,6 +55,8 @@ const emit = defineEmits<{ toggle: [] }>();
   background: var(--panel);
   box-shadow: 0 1px 3px var(--thumb-shadow);
   transition: transform 0.2s;
+  /* 明暗の切り替えで、つまみだけは薄れずに滑らせる */
+  view-transition-name: scheme-thumb;
 }
 .scheme[aria-checked="true"] .track {
   background: var(--line);

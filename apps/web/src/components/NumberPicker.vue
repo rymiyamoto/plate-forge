@@ -5,6 +5,7 @@ import { choices, isGood } from "../model/plateRange";
 import type { NumberRange } from "../model/plateRange";
 import { readNumber } from "./readNumber";
 import { selectAll } from "./selectAll";
+import SmoothHeight from "./SmoothHeight.vue";
 
 const { modelValue, label, range, tip } = defineProps<{
   // 単位は mm
@@ -196,50 +197,52 @@ async function swap() {
         <b :id="titleId">{{ label }}<small>{{ tip }}</small></b>
         <ElButton link type="primary" @click="done">完了</ElButton>
       </template>
-      <div v-if="typing" class="typing">
-        <ElInput
-          v-model="draft"
-          :aria-describedby="`${id}-problem`"
-          :aria-invalid="'problem' in read"
-          :aria-label="`${label} (mm)`"
-          :class="{ bad: 'problem' in read }"
-          :inputmode="range.digits ? 'decimal' : 'numeric'"
-          @focus="selectAll"
-          @keyup.enter="done"
-        />
-        mm
-        <p :id="`${id}-problem`" :class="{ bad: 'problem' in read }" role="status">
-          {{ "problem" in read ? read.problem : `${range.min}〜${range.max} mm` }}
-        </p>
-      </div>
-      <div v-else class="wheel-box">
-        <div
-          ref="wheel"
-          class="wheel"
-          role="listbox"
-          tabindex="0"
-          :aria-activedescendant="`${id}-${modelValue}`"
-          :aria-label="`${label} (mm)`"
-          @click="onPick"
-          @keydown="onKeyDown"
-          @scroll.passive="onScroll"
-          @touchstart.passive="onTouch"
-          @wheel.passive="onTouch"
-        >
-          <div
-            v-for="mm in values"
-            :id="`${id}-${mm}`"
-            :key="mm"
-            role="option"
-            tabindex="-1"
-            :aria-selected="mm === modelValue"
-            :class="{ good: isGood(range, mm) }"
-          >
-            {{ mm.toFixed(range.digits) }}
-          </div>
+      <SmoothHeight>
+        <div v-if="typing" class="typing">
+          <ElInput
+            v-model="draft"
+            :aria-describedby="`${id}-problem`"
+            :aria-invalid="'problem' in read"
+            :aria-label="`${label} (mm)`"
+            :class="{ bad: 'problem' in read }"
+            :inputmode="range.digits ? 'decimal' : 'numeric'"
+            @focus="selectAll"
+            @keyup.enter="done"
+          />
+          mm
+          <p :id="`${id}-problem`" :class="{ bad: 'problem' in read }" role="status">
+            {{ "problem" in read ? read.problem : `${range.min}〜${range.max} mm` }}
+          </p>
         </div>
-        <span aria-hidden="true" class="unit">mm</span>
-      </div>
+        <div v-else class="wheel-box">
+          <div
+            ref="wheel"
+            class="wheel"
+            role="listbox"
+            tabindex="0"
+            :aria-activedescendant="`${id}-${modelValue}`"
+            :aria-label="`${label} (mm)`"
+            @click="onPick"
+            @keydown="onKeyDown"
+            @scroll.passive="onScroll"
+            @touchstart.passive="onTouch"
+            @wheel.passive="onTouch"
+          >
+            <div
+              v-for="mm in values"
+              :id="`${id}-${mm}`"
+              :key="mm"
+              role="option"
+              tabindex="-1"
+              :aria-selected="mm === modelValue"
+              :class="{ good: isGood(range, mm) }"
+            >
+              {{ mm.toFixed(range.digits) }}
+            </div>
+          </div>
+          <span aria-hidden="true" class="unit">mm</span>
+        </div>
+      </SmoothHeight>
       <ElButton link type="primary" @click="swap">
         {{ typing ? "一覧から選択" : "キーボードで入力" }}
       </ElButton>

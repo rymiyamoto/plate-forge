@@ -4,7 +4,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PlatePart } from "../model/plate";
 import type { PlateColors } from "../model/plateColor";
 import { bedMm } from "../model/plateRange";
-import { createDimensions } from "./dimensions";
+import { reducedMotion } from "../model/reducedMotion";
+import { createDimensions, plateExtent } from "./dimensions";
 import type { Dimensions } from "./dimensions";
 import { aspect, framing, partColor } from "./plateView";
 import type { SceneColors } from "./sceneColors";
@@ -23,6 +24,8 @@ export interface PlateScene {
 
 // 輪郭線を引く、面と面の角度の下限（度）
 const edgeAngle = 30;
+// プレートの大きさを変えるときの動きの長さ
+const growMs = 250;
 
 // WebGL を使えなければ投げる
 export function createPlateScene(pixelRatio: number, initialColors: SceneColors): PlateScene {
@@ -47,6 +50,7 @@ export function createPlateScene(pixelRatio: number, initialColors: SceneColors)
   scene.add(bed);
   const meshes = new THREE.Group();
   scene.add(meshes);
+  let growing: number | undefined;
   let shown: PlatePart[] = [];
   let dimensions: Dimensions | undefined;
   let edges: THREE.LineSegments | undefined;
@@ -58,6 +62,15 @@ export function createPlateScene(pixelRatio: number, initialColors: SceneColors)
 
   function render() {
     renderer.render(scene, camera);
+  }
+
+  // 先に捨てると、three.js が同じシェーダーを作り直し、そのたびに画面が止まる。次の部品を描いてから捨てる
+  let retired: { dispose: () => void }[] = [];
+  function discard() {
+    for (const item of retired) {
+      item.dispose();
+    }
+    retired = [];
   }
 
   function frame() {
@@ -77,8 +90,7 @@ export function createPlateScene(pixelRatio: number, initialColors: SceneColors)
 
   function clear() {
     for (const m of meshes.children as THREE.Mesh[]) {
-      m.geometry.dispose();
-      (m.material as THREE.Material).dispose();
+      retired.push(m.geometry, m.material as THREE.Material);
     }
     meshes.clear();
     undecorate();
@@ -87,13 +99,12 @@ export function createPlateScene(pixelRatio: number, initialColors: SceneColors)
   function undecorate() {
     if (dimensions) {
       scene.remove(dimensions.group);
-      dimensions.dispose();
+      retired.push(dimensions);
       dimensions = undefined;
     }
     if (edges) {
       scene.remove(edges);
-      edges.geometry.dispose();
-      (edges.material as THREE.Material).dispose();
+      retired.push(edges.geometry, edges.material as THREE.Material);
       edges = undefined;
     }
   }
@@ -114,6 +125,41 @@ export function createPlateScene(pixelRatio: number, initialColors: SceneColors)
     }
   }
 
+  // 部品に合わせて、寸法と輪郭線も同じ割合で伸び縮みさせる
+  function stretch(x: number, y: number) {
+    for (const object of [meshes, dimensions?.group, edges]) {
+      object?.scale.set(x, y, 1);
+    }
+  }
+
+  // 前の大きさから次の大きさへ、なめらかに変える
+  function grow(before: PlatePart[], after: PlatePart[]) {
+    const from = plateExtent(before);
+    const to = plateExtent(after);
+    if (growing !== undefined) {
+      cancelAnimationFrame(growing);
+      growing = undefined;
+    }
+    // 伸び縮みの途中なら、いま見えている大きさから続ける
+    const x = from && to ? (from.halfWidth * meshes.scale.x) / to.halfWidth : 1;
+    const y = from && to ? (from.halfHeight * meshes.scale.y) / to.halfHeight : 1;
+    if ((x === 1 && y === 1) || reducedMotion()) {
+      stretch(1, 1);
+      return;
+    }
+    stretch(x, y);
+    let start: number | undefined;
+    const step = (now: number) => {
+      start ??= now;
+      const progress = Math.min((now - start) / growMs, 1);
+      const left = (1 - progress) ** 3;
+      stretch(1 + (x - 1) * left, 1 + (y - 1) * left);
+      growing = progress < 1 ? requestAnimationFrame(step) : undefined;
+      render();
+    };
+    growing = requestAnimationFrame(step);
+  }
+
   function recolor(next: SceneColors) {
     sceneColors = next;
     scene.background = new THREE.Color(sceneColors.background);
@@ -123,7 +169,10 @@ export function createPlateScene(pixelRatio: number, initialColors: SceneColors)
     scene.add(bed);
     undecorate();
     decorate();
+    // 伸び縮みの途中で作り直しても、部品とずれないようにする
+    stretch(meshes.scale.x, meshes.scale.y);
     render();
+    discard();
   }
 
   function paint(colors: PlateColors) {
@@ -145,12 +194,15 @@ export function createPlateScene(pixelRatio: number, initialColors: SceneColors)
       mesh.userData = { filament: part.filament };
       meshes.add(mesh);
     }
+    const before = shown;
     shown = parts;
     decorate();
+    grow(before, parts);
     if (!framed) {
       frame();
     }
     paint(colors);
+    discard();
   }
 
   function resize(width: number, height: number) {
@@ -161,8 +213,12 @@ export function createPlateScene(pixelRatio: number, initialColors: SceneColors)
   }
 
   function dispose() {
+    if (growing !== undefined) {
+      cancelAnimationFrame(growing);
+    }
     controls.dispose();
     clear();
+    discard();
     bed.dispose();
     renderer.dispose();
   }

@@ -126,6 +126,11 @@ onBeforeUnmount(() => {
   height: 100%;
   overflow: hidden;
 }
+.preview :deep(canvas) {
+  transition:
+    opacity 0.2s,
+    filter 0.2s;
+}
 .preview.stale :deep(canvas) {
   opacity: var(--stale-opacity);
   filter: grayscale(1);
@@ -149,6 +154,7 @@ onBeforeUnmount(() => {
   margin-top: auto;
 }
 .notes :deep(.note) {
+  animation: appear 0.2s ease-out;
   margin: 0;
   padding: 4px 10px;
   border-radius: 6px;

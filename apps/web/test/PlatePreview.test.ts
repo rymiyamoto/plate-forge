@@ -396,6 +396,86 @@ const dimensions = () =>
 const texts = (drawn: ReturnType<typeof fakeText>) =>
   drawn.filter((d) => d.op === "fill").map((d) => d.text);
 
+const scales = () =>
+  [scene().children.find((c) => c instanceof THREE.Group), dimensions()[0]].map((c) =>
+    c?.scale.toArray().map((v) => Number(v.toFixed(3))),
+  );
+// 始まりの時刻は、最初のコマで決まる
+const frames = (ms: number) => vi.advanceTimersByTime(ms);
+const both = (x: number, y = x) => [
+  [x, y, 1],
+  [x, y, 1],
+];
+
+describe("大きさの変化", () => {
+  it("前の大きさから始めて次の大きさで終わり、終わったら描き続けない", async () => {
+    fakeText();
+    const { wrapper } = setup([part("base", 1, 100)]);
+    expect(scales()).toStrictEqual(both(1));
+    await wrapper.setProps({ parts: [part("base", 1, 50)] });
+    expect(scales()).toStrictEqual(both(2));
+    frames(100);
+    const x = scales()[0]?.[0];
+    expect(x).toBeGreaterThan(1);
+    expect(x).toBeLessThan(2);
+    expect(scales()).toStrictEqual(both(x ?? 0));
+    frames(300);
+    expect(scales()).toStrictEqual(both(1));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("途中でまた変わったら、見えている大きさから続ける", async () => {
+    fakeText();
+    const { wrapper } = setup([part("base", 1, 100)]);
+    await wrapper.setProps({ parts: [part("base", 1, 50)] });
+    await wrapper.setProps({ parts: [part("base", 1, 200)] });
+    expect(scales()).toStrictEqual(both(0.5));
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("途中で色を替えても、寸法が部品とずれない", async () => {
+    fakeText();
+    const { wrapper } = setup([part("base", 1, 100)]);
+    await wrapper.setProps({ parts: [part("base", 1, 50)] });
+    applyStyle("dark");
+    await wrapper.setProps({ dark: true });
+    expect(scales()).toStrictEqual(both(2));
+  });
+
+  it.each([
+    { name: "大きさが同じ", next: [part("base", 1, 100)], calm: false },
+    { name: "土台がなくなった", next: [part("logo", 2, 50)], calm: false },
+    { name: "動きを減らす設定", next: [part("base", 1, 50)], calm: true },
+  ])("$name なら動かさない", async ({ next, calm }) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: calm && query === "(prefers-reduced-motion: reduce)",
+    }));
+    const { wrapper } = setup([part("base", 1, 100)]);
+    await wrapper.setProps({ parts: next });
+    expect(scales()[0]).toStrictEqual([1, 1, 1]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("途中で外したら止める", async () => {
+    const { wrapper } = setup([part("base", 1, 100)]);
+    await wrapper.setProps({ parts: [part("base", 1, 50)] });
+    wrapper.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("前の部品は、次の部品を描いてから捨てる", async () => {
+    const { wrapper } = setup([part("base", 1, 100)]);
+    const old = must(meshes()[0], "部品");
+    gl.render.mockClear();
+    const drawnBefore: number[] = [];
+    (old.material as THREE.Material).addEventListener("dispose", () =>
+      drawnBefore.push(gl.render.mock.calls.length),
+    );
+    await wrapper.setProps({ parts: [part("base", 1, 100)] });
+    expect(drawnBefore).toStrictEqual([1]);
+  });
+});
+
 describe("寸法の表示", () => {
   it("描いた土台に合わせて作り直し、前のものを捨て、土台がなくなれば消す", async () => {
     const drawn = fakeText();

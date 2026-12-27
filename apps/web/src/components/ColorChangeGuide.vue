@@ -3,6 +3,7 @@ import { ElButton } from "element-plus";
 import { ref, useTemplateRef, watch } from "vue";
 import type { ColorChange } from "../model/plate";
 import HelpTip from "./HelpTip.vue";
+import SmoothHeight from "./SmoothHeight.vue";
 
 const { change, needed, filled, thin, ready } = defineProps<{
   change: ColorChange | undefined;
@@ -52,29 +53,31 @@ async function copy() {
 <template>
   <div class="gcode">
     <h2>色替えの G-code<HelpTip label="色替え" topic="gcode" /></h2>
-    <p v-if="!needed" class="hint">多色で印刷するときは不要です</p>
-    <template v-else-if="change">
-      <div class="output">
-        <code ref="line" tabindex="-1">{{ change.gcode }}</code>
-        <ElButton :aria-disabled="!ready" aria-label="G-code をコピー" @click="copy"
-        >コピー</ElButton>
-      </div>
-      <p v-if="thin" class="hint">
-        ロゴ・文字の厚さが積層ピッチより薄く、1 層も印刷されず、この行でも一時停止しないことがあります
+    <SmoothHeight>
+      <p v-if="!needed" class="hint">多色で印刷するときは不要です</p>
+      <template v-else-if="change">
+        <div class="output">
+          <code ref="line" tabindex="-1">{{ change.gcode }}</code>
+          <ElButton :aria-disabled="!ready" aria-label="G-code をコピー" @click="copy"
+          >コピー</ElButton>
+        </div>
+        <p v-if="thin" class="hint">
+          ロゴ・文字の厚さが積層ピッチより薄く、1 層も印刷されず、この行でも一時停止しないことがあります
+        </p>
+        <p class="hint"
+        >高さ {{ change.heightMm }} mm の層の前で一時停止し、フィラメントを交換できます</p>
+      </template>
+      <p v-else class="hint">
+        {{
+          filled
+            ? "色替えの高さが決まると、ここに表示されます"
+            : "画像か文字を追加すると、ここに表示されます"
+        }}
       </p>
-      <p class="hint"
-      >高さ {{ change.heightMm }} mm の層の前で一時停止し、フィラメントを交換できます</p>
-    </template>
-    <p v-else class="hint">
-      {{
-        filled
-          ? "色替えの高さが決まると、ここに表示されます"
-          : "画像か文字を追加すると、ここに表示されます"
-      }}
-    </p>
-    <div aria-live="polite" class="hint">
-      <p v-for="text in message" :key="text">{{ text }}</p>
-    </div>
+      <div aria-live="polite" class="hint">
+        <p v-for="text in message" :key="text">{{ text }}</p>
+      </div>
+    </SmoothHeight>
   </div>
 </template>
 

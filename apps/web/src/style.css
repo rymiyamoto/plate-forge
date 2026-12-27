@@ -161,6 +161,21 @@ html.switching *::after {
   transition: none !important;
 }
 
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
 *,
 *::before,
 *::after {
@@ -252,6 +267,8 @@ code:focus-visible,
 .el-button[aria-disabled="true"] {
   opacity: 0.5;
   cursor: not-allowed;
+  /* すぐ終わる生成では薄くしない */
+  transition: opacity 0.2s 0.3s;
 }
 
 .el-segmented__item.el-segmented__item {
