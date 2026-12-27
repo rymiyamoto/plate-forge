@@ -289,7 +289,7 @@
       "rules": { "import/unambiguous": "off" }
     },
     {
-      // 環境変数の CI・E2E_PORT・E2E_NPM で、やり直しの回数・ポート・npm を切り替える
+      // 環境変数の CI・E2E_PORT・E2E_NPM・E2E_PROJECT で、やり直しの回数・ポート・npm・流す project を切り替える
       "files": ["playwright.config.ts"],
       "rules": { "node/no-process-env": "off" }
     },
