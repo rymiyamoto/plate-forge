@@ -1,9 +1,9 @@
-# name は PR gate が結果を見ない workflow として使う。変えるなら pr-gate.yml も直す
 name: Web preview cleanup
 
 # 途中の push で画面の変更が無くなった PR でも片付けるよう、web-preview.yml と分けて paths で絞らない
 on:
-  pull_request:
+  # pull_request は、main と衝突したまま閉じた PR では動かない
+  pull_request_target: # zizmor: ignore[dangerous-triggers] main の定義だけが動き、PR のコードは checkout も実行もしない
     types: [closed]
 
 permissions: {}
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   cleanup:
     name: Delete preview
-    # fork と Dependabot の PR には secret が渡らず、プレビューも無い
+    # fork と Dependabot の PR にはプレビューが無い。pull_request_target では fork の PR にも secret が渡るので、ここで外す
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]'

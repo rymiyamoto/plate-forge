@@ -83,7 +83,7 @@ make clean web-clean                 # WASM の成果物と、web の成果物�
 変えたファイルに関わる workflow だけが動き、`All checks passed`（`.github/workflows/pr-gate.yml`）がその全部を待って、1 つでも通らなければ落ちる。
 `PR lint` は、タイトル・ブランチ名・コミットの 1 行目を見る。fork・Dependabot・Renovate からの PR では飛ばす。タイトルを直すと自動で流れ直す。
 CodeQL は GitHub の既定の設定で動くので、ここには含まない。
-`Web preview` と `Web preview cleanup` は、失敗してもマージを止めないよう、結果を見ない（[PR のプレビュー](deploy.md#pr-のプレビュー)）。
+`Web preview` は、失敗してもマージを止めないよう、結果を見ない（[PR のプレビュー](deploy.md#pr-のプレビュー)）。
 落ちた workflow を流し直したときは、終わってから `All checks passed` も流し直す。
 
 ## npm の install スクリプト
