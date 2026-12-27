@@ -52,11 +52,7 @@ jobs:
           persist-credentials: false
           # マージコミットの親まで取れば、gomu が第 1 親と木どうしで比べられる
           fetch-depth: 2
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version-file: tools/go.mod
-          check-latest: true
-          cache: false
+      - run: sh .github/scripts/mise-install.sh go
       - run: go version
       # checkout したマージコミットの第 1 親と比べる。base.sha はイベントの時点の値で、
       # マージコミットを作り直したあとの第 1 親とずれると、fetch-depth: 2 では取れずに落ちる。
@@ -110,11 +106,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version-file: tools/go.mod
-          check-latest: true
-          cache: false
+      - run: sh .github/scripts/mise-install.sh go
       - run: go version
       # 記録に頼った見逃しをここで見つけるので、MUTATION_RECORDS は渡さず全部流す
       - run: make mutation
@@ -145,11 +137,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version-file: tools/go.mod
-          check-latest: true
-          cache: false
+      - run: sh .github/scripts/mise-install.sh go
       - uses: actions/download-artifact@v8.0.2
         with:
           pattern: mutation-shard-*

@@ -26,8 +26,8 @@ jobs:
         with:
           args: --verify --fail-on-warning
 
-  # CI は mise を使わず、mise.toml・mise.lock から版を読んで道具を入れるので、その 2 つの形と、
-  # CI が mise の版を通さずに道具を入れていないかを見る
+  # CI も手元も mise.toml・mise.lock のとおりにツールを入れるので、その 2 つの形と、
+  # CI がそこを通さずにツールを入れていないかを見る
   mise-pins:
     name: Verify mise pins
     runs-on: ubuntu-slim
@@ -36,18 +36,6 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      # 検査は tools/ の Go で書いているので、Go の系列も手元と同じく mise.toml から読む
-      - name: Read Go version from mise.toml
-        id: go
-        shell: bash
-        run: |
-          v="$(sh .github/scripts/tool-pin.sh series go)"
-          echo "version=$v.x" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version: ${{ steps.go.outputs.version }}
-          check-latest: true
-          # 依存は tools/go.sum で決まり、取ってくるのも数個なのでキャッシュしない
-          cache: false
+      - run: sh .github/scripts/mise-install.sh go
       - run: go version
       - run: go -C tools run ./cmd/check-mise-versions

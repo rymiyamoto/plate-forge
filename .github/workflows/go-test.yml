@@ -10,7 +10,6 @@ on:
       - 'mise.lock'
       - '.github/scripts/*.sh'
       # tools/ のテストはリポジトリの本物のファイルを写して検査を流すので、それらが変わっても流す
-      - '.node-version'
       - 'lefthook.yml'
       - '.github/workflows/*.yml'
       - '.github/workflows/actions.lock'
@@ -24,7 +23,6 @@ on:
       - 'mise.lock'
       - '.github/scripts/*.sh'
       # tools/ のテストはリポジトリの本物のファイルを写して検査を流すので、それらが変わっても流す
-      - '.node-version'
       - 'lefthook.yml'
       - '.github/workflows/*.yml'
       - '.github/workflows/actions.lock'
@@ -47,6 +45,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # mise.toml の系列でなく、サポートする最古の Go（tools/go.mod の go 行）で確かめる
       - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: tools/go.mod
@@ -63,6 +62,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # mise.toml の系列でなく、サポートする最古の Go（tools/go.mod の go 行）で確かめる
       - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: tools/go.mod
