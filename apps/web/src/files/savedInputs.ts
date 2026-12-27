@@ -66,8 +66,7 @@ function toText(bytes: Uint8Array): string {
 function toBytes(text: string): Uint8Array {
   const bytes = new Uint8Array(text.length);
   for (let i = 0; i < bytes.length; i++) {
-    // oxlint-disable-next-line unicorn/prefer-code-point -- 1 文字が 1 バイトなので、どちらでも同じ値になる
-    bytes[i] = text.charCodeAt(i);
+    bytes[i] = Number(text.codePointAt(i));
   }
   return bytes;
 }
