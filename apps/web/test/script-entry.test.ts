@@ -88,6 +88,7 @@ const cases = [
 // Stryker の変異は別のプロセスに届かないので、入口は同じプロセスで読み込んでも確かめる。
 // 入口は process だけを見て動くので、偽物に差し替えて終了コードと出力を受け取る
 const modules = {
+  "check-folders.ts": () => import("../scripts/check-folders.ts"),
   "check-tsconfig.ts": () => import("../scripts/check-tsconfig.ts"),
   "dev-install.ts": () => import("../scripts/dev-install.ts"),
   "mutation-per-file.ts": () => import("../scripts/mutation-per-file.ts"),
@@ -162,6 +163,25 @@ describe("スクリプトの入口", () => {
     ]),
   )("$name は $how なら何もしない", async ({ name, argv }) => {
     await expect(load(name, argv)).resolves.toStrictEqual({ status: undefined, out: "", err: "" });
+  });
+});
+
+describe("check-folders.ts の入口", () => {
+  it.each([
+    { name: "問題が無い", file: "src/components/A.vue", status: 0, err: "" },
+    {
+      name: "問題がある",
+      file: "src/components/a.ts",
+      status: 1,
+      err: expect.stringMatching(/^src\/components\/a\.ts: .+\n.+\n$/u) as string,
+    },
+  ])("$name なら $status で終わる", async ({ file, status, err }) => {
+    mkdirSync(path.join(cwd, "src/components"), { recursive: true });
+    mkdirSync(path.join(cwd, "src/composables"));
+    writeFileSync(path.join(cwd, file), "");
+    await expect(
+      load("check-folders.ts", [script("check-folders.ts"), cwd]),
+    ).resolves.toStrictEqual({ status, out: "", err });
   });
 });
 

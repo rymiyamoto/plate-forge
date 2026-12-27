@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { logoFormat } from "../src/composables/logoFormat";
+import { logoFormat } from "../src/files/logoFormat";
 
 const bytes = (text: string) => new Uint8Array(Buffer.from(text, "latin1"));
 const png = "\u0089PNG\r\n\u001A\n";

@@ -1,9 +1,7 @@
 import { ref, shallowRef } from "vue";
 import type { Ref, ShallowRef } from "vue";
 
-import { logFailure } from "../model/logFailure";
-import type { Message } from "../model/message";
-import { logoFormat } from "./logoFormat";
+import { logoFormat } from "../files/logoFormat";
 import {
   convertToPng,
   jpegSize,
@@ -12,8 +10,10 @@ import {
   maxPixels,
   pixels,
   pngSize,
-} from "./logoImage";
-import { svgToUtf8 } from "./svgEncoding";
+} from "../files/logoImage";
+import { svgToUtf8 } from "../files/svgEncoding";
+import { logFailure } from "../model/logFailure";
+import type { Message } from "../model/message";
 
 // packages/core/adapter/svg の maxBytes と合わせる。コアは PNG を画素の数だけで断るので、変換した PNG は超えてよい
 export const maxFileBytes = 10 * 1024 * 1024;

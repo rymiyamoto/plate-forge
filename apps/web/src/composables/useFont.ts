@@ -1,11 +1,11 @@
 import { computed, onScopeDispose, shallowReactive, watch } from "vue";
 import type { ComputedRef } from "vue";
 
+import { fetchFont } from "../files/fontFile";
 import { fonts } from "../model/font";
 import type { FontId } from "../model/font";
 import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
-import { fetchFont } from "./fontFile";
 
 export interface FontLoader {
   // 今選んでいるフォントの中身。同じフォントなら、いつも同じ配列

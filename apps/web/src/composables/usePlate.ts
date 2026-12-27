@@ -1,13 +1,13 @@
 import { computed, reactive, ref, watch } from "vue";
 import type { ComputedRef, Ref } from "vue";
 
+import { logoFormat } from "../files/logoFormat";
 import { defaultFont } from "../model/font";
 import type { FontId } from "../model/font";
 import { defaultParams } from "../model/plate";
 import type { PlateParams } from "../model/plate";
 import { initialSize } from "../model/plateSize";
 import { coreText } from "../model/text";
-import { logoFormat } from "./logoFormat";
 import { useCore } from "./useCore";
 import type { Core } from "./useCore";
 import { useFont } from "./useFont";

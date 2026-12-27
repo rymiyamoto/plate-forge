@@ -3,9 +3,9 @@ import { ElInputNumber } from "element-plus";
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import type { NumberRange } from "../model/plateRange";
 import NumberPicker from "./NumberPicker.vue";
-import { halfWidth, readNumber } from "./readNumber";
-import { selectAll } from "./selectAll";
-import { isTouch } from "./touch";
+import { halfWidth, readNumber } from "../input/readNumber";
+import { selectAll } from "../input/selectAll";
+import { isTouch } from "../input/touch";
 
 const { modelValue, label, range, tip, controls } = defineProps<{
   // 単位は mm

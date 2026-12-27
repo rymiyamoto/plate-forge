@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fetchFont } from "../src/composables/fontFile";
+import { fetchFont } from "../src/files/fontFile";
 
 const font = { label: "見本", url: "/fonts/a.ttf", size: 8 };
 const ttf = [0x00, 0x01, 0x00, 0x00];

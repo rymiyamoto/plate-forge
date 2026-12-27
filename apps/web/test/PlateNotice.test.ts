@@ -10,7 +10,7 @@ import {
   notRaised,
   unknownWarning,
   warningMessages,
-} from "../src/components/warningMessages";
+} from "../src/content/warningMessages";
 import type { Message } from "../src/model/message";
 import { defaultParams } from "../src/model/plate";
 import type { PlateParams } from "../src/model/plate";

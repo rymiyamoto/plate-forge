@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ElDrawer } from "element-plus";
-import { helpTopics } from "./helpTopics";
+import { helpTopics } from "../content/helpTopics";
 
 const { open } = defineProps<{
   open: boolean;

@@ -300,9 +300,12 @@ web-typecheck:
 
 web-lint:
 	$(call require,NPM)
+	$(call require,NODE)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
+	$(call have,$(NODE)) && \
+	$(NODE) apps/web/scripts/check-folders.ts apps/web && \
 	$(NPM) run lint --prefix ./apps/web
 
 web-fmt:

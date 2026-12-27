@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 
-import { noTowerSpace, notRaised, warningMessages } from "../src/components/warningMessages";
+import { noTowerSpace, notRaised, warningMessages } from "../src/content/warningMessages";
 import { findRepoFiles, readRepoFile } from "./repo-root.ts";
 
 // Go の Warn で始まる名前の宣言から、警告のコードを読む。読めない書き方は見落とさずに落とす

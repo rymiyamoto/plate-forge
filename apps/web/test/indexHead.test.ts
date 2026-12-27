@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { pngSize } from "../src/composables/logoImage";
+import { pngSize } from "../src/files/logoImage";
 import { readRepoBytes, readRepoFile } from "./repo-root.ts";
 
 const { head } = new DOMParser().parseFromString(readRepoFile("apps/web/index.html"), "text/html");

@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  convertToPng,
-  fitPixels,
-  jpegSize,
-  maxPixels,
-  pngSize,
-} from "../src/composables/logoImage";
+import { convertToPng, fitPixels, jpegSize, maxPixels, pngSize } from "../src/files/logoImage";
 import { fakeCanvas } from "./fake-canvas";
 import { cutJpeg, frame, jpegOf, pngOf, segment } from "./image-bytes";
 

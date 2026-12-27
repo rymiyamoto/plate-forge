@@ -6,7 +6,7 @@ import type { Message } from "../model/message";
 import type { PlateParams } from "../model/plate";
 import { fitsPrimeTower } from "../model/plateSize";
 import SmoothHeight from "./SmoothHeight.vue";
-import { quickFixes } from "./quickFixes";
+import { quickFixes } from "../content/quickFixes";
 import {
   noTowerSpace,
   noTowerSpaceCode,
@@ -14,7 +14,7 @@ import {
   notRaisedCode,
   unknownWarning,
   warningMessages,
-} from "./warningMessages";
+} from "../content/warningMessages";
 
 interface Failure {
   message: Message;

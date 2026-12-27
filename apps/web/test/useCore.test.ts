@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MockInstance } from "vitest";
 import { effectScope } from "vue";
 
-import { saveFile } from "../src/composables/saveFile";
 import { useCore } from "../src/composables/useCore";
 import type { WorkerRequest, WorkerResponse } from "../src/core/protocol";
+import { saveFile } from "../src/files/saveFile";
 import type { PlateParams } from "../src/model/plate";
 import { lines } from "./message-lines.ts";
 
-vi.mock(import("../src/composables/saveFile"), async (importOriginal) => ({
+vi.mock(import("../src/files/saveFile"), async (importOriginal) => ({
   ...(await importOriginal()),
   saveFile: vi.fn<typeof saveFile>(),
 }));
