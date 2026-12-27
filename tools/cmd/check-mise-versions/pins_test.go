@@ -35,7 +35,9 @@ func TestCheckPins(t *testing.T) {
 		want        []string
 	}{
 		{name: "通る"},
-		{name: "mise.lock の問題", lockWithout: goLockBackend, want: []string{"mise.lock の go の backend が core:go でない: <nil>"}},
+		{name: "mise.lock の問題", lockWithout: goLockBackend, want: []string{
+			"mise.lock の go の backend が core:go でない: <nil>", lockHint,
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

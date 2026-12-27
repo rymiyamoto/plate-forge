@@ -64,6 +64,14 @@ make web-install
 3. mise.lock に linux-x64・linux-arm64・macos-x64・macos-arm64 の URL と sha256 がそろっているかを見て、`mise install` で入れる
 4. 下の「ほかに直すもの」を済ませ、検査を流す
 
+`mise lock` は、別の配布元の URL や、すべてのツールで欠けた platform を直さない。mise.lock の検査の失敗が残ったら、消して作り直す。`-p` を付けないと、使わない platform も書かれて失敗する。
+
+```sh
+rm mise.lock
+mise lock -p linux-x64,linux-arm64,macos-x64,macos-arm64
+git diff mise.lock   # ほかのツールも、系列の中のパッチが上がることがある
+```
+
 | 道具 | 流すもの |
 | --- | --- |
 | すべて | `make test` と `go -C tools run ./cmd/check-mise-versions` |

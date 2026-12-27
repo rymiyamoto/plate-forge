@@ -94,7 +94,7 @@ func CheckLock(content string, series map[string]string) []string {
 	}
 	tools, ok := root[keyTools].(map[string]any)
 	if !ok {
-		return append(problems, "mise.lock に [[tools.<名前>]] が無い（mise lock で作り直す）")
+		return append(problems, "mise.lock に [[tools.<名前>]] が無い")
 	}
 	for _, name := range slices.Sorted(maps.Keys(tools)) {
 		if _, ok := series[name]; !ok {
@@ -117,7 +117,7 @@ func checkTool(name, series string, value any) []string {
 	// 2 つあると、どちらを使うか決まらない
 	entries, ok := value.([]map[string]any)
 	if !ok || len(entries) != 1 {
-		return []string{fmt.Sprintf("%s の [[tools.%s]] が 1 つでない（mise lock で作り直す）", where, name)}
+		return []string{fmt.Sprintf("%s の [[tools.%s]] が 1 つでない", where, name)}
 	}
 	entry := entries[0]
 	problems := unknownKeys(where, entry, append(platformKeys(), keyVersion, keyBackend, keySpecifiers)...)
@@ -125,12 +125,12 @@ func checkTool(name, series string, value any) []string {
 		problems = append(problems, fmt.Sprintf("%s の backend が %s でない: %s", where, src.backend, show(entry[keyBackend])))
 	}
 	if !reflect.DeepEqual(entry[keySpecifiers], []any{series}) {
-		problems = append(problems, fmt.Sprintf("%s の specifiers が mise.toml の %s だけでない（mise lock で作り直す）: %s",
+		problems = append(problems, fmt.Sprintf("%s の specifiers が mise.toml の %s だけでない: %s",
 			where, series, show(entry[keySpecifiers])))
 	}
 	version, ok := entry[keyVersion].(string)
 	if !ok || !numericVersion.MatchString(version) || !src.accepts(version, series) {
-		return append(problems, fmt.Sprintf("%s の version が mise.toml の %s と合わない（mise lock で作り直す）: %s",
+		return append(problems, fmt.Sprintf("%s の version が mise.toml の %s と合わない: %s",
 			where, series, show(entry[keyVersion])))
 	}
 	for _, p := range platformKeys() {
@@ -147,7 +147,7 @@ func (s source) accepts(version, series string) bool {
 func (s source) checkPlatform(where, version string, value any) []string {
 	platform, ok := value.(map[string]any)
 	if !ok {
-		return []string{where + " が無い（mise lock で作り直す）"}
+		return []string{where + " が無い"}
 	}
 	var problems []string
 	for _, k := range slices.Sorted(maps.Keys(platform)) {
@@ -157,7 +157,7 @@ func (s source) checkPlatform(where, version string, value any) []string {
 	}
 	for _, k := range []string{keyChecksum, keyURL} {
 		if _, ok := platform[k]; !ok {
-			problems = append(problems, where+" に "+k+" が無い（mise lock で作り直す）")
+			problems = append(problems, where+" に "+k+" が無い")
 		}
 	}
 

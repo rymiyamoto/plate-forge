@@ -180,7 +180,7 @@ func TestRun(t *testing.T) {
 				"[4/6] OK workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方\n" +
 				"[5/6] OK mise.toml の版とほかのファイルの整合\n" +
 				"[6/6] NG lefthook の設定ファイル\n",
-			wantErr: "      mise.lock の go の backend が core:go でない: <nil>\n" +
+			wantErr: "      mise.lock の go の backend が core:go でない: <nil>\n      " + lockHint + "\n" +
 				"      lefthook.yml のほかに lefthook が読む設定ファイルがある:\n      lefthook-local.yml\n" +
 				"NG 2 個の検査で落ちた\n",
 			wantCode: 1,
@@ -190,7 +190,8 @@ func TestRun(t *testing.T) {
 			lockWithout: goLockBackend,
 			wantOut: strings.Replace(strings.TrimSuffix(passingOut, "OK mise.toml・mise.lock と CI の道具の入れ方は揃っている\n"),
 				"[2/6] OK", "[2/6] NG", 1),
-			wantErr:  "      mise.lock の go の backend が core:go でない: <nil>\nNG 1 個の検査で落ちた\n",
+			wantErr: "      mise.lock の go の backend が core:go でない: <nil>\n      " + lockHint +
+				"\nNG 1 個の検査で落ちた\n",
 			wantCode: 1,
 		},
 		{name: "mise.toml が無い", gone: []string{"mise.toml"}, wantErr: missing, wantCode: 1},
