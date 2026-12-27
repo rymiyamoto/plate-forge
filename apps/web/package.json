@@ -6,6 +6,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "deploy": "cf deploy --prebuilt",
+    "deploy:check": "cf deploy --prebuilt --dry-run",
     "typecheck": "vize check",
     "lint": "oxlint --deny-warnings && vize lint --max-warnings 0 '**/*.vue'",
     "fmt": "oxfmt && vize fmt --write '**/*.vue'",

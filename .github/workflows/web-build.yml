@@ -5,7 +5,7 @@ on:
     paths:
       - 'apps/web/**'
       - 'packages/core/**'
-      # make build は web-wasm から tools/cmd/wasmtool を通る
+      # make deploy-check は web-wasm から tools/cmd/wasmtool を通る
       - 'tools/**'
       - 'Makefile'
       - 'mise.toml'
@@ -19,7 +19,7 @@ on:
     paths:
       - 'apps/web/**'
       - 'packages/core/**'
-      # make build は web-wasm から tools/cmd/wasmtool を通る
+      # make deploy-check は web-wasm から tools/cmd/wasmtool を通る
       - 'tools/**'
       - 'Makefile'
       - 'mise.toml'
@@ -77,4 +77,4 @@ jobs:
       - run: node --version
       - run: npm --version
       - run: make web-install
-      - run: make build
+      - run: make deploy-check
