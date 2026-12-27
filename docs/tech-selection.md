@@ -14,8 +14,6 @@
 | 配信 | Vite＋`@cloudflare/vite-plugin`、Workers Static Assets |
 | JS と WASM の受け渡し | Web Worker の中で動かし、寸法と文字は JSON、ロゴとフォントは `Uint8Array`、頂点は `Float32Array` で渡す |
 
-試作のコードは `spike/tech-selection` ブランチ（ed300d3）の `spike/wasm-core/` にある。
-
 ## TinyGo
 
 転送の大きさが標準の Go の約 1/4 で、生成の時間はどちらも数十 ms だった。試作のコア（170×100 mm のプレート、ロゴと文字 14 字）を TinyGo 0.42.0・Go 1.27.5・Node 26 で測った値:
