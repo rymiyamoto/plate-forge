@@ -44,7 +44,7 @@ func Trace(img Image, maxPoints int) (Shapes, error) {
 	dark := img.dark(peak(deepest))
 	t := tracer{
 		width: img.Width, height: img.Height, points: maxPoints,
-		level: dark, pixelArt: img.pixelArt(dark, img.Alpha),
+		level: dark, pixelArt: img.pixelArt(func(i int) bool { return dark[i] >= threshold }, nil),
 	}
 	if err := t.trace(); err != nil {
 		return Shapes{}, err

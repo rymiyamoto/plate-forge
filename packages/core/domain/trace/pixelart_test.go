@@ -219,6 +219,7 @@ func TestPixelArtConditions(t *testing.T) {
 		{"two values outside alpha", fade(backless(one(12, 12, 1, 1, 5, 5), 250), 9, 9, 10, 10, 1), false},
 		{"two values inside dark only", backless(with(patch{6, 6, 7, 7, shadeOf(20)}), 250), false},
 		{"two values outside dark only", backless(with(patch{6, 6, 7, 7, shadeOf(200)}), 250), false},
+		{"another alpha inside", fade(backless(one(12, 12, 1, 1, 5, 5), 250), 1, 1, 5, 5, 240), false},
 		{"alpha on 4 pixels", backless(one(40, 40, 4, 4, 8, 8), 250), false},
 		{"only alpha off 4 pixels", fade(backless(one(40, 40, 4, 4, 8, 8), 250), 8, 0, 9, 8, 250), true},
 	}
@@ -231,6 +232,97 @@ func TestPixelArtConditions(t *testing.T) {
 			}
 			if tt.in.Alpha != nil && (len(got.Opaque) == 0 || onGrid(got.Opaque) != tt.want) {
 				t.Errorf("Opaque = %v, on the grid should be %t", got.Opaque, tt.want)
+			}
+		})
+	}
+}
+
+// 縁の画素が、ちょうど半分だけ塗られる 45 度の四角
+func diamond(inside, edge, outside rgb) trace.Image {
+	const size = paintHeight
+	return paint(size, func(x, y int) rgb {
+		// 中心からの距離を、画素の真ん中どうしで測って 2 倍したもの
+		d := max(2*x+1-size, size-2*x-1) + max(2*y+1-size, size-2*y-1)
+		switch {
+		case d < 12:
+			return inside
+		case d == 12:
+			return edge
+		default:
+			return outside
+		}
+	})
+}
+
+// 画素の境のままなら、斜めの辺が 1 本もない
+func slanted(ring outline.Ring) bool {
+	for i, p := range ring {
+		if q := ring[(i+1)%len(ring)]; p.X != q.X && p.Y != q.Y {
+			return true
+		}
+	}
+	return false
+}
+
+// 縁の階調や雑音が、引き伸ばしや色の丸めで消える絵を、ドット絵とみなさない
+func TestPixelArtTones(t *testing.T) {
+	t.Parallel()
+	const size = paintHeight
+	type by = func(trace.Image, int) (trace.Shapes, error)
+	black, gray := rgb{}, shadeOf(128)
+	hard := diamond(black, black, white())
+	pale := diamond(shadeOf(200), shadeOf(200), white())
+	// 黒い四角を、縁の不透明度だけを変えて透明な地に置く
+	cut := func(edge uint8) trace.Image {
+		img := diamond(black, black, black)
+		img.Alpha = slices.Clone(diamond(white(), shadeOf(edge), black).Light)
+		return img
+	}
+	see := func(img trace.Image, alpha uint8) trace.Image {
+		return fade(img, 0, 0, size, size, alpha)
+	}
+	// 画素 1 つの Light だけを変える
+	nudge := func(img trace.Image, x, y int, light uint8) trace.Image {
+		img.Light[y*size+x] = light
+		return img
+	}
+	red, blue := rgb{232, 0, 0}, rgb{0, 0, 232}
+	tests := []struct {
+		name string
+		by   by
+		in   trace.Image
+		want bool
+	}{
+		{"hard/dark", trace.Trace, hard, true},
+		{"hard/different", trace.Different, hard, true},
+		{"soft/dark", trace.Trace, diamond(black, gray, white()), false},
+		{"soft/different", trace.Different, diamond(black, gray, white()), false},
+		{"soft on navy/auto", trace.Auto, diamond(white(), rgb{140, 148, 160}, navy()), false},
+		{"hard on transparent/dark", trace.Trace, cut(255), true},
+		{"hard on transparent/different", trace.Different, cut(255), true},
+		{"soft on transparent/dark", trace.Trace, cut(128), false},
+		{"soft on transparent/different", trace.Different, cut(128), false},
+		{"hidden edge on transparent/dark", trace.Trace, cut(127), false},
+		{"hidden edge on transparent/different", trace.Different, cut(127), false},
+		{"hard and see-through/dark", trace.Trace, see(diamond(black, black, white()), 128), true},
+		{"soft and see-through/dark", trace.Trace, see(diamond(black, shadeOf(100), white()), 128), false},
+		{"red on blue/different", trace.Different, diamond(red, red, blue), true},
+		{"red on blue with purple/different", trace.Different, diamond(red, rgb{116, 0, 116}, blue), false},
+		{"inside lighter by 1/dark", trace.Trace, nudge(diamond(black, black, white()), 10, 10, 1), false},
+		{"inside lighter by 1/different", trace.Different, nudge(diamond(black, black, white()), 10, 10, 1), false},
+		{"outside darker by 1/dark", trace.Trace, nudge(diamond(black, black, white()), 0, 0, 254), false},
+		{"outside darker by 1/different", trace.Different, nudge(diamond(black, black, white()), 0, 0, 254), false},
+		{"dirt darker than a pale shape/dark", trace.Trace, nudge(pale, 10, 10, 190), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := tt.by(tt.in, plenty)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Dark) == 0 || slices.ContainsFunc(got.Dark, slanted) == tt.want {
+				t.Errorf("Dark = %v, as pixel art should be %t", got.Dark, tt.want)
 			}
 		})
 	}

@@ -7,9 +7,21 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
-// 小さいドット絵か。level と alpha はどちらも同じ絵のもので、透明な所を見ないなら alpha は nil。
-// 片方だけを画素どおりにすると、共有する縁がずれるので、まとめて決める
-func (img Image) pixelArt(level, alpha []uint8) bool {
+// 画素の分け方。hidden は見えない画素、flat は見えるが盛り上げない画素
+type part uint8
+
+const (
+	hidden part = iota
+	flat
+	raised
+)
+
+// 画素の、引き伸ばす前の値
+type look struct{ light, diff, alpha uint8 }
+
+// 小さいドット絵か。isRaised は見える画素を盛り上げるか、diff は背景との差で、差で分けないなら nil。
+// 盛り上げる所と不透明な所の片方だけを画素どおりにすると、共有する縁がずれるので、絵ごとに決める
+func (img Image) pixelArt(isRaised func(i int) bool, diff []uint8) bool {
 	const (
 		// 1 マスの画素の数。4 画素あれば、sharpen が角を戻せる
 		coarsest = 3
@@ -17,34 +29,65 @@ func (img Image) pixelArt(level, alpha []uint8) bool {
 		fewest, most = 8, 48
 	)
 	long := max(img.Width, img.Height)
-	if long > most*coarsest || !twoValued(level) || !twoValued(alpha) {
+	if long > most*coarsest {
 		return false
 	}
-	cell := img.cellOf(alpha, img.cellOf(level, gcd(img.Width, img.Height)))
+	parts := img.partsOf(isRaised)
+	if !img.plain(parts, diff) {
+		return false
+	}
+	cell := img.cellOf(parts)
 	return cell <= coarsest && long >= fewest*cell && long <= most*cell
 }
 
-// 内側の値も外側の値も 1 種類までか
-func twoValued(level []uint8) bool {
-	kinds := map[bool]uint8{}
-	for _, v := range level {
-		inside := v >= threshold
-		if kind, ok := kinds[inside]; ok && kind != v {
-			return false
+func (img Image) partsOf(isRaised func(i int) bool) []part {
+	out := make([]part, len(img.Light))
+	for i := range out {
+		switch {
+		case !img.visible(i):
+		case isRaised(i):
+			out[i] = raised
+		default:
+			out[i] = flat
 		}
-		kinds[inside] = v
 	}
-	return true
+	return out
 }
 
-// cell と、値の変わる位置すべての最大公約数
-func (img Image) cellOf(level []uint8, cell int) int {
-	for i, v := range level {
+// どの分け方の画素も 1 種類で、見える画素の不透明度もそろっているか。
+// 引き伸ばした値や 5 ビットに丸めた色で見ると、縁の階調や JPEG の雑音が消えて、1 種類に見えることがある
+func (img Image) plain(parts []part, diff []uint8) bool {
+	looks := map[part]look{}
+	for i, p := range parts {
+		var now look
+		if p != hidden {
+			now.light = img.Light[i]
+		}
+		if diff != nil {
+			now.diff = diff[i]
+		}
+		if img.Alpha != nil {
+			now.alpha = img.Alpha[i]
+		}
+		if first, ok := looks[p]; ok && first != now {
+			return false
+		}
+		looks[p] = now
+	}
+	low, below := looks[flat]
+	high, above := looks[raised]
+	return !below || !above || low.alpha == high.alpha
+}
+
+// 1 マスの画素の数。縦横の寸法と、分け方の変わる位置すべての最大公約数
+func (img Image) cellOf(parts []part) int {
+	cell := gcd(img.Width, img.Height)
+	for i, p := range parts {
 		x, y := i%img.Width, i/img.Width
-		if x > 0 && v != level[i-1] {
+		if x > 0 && p != parts[i-1] {
 			cell = gcd(cell, x)
 		}
-		if y > 0 && v != level[i-img.Width] {
+		if y > 0 && p != parts[i-img.Width] {
 			cell = gcd(cell, y)
 		}
 	}
