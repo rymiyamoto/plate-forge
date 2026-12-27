@@ -39,6 +39,16 @@ func TestNew(t *testing.T) {
 			wantStdout: "a\n", wantStderr: "b\n",
 		},
 		{
+			name:    "標準エラーに出たら失敗にする",
+			call:    command.Call{Name: "sh", Args: []string{"-c", "echo a; echo b >&2"}, FailOnStderr: true},
+			wantErr: "b",
+		},
+		{
+			name:    "標準エラーに何も出なければ成功",
+			call:    command.Call{Name: "sh", Args: []string{"-c", "echo a"}, FailOnStderr: true},
+			wantOut: "a\n",
+		},
+		{
 			name: "落ちたら標準エラーを理由にする", call: command.Call{Name: "sh", Args: []string{"-c", "echo a; echo ' b ' >&2; exit 3"}},
 			wantErr: "b",
 		},
@@ -79,6 +89,26 @@ func TestNew(t *testing.T) {
 				stdout.String() != tt.wantStdout || stderr.String() != tt.wantStderr {
 				t.Errorf("= %q, %q, 標準出力 %q, 標準エラー %q\nwant %q, %q, %q, %q",
 					out, gotErr, stdout.String(), stderr.String(), tt.wantOut, tt.wantErr, tt.wantStdout, tt.wantStderr)
+			}
+		})
+	}
+}
+
+// 別のセッションの先頭になっていれば、元のプロセスグループへのシグナルは届かない
+func TestNewDetach(t *testing.T) {
+	t.Parallel()
+	for _, detach := range []bool{false, true} {
+		t.Run(strconv.FormatBool(detach), func(t *testing.T) {
+			t.Parallel()
+			out, err := command.New([]string{"PATH=/usr/bin:/bin"}, nil, nil)(t.Context(), command.Call{
+				Name: "sh", Args: []string{"-c", `echo $$; ps -o pgid= -p $$`}, Detach: detach,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f := strings.Fields(out)
+			if len(f) != 2 || (f[0] == f[1]) != detach {
+				t.Errorf("PID とプロセスグループ = %q, want 同じなのは %t", f, detach)
 			}
 		})
 	}

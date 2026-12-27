@@ -21,6 +21,12 @@ var lefthookConfigName = regexp.MustCompile(`^\.?lefthook(-local)?\.(ya?ml|jsonc
 // extends・remotes は別のファイルや取ってきた設定を重ね、<< は別の写像を混ぜるので、どれも min_version を上書きできる
 func forbiddenLefthookKeys() []string { return []string{"extends", "remotes", "<<"} }
 
+func allowedLefthookHooks() []string { return []string{"pre-commit", "commit-msg", "pre-push"} }
+
+// 今使っている、フックでない設定。ほかのキーは、post-checkout.jobs のような書き方でもフックとして読まれ、
+// rc・lefthook は別のファイルを読ませられるので、確かめてから足す
+func lefthookSettings() []string { return []string{"min_version", "output"} }
+
 func checkLefthookFiles(r *repo) []string {
 	var problems []string
 	var others []string
@@ -44,6 +50,19 @@ func checkLefthookFiles(r *repo) []string {
 	return append(problems, checkLefthookKeys(content)...)
 }
 
+func lefthookKeyProblem(name string) string {
+	if slices.Contains(forbiddenLefthookKeys(), name) {
+		return " min_version を上書きできるので使わない"
+	}
+	if slices.Contains(allowedLefthookHooks(), name) || slices.Contains(lefthookSettings(), name) {
+		return ""
+	}
+
+	return "使わない。フックは " + strings.Join(allowedLefthookHooks(), "・") + " だけにする" +
+		"（取り出しただけで他人のブランチのコマンドが動くものを入れないため）。" +
+		"フックでない設定なら、確かめてから lefthook.go の lefthookSettings に足す"
+}
+
 // 行で読んだ min_version を、YAML として読んだものとも突き合わせる（複数行の文字列やアンカーで
 // 行の見た目と中身がずれるのを通さない）
 func checkLefthookKeys(content string) []string {
@@ -56,9 +75,8 @@ func checkLefthookKeys(content string) []string {
 	for pair := range slices.Chunk(top.Content, keyValue) {
 		key, value := pair[0], pair[1]
 		name := resolveAlias(key).Value
-		if slices.Contains(forbiddenLefthookKeys(), name) {
-			problems = append(problems, fmt.Sprintf("lefthook.yml の %d 行目: %s は min_version を上書きできるので使わない",
-				key.Line, name))
+		if reason := lefthookKeyProblem(name); reason != "" {
+			problems = append(problems, fmt.Sprintf("lefthook.yml の %d 行目: %s は%s", key.Line, name, reason))
 		}
 		if name == "min_version" {
 			minVersions = append(minVersions, value.Value)

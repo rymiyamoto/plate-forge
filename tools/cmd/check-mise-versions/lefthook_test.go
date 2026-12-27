@@ -24,22 +24,69 @@ func TestCheckLefthookKeys(t *testing.T) {
 			content: "min_version: 2.3.3\nextends:\n  - other.yml\n",
 			want:    []string{"2 行目: extends は min_version を上書きできる"},
 		},
-		{name: "remotes", content: "remotes:\n  - git_url: x\nmin_version: 2.3.3\n", want: []string{"1 行目: remotes は"}},
+		{
+			name:    "post-checkout",
+			content: "min_version: 2.3.3\npost-checkout:\n  jobs:\n    - run: make x\n",
+			want:    []string{"2 行目: post-checkout は使わない"},
+		},
+		{
+			name:    "post-index-change",
+			content: "min_version: 2.3.3\npost-index-change:\n  jobs:\n    - run: make x\n",
+			want:    []string{"2 行目: post-index-change は使わない"},
+		},
+		{
+			name:    "reference-transaction",
+			content: "min_version: 2.3.3\nreference-transaction:\n  jobs:\n    - run: make x\n",
+			want:    []string{"2 行目: reference-transaction は使わない"},
+		},
+		{
+			name:    "post-merge",
+			content: "min_version: 2.3.3\npost-merge:\n  jobs:\n    - run: make x\n",
+			want:    []string{"2 行目: post-merge は使わない"},
+		},
+		{
+			name:    "点でつないだフック",
+			content: "min_version: 2.3.3\npost-checkout.jobs:\n  - run: make x\n",
+			want: []string{"2 行目: post-checkout.jobs は使わない。フックは pre-commit・commit-msg・pre-push だけにする" +
+				"（取り出しただけで他人のブランチのコマンドが動くものを入れないため）。" +
+				"フックでない設定なら、確かめてから lefthook.go の lefthookSettings に足す"},
+		},
+		{
+			name:    "別名で書いたフック",
+			content: "output: &k post-merge\nmin_version: 2.3.3\n*k : {}\n",
+			want:    []string{"3 行目: post-merge は使わない"},
+		},
+		{name: "rc", content: "rc: a.sh\nmin_version: 2.3.3\n", want: []string{"1 行目: rc は使わない"}},
+		{name: "lefthook", content: "lefthook: ./a.sh\nmin_version: 2.3.3\n", want: []string{"1 行目: lefthook は使わない"}},
+		{
+			name:    "使ってよいフックと設定",
+			content: "min_version: 2.3.3\noutput: [failure]\npre-commit: {}\ncommit-msg: {}\npre-push: {}\n",
+		},
+		{
+			name:    "remotes",
+			content: "remotes:\n  - git_url: x\nmin_version: 2.3.3\n",
+			want:    []string{"1 行目: remotes は min_version を上書きできる"},
+		},
 		{name: "引用符で囲んだ extends", content: "min_version: 2.3.3\n\"extends\": [a.yml]\n", want: []string{"extends は"}},
 		{
 			name:    "別名で書いた extends",
-			content: "a: &k extends\nmin_version: 2.3.3\n*k : [a.yml]\n",
+			content: "output: &k extends\nmin_version: 2.3.3\n*k : [a.yml]\n",
 			want:    []string{"3 行目: extends は"},
 		},
 		{
 			name:    "<< で混ぜる",
-			content: "base: &b\n  min_version: 0.1.0\nmin_version: 2.3.3\n<<: *b\n",
-			want:    []string{"4 行目: << は"},
+			content: "output: &b\n  min_version: 0.1.0\nmin_version: 2.3.3\n<<: *b\n",
+			want:    []string{"4 行目: << は min_version を上書きできる"},
 		},
 		{
 			name:    "行で読むと違う値に見える",
-			content: "a: \"x\nmin_version: 2.3.3\n\"\n\"min_version\": 9.0.0\n",
+			content: "output: \"x\nmin_version: 2.3.3\n\"\n\"min_version\": 9.0.0\n",
 			want:    []string{"lefthook.yml の min_version を YAML として読むと \"9.0.0\" で、行で読んだ 2.3.3 と違う"},
+		},
+		{
+			name:    "行で読むより小さい値に見える",
+			content: "output: \"x\nmin_version: 2.3.3\n\"\n\"min_version\": 0.1.0\n",
+			want:    []string{"YAML として読むと \"0.1.0\" で"},
 		},
 		{
 			name:    "YAML では min_version が 2 つ",
@@ -48,7 +95,7 @@ func TestCheckLefthookKeys(t *testing.T) {
 		},
 		{
 			name:    "YAML では min_version が無い",
-			content: "a: \"x\nmin_version: 2.3.3\n\"\n",
+			content: "output: \"x\nmin_version: 2.3.3\n\"\n",
 			want:    []string{"YAML として読むと \"\" で"},
 		},
 		{
@@ -57,7 +104,7 @@ func TestCheckLefthookKeys(t *testing.T) {
 		},
 		{
 			name:    "ブロックの文字列の後の min_version",
-			content: "a: |\n  x\nmin_version: 2.3.3\n",
+			content: "output: |\n  x\nmin_version: 2.3.3\n",
 		},
 	}
 	for _, tt := range tests {
