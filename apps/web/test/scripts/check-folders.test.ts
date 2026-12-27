@@ -67,8 +67,8 @@ describe(checkFolders, () => {
       files: ["test/scripts/entry.test.ts", "test/support/fake.test.ts"],
     },
     {
-      name: "直下・scripts・support の補助",
-      files: ["test/a.ts", "test/scripts/run.ts", "test/support/useA.ts"],
+      name: "scripts・support の補助",
+      files: ["test/scripts/run.ts", "test/support/useA.ts"],
     },
   ])("$name なら通す", ({ files }) => {
     arrange(files);
@@ -129,6 +129,7 @@ describe(checkFolders, () => {
   );
 
   it.each([
+    { file: "test/a.ts", dir: "test の直下" },
     { file: "test/composables/useA.ts", dir: "test/composables" },
     { file: "test/core/support/a.ts", dir: "test/core/support" },
     { file: "test/components/A.spec.ts", dir: "test/components" },

@@ -22,8 +22,8 @@ const testGuide =
   "テストは、対象の src/<フォルダ>/<名前> に合わせて test/<フォルダ>/<名前>.test.ts に置く。scripts のテストと、それだけが使う補助は test/scripts、" +
   "ほかの補助は test/support、同じ名前の対象が無く、1 つに決まらないものは test の直下に置く";
 
-// 入口をまとめて見るものなど、同じ名前の対象が無いテストと、補助を置ける場所（test の直下と 2 つのフォルダ）
-const free = /^test\/(?:(?:scripts|support)\/|[^/]+$)/u;
+// 補助と、入口をまとめて見るものなど、同じ名前の対象が無いテストを置ける場所
+const free = /^test\/(?:scripts|support)\//u;
 
 function filesIn(root: string, dir: string): string[] {
   const files = readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true })
@@ -39,8 +39,10 @@ function checkTests(root: string): string[] {
     .filter((f) => /\.(?:ts|vue)$/u.test(f))
     .map((f) => `test/${f.replace(/^src\//u, "").replace(/\.\w+$/u, "")}.test.ts`);
   const errors = filesIn(root, "test").flatMap((f) => {
+    const dir = path.dirname(f);
+    const top = dir === "test";
     if (!f.endsWith(".test.ts")) {
-      return free.test(f) ? [] : [`${f}: ${path.dirname(f)} に置けるのは .test.ts だけ`];
+      return free.test(f) ? [] : [`${f}: ${top ? "test の直下" : dir} に置けるのは .test.ts だけ`];
     }
     if (homes.includes(f)) {
       return [];
@@ -49,7 +51,7 @@ function checkTests(root: string): string[] {
     if (right.length > 0) {
       return [`${f}: 対象に合わせて ${right.join(" か ")} に置く`];
     }
-    return free.test(f) ? [] : [`${f}: 同じ名前の対象が src にも scripts にも無い`];
+    return top || free.test(f) ? [] : [`${f}: 同じ名前の対象が src にも scripts にも無い`];
   });
   return errors.length > 0 ? [...errors, testGuide] : [];
 }
