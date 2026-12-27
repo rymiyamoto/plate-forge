@@ -92,7 +92,7 @@ test("3D の色を選んでも、形と視点は変わらない", async ({ page 
   await expectReady(page, defaultPlate, logoSize);
 });
 
-// 範囲は src/model/plateRange.ts。項目ごとの細かい境目は test/readNumber.test.ts で見る
+// 範囲は src/model/plateRange.ts。項目ごとの細かい境目は test/input/readNumber.test.ts で見る
 const rows = [
   { key: "widthMm", under: "19", min: "20", max: "180", over: "181", range: "20〜180" },
   { key: "heightMm", under: "19", min: "20", max: "180", over: "181", range: "20〜180" },
