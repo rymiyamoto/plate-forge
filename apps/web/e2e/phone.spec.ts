@@ -96,7 +96,7 @@ test("指でヘルプを開いて読み、閉じられる", async ({ page }) => 
 });
 
 // 項目を押し、開閉が終わるまでに高さが途中の値になった項目と、その値（全体の高さに対する割合）を返す。
-// 動きは半分の所で止めて測ってから終わらせるので、コマ落ちに左右されない
+// 動きは始まったその場で半分の所に止め、測ってから終わらせるので、コマ落ちに左右されない
 function heightsBetween(page: Page, title: string): Promise<Record<string, number[]>> {
   return page.evaluate(async (pressed) => {
     const items = [...document.querySelectorAll(".help-drawer .el-collapse-item")].map((item) => {
@@ -110,13 +110,13 @@ function heightsBetween(page: Page, title: string): Promise<Record<string, numbe
     const found: Record<string, number[]> = {};
     const deadline = performance.now() + 10_000;
     items.find((i) => i.title === pressed)?.head.click();
+    // Vue は次の microtask で画面に反映し、Element Plus は開く動きをその中で頼んだ rAF で始める。
+    // 反映を待ってから rAF を頼むと、同じコマの中で動きの直後に測れる
+    await Promise.resolve();
     do {
       if (performance.now() > deadline) {
         throw new Error("開閉が終わらない");
       }
-      const next = Promise.withResolvers();
-      requestAnimationFrame(next.resolve);
-      await next.promise;
       for (const { title: name, body } of items) {
         const moves = body.getAnimations();
         for (const move of moves) {
@@ -131,6 +131,9 @@ function heightsBetween(page: Page, title: string): Promise<Record<string, numbe
           move.finish();
         }
       }
+      const next = Promise.withResolvers();
+      requestAnimationFrame(next.resolve);
+      await next.promise;
       // Element Plus は、開閉のあいだだけ max-height を直に付ける
     } while (items.some(({ body }) => body.style.maxHeight !== ""));
     return found;
