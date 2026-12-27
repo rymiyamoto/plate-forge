@@ -14,12 +14,14 @@ on:
     # 03:30 JST
     - cron: '30 18 * * *'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  # 呼ばれたときの github.workflow は呼んだ側の名前なので、固定の名前で分ける
+  group: web-mutation-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

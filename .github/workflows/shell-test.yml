@@ -18,12 +18,14 @@ on:
       - '.github/scripts/preview-files*.sh'
       - '.github/workflows/shell-test.yml'
       - '.github/workflows/actions.lock'
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  # 呼ばれたときの github.workflow は呼んだ側の名前なので、固定の名前で分ける
+  group: shell-test-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

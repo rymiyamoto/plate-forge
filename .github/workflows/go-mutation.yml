@@ -22,15 +22,17 @@ on:
     # 03:00 JST
     - cron: '0 18 * * *'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
+  # 呼ばれたときの github.workflow は呼んだ側の名前なので、固定の名前で分ける
   # ほかのラベルの付け外しの回が、走っている回を取り消さないよう、run_id で group を分ける
   # （その回は diff を skip して skipped として残る。このチェックを必須にするなら、
   # ラベルの処理を別の workflow に分ける）
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'mutation-ignore-reviewed' && format('-{0}', github.run_id) || '' }}
+  group: go-mutation-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'mutation-ignore-reviewed' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
