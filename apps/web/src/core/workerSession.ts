@@ -1,3 +1,5 @@
+import { logFailure } from "../model/logFailure";
+import type { Message } from "../model/message";
 import { setDeadline } from "./deadline";
 import type { Deadline } from "./deadline";
 import type { RequestResponse, WorkerRequest, WorkerResponse } from "./protocol";
@@ -6,16 +8,20 @@ import type { RequestResponse, WorkerRequest, WorkerResponse } from "./protocol"
 const initIdleTimeoutMs = 15_000;
 // 約 50 kbit/s でも 5 分で約 1.8 MiB 読める
 const initTotalTimeoutMs = 5 * 60_000;
-// ハッシュ付きの Worker のスクリプトは新しい版の公開で消え、古いページには SPA のフォールバックの index.html が返る
-const reloadHint =
-  "新しい版を公開したあとは古いページから読めないことがあるので、ページを再読み込みしてください";
+// 再読み込みも勧めるのは、ハッシュ付きの Worker のスクリプトが新しい版の公開で消え、
+// 古いページには SPA のフォールバックの index.html が返り続けるため
+const startFailure: Message = {
+  title: "準備に失敗しました",
+  details: ["しばらく待ってから再試行するか、ページを再読み込みしてください"],
+};
+const slowStartHints = ["通信を確認して再試行してください"];
 
 export interface WorkerSessionEvents {
   progress: (loadedBytes: number) => void;
   ready: (version: string) => void;
   response: (msg: RequestResponse) => void;
-  startFailed: (message: string) => void;
-  crashed: (message: string) => void;
+  startFailed: (message: Message) => void;
+  crashed: (cause: unknown) => void;
 }
 
 export interface WorkerSession {
@@ -38,7 +44,7 @@ export function startWorkerSession(events: WorkerSessionEvents): WorkerSession {
     try {
       onMessage(ev.data);
     } catch (error_) {
-      events.crashed(`Worker からの応答を処理できませんでした: ${String(error_)}`);
+      events.crashed(error_);
     }
   };
   worker.onerror = (ev: ErrorEvent) => {
@@ -51,9 +57,7 @@ export function startWorkerSession(events: WorkerSessionEvents): WorkerSession {
     if (ready) {
       events.crashed(msg);
     } else {
-      events.startFailed(
-        `コアを起動できませんでした: ${msg.replace(/[。.]$/u, "")}。${reloadHint}`,
-      );
+      failStart(msg);
     }
   };
   worker.onmessageerror = () => {
@@ -63,17 +67,24 @@ export function startWorkerSession(events: WorkerSessionEvents): WorkerSession {
   };
   armIdleTimer();
   const totalTimer = setDeadline(initTotalTimeoutMs, () =>
-    events.startFailed(
-      `コアの読み込みが ${initTotalTimeoutMs / 60_000} 分で終わらなかったため止めました`,
-    ),
+    events.startFailed({
+      title: `準備が ${initTotalTimeoutMs / 60_000} 分以内に終わらなかったため、停止しました`,
+      details: slowStartHints,
+    }),
   );
+
+  function failStart(cause: string) {
+    logFailure("コアの読み込みに失敗しました", cause);
+    events.startFailed(startFailure);
+  }
 
   function armIdleTimer() {
     idleTimer?.cancel();
     idleTimer = setDeadline(initIdleTimeoutMs, () =>
-      events.startFailed(
-        `コアの読み込みが ${initIdleTimeoutMs / 1000} 秒進まなかったため止めました`,
-      ),
+      events.startFailed({
+        title: `準備が ${initIdleTimeoutMs / 1000} 秒間進まなかったため、停止しました`,
+        details: slowStartHints,
+      }),
     );
   }
 
@@ -100,7 +111,7 @@ export function startWorkerSession(events: WorkerSessionEvents): WorkerSession {
         return;
       }
       case "init-error": {
-        events.startFailed(msg.message);
+        failStart(msg.message);
         return;
       }
       default: {

@@ -9,7 +9,7 @@ export default defineConfig({
     format: "iife",
   },
   build: {
-    // three.js だけで minify 後に約 500 kB
-    chunkSizeWarningLimit: 800,
+    // minify 後に three.js が約 500 kB、Element Plus が約 250 kB
+    chunkSizeWarningLimit: 1000,
   },
 });

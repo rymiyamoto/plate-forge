@@ -1,11 +1,12 @@
 import * as THREE from "three";
 
-// フィラメントの番号（1 始まり）ごとの表示色
-export const filamentColors: Readonly<Record<number, number>> = { 1: 0xf2f2f2, 2: 0x2b6cb0 };
-export const unknownFilamentColor = 0x888888;
+import type { PlateColors } from "../model/plateColor";
 
-export function partColor(filament: number): number {
-  return filamentColors[filament] ?? unknownFilamentColor;
+export const unknownFilamentColor = "#888888";
+
+// フィラメントの番号（1 始まり）ごとの表示色。1 が土台、2 が盛り上げ
+export function partColor(filament: number, { base, raised }: PlateColors): string {
+  return { 1: base, 2: raised }[filament] ?? unknownFilamentColor;
 }
 
 // 斜め上（-Y と +Z のあいだ）から、外接球が縦と横の狭いほうの画角にちょうど収まる距離で見る

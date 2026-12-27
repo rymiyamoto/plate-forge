@@ -148,7 +148,7 @@ describe("読み込み", () => {
         env.fetch = async () =>
           new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } });
       },
-      pattern: /WASM ではありません（Content-Type: text\/html）.*make web-wasm/u,
+      pattern: /WASM ではありません（Content-Type: text\/html）。開発中なら make web-wasm/u,
     },
     {
       name: "4 バイトより短い応答も弾く",
@@ -186,7 +186,8 @@ describe("読み込み", () => {
           throw new Error("NetworkError");
         };
       },
-      pattern: /wasm_exec\.js を読み込めませんでした.*make web-wasm/u,
+      pattern:
+        /wasm_exec\.js を読み込めませんでした（Error: NetworkError）。開発中なら make web-wasm/u,
     },
     {
       name: "wasm_exec.js が Go を定義しなければ返す",
@@ -200,37 +201,7 @@ describe("読み込み", () => {
       arrange: () => {
         env.runError = new Error("_start で落ちた");
       },
-      pattern: /コアの読み込みに失敗しました: _start で落ちた/u,
-    },
-    {
-      name: "Go の run が空の文で投げたら見出しだけを返す",
-      arrange: () => {
-        // oxlint-disable-next-line unicorn/error-message -- 文が空のときを確かめる
-        env.runError = new Error("");
-      },
-      pattern: /^コアの読み込みに失敗しました$/u,
-    },
-    {
-      name: "Go の run が空白だけの文で投げたら見出しだけを返す",
-      arrange: () => {
-        env.runError = new Error(" ");
-      },
-      pattern: /^コアの読み込みに失敗しました$/u,
-    },
-    {
-      name: "Go の run の文の前後の空白は落とす",
-      arrange: () => {
-        env.runError = new Error(" _start で落ちた ");
-      },
-      pattern: /^コアの読み込みに失敗しました: _start で落ちた$/u,
-    },
-    {
-      name: "Go の run が文の無い TypeError を投げたら名前を返す",
-      arrange: () => {
-        // oxlint-disable-next-line unicorn/error-message -- 文が空のときを確かめる
-        env.runError = new TypeError("");
-      },
-      pattern: /^コアの読み込みに失敗しました: TypeError$/u,
+      pattern: /^Error: _start で落ちた$/u,
     },
     {
       name: "コアが plateForge を置かなければ返す",
@@ -543,7 +514,7 @@ describe("生成", () => {
     {
       name: "generate: internal error: で始まる error は panic",
       generate: () => ({ error: "generate: internal error: index out of range" }),
-      want: { kind: "panic", message: "generate: internal error: index out of range" },
+      want: { kind: "panic", message: "Error: generate: internal error: index out of range" },
     },
     {
       name: "例外は種類の名前を付けて panic",
@@ -560,34 +531,27 @@ describe("生成", () => {
     {
       name: "parts が配列でなければ panic",
       generate: () => ({ parts: null, warnings: [] }),
-      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
+      want: { kind: "panic", message: "TypeError: コアの戻り値の形が想定と違います" },
     },
     {
       name: "warnings が配列でなければ panic",
       generate: () => ({ parts: [], warnings: null }),
-      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
-    },
-    {
-      name: "空白だけの文の例外は種類の名前だけで panic",
-      generate: () => {
-        throw new TypeError(" ");
-      },
-      want: { kind: "panic", message: "TypeError" },
+      want: { kind: "panic", message: "TypeError: コアの戻り値の形が想定と違います" },
     },
     {
       name: "null の戻り値は panic",
       generate: () => null,
-      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
+      want: { kind: "panic", message: "TypeError: コアの戻り値の形が想定と違います" },
     },
     {
       name: "undefined の戻り値は panic",
       generate: () => {},
-      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
+      want: { kind: "panic", message: "TypeError: コアの戻り値の形が想定と違います" },
     },
     {
       name: "オブジェクトでない戻り値は panic",
       generate: () => "x",
-      want: { kind: "panic", message: "コアの戻り値の形が想定と違います" },
+      want: { kind: "panic", message: "TypeError: コアの戻り値の形が想定と違います" },
     },
     {
       name: "戻り値の形が違えば panic",
@@ -610,13 +574,13 @@ describe("生成", () => {
       name: "知らない種類の要求",
       before: false,
       data: { kind: "nope", id: 7 },
-      want: { id: 7, message: "知らない要求: nope" },
+      want: { id: 7, message: "Error: 知らない要求: nope" },
     },
     {
       name: "読み込みが終わる前の要求",
       before: true,
       data: { kind: "generate", id: 7, paramsJSON: "{}" },
-      want: { id: 7, message: "コアの読み込みが終わる前に要求が来ました" },
+      want: { id: 7, message: "Error: コアの読み込みが終わる前に要求が来ました" },
     },
     {
       name: "id を読めない要求",
@@ -689,7 +653,7 @@ function sendExport(logo?: Uint8Array) {
 }
 
 describe("書き出し", () => {
-  const wrongShape = "書き出したファイルが Uint8Array ではありません";
+  const wrongShape = "TypeError: 書き出したファイルが Uint8Array ではありません";
 
   it("形式と入力をコアに渡し、バイト列を写さずに転送する", async () => {
     await load();
@@ -735,7 +699,7 @@ describe("書き出し", () => {
     {
       name: "内部エラーは panic",
       run: () => ({ error: "generate: internal error: x" }),
-      want: { kind: "panic", message: "generate: internal error: x" },
+      want: { kind: "panic", message: "Error: generate: internal error: x" },
     },
     {
       name: "例外は panic",
@@ -819,12 +783,12 @@ describe("フォント", () => {
     {
       name: "内部エラーは panic",
       run: () => ({ error: "generate: internal error: x" }),
-      want: { kind: "panic", message: "generate: internal error: x" },
+      want: { kind: "panic", message: "Error: generate: internal error: x" },
     },
     {
       name: "go.exited なら panic",
       run: exitedWith({}),
-      want: { kind: "panic", message: "Go のプログラムが終了しました（panic）" },
+      want: { kind: "panic", message: "Error: Go のプログラムが終了しました（panic）" },
     },
   ])("$nameにし、渡したとは知らせず、作りもしない", async ({ run, want }) => {
     await load();

@@ -1,4 +1,4 @@
-// packages/core/adapter/paramsjson の Parse が読むキー（数は mm）。空欄の "" もそのまま渡し、コアのエラーにする
+// packages/core/adapter/paramsjson の Parse が読むキー（数は mm）
 export interface PlateParams {
   widthMm: number;
   heightMm: number;
@@ -16,7 +16,7 @@ export interface PlateParams {
   logoArea: LogoArea;
 }
 
-// ロゴの画像のうち、盛り上げる所。dark は濃い所、different は背景と違う色、auto はコアが絵から決める
+// 画像のうち、ロゴにする部分。dark は濃い部分、different は背景以外、auto はコアが絵から決める
 export type LogoArea = "auto" | "dark" | "different";
 
 // packages/core/domain/params/params.go の Default と合わせる
@@ -48,7 +48,7 @@ export interface PlatePart {
 export interface ColorChange {
   // 層の上面の高さ（mm）
   heightMm: number;
-  // Bambu Studio の「Layer change G-code」に足す行
+  // Bambu Studio の「積層変更時のG-code」に足す行
   gcode: string;
 }
 

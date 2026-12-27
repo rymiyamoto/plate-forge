@@ -18,6 +18,7 @@ export type StartupResponse =
   | { kind: "ready"; version: string }
   // core.wasm の読み込んだバイト数（展開後）
   | { kind: "progress"; loaded: number }
+  // init-error と panic の message は原因調べのためのもので、画面に出さない
   | { kind: "init-error"; message: string };
 
 export type RequestResponse =

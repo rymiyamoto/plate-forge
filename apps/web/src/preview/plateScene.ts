@@ -2,16 +2,17 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 import type { PlatePart } from "../model/plate";
+import type { PlateColors } from "../model/plateColor";
+import { bedMm } from "../model/plateRange";
 import { createDimensions } from "./dimensions";
 import type { Dimensions } from "./dimensions";
 import { aspect, framing, partColor } from "./plateView";
 
-// A1 mini（mm）
-const bedMm = 180;
-
 export interface PlateScene {
   canvas: HTMLCanvasElement;
-  show: (parts: PlatePart[]) => void;
+  show: (parts: PlatePart[], colors: PlateColors) => void;
+  // 形と視点は変えずに、色だけを塗り直す
+  paint: (colors: PlateColors) => void;
   resize: (width: number, height: number) => void;
   render: () => void;
   dispose: () => void;
@@ -80,18 +81,23 @@ export function createPlateScene(pixelRatio: number): PlateScene {
     }
   }
 
-  function show(parts: PlatePart[]) {
+  function paint(colors: PlateColors) {
+    for (const m of meshes.children as THREE.Mesh[]) {
+      const { filament } = m.userData as { filament: number };
+      (m.material as THREE.MeshStandardMaterial).color.set(partColor(filament, colors));
+    }
+    render();
+  }
+
+  function show(parts: PlatePart[], colors: PlateColors) {
     clear();
     for (const part of parts) {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(part.positions, 3));
       geometry.computeVertexNormals();
-      const material = new THREE.MeshStandardMaterial({
-        color: partColor(part.filament),
-        roughness: 0.7,
-      });
-      const mesh = new THREE.Mesh(geometry, material);
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ roughness: 0.7 }));
       mesh.name = part.name;
+      mesh.userData = { filament: part.filament };
       meshes.add(mesh);
     }
     dimensions = createDimensions(parts);
@@ -101,7 +107,7 @@ export function createPlateScene(pixelRatio: number): PlateScene {
     if (!framed) {
       frame();
     }
-    render();
+    paint(colors);
   }
 
   function resize(width: number, height: number) {
@@ -118,5 +124,5 @@ export function createPlateScene(pixelRatio: number): PlateScene {
     renderer.dispose();
   }
 
-  return { canvas: renderer.domElement, show, resize, render, dispose };
+  return { canvas: renderer.domElement, show, paint, resize, render, dispose };
 }

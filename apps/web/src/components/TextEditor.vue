@@ -1,112 +1,56 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { ElInput, ElOption, ElSelect } from "element-plus";
 import { fonts } from "../model/font";
 import type { FontId } from "../model/font";
+import { rangeOf } from "../model/plateRange";
+import NumberField from "./NumberField.vue";
 
 // 名前付きの defineModel は、Stryker が名前を式に置き換えると Vue のコンパイラが通らない
-const { text, textMm, font, loading, error } = defineProps<{
+const { text, textMm, font, hasText } = defineProps<{
   text: string;
-  // 空欄のあいだは "" になる
   textMm: number;
   font: FontId;
-  loading: boolean;
-  error: string | undefined;
+  // フォントと大きさが効く
+  hasText: boolean;
 }>();
 const emit = defineEmits<{
   "update:text": [value: string];
   "update:textMm": [value: number];
   "update:font": [value: FontId];
-  retry: [];
 }>();
-const typedText = computed({ get: () => text, set: (value) => emit("update:text", value) });
-const typedMm = computed({ get: () => textMm, set: (value) => emit("update:textMm", value) });
-const chosenFont = computed({ get: () => font, set: (value) => emit("update:font", value) });
 </script>
 
 <template>
-  <fieldset class="text">
-    <legend>文字入れ</legend>
-    <label>
-      文字（改行できます）
-      <textarea v-model="typedText" name="text" rows="3" />
-    </label>
-    <label>
-      文字の大きさ (mm)
-      <input v-model.number="typedMm" name="textMm" step="0.5" type="number" />
-    </label>
-    <label>
-      フォント
-      <select v-model="chosenFont" name="font">
-        <option v-for="(f, id) in fonts" :key="id" :value="id">{{ f.label }}</option>
-      </select>
-    </label>
-    <p class="licenses">
-      フォントのライセンス:
-      <a href="/fonts/MPLUSRounded1c-Bold-1.060-OFL.txt" target="_blank">M PLUS Rounded 1c</a>、<a
-        href="/fonts/ZenMaruGothic-Bold-1.001-OFL.txt"
-        target="_blank"
-      >Zen Maru Gothic</a>、<a href="/fonts/NotoSansJP-Bold-2.004-OFL.txt" target="_blank"
-      >Noto Sans JP</a>
-    </p>
-    <p aria-live="polite" class="status">
-      <template v-if="loading">フォントを読み込んでいます…</template>
-    </p>
-    <div v-if="error" class="error" role="alert">
-      <p>{{ error }}</p>
-      <p>読み込めるまで、文字は入らず、保存もできません。文字を消すと、文字なしで保存できます。</p>
-      <button type="button" @click="emit('retry')">再試行</button>
-    </div>
-  </fieldset>
+  <section class="section">
+    <h2>文字</h2>
+    <ElInput
+      aria-label="文字"
+      :model-value="text"
+      name="text"
+      placeholder="文字を入力（改行できます）"
+      :rows="2"
+      type="textarea"
+      @update:model-value="(value) => emit('update:text', String(value))"
+    />
+    <template v-if="hasText">
+      <div class="field">
+        <span class="label">フォント</span>
+        <ElSelect
+          aria-label="フォント"
+          :model-value="font"
+          @update:model-value="(value) => emit('update:font', value as FontId)"
+        >
+          <ElOption v-for="(f, id) in fonts" :key="id" :label="f.label" :value="id" />
+        </ElSelect>
+      </div>
+      <NumberField
+        controls
+        label="文字の大きさ"
+        :model-value="textMm"
+        :range="rangeOf('textMm', false)"
+        tip="6 mm 以上がおすすめ"
+        @update:model-value="(mm) => emit('update:textMm', mm)"
+      />
+    </template>
+  </section>
 </template>
-
-<style scoped>
-.text {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  font-size: 0.875rem;
-}
-.text legend {
-  padding: 0 0 4px;
-}
-.text label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.text textarea,
-.text input,
-.text select {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 4px 6px;
-  font: inherit;
-}
-.text textarea {
-  resize: vertical;
-}
-.licenses {
-  color: #656d76;
-  font-size: 0.75rem;
-}
-.licenses a {
-  color: inherit;
-}
-.licenses,
-.status,
-.error p {
-  margin: 0;
-}
-.error {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  color: #cf222e;
-  overflow-wrap: anywhere;
-}
-</style>

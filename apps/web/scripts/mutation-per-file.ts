@@ -28,6 +28,13 @@ export interface Checked {
 export const noMutants = [
   // Worker とやり取りする型だけ
   "src/core/protocol.ts",
+  // 知らせの型だけ
+  "src/model/message.ts",
+  // 変異の対象にならないテンプレートと型だけ（ShapeFields は as const の定数も持ち、Stryker は変えない）
+  "src/components/HelpDrawer.vue",
+  "src/components/NumberFold.vue",
+  "src/components/ShapeFields.vue",
+  "src/components/TextEditor.vue",
 ];
 
 // 門に掛かるはずのファイル（web からの相対パス）。mutate の glob の書き間違いや、Stryker が . で始まる名前を

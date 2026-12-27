@@ -1,12 +1,17 @@
 // @vitest-environment happy-dom
 
 import { flushPromises, mount } from "@vue/test-utils";
-import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
-import { nextTick, ref } from "vue";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h, nextTick, ref } from "vue";
 
+import App from "../src/App.vue";
 import type { Core } from "../src/composables/useCore";
 import { fonts } from "../src/model/font";
-import type { GenerateResult } from "../src/model/plate";
+import type { Message } from "../src/model/message";
+import { defaultParams } from "../src/model/plate";
+import type { GenerateResult, PlateParams } from "../src/model/plate";
+import { track, unmountAll } from "./mounted.ts";
+import { stubPointer } from "./pointer.ts";
 
 const core = vi.hoisted(() => ({}) as Partial<Core>);
 
@@ -14,6 +19,23 @@ vi.mock(import("../src/composables/useCore"), () => ({
   // 使う値だけを setup で入れる
   useCore: () => core as Core,
 }));
+
+beforeEach(() => stubPointer(false));
+
+afterEach(() => {
+  unmountAll();
+  vi.unstubAllGlobals();
+});
+
+// 3D は描かず、重ねるものだけを出す
+const PlatePreview = defineComponent({
+  name: "PlatePreview",
+  props: ["parts", "colors", "stale"],
+  setup:
+    (_, { slots }) =>
+    () =>
+      h("div", [slots["notice"]?.(), slots["status"]?.()]),
+});
 
 async function setup(
   stale: boolean,
@@ -24,8 +46,8 @@ async function setup(
   Object.assign(core, {
     version: ref("v"),
     result: ref(result),
-    error: ref<string>(),
-    fatal: ref<string>(),
+    error: ref<Message>(),
+    fatal: ref<Message>(),
     stale: ref(stale),
     busy: ref(false),
     retryable: ref(false),
@@ -35,430 +57,365 @@ async function setup(
     current: ref(true),
     exportable: ref(true),
     exporting: ref<string>(),
-    exportError: ref<string>(),
+    exportError: ref<Message>(),
     exportFile: vi.fn<Core["exportFile"]>(),
     generate: vi.fn<Core["generate"]>(),
     retry: vi.fn<() => void>(),
     ...extra,
   });
-  // 定数（初期値や警告の文言）も読み込み直し、ミューテーションテストの変異をテストごとに効かせる
-  vi.resetModules();
-  const { default: App } = await import("../src/App.vue");
-  return mount(App, { global: { stubs: { PlatePreview: true } } });
+  return track(
+    mount(App, {
+      attachTo: document.body,
+      // 偽物の transition だと、ElAlert に渡した role が中の要素に付かない
+      global: { stubs: { PlatePreview, transition: false } },
+    }),
+  );
 }
 
-describe("警告", () => {
+type Wrapper = Awaited<ReturnType<typeof setup>>;
+
+const part = (wrapper: Wrapper, name: string) => wrapper.getComponent({ name });
+const generate = () => vi.mocked(core.generate as Core["generate"]);
+const message = (title: string): Message => ({ title, details: [] });
+const alerts = (wrapper: Wrapper) =>
+  wrapper.findAll("[role=alert]").map((e) => e.text().replaceAll(/\s+/gu, " "));
+const svgFile = (text: string, name = "a.svg") => new File([text], name);
+const png = "\u0089PNG\r\n\u001A\n";
+const imageFile = (name: string) => new File([Buffer.from(png, "latin1")], name);
+
+async function change(wrapper: Wrapper, values: Partial<PlateParams>) {
+  part(wrapper, "ShapeFields").vm.$emit("change", values);
+  await nextTick();
+}
+
+async function choose(wrapper: Wrapper, file: File) {
+  part(wrapper, "LogoPicker").vm.$emit("select", file);
+  await flushPromises();
+}
+
+async function clear(wrapper: Wrapper) {
+  part(wrapper, "LogoPicker").vm.$emit("clear");
+  await nextTick();
+}
+
+async function pickArea(wrapper: Wrapper, area: PlateParams["logoArea"]) {
+  part(wrapper, "LogoPicker").vm.$emit("update:area", area);
+  await nextTick();
+}
+
+async function write(wrapper: Wrapper, text: string) {
+  part(wrapper, "TextEditor").vm.$emit("update:text", text);
+  await nextTick();
+}
+
+async function openFolds(wrapper: Wrapper) {
+  for (const fold of wrapper.findAll(".el-collapse-item__header")) {
+    // 並べて押すと、開く動きが重なる
+    // oxlint-disable-next-line eslint/no-await-in-loop -- 上のとおり、順に押す
+    await fold.trigger("click");
+  }
+}
+
+const notices = (wrapper: Wrapper) => wrapper.findAll(".notices li").map((li) => li.text());
+
+describe("注意", () => {
+  const bed = "プレートが A1 mini のベッド（180 mm）より大きいです";
+  const notRaised = "ロゴ・文字の厚さが 0 mm のため、ロゴや文字は表示されません";
+
   it.each([
-    { name: "最新の結果なら出す", stale: false, shown: true },
-    { name: "前の入力の結果を出しているあいだは隠す", stale: true, shown: false },
-  ])("$name", async ({ stale, shown }) => {
-    const wrapper = await setup(stale);
-    expect(wrapper.find(".warnings").exists()).toBe(shown);
+    { name: "最新の結果なら出す", stale: false, extra: {}, want: [bed] },
+    { name: "前の入力の結果を出しているあいだは隠す", stale: true, extra: {}, want: [] },
+    {
+      name: "まだ結果がなければ出さない",
+      stale: false,
+      extra: { result: ref<GenerateResult>() },
+      want: [],
+    },
+  ])("$name", async ({ stale, extra, want }) => {
+    const wrapper = await setup(stale, extra);
+    expect(notices(wrapper)).toStrictEqual(want);
   });
 
-  // 文言はコアの警告のコードに合わせて画面が持つ
   it.each([
-    {
-      code: "exceeds_bed",
-      want: "プレートが A1 mini のベッド（180 mm）より大きいです。スタンド用のタブを付けるときは、縦に 10 mm を足した大きさで見ます",
-    },
-    { code: "base_too_thin", want: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです" },
-    { code: "base_too_thick", want: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです" },
-    {
-      code: "svg_multiple_colors",
-      want: "SVG の色の違いは反映しません。白は土台のまま残し、ほかの色はどれも同じ 1 色で盛り上げます",
-    },
-    {
-      code: "svg_style_element",
-      want: "SVG の <style> は読めません。色や形が違うときは、スタイルを要素の属性にして書き出してください",
-    },
-    {
-      code: "svg_stroke_only",
-      want: "線だけの図形と、白い塗りに付いた線は省きました。線をアウトライン化して（塗りのパスにして）ください",
-    },
-    {
-      code: "svg_use",
-      want: "複製した図形（use）は省きました。シンボルやクローンの参照を解除して書き出してください",
-    },
-    {
-      code: "svg_clip",
-      want: "クリップとマスクは反映していません。形が違うときは、パスそのものを切り抜いてください",
-    },
-    {
-      code: "svg_text",
-      want: "文字は省きました。文字をアウトライン化してください",
-    },
-    {
-      code: "svg_image",
-      want: "読めない画像は省きました。読めるのは、SVG に埋め込んだ PNG だけです。PNG を埋め込むか、トレースしてパスにしてください",
-    },
-    {
-      code: "svg_image_too_large",
-      want: "画像が大きすぎるか細かすぎるので省きました。画像を縮めるか、白と黒だけの絵にしてください",
-    },
-    {
-      code: "svg_image_tones",
-      want: "2 色以上か濃淡のある画像は、濃い所をどれも同じ 1 色で盛り上げ、薄い所は土台のまま残します。形が違うときは、盛り上げる所を黒、残す所を白にした画像を埋め込んでください",
-    },
-    {
-      code: "svg_paint_server",
-      want: "グラデーションや模様は、図形全体を塗ったものとして扱います。形が違うときは、単色の塗りのパスにしてください",
-    },
-    {
-      code: "svg_nested_svg",
-      want: "入れ子の svg の位置と大きさは反映していません。形が違うときは、入れ子を解除して書き出してください",
-    },
-    {
-      code: "svg_entity",
-      want: "SVG の中の参照（&名前;）は読めません。形が違うときは、別の設定かツールで書き出し直してください",
-    },
-    {
-      code: "svg_root_transform",
-      want: "SVG 全体にかけた変形（transform）は反映していません。向きや形が違うときは、図形のほうを変形してください",
-    },
-    {
-      code: "svg_css_geometry",
-      want: "CSS で書いた変形・位置・寸法は反映していません。形が違うときは、要素の属性にして書き出してください",
-    },
-    {
-      code: "svg_no_shapes",
-      want: "ロゴにできる塗りの図形がないか、画像の濃い所が細かい点や薄い線だけか、白い塗りですべて隠れているか、プレートが小さすぎてつぶれるため、ロゴは載せていません。塗りのパスを SVG の表示範囲（viewBox）の中で白い塗りより手前に置くか、画像の濃い所を太くするか、プレートを大きくしてください",
-    },
-    {
-      code: "image_tones",
-      want: "2 色以上か濃淡のある画像です。盛り上げる所はどれも同じ 1 色になり、接した色の境目は出ません。盛り上がらない色があるかもしれません。形が違うときは「盛り上げる所」を切り替えるか、盛り上げる所を黒、残す所を白にした画像にしてください",
-    },
-    {
-      code: "image_no_shapes",
-      want: "画像がすべて透明か、盛り上げる所がないか、細かい点や薄い線だけか、プレートが小さすぎてつぶれるため、ロゴは載せていません。「盛り上げる所」を切り替えるか、絵を太くするか、プレートを大きくしてください",
-    },
-    {
-      code: "base_off_layers",
-      want: "土台の厚さが層の境目にそろわないので、色の境目がずれます。土台の厚さから初層の高さを引いた値が、積層ピッチで割り切れるようにしてください（例: 初層もピッチも 0.2 mm なら 2.4・2.6・2.8 mm）",
-    },
-    {
-      code: "base_below_first_layer",
-      want: "土台が初層より薄いので、色の境目がずれます。土台の厚さを初層の高さ以上にしてください",
-    },
-    {
-      code: "raise_below_layer",
-      want: "盛り上げが積層ピッチより薄いので、ロゴや文字が 1 層も刷られないことがあります。盛り上げを積層ピッチ以上にしてください（目安は 1.6 mm）",
-    },
-    {
-      code: "tab_too_thick",
-      want: "スタンド用のタブが厚く、台座のスロット（3.4 mm）に入らない見込みです。土台の厚さを 2.4〜3.2 mm にしてください",
-    },
-    {
-      code: "tab_too_loose",
-      want: "スタンド用のタブが薄く、台座のスロット（3.4 mm）に差してもぐらつく見込みです。土台の厚さを 2.4〜3.2 mm にしてください",
-    },
-    {
-      code: "text_missing_glyphs",
-      want: "選んだフォントにない文字は省きました（絵文字など）。別のフォントを選ぶか、ほかの文字に替えてください",
-    },
-    {
-      code: "text_variation_ignored",
-      want: "異体字の指定は反映できないので、普通の字形にしました。思った形と違うかもしれないので、プレビューで確かめてください",
-    },
-    {
-      code: "text_no_shapes",
-      want: "文字の形がないか、プレートが小さすぎてつぶれるため、文字は載せていません。別の文字にするか、プレートを大きくしてください",
-    },
-    {
-      code: "text_shrunk",
-      want: "指定の大きさでは入りきらないので、文字を縮めました。改行するか、文字を減らすか、文字の大きさを下げるか、プレートを大きくしてください",
-    },
-    {
-      code: "text_too_small",
-      want: "日本語の文字が 6 mm より小さいので、印刷でつぶれる見込みです。6 mm 以上になるよう、文字を大きくするか、減らすか、プレートを大きくしてください",
-    },
-    { code: "unknown_code", want: "unknown_code" },
-  ])("警告 $code は「$want」と出す", async ({ code, want }) => {
-    const wrapper = await setup(false, {}, [code]);
-    expect(wrapper.findAll(".warnings li").map((li) => li.text())).toStrictEqual([want]);
+    { name: "ロゴ", fill: (w: Wrapper) => choose(w, svgFile("<svg/>")), want: [bed, notRaised] },
+    { name: "文字", fill: (w: Wrapper) => write(w, "あ"), want: [bed, notRaised] },
+    { name: "空白だけの文字", fill: (w: Wrapper) => write(w, " "), want: [bed] },
+  ])("盛り上げが 0 mm で$nameがあれば $want", async ({ fill, want }) => {
+    vi.stubGlobal("fetch", () => Promise.withResolvers<never>().promise);
+    const wrapper = await setup(false);
+    await change(wrapper, { raiseMm: 0 });
+    expect(notices(wrapper)).toStrictEqual([bed]);
+    await fill(wrapper);
+    expect(notices(wrapper)).toStrictEqual(want);
+  });
+
+  it("すぐ直すを押すと、その値で生成する", async () => {
+    const wrapper = await setup(false, {}, ["base_too_thin"]);
+    await change(wrapper, { baseMm: 1 });
+    await wrapper.get(".notices button").trigger("click");
+    expect(generate().mock.lastCall?.[0]).toStrictEqual(defaultParams);
   });
 });
 
 describe("入力欄", () => {
-  // 初期値は packages/core/domain/params の Default、平面の大きさは横と縦、厚みは土台と盛り上げで書く
-  it.each([
-    { name: "widthMm", label: "横 (mm)", step: "1", value: 160 },
-    { name: "heightMm", label: "縦 (mm)", step: "1", value: 160 },
-    { name: "baseMm", label: "土台の厚さ (mm)", step: "0.1", value: 2.6 },
-    { name: "raiseMm", label: "盛り上げ (mm)", step: "0.1", value: 1.6 },
-    { name: "layerMm", label: "積層ピッチ (mm)", step: "0.02", value: 0.2 },
-    { name: "firstLayerMm", label: "初層の高さ (mm)", step: "0.02", value: 0.2 },
-    { name: "textMm", label: "文字の大きさ (mm)", step: "0.5", value: 10 },
-  ])("$name は「$label」、刻み $step、初期値 $value", async ({ name, label, step, value }) => {
+  // 初期値は packages/core/domain/params の Default
+  it("たたんだ中も含め、上から順に並べる", async () => {
+    vi.stubGlobal("fetch", () => Promise.withResolvers<never>().promise);
     const wrapper = await setup(false);
-    const input = wrapper.get(`input[name=${name}]`);
-    expect(input.element.closest("label")?.textContent?.trim()).toBe(label);
-    expect(input.attributes("step")).toBe(step);
-    expect((input.element as HTMLInputElement).valueAsNumber).toBe(value);
-  });
-
-  it("入力の順は横・縦・土台・盛り上げ・積層ピッチ・初層・文字", async () => {
-    const wrapper = await setup(false);
-    expect(wrapper.findAll("input[type=number]").map((i) => i.attributes("name"))).toStrictEqual([
-      "widthMm",
-      "heightMm",
-      "baseMm",
-      "raiseMm",
-      "layerMm",
-      "firstLayerMm",
-      "textMm",
+    expect(wrapper.findAll("aside h2").map((h2) => h2.text().replace(/\s*\?$/u, ""))).toStrictEqual(
+      ["画像", "文字", "色", "サイズ", "スタンドを付ける", "プリンター"],
+    );
+    expect(wrapper.findAll(".el-collapse-item__header").map((b) => b.text())).toStrictEqual([
+      "厚さ (mm)",
+      "積層の設定 (mm)",
+    ]);
+    expect(wrapper.findAll(".el-collapse-item.is-active")).toHaveLength(0);
+    await write(wrapper, "あ");
+    await openFolds(wrapper);
+    expect(wrapper.findAll(".el-collapse-item.is-active")).toHaveLength(2);
+    expect(
+      wrapper
+        .findAllComponents({ name: "NumberField" })
+        .map((f) => [f.props("label"), f.props("modelValue"), f.props("tip"), f.props("controls")]),
+    ).toStrictEqual([
+      ["文字の大きさ", 10, "6 mm 以上がおすすめ", true],
+      ["土台の厚さ", 2.6, "おすすめ 2.4〜3.0", true],
+      ["ロゴ・文字の厚さ", 1.6, "おすすめ 1.6", true],
+      ["積層ピッチ", 0.2, "おすすめ 0.2", false],
+      ["1層目の高さ", 0.2, "おすすめ 0.2", false],
     ]);
   });
 
   it("開いたらすぐ初期値で生成し、入力を変えたら変えた値で生成する", async () => {
     const wrapper = await setup(false);
-    const generate = core.generate as ReturnType<typeof vi.fn>;
-    const initial = {
-      widthMm: 160,
-      baseMm: 2.6,
-      raiseMm: 1.6,
-      layerMm: 0.2,
-      firstLayerMm: 0.2,
-      tab: false,
-      text: "",
-      textMm: 10,
-      logoArea: "auto",
-    };
-    expect(generate.mock.calls).toStrictEqual([
-      [{ ...initial, heightMm: 160 }, undefined, undefined],
+    expect(generate().mock.calls).toStrictEqual([
+      [{ ...defaultParams, heightMm: 160, widthMm: 160 }, undefined, undefined],
     ]);
-    await wrapper.get("input[name=heightMm]").setValue("120");
-    expect(generate.mock.lastCall).toStrictEqual([
-      { ...initial, heightMm: 120 },
+    await openFolds(wrapper);
+    const fields = wrapper.findAllComponents({ name: "NumberField" });
+    for (const [i, mm] of [2.8, 2, 0.28, 0.32].entries()) {
+      fields[i]?.vm.$emit("update:modelValue", mm);
+    }
+    part(wrapper, "SizePicker").vm.$emit("change", { widthMm: 100, heightMm: 120 });
+    await nextTick();
+    expect(generate()).toHaveBeenCalledTimes(2);
+    expect(generate().mock.lastCall).toStrictEqual([
+      {
+        ...defaultParams,
+        widthMm: 100,
+        heightMm: 120,
+        baseMm: 2.8,
+        raiseMm: 2,
+        layerMm: 0.28,
+        firstLayerMm: 0.32,
+      },
       undefined,
       undefined,
     ]);
+  });
+
+  it("色は 3D に渡すだけで、生成し直さない", async () => {
+    const wrapper = await setup(false);
+    const view = part(wrapper, "PlatePreview");
+    expect(view.props("colors")).toStrictEqual({ base: "#f2f2f2", raised: "#2b6cb0" });
+    const colors = { base: "#2a2d31", raised: "#e9b824" };
+    part(wrapper, "ColorPicker").vm.$emit("update:colors", colors);
+    await nextTick();
+    expect(view.props("colors")).toStrictEqual(colors);
+    expect(part(wrapper, "ColorPicker").props("colors")).toStrictEqual(colors);
+    expect(generate()).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("エラーの再試行", () => {
-  it("再試行できるエラーにはボタンを出し、押すと retry を呼ぶ", async () => {
-    const wrapper = await setup(true, {
-      error: ref("止めました。入力を変えるか、再試行してください"),
-      retryable: ref(true),
-    });
-    await wrapper.get(".error button").trigger("click");
-    expect(core.retry).toHaveBeenCalledTimes(1);
+describe("3D", () => {
+  it.each([
+    { name: "結果があれば形を渡す", result: { parts: [], warnings: [] }, stale: true },
+    { name: "まだなければ空で渡す", result: undefined, stale: false },
+  ])("$name", async ({ result, stale }) => {
+    const wrapper = await setup(stale, { result: ref(result) });
+    expect(part(wrapper, "PlatePreview").props()).toMatchObject({ parts: [], stale });
   });
 
-  it("fatal のときは、再試行できても再試行のボタンは 1 つ", async () => {
-    const wrapper = await setup(true, {
-      fatal: ref("止まりました"),
-      error: ref("止めました"),
-      retryable: ref(true),
-    });
-    expect(wrapper.findAll(".error button")).toHaveLength(1);
+  it.each([
+    { name: "何もしていない", extra: {}, status: "", busy: false },
+    { name: "生成中", extra: { busy: ref(true) }, status: "", busy: true },
+    {
+      name: "読み込みの始め",
+      extra: { version: ref<string>() },
+      status: "準備しています…",
+      busy: false,
+    },
+    {
+      name: "読み込みの途中で、入力が待っている",
+      extra: { version: ref<string>(), loadedBytes: ref(1024 * 300 + 600), busy: ref(true) },
+      status: "準備しています…（301 KiB）",
+      busy: false,
+    },
+    {
+      name: "読み込めずに止まった",
+      extra: { version: ref<string>(), fatal: ref(message("止まりました")) },
+      status: "",
+      busy: false,
+    },
+    {
+      name: "再試行中",
+      extra: { retrying: ref(true), busy: ref(true) },
+      status: "再試行しています…",
+      busy: false,
+    },
+  ])("$nameなら、状態は「$status」、生成中は $busy", async ({ extra, status, busy }) => {
+    const wrapper = await setup(false, extra);
+    const [progress, generating] = wrapper.findAll(".note");
+    expect(progress?.text()).toBe(status);
+    expect(progress?.attributes("role")).toBe("status");
+    expect(progress?.classes("empty")).toBe(status === "");
+    expect(generating?.text()).toBe(busy ? "生成中…" : undefined);
   });
+});
 
-  it("再試行中はエラーの枠でなく、進み具合の表示に出す", async () => {
-    const wrapper = await setup(true, { retrying: ref(true), busy: ref(true) });
-    expect(wrapper.find("[role=alert]").exists()).toBe(false);
-    expect(wrapper.find(".meta").text()).toContain("再試行しています…");
-    expect(wrapper.find(".meta").text()).not.toContain("生成中");
-  });
+const retries = (wrapper: Wrapper) =>
+  wrapper.findAll(".notices button").filter((b) => b.text() === "再試行");
 
-  it("入力エラーにはボタンを出さない", async () => {
-    const wrapper = await setup(true, { error: ref("widthMm is out of range") });
-    expect(wrapper.find(".error button").exists()).toBe(false);
+describe("失敗と再試行", () => {
+  it.each([
+    { name: "再試行できる失敗", extra: { error: ref(message("a")), retryable: ref(true) }, n: 1 },
+    { name: "止まった", extra: { fatal: ref(message("b")), retryable: ref(true) }, n: 1 },
+    {
+      name: "止まる前の失敗もある",
+      extra: { fatal: ref(message("b")), error: ref(message("a")), retryable: ref(true) },
+      n: 1,
+    },
+    { name: "入力の誤り", extra: { error: ref(message("a")) }, n: 0 },
+  ])("$nameなら、再試行は $n 個", async ({ extra, n }) => {
+    const wrapper = await setup(true, extra);
+    expect(alerts(wrapper)).toHaveLength(Number("fatal" in extra) + Number("error" in extra));
+    expect(retries(wrapper)).toHaveLength(n);
+    await retries(wrapper)[0]?.trigger("click");
+    expect(core.retry).toHaveBeenCalledTimes(n);
   });
 
   it("SVG のエラーは直し方を添えて出す", async () => {
     const wrapper = await setup(true, {
-      error: ref("generate: invalid svg: line 1: <svg> is not closed"),
+      error: ref(message("SVG を読み込めませんでした")),
     });
-    expect(wrapper.get("[role=alert]").text()).toMatch(/^SVG を読めませんでした。/u);
+    expect(alerts(wrapper)[0]).toMatch(/^SVG を読み込めませんでした/u);
   });
 });
-
-const svgFile = (text: string, name = "a.svg") => new File([text], name);
-
-async function choose(wrapper: Awaited<ReturnType<typeof setup>>, file: File) {
-  wrapper.getComponent({ name: "LogoPicker" }).vm.$emit("select", file);
-  await flushPromises();
-}
 
 describe("ロゴ", () => {
   it("選ぶとそのバイト列で生成し、寸法だけ変えると同じ配列を渡し、外すと渡さない", async () => {
     const wrapper = await setup(false);
-    const generate = vi.mocked(core.generate as Core["generate"]);
     await choose(wrapper, svgFile("<svg/>"));
     expect(wrapper.text()).toContain("a.svg");
-    expect(generate).toHaveBeenCalledTimes(2);
-    const svg = generate.mock.lastCall?.[1];
+    expect(generate()).toHaveBeenCalledTimes(2);
+    const svg = generate().mock.lastCall?.[1];
     expect(new TextDecoder().decode(svg)).toBe("<svg/>");
 
-    await wrapper.get("input[name=widthMm]").setValue("120");
-    expect(generate).toHaveBeenCalledTimes(3);
-    expect(generate.mock.lastCall?.[0].widthMm).toBe(120);
-    expect(generate.mock.lastCall?.[1]).toBe(svg);
+    await change(wrapper, { widthMm: 120 });
+    expect(generate()).toHaveBeenCalledTimes(3);
+    expect(generate().mock.lastCall?.[0].widthMm).toBe(120);
+    expect(generate().mock.lastCall?.[1]).toBe(svg);
 
-    wrapper.getComponent({ name: "LogoPicker" }).vm.$emit("clear");
-    await nextTick();
-    expect(generate).toHaveBeenCalledTimes(4);
-    expect(generate.mock.lastCall?.[1]).toBeUndefined();
+    await clear(wrapper);
+    expect(generate()).toHaveBeenCalledTimes(4);
+    expect(generate().mock.lastCall?.[1]).toBeUndefined();
   });
 
   it("中身が同じファイルを選び直しても、新しい配列で生成し直す", async () => {
     const wrapper = await setup(false);
-    const generate = vi.mocked(core.generate as Core["generate"]);
     const file = svgFile("<svg/>");
     await choose(wrapper, file);
-    const first = generate.mock.lastCall?.[1];
+    const first = generate().mock.lastCall?.[1];
     await choose(wrapper, file);
-    expect(generate).toHaveBeenCalledTimes(3);
-    expect(generate.mock.lastCall?.[1]).toStrictEqual(first);
-    expect(generate.mock.lastCall?.[1]).not.toBe(first);
+    expect(generate()).toHaveBeenCalledTimes(3);
+    expect(generate().mock.lastCall?.[1]).toStrictEqual(first);
+    expect(generate().mock.lastCall?.[1]).not.toBe(first);
   });
 
   it("読み終わるまでは、読んでいるファイルの名前を出す", async () => {
     const wrapper = await setup(false);
     const { promise, resolve } = Promise.withResolvers<ArrayBuffer>();
     await choose(wrapper, { name: "slow.svg", size: 1, arrayBuffer: () => promise } as File);
-    expect(wrapper.get("[role=status]").text()).toBe("slow.svg を読み込んでいます…");
+    expect(wrapper.get("aside [role=status]").text()).toBe("slow.svg を読み込んでいます…");
     resolve(new ArrayBuffer(1));
     await flushPromises();
-    expect(wrapper.get("[role=status]").text()).toBe("slow.svg");
+    expect(wrapper.get("aside [role=status]").text()).toBe("slow.svg");
   });
 
-  it("読めないファイルは理由を出し、生成し直さない", async () => {
+  it("読めないファイルは画像の欄に理由を出し、生成し直さない", async () => {
     const wrapper = await setup(false);
     await choose(wrapper, svgFile("", "empty.svg"));
-    expect(wrapper.get("[role=alert]").text()).toContain("empty.svg は空のファイルです");
-    expect(core.generate).toHaveBeenCalledTimes(1);
+    expect(wrapper.get("aside [role=alert]").text()).toContain("empty.svg は空のファイルです");
+    expect(generate()).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("盛り上げる所", () => {
-  const png = "\u0089PNG\r\n\u001A\n";
-  const imageFile = (name: string) => new File([Buffer.from(png, "latin1")], name);
-  const area = "select[name=logoArea]";
+const area = (wrapper: Wrapper) => part(wrapper, "LogoPicker").props("area") as unknown;
 
+describe("ロゴにする部分", () => {
   it.each([
-    { name: "ロゴがなければ出さない", file: undefined, shown: false },
-    { name: "SVG なら出さない", file: svgFile("<svg/>"), shown: false },
-    { name: "画像なら出す", file: imageFile("a.png"), shown: true },
-  ])("$name", async ({ file, shown }) => {
+    { name: "ロゴがなければ出さない", file: undefined, want: undefined },
+    { name: "SVG なら出さない", file: svgFile("<svg/>"), want: undefined },
+    { name: "画像なら自動から始める", file: imageFile("a.png"), want: "auto" },
+  ])("$name", async ({ file, want }) => {
     const wrapper = await setup(false);
     if (file) {
       await choose(wrapper, file);
     }
-    expect(wrapper.find("select[name=logoArea]").exists()).toBe(shown);
+    expect(area(wrapper)).toBe(want);
   });
 
   it("選び直すと、選んだ見方で作り直す", async () => {
     const wrapper = await setup(false);
-    const generate = vi.mocked(core.generate as Core["generate"]);
     await choose(wrapper, imageFile("a.png"));
-    expect(generate).toHaveBeenCalledTimes(2);
-    expect(generate.mock.lastCall?.[0].logoArea).toBe("auto");
-
-    await wrapper.get(area).setValue("different");
-    expect(generate).toHaveBeenCalledTimes(3);
-    expect(generate.mock.lastCall?.[0].logoArea).toBe("different");
+    expect(generate()).toHaveBeenCalledTimes(2);
+    await pickArea(wrapper, "different");
+    expect(area(wrapper)).toBe("different");
+    expect(generate()).toHaveBeenCalledTimes(3);
+    expect(generate().mock.lastCall?.[0].logoArea).toBe("different");
   });
 
   it.each([
-    { name: "別の画像に替えたら", file: imageFile("b.png"), shown: true },
-    { name: "SVG に替えたら", file: svgFile("<svg/>"), shown: false },
-    { name: "外したら", file: undefined, shown: false },
-  ])("$name、自動に戻して 1 回だけ作り直す", async ({ file, shown }) => {
+    { name: "別の画像に替えたら", file: imageFile("b.png"), want: "auto" },
+    { name: "SVG に替えたら", file: svgFile("<svg/>"), want: undefined },
+    { name: "外したら", file: undefined, want: undefined },
+  ])("$name、自動に戻して 1 回だけ作り直す", async ({ file, want }) => {
     const wrapper = await setup(false);
     // 渡す寸法は同じ入れ物なので、呼んだ時点の値を残す
     const areas: string[] = [];
-    vi.mocked(core.generate as Core["generate"]).mockImplementation((params) => {
+    generate().mockImplementation((params) => {
       areas.push(params.logoArea);
     });
     await choose(wrapper, imageFile("a.png"));
-    await wrapper.get(area).setValue("dark");
-    if (file) {
-      await choose(wrapper, file);
-    } else {
-      wrapper.getComponent({ name: "LogoPicker" }).vm.$emit("clear");
-      await nextTick();
-    }
+    await pickArea(wrapper, "dark");
+    await (file ? choose(wrapper, file) : clear(wrapper));
     expect(areas).toStrictEqual(["auto", "dark", "auto"]);
-    expect(wrapper.find("select[name=logoArea]").exists()).toBe(shown);
+    expect(area(wrapper)).toBe(want);
   });
 
   it("読めないファイルを選んでも、前の画像と選び方を残す", async () => {
     const wrapper = await setup(false);
     await choose(wrapper, imageFile("a.png"));
-    await wrapper.get(area).setValue("dark");
+    await pickArea(wrapper, "dark");
     await choose(wrapper, new File([], "b.png"));
-    expect(wrapper.get<HTMLSelectElement>(area).element.value).toBe("dark");
+    expect(area(wrapper)).toBe("dark");
   });
 });
 
-describe("盛り上げが 0 mm の警告", () => {
-  const text =
-    "盛り上げが 0 mm なので、ロゴや文字は出ません。0.1 mm 以上で画面に出ますが、刷るには層の高さより厚くしてください（目安は 1.6 mm）";
-  const bed =
-    "プレートが A1 mini のベッド（180 mm）より大きいです。スタンド用のタブを付けるときは、縦に 10 mm を足した大きさで見ます";
-
-  it.each([
-    { name: "0 なら、コアの警告の後ろに出す", raise: "0", want: [bed, text] },
-    { name: "0 のすぐ上なら出さない", raise: "0.01", want: [bed] },
-    { name: "下限なら出さない", raise: "0.1", want: [bed] },
-    { name: "0 のすぐ下なら出さない", raise: "-0.01", want: [bed] },
-    { name: "空欄なら出さない", raise: "", want: [bed] },
-    { name: "0 でもロゴがなければ出さない", raise: "0", logo: false, want: [bed] },
-    { name: "0 でも前の入力の結果なら出さない", raise: "0", stale: true, want: [] },
-    {
-      name: "0 でもまだ結果がなければ出さない",
-      raise: "0",
-      extra: { result: ref<GenerateResult>() },
-      want: [],
-    },
-  ])("$name", async ({ raise, logo = true, stale = false, extra = {}, want }) => {
-    const wrapper = await setup(stale, extra);
-    if (logo) {
-      await choose(wrapper, svgFile("<svg/>"));
-    }
-    await wrapper.get("input[name=raiseMm]").setValue(raise);
-    expect(wrapper.findAll(".warnings li").map((li) => li.text())).toStrictEqual(want);
-  });
-});
-
-const buttons = (wrapper: Awaited<ReturnType<typeof setup>>) =>
-  wrapper.getComponent({ name: "ExportPanel" }).findAll("button");
-
-describe("スタンド用のタブ", () => {
-  it("初めは付けず、チェックすると付けて生成し、台座を保存できるようにする", async () => {
-    const wrapper = await setup(false);
-    const generate = vi.mocked(core.generate as Core["generate"]);
-    const input = wrapper.get<HTMLInputElement>("input[type=checkbox]");
-    expect(input.element.closest("label")?.textContent?.trim()).toBe("スタンド用のタブを付ける");
-    expect(input.attributes("name")).toBe("tab");
-    expect(input.element.checked).toBe(false);
-    expect(buttons(wrapper)).toHaveLength(2);
-
-    await input.setValue(true);
-    expect(generate).toHaveBeenCalledTimes(2);
-    expect(generate.mock.lastCall?.[0].tab).toBe(true);
-    await buttons(wrapper)[2]?.trigger("click");
-    expect(vi.mocked(core.exportFile as Core["exportFile"]).mock.calls).toStrictEqual([
-      ["stand", undefined],
-    ]);
-
-    await input.setValue(false);
-    expect(generate.mock.lastCall?.[0].tab).toBe(false);
-    expect(buttons(wrapper)).toHaveLength(2);
-  });
-});
-
-const calls = () => vi.mocked(core.generate as Core["generate"]).mock.calls;
 // 中身を読む間に、いくつもの Promise を待つ
-const loaded = (wrapper: Awaited<ReturnType<typeof setup>>) =>
+const loaded = (wrapper: Wrapper) =>
   vi.waitFor(() => {
     if (wrapper.text().includes("フォントを読み込んでいます…")) {
       throw new Error("waiting");
     }
   });
+
+const calls = () => generate().mock.calls;
+
+const emit = async (wrapper: Wrapper, event: string, value: unknown) => {
+  part(wrapper, "TextEditor").vm.$emit(event, value);
+  await nextTick();
+};
 
 describe("文字", () => {
   const fetched = vi.fn<typeof fetch>();
@@ -473,24 +430,22 @@ describe("文字", () => {
     vi.stubGlobal("fetch", fetched);
   });
 
-  afterEach(() => vi.unstubAllGlobals());
-
   const urls = () => fetched.mock.calls.map(([url]) => url);
 
   it("文字がないあいだは、大きさとフォントを変えても、空白を入れても、取りに行かず作り直さない", async () => {
     const wrapper = await setup(false);
-    await wrapper.get("input[name=textMm]").setValue("");
-    await wrapper.get("select").setValue("notoSansJp");
-    await wrapper.get("textarea[name=text]").setValue(" \n");
-    await wrapper.get("textarea[name=text]").setValue("\u200B \u{E0100}");
+    await emit(wrapper, "update:textMm", 20);
+    await emit(wrapper, "update:font", "notoSansJp");
+    await write(wrapper, " \n");
+    await write(wrapper, "\u200B \u{E0100}");
     expect(calls()).toHaveLength(1);
     expect(fetched).not.toHaveBeenCalled();
+    expect(part(wrapper, "TextEditor").props("hasText")).toBe(false);
   });
 
   it("文字を入れたら選んだフォントを読み、届いたら渡し、同じフォントなら同じ配列を使う", async () => {
     const wrapper = await setup(false);
-    const area = wrapper.get("textarea[name=text]");
-    await area.setValue("あ");
+    await write(wrapper, "あ");
     expect(urls()).toStrictEqual([fonts.mplusRounded1c.url]);
     expect(calls().at(-1)?.[0].text).toBe("あ");
     expect(calls().at(-1)?.[2]).toBeUndefined();
@@ -498,77 +453,112 @@ describe("文字", () => {
     const font = calls().at(-1)?.[2];
     expect(font?.byteLength).toBe(fonts.mplusRounded1c.size);
 
-    await area.setValue("あい");
-    await wrapper.get("input[name=textMm]").setValue("6.5");
-    expect(calls().at(-1)?.[0]).toMatchObject({ text: "あい", textMm: 6.5 });
+    await write(wrapper, "あい");
+    await emit(wrapper, "update:textMm", 7);
+    expect(calls().at(-1)?.[0]).toMatchObject({ text: "あい", textMm: 7 });
     expect(calls().at(-1)?.[2]).toBe(font);
 
-    await wrapper.get("select").setValue("zenMaruGothic");
+    await emit(wrapper, "update:font", "zenMaruGothic");
     expect(calls().at(-1)?.[2]).toBeUndefined();
     await loaded(wrapper);
     expect(calls().at(-1)?.[2]?.byteLength).toBe(fonts.zenMaruGothic.size);
-    await wrapper.get("select").setValue("mplusRounded1c");
+    await emit(wrapper, "update:font", "mplusRounded1c");
     expect(calls().at(-1)?.[2]).toBe(font);
     expect(urls()).toStrictEqual([fonts.mplusRounded1c.url, fonts.zenMaruGothic.url]);
 
-    await area.setValue("");
+    await write(wrapper, "");
     expect(calls().at(-1)?.[2]).toBeUndefined();
   });
 
-  it("フォントを読めなければ理由を出し、再試行で読む", async () => {
+  it("フォントを読めなければ、文字を消せば保存できることも出し、再試行で読む", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     fetched.mockResolvedValueOnce(new Response("", { status: 404 }));
     const wrapper = await setup(false);
-    await wrapper.get("textarea[name=text]").setValue("あ");
+    await write(wrapper, "あ");
     await loaded(wrapper);
-    const alert = wrapper.get("[role=alert]");
-    expect(alert.text()).toContain("（HTTP 404）");
-    await alert.get("button").trigger("click");
+    expect(alerts(wrapper)[0]).toMatch(/文字を削除すると、文字なしで保存できます ?再試行$/u);
+    expect(logged.mock.calls).toStrictEqual([
+      ["フォントを読み込めませんでした:", new Error("HTTP 404")],
+    ]);
+    logged.mockRestore();
+    await wrapper.get("[role=alert] button").trigger("click");
     await loaded(wrapper);
-    expect(wrapper.find("[role=alert]").exists()).toBe(false);
+    expect(alerts(wrapper)).toStrictEqual([]);
     expect(calls().at(-1)?.[2]?.byteLength).toBe(fonts.mplusRounded1c.size);
     expect(core.retry).not.toHaveBeenCalled();
   });
-
-  it("盛り上げが 0 mm なら、文字だけでも知らせる", async () => {
-    const wrapper = await setup(false, {}, []);
-    await wrapper.get("input[name=raiseMm]").setValue("0");
-    expect(wrapper.find(".warnings").exists()).toBe(false);
-    await wrapper.get("textarea[name=text]").setValue("あ");
-    expect(wrapper.get(".warnings").text()).toContain("ロゴや文字は出ません");
-  });
 });
+
+const saves = (wrapper: Wrapper) =>
+  wrapper.findAll(".files .output button").map((b) => b.attributes("aria-label"));
+
+async function pickPrinter(wrapper: Wrapper, ams: boolean) {
+  await wrapper.findAll("[aria-label=プリンター] input")[Number(ams)]?.setValue();
+}
 
 describe("書き出し", () => {
   it.each([
-    { button: 0, format: "stl" },
-    { button: 1, format: "3mf" },
-  ])("$format のボタンは、ロゴがなければ名前なしで、あればその名前で書き出す", async (c) => {
+    { ams: false, format: "stl" },
+    { ams: true, format: "3mf" },
+  ])("多色が $ams なら $format だけを出し、ロゴの名前で書き出す", async ({ ams, format }) => {
     const wrapper = await setup(false);
-    await buttons(wrapper)[c.button]?.trigger("click");
+    await pickPrinter(wrapper, ams);
+    expect(saves(wrapper)).toStrictEqual([`plate.${format} を保存`]);
+    await wrapper.get(".files .output button").trigger("click");
     await choose(wrapper, svgFile("<svg/>"));
-    await buttons(wrapper)[c.button]?.trigger("click");
+    expect(saves(wrapper)).toStrictEqual([`a.${format} を保存`]);
+    await wrapper.get(".files .output button").trigger("click");
     expect(vi.mocked(core.exportFile as Core["exportFile"]).mock.calls).toStrictEqual([
-      [c.format, undefined],
-      [c.format, "a.svg"],
+      [format, undefined],
+      [format, "a.svg"],
     ]);
+  });
+
+  it("初めは単色で、多色に変えて戻せる", async () => {
+    const wrapper = await setup(false);
+    const checked = () =>
+      wrapper
+        .findAll<HTMLInputElement>("[aria-label=プリンター] input")
+        .map((r) => r.element.checked);
+    expect(wrapper.findAll("[aria-label=プリンター] label").map((l) => l.text())).toStrictEqual([
+      "単色（手動で色替え）",
+      "多色（AMS）",
+    ]);
+    expect(checked()).toStrictEqual([true, false]);
+    await pickPrinter(wrapper, true);
+    expect(checked()).toStrictEqual([false, true]);
+    expect(wrapper.text()).toContain("多色で印刷するときは不要です");
+    await pickPrinter(wrapper, false);
+    expect(saves(wrapper)).toStrictEqual(["plate.stl を保存"]);
+  });
+
+  it("スタンドを付けるなら、タブを付けて生成し、台座も保存できるようにする", async () => {
+    const wrapper = await setup(false);
+    const toggle = wrapper.get("[role=switch]");
+    expect(toggle.attributes("aria-label")).toBe("スタンドを付ける");
+    expect(toggle.attributes("aria-checked")).toBe("false");
+    await toggle.trigger("change");
+    part(wrapper, "ElSwitch").vm.$emit("update:modelValue", true);
+    await nextTick();
+    expect(generate().mock.lastCall?.[0].tab).toBe(true);
+    expect(saves(wrapper)).toStrictEqual(["plate.stl を保存", "stand.stl を保存"]);
+    await wrapper.findAll(".files .output button")[1]?.trigger("click");
+    expect(core.exportFile).toHaveBeenCalledWith("stand", undefined);
+    part(wrapper, "ElSwitch").vm.$emit("update:modelValue", false);
+    await nextTick();
+    expect(generate().mock.lastCall?.[0].tab).toBe(false);
+    expect(saves(wrapper)).toHaveLength(1);
   });
 
   it("書き出せないあいだは、押しても書き出さない", async () => {
     const wrapper = await setup(false, { exportable: ref(false) });
-    await buttons(wrapper)[0]?.trigger("click");
+    await wrapper.get(".files .output button").trigger("click");
     expect(core.exportFile).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { name: "そのまま", error: "止めました", want: /^止めました$/u },
-    {
-      name: "SVG のエラーは直し方を添えて",
-      error: "generate: invalid svg: line 1: <svg> is not closed",
-      want: /^SVG を読めませんでした。/u,
-    },
-  ])("失敗を$name出す", async ({ error, want }) => {
-    const wrapper = await setup(false, { exportError: ref(error) });
-    expect(wrapper.get("[role=alert]").text()).toMatch(want);
+  it("失敗を出す", async () => {
+    const wrapper = await setup(false, { exportError: ref(message("停止しました")) });
+    expect(wrapper.get(".files [role=alert]").text()).toBe("停止しました");
   });
 
   it("書き出しているファイルの名前を出す", async () => {
@@ -578,33 +568,18 @@ describe("書き出し", () => {
 });
 
 describe("色替えの案内", () => {
-  const withLogo: GenerateResult = {
-    parts: [],
-    warnings: [],
-    colorChange: { heightMm: 2.8, gcode: "GCODE" },
-  };
+  const colorChange = { heightMm: 2.8, gcode: "GCODE" };
+  const withLogo: GenerateResult = { parts: [], warnings: [], colorChange };
 
   it.each([
-    { name: "色を替える結果なら出す", result: withLogo, stale: false, shown: true },
-    { name: "前の入力の結果なら隠す", result: withLogo, stale: true, shown: false },
-    {
-      name: "色を替えない結果なら出さない",
-      result: { parts: [], warnings: [] },
-      stale: false,
-      shown: false,
-    },
-    { name: "まだ結果がなければ出さない", result: undefined, stale: false, shown: false },
-    {
-      name: "文字を抜いた結果なら出さない",
-      result: withLogo,
-      stale: false,
-      omitted: true,
-      shown: false,
-    },
-  ])("$name", async ({ result, stale, omitted = false, shown }) => {
+    { name: "色を替える結果", result: withLogo, want: colorChange },
+    { name: "前の入力の結果", result: withLogo, stale: true, want: undefined },
+    { name: "色を替えない結果", result: { parts: [], warnings: [] }, want: undefined },
+    { name: "まだ結果がない", result: undefined, want: undefined },
+    { name: "文字を抜いた結果", result: withLogo, omitted: true, want: undefined },
+  ])("$nameなら、行は $want", async ({ result, stale = false, omitted = false, want }) => {
     const wrapper = await setup(stale, { result: ref(result), textOmitted: ref(omitted) });
-    expect(wrapper.find("textarea[readonly]").exists()).toBe(shown);
-    expect(wrapper.text().includes("プライムタワー")).toBe(shown);
+    expect(part(wrapper, "ColorChangeGuide").props("change")).toStrictEqual(want);
   });
 
   it.each([
@@ -613,29 +588,38 @@ describe("色替えの案内", () => {
     { warnings: ["base_off_layers", "raise_below_layer"], thin: true },
   ])("警告が $warnings なら、盛り上げが薄いかは $thin", async ({ warnings, thin }) => {
     const wrapper = await setup(false, { result: ref({ ...withLogo, warnings }) });
-    expect(wrapper.getComponent({ name: "ColorChangeGuide" }).props("thin")).toBe(thin);
+    expect(part(wrapper, "ColorChangeGuide").props("thin")).toBe(thin);
   });
 
-  it.each([true, false])(
-    "高さと行を渡し、写せるかは結果が最新か（%s）で決める",
-    async (current) => {
-      const wrapper = await setup(false, { result: ref(withLogo), current: ref(current) });
-      expect(wrapper.getComponent({ name: "ColorChangeGuide" }).props()).toStrictEqual({
-        heightMm: 2.8,
-        thin: false,
-        gcode: "GCODE",
-        ready: current,
-      });
-    },
-  );
+  it.each([true, false])("写せるかは、結果が最新か（%s）で決める", async (current) => {
+    const wrapper = await setup(false, { result: ref(withLogo), current: ref(current) });
+    expect(part(wrapper, "ColorChangeGuide").props()).toStrictEqual({
+      change: colorChange,
+      needed: true,
+      filled: false,
+      thin: false,
+      ready: current,
+    });
+    await choose(wrapper, svgFile("<svg/>"));
+    expect(part(wrapper, "ColorChangeGuide").props("filled")).toBe(true);
+  });
 });
 
-test("配信しているソフトウェアの著作権表示へのリンクを、別のタブで開く", async () => {
-  const wrapper = await setup(false);
-  const link = wrapper.get(".meta a");
-  expect(link.attributes()).toMatchObject({
-    href: "/THIRD_PARTY_LICENSES.txt",
-    target: "_blank",
+describe("ヘルプ", () => {
+  it("右上のボタンで開いて版を渡し、閉じるよう頼まれたら閉じる", async () => {
+    const wrapper = await setup(false);
+    const drawer = part(wrapper, "HelpDrawer");
+    expect(drawer.props()).toStrictEqual({ open: false, version: "v" });
+    await wrapper.get("header button").trigger("click");
+    expect(drawer.props("open")).toBe(true);
+    drawer.vm.$emit("close");
+    await nextTick();
+    expect(drawer.props("open")).toBe(false);
   });
-  expect(link.text()).toBe("使っているソフトウェアのライセンス");
+
+  it("Element Plus の読み上げの名前を、日本語にする", async () => {
+    const wrapper = await setup(false);
+    const { locale } = part(wrapper, "ElConfigProvider").props() as { locale: { name: string } };
+    expect(locale.name).toBe("ja");
+  });
 });

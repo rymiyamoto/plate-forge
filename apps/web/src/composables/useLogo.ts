@@ -1,6 +1,8 @@
 import { ref, shallowRef } from "vue";
 import type { Ref, ShallowRef } from "vue";
 
+import { logFailure } from "../model/logFailure";
+import type { Message } from "../model/message";
 import { logoFormat } from "./logoFormat";
 import {
   convertToPng,
@@ -25,29 +27,43 @@ export interface Logo {
   logo: ShallowRef<LogoFile | undefined>;
   // 読んでいるファイルの名前
   reading: Ref<string | undefined>;
-  error: Ref<string | undefined>;
+  error: ShallowRef<Message | undefined>;
   select: (file: File) => Promise<void>;
   clear: () => void;
 }
 
-function sizeError(name: string, size: number): string | undefined {
+function sizeError(name: string, size: number): Message | undefined {
   // コアは空のバイト列を「ロゴなし」として扱うので、選んだのに何も出ないままになる
   if (size === 0) {
-    return `${name} は空のファイルです。書き出し直してから選んでください`;
+    return {
+      title: `${name} は空のファイルです`,
+      details: ["もう一度書き出してから選択してください"],
+    };
   }
   if (size > maxFileBytes) {
-    return `${name} は大きすぎます（上限は ${maxFileBytes / 1024 / 1024} MiB）。画像（SVG に埋め込んだものも）を縮めるか、編集用のデータを除いて書き出してください`;
+    return {
+      title: `${name} は大きすぎます（上限は ${maxFileBytes / 1024 / 1024} MiB）`,
+      details: [
+        "画像（SVG に埋め込んだ画像を含む）を縮小するか、編集用のデータを除いて書き出してください",
+      ],
+    };
   }
   return undefined;
 }
 
-type Loaded = { bytes: Uint8Array } | { error: string };
+type Loaded = { bytes: Uint8Array } | { error: Message };
 
 function loadSvg(name: string, raw: Uint8Array): Loaded {
   const bytes = svgToUtf8(raw);
   if (!bytes) {
     return {
-      error: `${name} の文字（UTF-16）を読めません。ファイルが壊れているか、途中で切れています。書き出し直してから選んでください`,
+      error: {
+        title: `${name} の文字コード（UTF-16）を読み込めません`,
+        details: [
+          "ファイルが破損している可能性があります",
+          "もう一度書き出してから選択してください",
+        ],
+      },
     };
   }
   // UTF-8 に直すと、BOM だけなら空になり、日本語が多ければ大きくなる
@@ -55,9 +71,16 @@ function loadSvg(name: string, raw: Uint8Array): Loaded {
   return error ? { error } : { bytes };
 }
 
-function unreadable(name: string, detail: string): Loaded {
+function unreadable(name: string, cause: unknown): Loaded {
+  logFailure("画像を読み込めませんでした", cause);
   return {
-    error: `${name} の画像を読めませんでした。ファイルが壊れているか、画像が大きすぎます。書き出し直すか、縮めてから選んでください（${detail}）`,
+    error: {
+      title: `${name} の画像を読み込めませんでした`,
+      details: [
+        "ファイルが破損しているか、画像が大きすぎます",
+        "もう一度書き出すか、縮小してから選択してください",
+      ],
+    },
   };
 }
 
@@ -78,13 +101,19 @@ async function loadImage(
   // 小さなファイルでも数億画素にでき、展開するとタブがメモリ不足で落ちうる
   if (pixels(size) > maxDecodePixels) {
     return {
-      error: `${name} の画像は大きすぎます（${size.width} × ${size.height} 画素。上限は ${maxDecodeSide} × ${maxDecodeSide} 画素に相当する画素数）。縮めてから選んでください`,
+      error: {
+        title: `${name} の画像は大きすぎます（${size.width} × ${size.height} ピクセル）`,
+        details: [
+          `上限は ${maxDecodeSide} × ${maxDecodeSide} ピクセル相当です`,
+          "縮小してから選択してください",
+        ],
+      },
     };
   }
   try {
     return { bytes: await convertToPng(new Blob([raw], { type: `image/${format}` })) };
   } catch (error) {
-    return unreadable(name, String(error));
+    return unreadable(name, error);
   }
 }
 
@@ -92,7 +121,7 @@ async function loadImage(
 export function useLogo(): Logo {
   const logo = shallowRef<LogoFile>();
   const reading = ref<string>();
-  const error = ref<string>();
+  const error = shallowRef<Message>();
   let lastAction = 0;
 
   // 読み込みと変換は追い越しうるので、返した関数で、ほかの操作が後から来ていないかを確かめる
@@ -124,9 +153,13 @@ export function useLogo(): Logo {
     try {
       raw = new Uint8Array(await file.arrayBuffer());
     } catch (error_) {
+      logFailure("ファイルを読み込めませんでした", error_);
       if (isLatest()) {
         finish(name, {
-          error: `${name} を読み込めませんでした。移動や削除をしていないかを確かめて、選び直してください（${String(error_)}）`,
+          error: {
+            title: `${name} を読み込めませんでした`,
+            details: ["ファイルが移動・削除されていないか確認して、もう一度選択してください"],
+          },
         });
       }
       return;
@@ -137,7 +170,10 @@ export function useLogo(): Logo {
     const format = logoFormat(raw);
     if (format === undefined) {
       finish(name, {
-        error: `${name} は読めない形式です。SVG・PNG・JPG のどれかで書き出したファイルを選んでください`,
+        error: {
+          title: `${name} は対応していない形式です`,
+          details: ["SVG・PNG・JPG のいずれかのファイルを選択してください"],
+        },
       });
     } else if (format === "svg") {
       finish(name, loadSvg(name, raw));

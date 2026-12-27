@@ -86,6 +86,10 @@
           "error",
           {
             "patterns": [
+              {
+                "group": ["element-plus", "element-plus/**"],
+                "message": "Element Plus に触れるのは画面だけにする"
+              },
               { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
               { "group": ["vue"], "message": "Vue に触れるのは画面と composables だけにする" }
             ]
@@ -101,6 +105,10 @@
           "error",
           {
             "patterns": [
+              {
+                "group": ["element-plus", "element-plus/**"],
+                "message": "Element Plus に触れるのは画面だけにする"
+              },
               { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
               { "group": ["vue"], "message": "Vue に触れるのは画面と composables だけにする" },
               { "group": ["../*", "../**"], "message": "model はほかの層に依存させない" }
@@ -117,6 +125,10 @@
           "error",
           {
             "patterns": [
+              {
+                "group": ["element-plus", "element-plus/**"],
+                "message": "Element Plus に触れるのは画面だけにする"
+              },
               { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
               { "group": ["vue"], "message": "Vue に触れるのは画面と composables だけにする" },
               {
@@ -144,6 +156,10 @@
           "error",
           {
             "patterns": [
+              {
+                "group": ["element-plus", "element-plus/**"],
+                "message": "Element Plus に触れるのは画面だけにする"
+              },
               { "group": ["vue"], "message": "Vue に触れるのは画面と composables だけにする" },
               {
                 "group": [
@@ -172,6 +188,10 @@
           "error",
           {
             "patterns": [
+              {
+                "group": ["element-plus", "element-plus/**"],
+                "message": "Element Plus に触れるのは画面だけにする"
+              },
               { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
               {
                 "group": [

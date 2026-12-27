@@ -1,9 +1,279 @@
+/* Element Plus は、使う部品の分だけを読む。部品を増やしたら足す */
+@import "element-plus/theme-chalk/base.css";
+@import "element-plus/theme-chalk/el-alert.css";
+@import "element-plus/theme-chalk/el-button.css";
+@import "element-plus/theme-chalk/el-collapse.css";
+@import "element-plus/theme-chalk/el-collapse-item.css";
+@import "element-plus/theme-chalk/el-drawer.css";
+@import "element-plus/theme-chalk/el-icon.css";
+@import "element-plus/theme-chalk/el-input.css";
+@import "element-plus/theme-chalk/el-input-number.css";
+@import "element-plus/theme-chalk/el-option.css";
+@import "element-plus/theme-chalk/el-overlay.css";
+@import "element-plus/theme-chalk/el-popover.css";
+@import "element-plus/theme-chalk/el-popper.css";
+@import "element-plus/theme-chalk/el-scrollbar.css";
+@import "element-plus/theme-chalk/el-segmented.css";
+@import "element-plus/theme-chalk/el-select.css";
+@import "element-plus/theme-chalk/el-select-dropdown.css";
+@import "element-plus/theme-chalk/el-switch.css";
+
+/* 画面の色はここだけに書く。--view は 3D の背景（preview/plateScene.ts）とそろえる */
 :root {
-  font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
-  color: #1f2328;
-  background: #f6f8fa;
+  --ink: #1d2733;
+  --sub: #5b6776;
+  --line: #d5dbe2;
+  --line-strong: #9aa7b5;
+  --panel: #fff;
+  --field: #f3f5f8;
+  --view: #e9edf2;
+  --accent: #2b6cb0;
+  --good: #1d6fc4;
+  --picked-bg: #eef3f9;
+  --swatch-line: #0003;
+  --sheet-shadow: #1d273340;
+  --warn-ink: #7a4a00;
+  --warn-bg: #fdf6ec;
+  --error-ink: #a12626;
+  --error-bg: #fef0f0;
+  --error-line: #d64545;
+
+  background: var(--view);
+  color: var(--ink);
+  font-family: system-ui, "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 18px;
+}
+
+h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+small {
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+button:focus-visible,
+summary:focus-visible,
+a:focus-visible,
+code:focus-visible,
+[role="listbox"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 20px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label,
+.hint {
+  color: var(--sub);
+  font-size: 12px;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hint:empty {
+  display: none;
+}
+
+.output {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.output > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ここから下は Element Plus の部品の見た目 */
+.el-button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.el-segmented__item.el-segmented__item {
+  flex: 1 1 auto;
+  padding: 0 4px;
+}
+
+.el-segmented .el-segmented__item-label {
+  overflow: visible;
+  font-size: 13px;
+}
+
+.el-alert {
+  --el-alert-padding: 9px 14px 9px 12px;
+  --el-alert-title-font-size: 14px;
+
+  align-items: flex-start;
+}
+
+.el-alert .el-alert__icon {
+  margin-top: 2px;
+}
+
+.el-alert .el-alert__title {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.el-alert--warning .el-alert__title {
+  color: var(--warn-ink);
+}
+
+.el-alert--error .el-alert__title {
+  color: var(--error-ink);
+}
+
+.el-alert p {
+  margin: 2px 0 4px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.el-popover.help-tip {
+  max-width: calc(100vw - 24px);
+  padding: 12px 14px;
+  color: var(--ink);
+  font-size: 14px;
+  text-align: left;
+  word-break: normal;
+}
+
+.help-tip ul {
+  display: grid;
+  gap: 5px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.help-drawer .el-drawer__header {
+  margin: 0;
+  padding: 12px 20px;
+  color: var(--ink);
+}
+
+.help-drawer .el-drawer__title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.help-drawer .el-drawer__body {
+  padding: 0;
+}
+
+/* 値を変えながら 3D を見られるよう、シートの外を暗くしない */
+.number-sheet.el-overlay {
+  background: transparent;
+}
+
+.number-sheet .el-drawer {
+  max-width: 480px;
+  margin: 0 auto;
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -6px 28px var(--sheet-shadow);
+}
+
+.number-sheet .el-drawer__header {
+  margin: 0;
+  padding: 12px 20px;
+  color: var(--ink);
+}
+
+.number-sheet .el-drawer__header small {
+  display: block;
+  line-height: 1.4;
+}
+
+.number-sheet .el-drawer__body {
+  padding: 0 20px 18px;
+  text-align: center;
+}
+
+.number-sheet .el-button {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.number-fold.el-collapse {
+  margin: -8px 0;
+  border: 0;
+}
+
+.number-fold .el-collapse-item__content {
+  display: grid;
+  gap: 8px;
+}
+
+/* 指で押せる大きさにする。16 px より小さい入力の文字は、iOS が欄に触れたときに画面を拡大する */
+@media (pointer: coarse) {
+  body {
+    --el-component-size: 44px;
+  }
+
+  .el-segmented__item {
+    min-height: 40px;
+  }
+
+  .el-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .el-switch {
+    height: 44px;
+  }
+
+  .el-textarea .el-textarea__inner,
+  .el-select .el-select__wrapper {
+    min-height: 44px;
+    font-size: 16px;
+  }
 }

@@ -1,11 +1,22 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MockInstance } from "vitest";
 
 import { maxFileBytes, useLogo } from "../src/composables/useLogo";
 import { fakeCanvas } from "./fake-canvas";
 import { frame, jpegOf, pngOf } from "./image-bytes";
+import { lines } from "./message-lines.ts";
 import { readRepoFile } from "./repo-root.ts";
 
-afterEach(() => vi.unstubAllGlobals());
+let logged: MockInstance<typeof console.error>;
+
+beforeEach(() => {
+  logged = vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  logged.mockRestore();
+  vi.unstubAllGlobals();
+});
 
 // 読み終わりをテストが決める。大きさだけを偽れるので、大きなファイルを作らずに済む
 function fakeFile(name: string, size = 1) {
@@ -53,21 +64,21 @@ describe("大きさの検査", () => {
   });
 
   it.each([
-    { size: 0, error: "a.svg は空のファイルです。書き出し直してから選んでください" },
+    { size: 0, error: "a.svg は空のファイルです\nもう一度書き出してから選択してください" },
     { size: 1, error: undefined },
     { size: 5 * 1024 * 1024, error: undefined },
     { size: 10 * 1024 * 1024, error: undefined },
     {
       size: 10 * 1024 * 1024 + 1,
       error:
-        "a.svg は大きすぎます（上限は 10 MiB）。画像（SVG に埋め込んだものも）を縮めるか、編集用のデータを除いて書き出してください",
+        "a.svg は大きすぎます（上限は 10 MiB）\n画像（SVG に埋め込んだ画像を含む）を縮小するか、編集用のデータを除いて書き出してください",
     },
   ])("$size バイトなら、エラーは $error", async ({ size, error }) => {
     const { select, logo, error: shown, reading } = useLogo();
     const f = fakeFile("a.svg", size);
     f.finish(7);
     await select(f.file);
-    expect(shown.value).toBe(error);
+    expect(lines(shown.value)).toBe(error);
     expect(reading.value).toBeUndefined();
     // 断るファイルは読まない
     expect(f.reads()).toBe(error ? 0 : 1);
@@ -104,8 +115,8 @@ describe("文字コード", () => {
   });
 
   const broken =
-    "a.svg の文字（UTF-16）を読めません。ファイルが壊れているか、途中で切れています。書き出し直してから選んでください";
-  const empty = "a.svg は空のファイルです。書き出し直してから選んでください";
+    "a.svg の文字コード（UTF-16）を読み込めません\nファイルが破損している可能性があります\nもう一度書き出してから選択してください";
+  const empty = "a.svg は空のファイルです\nもう一度書き出してから選択してください";
 
   it.each([
     { name: "LE で奇数バイト", bytes: le(`\uFEFF${svg}`).slice(0, -1), want: broken },
@@ -116,7 +127,7 @@ describe("文字コード", () => {
     { name: "BE の BOM だけ", bytes: new Uint8Array([0xfe, 0xff]), want: empty },
   ])("$name なら理由を出し、前のロゴを残す", async ({ bytes, want }) => {
     const { logo, error, reading } = await selectOverOld(bytes);
-    expect(error.value).toBe(want);
+    expect(lines(error.value)).toBe(want);
     expect(reading.value).toBeUndefined();
     expect(logo.value?.name).toBe("old.svg");
   });
@@ -130,7 +141,7 @@ describe("文字コード", () => {
     const rest = size - "<".length;
     const text = `<${"あ".repeat(Math.floor(rest / 3))}${"a".repeat(rest % 3)}`;
     const { logo, error } = await selectOverOld(le(text));
-    expect(error.value?.startsWith("a.svg は大きすぎます") ?? false).toBe(tooLarge);
+    expect(error.value?.title.startsWith("a.svg は大きすぎます") ?? false).toBe(tooLarge);
     expect(logo.value?.bytes.byteLength).toBe(tooLarge ? 1 : size);
   });
 });
@@ -139,7 +150,7 @@ const jpeg = jpegOf(frame(300, 200));
 const decoded = (calls: unknown[][]) => calls.filter(([name]) => name === "decode");
 
 const tooLarge = (size: string) =>
-  `a.svg の画像は大きすぎます（${size} 画素。上限は 8192 × 8192 画素に相当する画素数）。縮めてから選んでください`;
+  `a.svg の画像は大きすぎます（${size} ピクセル）\n上限は 8192 × 8192 ピクセル相当です\n縮小してから選択してください`;
 
 describe("画像", () => {
   const converted = new Uint8Array([5, 6]);
@@ -169,7 +180,7 @@ describe("画像", () => {
   });
 
   const noSize =
-    "a.svg の画像を読めませんでした。ファイルが壊れているか、画像が大きすぎます。書き出し直すか、縮めてから選んでください（寸法を読めません）";
+    "a.svg の画像を読み込めませんでした\nファイルが破損しているか、画像が大きすぎます\nもう一度書き出すか、縮小してから選択してください";
 
   it.each([
     {
@@ -189,7 +200,11 @@ describe("画像", () => {
   ])("$name は展開せずに断り、前のロゴを残す", async ({ bytes, want }) => {
     const calls = fakeCanvas({ width: 30, height: 20 });
     const { logo, error, reading } = await selectOverOld(bytes);
-    expect(error.value).toBe(want);
+    expect(lines(error.value)).toBe(want);
+    // 画面に出さなかった理由だけを残す
+    expect(logged.mock.calls).toStrictEqual(
+      want === noSize ? [["画像を読み込めませんでした:", "寸法を読めません"]] : [],
+    );
     expect(reading.value).toBeUndefined();
     expect(logo.value?.name).toBe("old.svg");
     expect(calls).toStrictEqual([]);
@@ -203,11 +218,14 @@ describe("画像", () => {
     expect(logo.value?.bytes.byteLength).toBe(png.byteLength);
   });
 
-  it("変換できなければ理由を出し、前のロゴを残す", async () => {
+  it("変換できなければ知らせ、理由はコンソールに残し、前のロゴを残す", async () => {
     fakeCanvas({ width: 30, height: 20, fail: "decode" });
     const { logo, error, reading } = await selectOverOld(jpeg);
-    expect(error.value).toBe(
-      "a.svg の画像を読めませんでした。ファイルが壊れているか、画像が大きすぎます。書き出し直すか、縮めてから選んでください（InvalidStateError: 壊れている）",
+    expect(logged.mock.calls.map(([what, cause]) => [what, String(cause)])).toStrictEqual([
+      ["画像を読み込めませんでした:", "InvalidStateError: 壊れている"],
+    ]);
+    expect(lines(error.value)).toBe(
+      "a.svg の画像を読み込めませんでした\nファイルが破損しているか、画像が大きすぎます\nもう一度書き出すか、縮小してから選択してください",
     );
     expect(reading.value).toBeUndefined();
     expect(logo.value?.name).toBe("old.svg");
@@ -215,8 +233,8 @@ describe("画像", () => {
 
   it("読めない形式なら対応する形式を示し、前のロゴを残す", async () => {
     const { logo, error, reading } = await selectOverOld(utf8("GIF89a"));
-    expect(error.value).toBe(
-      "a.svg は読めない形式です。SVG・PNG・JPG のどれかで書き出したファイルを選んでください",
+    expect(lines(error.value)).toBe(
+      "a.svg は対応していない形式です\nSVG・PNG・JPG のいずれかのファイルを選択してください",
     );
     expect(reading.value).toBeUndefined();
     expect(logo.value?.name).toBe("old.svg");
@@ -310,7 +328,7 @@ describe("読み込み", () => {
       const { select, logo, error } = await withLogo("old.svg");
       const before = logo.value;
       await select(fakeFile("new.svg", size).file);
-      expect(error.value).toContain("new.svg");
+      expect(lines(error.value)).toContain("new.svg");
       expect(before?.name).toBe("old.svg");
       expect(logo.value).toBe(before);
     },
@@ -328,14 +346,17 @@ describe("読み込み", () => {
     expect(logo.value?.name).toBe("new.svg");
   });
 
-  it("読めなければ理由を出して前のロゴを残し、次に読めたら消す", async () => {
+  it("読めなければ知らせ、理由はコンソールに残し、前のロゴを残し、次に読めたら消す", async () => {
     const { select, logo, reading, error } = await withLogo("old.svg");
     const gone = fakeFile("gone.svg");
-    gone.fail(new DOMException("見つかりません", "NotFoundError"));
+    const cause = new DOMException("見つかりません", "NotFoundError");
+    gone.fail(cause);
     await select(gone.file);
-    expect(error.value).toBe(
-      "gone.svg を読み込めませんでした。移動や削除をしていないかを確かめて、選び直してください（NotFoundError: 見つかりません）",
+    expect(lines(error.value)).toBe(
+      "gone.svg を読み込めませんでした\nファイルが移動・削除されていないか確認して、もう一度選択してください",
     );
+    // ファイル名は残さない
+    expect(logged.mock.calls).toStrictEqual([["ファイルを読み込めませんでした:", cause]]);
     expect(reading.value).toBeUndefined();
     expect(logo.value?.name).toBe("old.svg");
 
@@ -414,6 +435,6 @@ describe("追い越し", () => {
     f.finish();
     await done;
     expect(logo.value).toBeUndefined();
-    expect(error.value).toContain("big.svg は大きすぎます");
+    expect(lines(error.value)).toContain("big.svg は大きすぎます");
   });
 });

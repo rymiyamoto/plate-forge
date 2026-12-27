@@ -14,35 +14,27 @@ export const fieldLabels = {
   widthMm: "横 (mm)",
   heightMm: "縦 (mm)",
   baseMm: "土台の厚さ (mm)",
-  raiseMm: "盛り上げ (mm)",
+  raiseMm: "ロゴ・文字の厚さ (mm)",
   layerMm: "積層ピッチ (mm)",
-  firstLayerMm: "初層の高さ (mm)",
+  firstLayerMm: "1層目の高さ (mm)",
 } as const;
 
+// 知らせの見出し。直し方は「詳細を表示」を押すまで出ない
 export const warningTexts = {
-  exceedsBed:
-    "プレートが A1 mini のベッド（180 mm）より大きいです。スタンド用のタブを付けるときは、縦に 10 mm を足した大きさで見ます",
+  exceedsBed: "プレートが A1 mini のベッド（180 mm）より大きいです",
   baseTooThin: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです",
   baseTooThick: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです",
-  notRaised:
-    "盛り上げが 0 mm なので、ロゴや文字は出ません。0.1 mm 以上で画面に出ますが、刷るには層の高さより厚くしてください（目安は 1.6 mm）",
-  baseOffLayers:
-    "土台の厚さが層の境目にそろわないので、色の境目がずれます。土台の厚さから初層の高さを引いた値が、積層ピッチで割り切れるようにしてください（例: 初層もピッチも 0.2 mm なら 2.4・2.6・2.8 mm）",
-  baseBelowFirstLayer:
-    "土台が初層より薄いので、色の境目がずれます。土台の厚さを初層の高さ以上にしてください",
-  raiseBelowLayer:
-    "盛り上げが積層ピッチより薄いので、ロゴや文字が 1 層も刷られないことがあります。盛り上げを積層ピッチ以上にしてください（目安は 1.6 mm）",
-  tabTooThick:
-    "スタンド用のタブが厚く、台座のスロット（3.4 mm）に入らない見込みです。土台の厚さを 2.4〜3.2 mm にしてください",
+  notRaised: "ロゴ・文字の厚さが 0 mm のため、ロゴや文字は表示されません",
+  baseOffLayers: "土台の厚さが層の境目と合わないため、色の境目がずれます",
+  raiseBelowLayer: "ロゴ・文字の厚さが積層ピッチより薄いため、1 層も印刷されないことがあります",
+  tabTooThick: "プレートのタブが厚く、スタンドの差し込み口（3.4 mm）に入らない可能性があります",
   tabTooLoose:
-    "スタンド用のタブが薄く、台座のスロット（3.4 mm）に差してもぐらつく見込みです。土台の厚さを 2.4〜3.2 mm にしてください",
-  imageTones:
-    "2 色以上か濃淡のある画像です。盛り上げる所はどれも同じ 1 色になり、接した色の境目は出ません。盛り上がらない色があるかもしれません。形が違うときは「盛り上げる所」を切り替えるか、盛り上げる所を黒、残す所を白にした画像にしてください",
-  strokeOnly:
-    "線だけの図形と、白い塗りに付いた線は省きました。線をアウトライン化して（塗りのパスにして）ください",
+    "プレートのタブが薄く、スタンドの差し込み口（3.4 mm）に差してもぐらつく可能性があります",
+  imageTones: "2 色以上か濃淡のある画像です",
+  strokeOnly: "線だけの図形と、白い塗りに付いた線は除外しました",
 } as const;
 
-export const staleNote = "前の入力の結果を表示しています";
+export const staleNote = "変更前の内容を表示しています";
 
 // ロゴの大きさ（mm）。例 "128 × 64 × 1.6"
 export function previewName(p: Plate, logo?: string): string {
@@ -51,24 +43,59 @@ export function previewName(p: Plate, logo?: string): string {
 }
 
 export function stalePreviewName(p: Plate, logo?: string): string {
-  return `${previewName(p, logo)}（前の入力の結果）`;
+  return `${previewName(p, logo)}（変更前の内容）`;
 }
 
 export function field(page: Page, key: keyof typeof fieldLabels): Locator {
   return page.getByRole("spinbutton", { name: fieldLabels[key], exact: true });
 }
 
+export const option = (page: Page, group: string, label: string): Locator =>
+  page
+    .getByRole("radiogroup", { name: group, exact: true })
+    .getByRole("radio", { name: new RegExp(`^${label}`, "u") });
+
+// 並んだ選択肢から選ぶ。ラジオボタンは隠れていて押せないので、見えている文字を押す
+export async function pick(page: Page, group: string, label: string): Promise<void> {
+  await page
+    .getByRole("radiogroup", { name: group, exact: true })
+    .locator("label")
+    .filter({ hasText: new RegExp(`^\\s*${label}`, "u") })
+    .click();
+  await expect(option(page, group, label)).toBeChecked();
+}
+
+// 横と縦は「自由」を選ぶまで、ほかは見出しを開くまで出ない
+export async function openFields(page: Page): Promise<void> {
+  await pick(page, "サイズ", "自由");
+  for (const name of ["厚さ (mm)", "積層の設定 (mm)"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+  }
+  await expect(field(page, "firstLayerMm")).toBeVisible();
+}
+
+// 数字は、Enter か欄を離れたときに決まる
+export async function enter(input: Locator, text: string): Promise<void> {
+  await input.fill(text);
+  await input.press("Enter");
+}
+
+// 3D に重ねて出る注意
+export const warnings = (page: Page): Locator =>
+  page.getByRole("main").locator(".warning").getByRole("listitem");
+
+export const tabSwitch = (page: Page): Locator =>
+  page.getByRole("switch", { name: "スタンドを付ける" });
+
 export function preview(page: Page): Locator {
   return page.getByRole("img", { name: /^プレートのプレビュー/u });
 }
 
-// 版の数字は見ず、読み込み中の表示が版に置き換わったことを見る
 export async function expectReady(
   page: Page,
   plate: Plate = defaultPlate,
   logo?: string,
 ): Promise<void> {
-  await expect(page.getByText(/core \d+\.\d+\.\d+/u)).toBeVisible();
   await expect(preview(page)).toHaveAccessibleName(previewName(plate, logo));
   await expect(page.getByRole("alert")).toHaveCount(0);
 }
@@ -82,7 +109,7 @@ export const wrap = (body: string): string =>
 export const goodSvg = wrap(shape);
 export const logoSize = "128 × 64 × 1.6";
 export const chooseButton = (page: Page): Locator =>
-  page.getByRole("button", { name: "ファイルを選ぶ" });
+  page.getByRole("button", { name: /^(?:ファイルを選択|画像を変更)/u });
 export async function chooseLogo(page: Page, name: string, logo: string | Buffer): Promise<void> {
   const opened = page.waitForEvent("filechooser");
   // キーボードだけでも選べる
@@ -121,6 +148,29 @@ export async function draw(page: Page, drawing: Drawing): Promise<Buffer> {
   return Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
 }
 
+// 写真の代わりの雑音。種を決め、いつも同じ絵にする
+export async function noise(page: Page): Promise<Buffer> {
+  const url = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    canvas.height = 1024;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("no 2d context");
+    }
+    const image = context.createImageData(canvas.width, canvas.height);
+    let seed = 1;
+    for (let i = 0; i < image.data.length; i += 4) {
+      seed = (seed * 48_271) % 2_147_483_647;
+      image.data.fill(seed % 256, i, i + 3);
+      image.data[i + 3] = 255;
+    }
+    context.putImageData(image, 0, 0);
+    return canvas.toDataURL("image/png");
+  });
+  return Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
+}
+
 // 白い紙に黒い四角。辺を JPEG のブロック（16 画素）の境に置き、色のにじみで寸法が動かないようにする
 export const framed = {
   size: [480, 320],
@@ -131,10 +181,14 @@ export const framed = {
 } satisfies Omit<Drawing, "type">;
 
 // ブラウザへ出たエラー（Worker の console も page に届く）を、そのテストの失敗にする。
-// コアの失敗を試すテストでも、失敗は画面で知らせ、コンソールのエラーにはならない
-export const test = base.extend<{ browserErrors: string[] }>({
+// わざと失敗させるテストは、出るはずのものを expectedErrors に足す。足したのに出なければ、それも失敗にする
+export const test = base.extend<{ browserErrors: string[]; expectedErrors: RegExp[] }>({
+  // oxlint-disable-next-line eslint/no-empty-pattern -- Playwright は第 1 引数の分割代入から使う fixture を読む
+  expectedErrors: async ({}, use) => {
+    await use([]);
+  },
   browserErrors: [
-    async ({ page }, use) => {
+    async ({ page, expectedErrors }, use) => {
       const errors: string[] = [];
       page.on("console", (m) => {
         if (m.type() === "error") {
@@ -142,8 +196,16 @@ export const test = base.extend<{ browserErrors: string[] }>({
         }
       });
       page.on("pageerror", (e) => errors.push(e.message));
+      // CSP に止められたものも、コンソールを通して失敗にする
+      await page.addInitScript(() => {
+        document.addEventListener("securitypolicyviolation", (e) => {
+          // oxlint-disable-next-line eslint/no-console -- 上のとおり、テストに届ける道がコンソールしかない
+          console.error(`CSP: ${e.violatedDirective} ${e.blockedURI}`);
+        });
+      });
       await use(errors);
-      expect(errors).toStrictEqual([]);
+      expect(errors.filter((e) => !expectedErrors.some((re) => re.test(e)))).toStrictEqual([]);
+      expect(expectedErrors.filter((re) => !errors.some((e) => re.test(e)))).toStrictEqual([]);
     },
     { auto: true },
   ],

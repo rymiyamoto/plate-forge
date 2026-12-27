@@ -5,8 +5,8 @@ import { boxSize, columnWidth, scaleItems } from "./scaleItems";
 const { widthMm, heightMm } = defineProps<{ widthMm: number; heightMm: number }>();
 const items = computed(() => scaleItems(widthMm, heightMm));
 const label = computed(() => {
-  const drawn = items.value.filter((i) => i.shape).map((i) => i.name);
-  return `${drawn.join("・")}を同じ縮尺で並べた図`;
+  const names = items.value.map((i) => i.name);
+  return `${names.join("・")}を同じ縮尺で並べた図`;
 });
 </script>
 
@@ -18,17 +18,16 @@ const label = computed(() => {
       :aria-label="label"
       :viewBox="`0 -1 ${columnWidth * items.length} ${boxSize + 2}`"
     >
-      <template v-for="(item, i) in items" :key="item.name">
-        <rect
-          v-if="item.shape"
-          :class="{ plate: i === 0 }"
-          :x="item.shape.x"
-          :y="item.shape.y"
-          :width="item.shape.width"
-          :height="item.shape.height"
-          :rx="item.shape.radius"
-        />
-      </template>
+      <rect
+        v-for="(item, i) in items"
+        :key="item.name"
+        :class="{ plate: i === 0 }"
+        :x="item.shape.x"
+        :y="item.shape.y"
+        :width="item.shape.width"
+        :height="item.shape.height"
+        :rx="item.shape.radius"
+      />
     </svg>
     <figcaption>
       <span v-for="item in items" :key="item.name">{{ item.name }}<br />{{ item.size }}</span>
@@ -40,7 +39,7 @@ const label = computed(() => {
 <style scoped>
 .scale {
   max-width: 320px;
-  margin: 0;
+  margin: 10px auto 0;
   font-size: 0.6875rem;
   line-height: 1.4;
   text-align: center;
@@ -50,12 +49,12 @@ const label = computed(() => {
   width: 100%;
 }
 .scale rect {
-  fill: #eaeef2;
-  stroke: #656d76;
+  fill: var(--field);
+  stroke: var(--sub);
 }
 .scale .plate {
-  fill: #ddf4ff;
-  stroke: #0969da;
+  fill: var(--picked-bg);
+  stroke: var(--accent);
 }
 .scale figcaption {
   display: grid;
@@ -66,6 +65,6 @@ const label = computed(() => {
 .scale .unit {
   grid-column: 1 / -1;
   margin-top: 2px;
-  color: #656d76;
+  color: var(--sub);
 }
 </style>

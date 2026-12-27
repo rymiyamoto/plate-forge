@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { noMutants } from "../scripts/mutation-per-file.ts";
 import type { Env } from "../scripts/ui.ts";
 import { childTestTimeout, runChild } from "./child.ts";
 
@@ -253,7 +254,7 @@ describe("mutation-per-file.ts の入口", () => {
     // レポートと src・scripts の場所はスクリプトからの相対で決まり、手元の本物と重なるので、読むところだけ差し替える
     const read: string[] = [];
     const web = path.dirname(import.meta.dirname);
-    const onDisk = ["src/a.ts", "src/b.ts", "src/core/protocol.ts"];
+    const onDisk = ["src/a.ts", "src/b.ts", ...noMutants];
     vi.doMock(import("node:fs"), async (importOriginal) => ({
       ...(await importOriginal()),
       readFileSync: ((url: URL, encoding: string) => {

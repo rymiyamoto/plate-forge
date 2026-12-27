@@ -1,169 +1,205 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import ColorChangeGuide from "./components/ColorChangeGuide.vue";
-import { coreErrorMessage } from "./components/coreErrorMessage";
-import ExportPanel from "./components/ExportPanel.vue";
-import LogoPicker from "./components/LogoPicker.vue";
-import PlateFields from "./components/PlateFields.vue";
+import { ElConfigProvider } from "element-plus";
+import ja from "element-plus/es/locale/lang/ja";
+import { computed, ref } from "vue";
+import HelpDrawer from "./components/HelpDrawer.vue";
+import OutputDock from "./components/OutputDock.vue";
+import PlateNotice from "./components/PlateNotice.vue";
 import PlatePreview from "./components/PlatePreview.vue";
-import TextEditor from "./components/TextEditor.vue";
-import { notRaised, warningMessages } from "./components/warningMessages";
+import SettingsPanel from "./components/SettingsPanel.vue";
 import { usePlate } from "./composables/usePlate";
+import { defaultColors } from "./model/plateColor";
 
-const { params, fontId, hasText, areaSelectable, core, ...inputs } = usePlate();
-const {
-  version,
-  result,
-  error,
-  fatal,
-  stale,
-  busy,
-  retryable,
-  retrying,
-  loadedBytes,
-  textOmitted,
-  current,
-  exportable,
-  exporting,
-  exportError,
-  exportFile,
-  retry,
-} = core;
-const { logo, reading, error: logoError, select, clear } = inputs.logo;
-const { loading: fontLoading, error: fontError, retry: retryFont } = inputs.font;
+const plate = usePlate();
+const { params, core, font } = plate;
+const { version, result, error, fatal, stale, busy, retryable, retrying, loadedBytes } = core;
+const { loading: fontLoading, error: fontError } = font;
 
-const warnings = computed(() => {
-  if (stale.value || !result.value) {
-    return [];
+const colors = ref(defaultColors);
+// 多色（AMS）のプリンターで刷る
+const ams = ref(false);
+const helpOpen = ref(false);
+
+const filled = computed(() => plate.logo.logo.value !== undefined || plate.hasText.value);
+const warnings = computed(() => (stale.value ? undefined : result.value?.warnings));
+const failures = computed(() => [
+  ...(fatal.value ? [{ message: fatal.value, retry: core.retry }] : []),
+  // コアが止まっているときの再試行は、上の 1 つにする
+  ...(error.value
+    ? [{ message: error.value, retry: retryable.value && !fatal.value ? core.retry : undefined }]
+    : []),
+  ...(fontError.value ? [{ message: fontError.value, retry: font.retry }] : []),
+]);
+
+const progress = computed(() => {
+  if (version.value === undefined && !fatal.value) {
+    const loaded = loadedBytes.value;
+    const size = loaded === undefined ? "" : `（${Math.round(loaded / 1024)} KiB）`;
+    return `準備しています…${size}`;
   }
-  const texts = result.value.warnings.map((w) => warningMessages[w] ?? w);
-  // 0 mm はコアが「盛り上げなし」として受け付け、警告も返さない
-  return (logo.value || hasText.value) && params.raiseMm === 0 ? [...texts, notRaised] : texts;
+  if (retrying.value) {
+    return "再試行しています…";
+  }
+  return fontLoading.value ? "フォントを読み込んでいます…" : "";
 });
-
-const colorChange = computed(() =>
-  stale.value || textOmitted.value ? undefined : result.value?.colorChange,
-);
 </script>
 
 <template>
-  <div class="layout">
-    <aside class="panel">
-      <h1>plate-forge</h1>
-      <PlateFields v-model="params" />
-      <LogoPicker
-        :name="logo?.name"
-        :reading="reading"
-        :error="logoError"
-        :area="areaSelectable ? params.logoArea : undefined"
-        @update:area="(area) => (params.logoArea = area)"
-        @select="select"
-        @clear="clear"
-      />
-      <TextEditor
-        v-model:text="params.text"
-        v-model:text-mm="params.textMm"
-        v-model:font="fontId"
-        :loading="fontLoading"
-        :error="fontError"
-        @retry="retryFont"
-      />
-      <div v-if="fatal" class="error" role="alert">
-        <p>{{ fatal }}</p>
-        <button type="button" @click="retry">再試行</button>
-      </div>
-      <div v-if="error" class="error" role="alert">
-        <p>{{ coreErrorMessage(error) }}</p>
-        <button v-if="retryable && !fatal" type="button" @click="retry">再試行</button>
-      </div>
-      <ul v-if="warnings.length" class="warnings">
-        <li v-for="w in warnings" :key="w">{{ w }}</li>
-      </ul>
-      <ExportPanel
-        :ready="exportable"
-        :raised="colorChange !== undefined"
-        :has-tab="params.tab"
-        :exporting="exporting"
-        :error="exportError && coreErrorMessage(exportError)"
-        @export="(format) => exportFile(format, logo?.name)"
-      />
-      <ColorChangeGuide
-        v-if="colorChange"
-        :height-mm="colorChange.heightMm"
-        :thin="result?.warnings.includes('raise_below_layer') ?? false"
-        :gcode="colorChange.gcode"
-        :ready="current"
-      />
-      <p class="meta">
-        core {{ version ?? "読み込み中…" }}<span
-          v-if="version === undefined && loadedBytes !== undefined"
-        >（{{ Math.round(loadedBytes / 1024) }} KiB）</span><span v-if="retrying"
-        >・再試行しています…</span><span v-else-if="busy">・生成中…</span>
-        <br />
-        <a href="/THIRD_PARTY_LICENSES.txt" target="_blank">使っているソフトウェアのライセンス</a>
-      </p>
-    </aside>
-    <main class="view">
-      <PlatePreview :parts="result?.parts ?? []" :stale="stale" />
-    </main>
-  </div>
+  <ElConfigProvider :locale="ja">
+    <div class="app">
+      <header class="top">
+        <h1>plate-forge</h1>
+        <button type="button" class="help" @click="helpOpen = true">ヘルプ</button>
+      </header>
+      <SettingsPanel v-model:ams="ams" v-model:colors="colors" class="side" :plate="plate" />
+      <main class="view">
+        <PlatePreview :colors="colors" :parts="result?.parts ?? []" :stale="stale">
+          <template #notice>
+            <PlateNotice
+              :failures="failures"
+              :filled="filled"
+              :params="params"
+              :warnings="warnings"
+              @fix="(change) => Object.assign(params, change)"
+            />
+          </template>
+          <template #status>
+            <p class="note" :class="{ empty: !progress }" role="status">{{ progress }}</p>
+            <!-- 入力のたびに出るので、読み上げない -->
+            <p v-if="busy && !progress" aria-hidden="true" class="note">生成中…</p>
+          </template>
+        </PlatePreview>
+      </main>
+      <OutputDock :ams="ams" class="dock" :filled="filled" :plate="plate" />
+      <HelpDrawer :open="helpOpen" :version="version" @close="helpOpen = false" />
+    </div>
+  </ElConfigProvider>
 </template>
 
 <style scoped>
-.layout {
+.app {
   display: grid;
-  grid-template: minmax(0, 1fr) / 260px 1fr;
+  grid-template: auto minmax(0, 1fr) auto / 320px minmax(0, 1fr);
   height: 100vh;
+  height: 100dvh;
 }
-.panel {
-  padding: 16px;
+.top {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  border-right: 1px solid #d0d7de;
-  background: #fff;
-  overflow-y: auto;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
 }
-/* 高さが足りないときは、縮めずにスクロールさせる */
-.panel > * {
-  flex-shrink: 0;
-}
-.panel h1 {
-  font-size: 1.25rem;
-  margin: 0 0 8px;
-}
-.error {
-  color: #cf222e;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.error p {
-  margin: 0 0 8px;
-}
-.warnings {
-  color: #9a6700;
-  padding-left: 1.2em;
-  margin: 0;
-}
-.meta {
-  margin-top: auto;
-  color: #656d76;
-  font-size: 0.75rem;
-}
-.meta a {
+.help {
+  padding: 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
   color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.side {
+  grid-row: 2 / 4;
+  min-width: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+.side > * + * {
+  border-top: 1px solid var(--line);
 }
 .view {
   min-width: 0;
   min-height: 0;
+  background: var(--view);
 }
-@media (max-width: 640px) {
-  .layout {
-    grid-template: auto 1fr / 1fr;
+/* display: none にすると、次に入る文が読み上げられない */
+.empty {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.dock {
+  display: grid;
+  grid-template-columns: minmax(250px, 1fr) minmax(0, 1.5fr);
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.dock > * {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 20px 14px;
+}
+.dock > * + * {
+  border-left: 1px solid var(--line);
+}
+@media (pointer: coarse) {
+  .help {
+    min-height: 44px;
   }
-  /* 縦に並べたときは、ページ全体でスクロールする */
-  .panel {
-    overflow-y: visible;
+}
+@media (max-width: 900px) {
+  .dock {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dock > * + * {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+/* 低い画面では、ページごとスクロールし、3D だけを画面に残す */
+@media (min-width: 641px) and (max-height: 520px) {
+  .app {
+    grid-template-rows: auto auto auto;
+    height: auto;
+  }
+  .side {
+    grid-row: 2;
+  }
+  .view {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
+  }
+  .dock {
+    position: relative;
+    z-index: 2;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  }
+  .dock > * + * {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+}
+/* スマホでは縦に並べ、3D を上に固定する */
+@media (max-width: 640px) {
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+  .top {
+    order: -2;
+  }
+  .view {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    flex: none;
+    order: -1;
+    height: 34vh;
+  }
+  .side {
+    border-right: 0;
+  }
+  .dock {
+    padding-bottom: 20px;
   }
 }
 </style>

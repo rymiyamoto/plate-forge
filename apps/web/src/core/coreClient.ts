@@ -1,4 +1,7 @@
+import { logFailure } from "../model/logFailure";
+import type { Message } from "../model/message";
 import type { ExportFormat, GenerateResult } from "../model/plate";
+import { coreErrorMessage } from "./coreErrorMessage";
 import { setDeadline } from "./deadline";
 import type { Deadline } from "./deadline";
 import type { CoreInput, RequestResponse, WorkerRequest } from "./protocol";
@@ -15,12 +18,22 @@ const exportTimeoutMs = 20_000;
 // メモリは倍々に増えるので、作り直すのは 1 GiB になったとき。TinyGo 0.42.0 で測ると、点が 20,000 個の SVG は 200 回でも
 // 512 MiB に収まって作り直さず、59,000 個だと 5 回目で 1 GiB になり、放っておくと 78 回目に 4 GiB で落ちた
 const maxMemoryBytes = 512 * 1024 * 1024;
-const crashHint = "入力を変えるか、再試行してください";
-const stoppedMessage = "コアが止まっているため、書き出せませんでした";
-const exportHint = "もう一度ダウンロードするか、入力を変えてください";
+const crashHints = ["入力内容を変更するか、再試行してください"];
+const stoppedMessage: Message = {
+  title: "ファイルを書き出せませんでした",
+  details: ["再試行してから、もう一度保存してください"],
+};
+// 止まる前に出した生成の失敗と並んで出るので、見出しを分ける
+const haltedMessage: Message = {
+  title: "処理が停止しました",
+  details: ["再試行するか、ページを再読み込みしてください"],
+};
+const exportHints = ["もう一度保存するか、入力内容を変更してください"];
 // 土台と文字だけなら、上限の 200 文字でも 0.5 秒ほどで終わるので、ロゴがあるときの時間切れはロゴのせいとみてよい
-const slowLogoHint =
-  "ロゴが複雑すぎるかもしれません。形を減らすか単純にして選び直すか、ロゴを外してください";
+const slowLogoHints = [
+  "ロゴが複雑すぎる可能性があります",
+  "単純な形のロゴに変更するか、画像を削除してください",
+];
 
 export interface ExportJob {
   input: CoreInput;
@@ -56,14 +69,14 @@ export interface CoreEvents {
   // 待たせていた生成を、落ちる原因になった入力と同じなので送らずに捨てた
   dropped: () => void;
   result: (input: CoreInput, result: GenerateResult) => void;
-  inputError: (input: CoreInput, message: string) => void;
+  inputError: (input: CoreInput, message: Message) => void;
   exported: (job: ExportJob, data: Uint8Array<ArrayBuffer>) => void;
   // 書き出しが終わらずに止まったときも、始められなかったときも知らせる
-  exportFailed: (message: string) => void;
+  exportFailed: (message: Message) => void;
   // 生成中に止まった。このあと自動で作り直す
-  crashed: (input: CoreInput, message: string) => void;
+  crashed: (input: CoreInput, message: Message) => void;
   // 止めてある。自動では作り直さず、start を待つ
-  fatal: (message: string) => void;
+  fatal: (message: Message) => void;
   stopped: () => void;
 }
 
@@ -99,7 +112,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
       ready: onReady,
       response: onResponse,
       startFailed: fail,
-      crashed: crash,
+      crashed: breakDown,
     });
   }
 
@@ -113,7 +126,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     events.stopped();
   }
 
-  function fail(message: string) {
+  function fail(message: Message) {
     stop();
     events.fatal(message);
     if (exportJob) {
@@ -121,7 +134,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     }
   }
 
-  function failExport(message: string) {
+  function failExport(message: Message) {
     exportJob = undefined;
     events.exportFailed(message);
   }
@@ -144,23 +157,28 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     }
   }
 
+  // 使う人には直せない内部の失敗
+  function breakDown(cause: unknown) {
+    logFailure("コアが止まりました", cause);
+    crash(running?.file ? "ファイルを書き出せませんでした" : "うまく処理できませんでした");
+  }
+
   // 生成も書き出しもしていないときに落ちたら、作り直しても同じように落ちて際限なく繰り返しうるので retry を待つ
-  function crash(message: string, hint?: string) {
+  function crash(title: string, hints?: string[]) {
     if (!running) {
-      fail(`${message}（生成していないときにコアが止まったため、自動では作り直しません）`);
+      fail(haltedMessage);
       return;
     }
     const { input, file } = running;
-    const text = `${message.replace(/[。.]$/u, "")}。`;
     if (file) {
       // プレビューの結果は正しいままなので、生成の失敗にはしない
       recycle();
-      failExport(text + (hint ?? exportHint));
+      failExport({ title, details: hints ?? exportHints });
       return;
     }
     crashedInput = input;
     stop();
-    events.crashed(input, text + (hint ?? crashHint));
+    events.crashed(input, { title, details: hints ?? crashHints });
     start();
   }
 
@@ -180,12 +198,12 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         if (!running || msg.id !== running.id) {
           return;
         }
-        const hint = running.input.logo ? slowLogoHint : undefined;
+        const hints = running.input.logo ? slowLogoHints : undefined;
         const work = workName(running);
         const limitMs = running.file ? exportTimeoutMs : generateTimeoutMs;
         running.timer?.cancel();
         running.timer = setDeadline(limitMs, () =>
-          crash(`${work}が ${limitMs / 1000} 秒で終わらなかったため止めました`, hint),
+          crash(`${work}が ${limitMs / 1000} 秒以内に終わらなかったため、停止しました`, hints),
         );
         return;
       }
@@ -219,28 +237,26 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         if (!done) {
           return;
         }
+        const message = coreErrorMessage(msg.message);
         if (done.file) {
-          failExport(msg.message);
+          failExport(message);
         } else {
-          events.inputError(done.input, msg.message);
+          events.inputError(done.input, message);
         }
         proceed(msg.memoryBytes);
         return;
       }
       case "panic": {
-        if (!running || msg.id !== running.id) {
-          return;
+        if (running && msg.id === running.id) {
+          breakDown(msg.message);
         }
-        // 文が空だと「: 。」だけが残るので、見出しだけにする
-        const detail = msg.message.trim();
-        const head = "コアの内部でエラーが起きたため作り直しました";
-        crash(detail ? `${head}: ${detail}` : head);
         return;
       }
       default: {
         // 型の上では来ないが、Worker との食い違いで来たら、処理できない応答として crash に回す
         // （生成中なら作り直し、生成していなければ fatal にする）
-        throw new Error(`知らない応答: ${JSON.stringify(msg satisfies never)}`);
+        const { kind }: { kind: unknown } = msg satisfies never;
+        throw new Error(`知らない応答: ${String(kind)}`);
       }
     }
   }
@@ -285,12 +301,12 @@ export function createCoreClient(events: CoreEvents): CoreClient {
       session.post(msg);
     } catch (error_) {
       // 大きいロゴやフォントの写しを確保できないなど
-      crash(`コアに入力を渡せませんでした: ${String(error_)}`);
+      breakDown(error_);
       return;
     }
     const work = workName(running);
     running.timer = setDeadline(startTimeoutMs, () =>
-      crash(`コアが ${startTimeoutMs / 1000} 秒たっても${work}を始めなかったため作り直しました`),
+      crash(`${work}が ${startTimeoutMs / 1000} 秒たっても始まらなかったため、停止しました`),
     );
   }
 
