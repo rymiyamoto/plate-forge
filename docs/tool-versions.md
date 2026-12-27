@@ -7,11 +7,13 @@
 | Go の系列 | mise.toml と mise.lock | Renovate（Dependency Dashboard で承認すると PR が出る）。mise.lock は手で作り直す |
 | Node.js の系列 | `.node-version` と mise.lock | Renovate。mise.lock は手で作り直す |
 | Node.js の系列の中のパッチ | mise.lock | 手で上げる |
+| CI で使う mise 本体 | `.github/scripts/mise-install.sh`（sha256 も） | Renovate |
 | gomu・govulncheck | `tools/cmd/mutation/gomu.go`・`tools/cmd/gocheck/vuln.go` | Renovate |
 | npm・Go の依存 | `apps/web/package.json`・各 go.mod | Renovate |
 | GitHub Actions | workflow と actions.lock | Dependabot |
 
-CI は mise を使わず、`.github/scripts/tool-pin.sh` で mise.toml と mise.lock を読んで TinyGo・golangci-lint・actionlint・shellcheck・shfmt・zizmor・lychee を入れる。Go と Node.js は、系列の中のその時点の最新が入る。
+CI は `.github/scripts/tool-pin.sh` で mise.toml と mise.lock を読んで TinyGo・golangci-lint・actionlint・shellcheck・shfmt・zizmor・lychee を入れる。Go と Node.js は、系列の中のその時点の最新が入る。
+`WASM build` の TinyGo の job だけは、`.github/scripts/mise-install.sh` で mise 本体を入れ、Go と Node.js も含めて mise.lock のバージョンを使う。ほかの job も順に切り替える。
 `Verify mise pins` が、版の直書きや書き写した版のずれを落とす。手元では `go -C tools run ./cmd/check-mise-versions` で流せる。
 
 ## 更新の PR
