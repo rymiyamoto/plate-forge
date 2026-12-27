@@ -168,7 +168,7 @@ test("低くて狭い画面でも、注意が切れず、「視点をリセッ�
   expect(apart).toBe(true);
 });
 
-// 範囲は src/model/plateRange.ts。項目ごとの細かい境目は test/readNumber.test.ts で見る
+// 範囲は src/model/plateRange.ts。項目ごとの細かい境目は test/input/readNumber.test.ts で見る
 const rows = [
   { key: "widthMm", under: "19", min: "20", max: "180", over: "181", range: "20〜180" },
   { key: "heightMm", under: "19", min: "20", max: "180", over: "181", range: "20〜180" },
