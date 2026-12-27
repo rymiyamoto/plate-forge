@@ -19,7 +19,8 @@
 @import "element-plus/theme-chalk/el-switch.css";
 @import "element-plus/theme-chalk/dark/css-vars.css" (prefers-color-scheme: dark);
 
-/* 画面と 3D の色はここだけに書く。3D は preview/sceneColors.ts が読む */
+/* 画面の色と、明暗で変わる 3D の色はここだけに書く。
+   preview/sceneColors.ts が読む色は、THREE.Color が読める 3 桁か 6 桁の hex に限る */
 :root {
   color-scheme: light dark;
 

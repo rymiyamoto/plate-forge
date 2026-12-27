@@ -130,7 +130,7 @@ model/           寸法と部品の型、既定値、選べる大きさと範囲
 
 ### 画面と文言
 
-- 画面と 3D の色は、明暗とも `style.css` だけに書き、部品にも `preview/` にも直に書かない。3D は `preview/sceneColors.ts` が変数を読む。見本の色（`model/plateColor.ts`）は選択肢の値なので除く
+- 画面と 3D の色は、明暗とも `style.css` だけに書き、部品にも `preview/` にも直に書かない。3D は `preview/sceneColors.ts` が変数を読む。見本の色（`model/plateColor.ts`）は選択肢の値なので除く。明暗で変えない 3D の光（`preview/plateScene.ts`）と、番号の分からないフィラメントの色（`preview/plateView.ts`）も除く
 - 明暗は端末の設定（`prefers-color-scheme`）に従い、画面では選ばせない。CSS だけで切り替え、開いた直後に白く光るのを防ぐ。途中で変わったら、3D は形と視点を変えずに色だけを替える
 - 暗い方の文字は 4.5:1、操作する部品の枠と記号は 3:1 以上にする。組は `test/contrast.test.ts` に足す
 - 見本の色は 3D に塗るだけで、STL・3MF にもコアにも渡さない
