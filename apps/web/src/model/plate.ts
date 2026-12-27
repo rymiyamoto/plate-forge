@@ -48,7 +48,7 @@ export interface PlatePart {
 export interface ColorChange {
   // 層の上面の高さ（mm）
   heightMm: number;
-  // Bambu Studio の「Layer change G-code」に足す行
+  // Bambu Studio の「積層変更時のG-code」に足す行
   gcode: string;
 }
 

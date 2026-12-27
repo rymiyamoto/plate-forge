@@ -19,7 +19,7 @@ export const fieldLabels = {
   firstLayerMm: "1層目の高さ (mm)",
 } as const;
 
-// 知らせの見出し。直し方は「くわしく」を押すまで出ない
+// 知らせの見出し。直し方は「詳細を表示」を押すまで出ない
 export const warningTexts = {
   exceedsBed: "プレートが A1 mini のベッド（180 mm）より大きいです",
   baseTooThin: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです",
