@@ -1,29 +1,9 @@
 import type { Page } from "@playwright/test";
 
-import {
-  defaultPlate,
-  expect,
-  expectReady,
-  pick,
-  preview,
-  tabSwitch,
-  test,
-  warnings,
-} from "./support";
+import { done, list, openSheet, sheet, test } from "./phone";
+import { defaultPlate, expect, expectReady, pick, preview, tabSwitch, warnings } from "./support";
 
-test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-
-const sheet = (page: Page) => page.getByRole("dialog");
-const list = (page: Page) => sheet(page).getByRole("listbox");
-const done = (page: Page) => sheet(page).getByRole("button", { name: "完了" });
 const typed = (page: Page) => sheet(page).getByRole("textbox");
-
-async function openSheet(page: Page, label: string) {
-  await page.getByRole("button", { name: new RegExp(`^${label} .* を変更$`, "u") }).tap();
-  await expect(list(page)).toBeVisible();
-  // 開く動きの途中は、押す位置が動く
-  await expect(sheet(page)).toBeInViewport({ ratio: 1 });
-}
 
 test("数字は下からのシートで選び、3D は上に残る", async ({ page }) => {
   await page.goto("/");
@@ -103,49 +83,6 @@ test("シートを指で送っても選べる", async ({ page }) => {
   await expect(list(page).getByRole("option", { selected: true })).toHaveText("3.0");
   await expectReady(page, { ...defaultPlate, baseMm: 3 });
 });
-
-const closers = [
-  { name: "完了", point: (page: Page) => done(page).boundingBox() },
-  { name: "外側", point: () => Promise.resolve({ x: 195, y: 60, width: 0, height: 0 }) },
-];
-for (const { name, point } of closers) {
-  test(`はじいてすぐ「${name}」で閉じても、あとから値が変わらない`, async ({ page }) => {
-    await page.goto("/");
-    await expectReady(page);
-    await page.getByRole("button", { name: "厚さ (mm)" }).tap();
-    await openSheet(page, "土台の厚さ");
-    // 開ききってから位置が決まるのを待つ
-    await page.waitForTimeout(500);
-    const box = await list(page).boundingBox();
-    const at = await point(page);
-    if (!box || !at) {
-      throw new Error("シートが見えない");
-    }
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
-    // 慣性は、ブラウザに本物の指の動きを送らないと付かない
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-    for (const moved of [33, 66, 100]) {
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [{ x, y: y - moved }],
-      });
-      await page.waitForTimeout(8);
-    }
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await page.waitForTimeout(50);
-    await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
-    const opener = page.getByRole("button", { name: /^土台の厚さ .* を変更$/u });
-    await expect(sheet(page)).toBeHidden();
-    const closed = await opener.getAttribute("aria-label");
-    // 送れていなければ、このテストは何も確かめていない
-    expect(closed).not.toBe("土台の厚さ 2.6 mm を変更");
-    expect(closed).not.toBe("土台の厚さ 1 mm を変更");
-    await page.waitForTimeout(1000);
-    await expect(opener).toHaveAccessibleName(closed ?? "");
-  });
-}
 
 test("シートでも打ち込め、範囲の外は断り、外を押して閉じると元の値のまま", async ({ page }) => {
   await page.goto("/");

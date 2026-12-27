@@ -38,8 +38,18 @@ concurrency:
 
 jobs:
   web-e2e:
-    name: Playwright (chromium)
+    name: Playwright (${{ matrix.project }})
     runs-on: ubuntu-latest
+    strategy:
+      # 片方だけで落ちるのか、両方で落ちるのかが分かるように、どちらも最後まで流す
+      fail-fast: false
+      matrix:
+        # project は apps/web/playwright.config.ts の名前。browser はそれが使うもの
+        include:
+          - project: chromium
+            browser: chromium
+          - project: iphone
+            browser: webkit
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
@@ -77,16 +87,20 @@ jobs:
       - run: node --version
       - run: npm --version
       - run: make web-install
-      - run: make web-e2e-install
-      - name: Install browser system dependencies
+      # make web-e2e-install は両方のブラウザを入れるので、この job で使うものだけを OS のライブラリと一緒に入れる
+      - name: Install browser and system dependencies
         working-directory: apps/web
-        run: npx --no-install playwright install-deps chromium
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: npx --no-install playwright install --with-deps --only-shell "$BROWSER"
       - run: make web-e2e
+        env:
+          E2E_PROJECT: ${{ matrix.project }}
       - name: Upload Playwright report
         if: failure() || cancelled()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.project }}
           path: |
             apps/web/playwright-report/
             apps/web/test-results/

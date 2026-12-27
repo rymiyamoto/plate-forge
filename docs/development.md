@@ -97,11 +97,19 @@ make web-install
 
 ## e2e
 
-`make web-e2e` は配信用のビルドを作り直し、本物のコアで画面を試す（`apps/web/e2e`、Playwright の Chromium）。
+`make web-e2e` は配信用のビルドを作り直し、本物のコアで画面を試す（`apps/web/e2e`、Playwright）。
 
+| project | 使うもの | 流すもの |
+| --- | --- | --- |
+| `chromium` | Chromium | すべて。指の操作は、スマホの大きさの画面で試す |
+| `iphone` | WebKit に iPhone の画面の大きさとタッチ | 主な流れ（`phone.spec.ts`）と、数字を選ぶシート（`touch.spec.ts`） |
+
+- 片方だけを流すときは `E2E_PROJECT=iphone make web-e2e`。CI は 2 つの job に分けて並列に流す
+- 指で回す・広げる・はじく動きは、本物の指の動きを送れる Chromium だけで試す（`finger.spec.ts`）
+- 本物の iPhone ではないので、下から出るキーボードや、Safari の伸び縮みする帯は確かめられない
 - 127.0.0.1 の 4319 番を使う。ぶつかるときは `E2E_PORT=4400 make web-e2e`
-- Linux で OS のライブラリが足りなければ `cd apps/web && npx playwright install-deps chromium`（sudo を使う）
-- 失敗の結果は `apps/web/playwright-report/` と `apps/web/test-results/` に残る。CI では artifact の playwright-report に上がる
+- Linux で OS のライブラリが足りなければ `cd apps/web && npx playwright install-deps chromium webkit`（sudo を使う）
+- 失敗の結果は `apps/web/playwright-report/` と `apps/web/test-results/` に残る。CI では artifact の `playwright-report-<project>` に上がる
 
 ## ミューテーションテスト
 

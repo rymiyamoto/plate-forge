@@ -24,8 +24,8 @@ else ifeq ($(value WASM_DIR),$(WASM_DIR_WEB))
 override WASM_OUT := $(WASM_DIR_WEB)
 endif
 # $ を含む値は展開すると別のコマンドが走りうるので、展開する前に止める
-ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value GOLANGCI_LINT)$(value TINYGO)$(value NODE)$(value NPM)$(value MUTATION_BASE)$(value MUTATION_SHARD)$(value MUTATION_OUT)$(value MUTATION_RECORDS)$(value MUTATION_INCREMENTAL)$(value MUTATION_ALLOW_IGNORE)$(value DEPLOY_FORCE)),)
-$(error GO・GO_TEST_FLAGS・GOLANGCI_LINT・TINYGO・NODE・NPM・MUTATION_BASE・MUTATION_SHARD・MUTATION_OUT・MUTATION_RECORDS・MUTATION_INCREMENTAL・MUTATION_ALLOW_IGNORE・DEPLOY_FORCE に $$ は使えない)
+ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value GOLANGCI_LINT)$(value TINYGO)$(value NODE)$(value NPM)$(value MUTATION_BASE)$(value MUTATION_SHARD)$(value MUTATION_OUT)$(value MUTATION_RECORDS)$(value MUTATION_INCREMENTAL)$(value MUTATION_ALLOW_IGNORE)$(value DEPLOY_FORCE)$(value E2E_PROJECT)),)
+$(error GO・GO_TEST_FLAGS・GOLANGCI_LINT・TINYGO・NODE・NPM・MUTATION_BASE・MUTATION_SHARD・MUTATION_OUT・MUTATION_RECORDS・MUTATION_INCREMENTAL・MUTATION_ALLOW_IGNORE・DEPLOY_FORCE・E2E_PROJECT に $$ は使えない)
 endif
 # 差分版で比べるコミット。値をレシピに展開せず、環境変数として道具（tools/cmd/mutation）に渡す
 export MUTATION_BASE
@@ -38,6 +38,9 @@ export MUTATION_OUT
 export MUTATION_RECORDS
 # true なら web-mutation-diff は前の結果を使い、web-mutation はすべて流して次に使う結果を残す。これも環境変数として渡す
 export MUTATION_INCREMENTAL
+# web-e2e で流す Playwright の project（chromium か iphone）。渡さなければ両方を流す。
+# これも環境変数として渡し、値は apps/web/playwright.config.ts が確かめる
+export E2E_PROJECT
 # 外から渡ると web-mutation が全体でなくその一覧だけを流したり、static な変異を外したり、前の結果を使ったりするので、
 # web-mutation・web-mutation-diff の中でだけ置く
 unexport STRYKER_MUTATE STRYKER_IGNORE_STATIC STRYKER_INCREMENTAL
@@ -390,7 +393,7 @@ deploy-upload:
 	$(need_installed) && \
 	CF_SEND_TELEMETRY=false $(NPM) run deploy --prefix ./apps/web $(if $(filter true,$(DEPLOY_FORCE)),-- --force)
 
-# Playwright のブラウザ（Chromium の headless shell）を手元のキャッシュに入れる。OS のライブラリは入れない
+# Playwright のブラウザ（Chromium の headless shell と WebKit）を手元のキャッシュに入れる。OS のライブラリは入れない
 web-e2e-install:
 	$(call require,NPM)
 	$(IN_ROOT) && \
