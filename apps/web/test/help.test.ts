@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import HelpDrawer from "../src/components/HelpDrawer.vue";
 import HelpTip from "../src/components/HelpTip.vue";
-import { helpTopics } from "../src/components/helpTopics";
+import { helpTopics } from "../src/content/helpTopics";
 import { fonts } from "../src/model/font";
 import { track, unmountAll } from "./mounted.ts";
 import { readRepoFile } from "./repo-root.ts";

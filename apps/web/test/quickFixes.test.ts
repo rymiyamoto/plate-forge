@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { quickFixes } from "../src/components/quickFixes";
+import { quickFixes } from "../src/content/quickFixes";
 import { defaultParams } from "../src/model/plate";
 import type { PlateParams } from "../src/model/plate";
 

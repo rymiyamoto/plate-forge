@@ -6,7 +6,7 @@ import type { Message } from "../model/message";
 import type { PlateParams } from "../model/plate";
 import { fitsPrimeTower } from "../model/plateSize";
 import SmoothHeight from "./SmoothHeight.vue";
-import { quickFixes } from "./quickFixes";
+import { quickFixes } from "../content/quickFixes";
 import {
   noTowerSpace,
   noTowerSpaceCode,
@@ -14,7 +14,7 @@ import {
   notRaisedCode,
   unknownWarning,
   warningMessages,
-} from "./warningMessages";
+} from "../content/warningMessages";
 
 interface Failure {
   message: Message;
@@ -251,13 +251,17 @@ ul {
   gap: 6px 8px;
   margin-top: 7px;
 }
+/* 狭い列でも注意の枠が縮むよう、長い文は折り返す */
 .actions .el-button {
+  height: auto;
   min-height: 32px;
   margin-left: 0;
   color: inherit;
+  line-height: 1.4;
+  white-space: normal;
 }
 .actions .el-button:not(.is-link) {
-  padding: 0 9px;
+  padding: 4px 9px;
   border-color: currentColor;
   background: var(--panel);
 }

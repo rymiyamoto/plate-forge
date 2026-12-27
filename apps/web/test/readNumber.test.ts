@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { halfWidth, readNumber } from "../src/components/readNumber";
+import { halfWidth, readNumber } from "../src/input/readNumber";
 import { rangeOf } from "../src/model/plateRange";
 import type { NumberKey } from "../src/model/plateRange";
 
