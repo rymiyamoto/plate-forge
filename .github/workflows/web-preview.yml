@@ -194,7 +194,7 @@ jobs:
           utc="$(date -u -d "@$now" +%Y-%m-%dT%H:%M:%SZ)"
           # タイムゾーンのデータが無い環境でも効くよう、Asia/Tokyo ではなく UTC との差で書く
           jst="$(TZ=JST-9 date -d "@$now" '+%Y-%m-%d %H:%M JST')"
-          # nowrap と列の数は、スマホで折り返さないため
+          # nowrap で折り返さないので、列を増やすとスマホで右がはみ出す
           body="$(
             printf '%s\n' "$marker" '**plate-forge のプレビュー**' '' '<table>'
             printf '<tr>%s%s%s</tr>\n' \
