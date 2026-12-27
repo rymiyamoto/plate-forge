@@ -29,14 +29,14 @@ main にマージすると、GitHub Actions の `Web deploy` が自動で公開�
 ## 公開する
 
 main へのマージで、公開するものが変わりうるときだけ自動で流れる（対象のパスは `web-deploy.yml` の `paths`）。必須のチェックを通ったものだけが main に入るので、main の CI は待たない。
-マージが続くと、途中の公開は最後まで流れ、待っている古い run は取り消されて、いちばん新しい run が次に流れる。
+マージが続くと、途中の公開は最後まで流れ、待っている古い run は取り消されて、次の run が流れる。どの run も、流れた時点の main の先端を公開する。
 
 初回、失敗したとき、`force` を付けるときは、手で流す。
 
 - 画面: Actions > Web deploy > Run workflow で、ブランチを main のままにして Run workflow を押す。main 以外を選ぶと、何もせずに終わる
 - コマンド: `gh workflow run web-deploy.yml`
 
-やり直すときも、Run workflow で新しく流す。Re-run は、前と同じコミットを公開してしまうので使えない。
+やり直すときも、Run workflow で新しく流す。Re-run は、前の `force` と workflow の定義を引き継ぐので使えない。
 `Deploy` が失敗しても、公開は済んでいることがある（最後の `workers.dev` の設定だけ失敗したときなど）。Worker の Deployments で確かめる。
 
 次のときは、上書きの前に `Deploy` が止まる。ログを見て、上書きしてよければ、`force` を入れて新しく流す（`gh workflow run web-deploy.yml -f force=true`）。ふだんは付けない。
