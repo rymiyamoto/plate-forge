@@ -300,12 +300,16 @@ func TestPixelArtTones(t *testing.T) {
 		{"soft on navy/auto", trace.Auto, diamond(white(), rgb{140, 148, 160}, navy()), false},
 		{"hard on transparent/dark", trace.Trace, cut(255), true},
 		{"hard on transparent/different", trace.Different, cut(255), true},
+		{"uneven hidden color/dark", trace.Trace, nudge(cut(255), 0, 0, 9), true},
+		{"uneven hidden color/different", trace.Different, nudge(cut(255), 0, 0, 9), true},
 		{"soft on transparent/dark", trace.Trace, cut(128), false},
 		{"soft on transparent/different", trace.Different, cut(128), false},
 		{"hidden edge on transparent/dark", trace.Trace, cut(127), false},
 		{"hidden edge on transparent/different", trace.Different, cut(127), false},
 		{"hard and see-through/dark", trace.Trace, see(diamond(black, black, white()), 128), true},
 		{"soft and see-through/dark", trace.Trace, see(diamond(black, shadeOf(100), white()), 128), false},
+		// 差は 16 で、盛り上げる差の下限とちょうど同じ
+		{"faintest difference/different", trace.Different, diamond(shadeOf(116), shadeOf(116), shadeOf(100)), true},
 		{"red on blue/different", trace.Different, diamond(red, red, blue), true},
 		{"red on blue with purple/different", trace.Different, diamond(red, rgb{116, 0, 116}, blue), false},
 		{"inside lighter by 1/dark", trace.Trace, nudge(diamond(black, black, white()), 10, 10, 1), false},
@@ -406,6 +410,11 @@ func TestPixelArtEyes(t *testing.T) {
 		img := enlarge(1, paints{'#': rgb{}, 'o': white(), ' ': white()}, face...)
 		return fade(img, 0, 0, img.Width, img.Height, alpha)
 	}
+	// 見えない画素の中で、いちばん不透明な地
+	faint := draw(face...)
+	for i, v := range faint.Alpha {
+		faint.Alpha[i] = max(v, 127)
+	}
 	flat := filled(255)
 	flat.Alpha = nil
 	whole := []outline.Ring{rect(0, 0, 8, 5)}
@@ -416,6 +425,7 @@ func TestPixelArtEyes(t *testing.T) {
 		specks       bool
 	}{
 		{"face", draw(face...), eyes, head, false},
+		{"face on the most opaque hidden ground", faint, eyes, head, false},
 		{"no alpha", flat, nil, whole, true},
 		{"opaque alpha", filled(255), nil, whole, true},
 		{"faintest visible alpha", filled(128), nil, whole, true},
