@@ -12,7 +12,7 @@ on:
       # 外すファイルを変えると門に掛かるファイルが変わるので、packages/core の外の .gomuignore も見る
       - '.gomuignore'
       - '**/.gomuignore'
-      # Go のバージョンはここで決まる
+      # ツールの入れ方が変わったら、導入とテストが通るかを見る。変異は対象の Go が変わらない限り流れず、毎晩の全体で見る
       - 'mise.toml'
       - 'mise.lock'
       - '.github/scripts/mise-install.sh'
