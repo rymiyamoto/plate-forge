@@ -183,8 +183,8 @@ worktree-clean:
 worktree-clean-check:
 	@$(WORKTREES) check
 
-# lefthook の post-checkout から呼ぶ。CI と、go を動かせないとき（mise が trust していないなど）は黙って飛ばす。
-# git worktree add を待たせないよう、ツールのダウンロードはさせず、片付けにも時間の上限を付ける
+# lefthook の pre-push から呼ぶ。CI と、go を動かせないとき（mise が trust していないなど）は黙って飛ばす。
+# push を待たせないよう、ツールのダウンロードはさせず、片付けにも時間の上限を付ける
 worktree-clean-hook:
 	@export MISE_AUTO_INSTALL=false GOTOOLCHAIN=local GOPROXY=off; \
 	if [ -n "$$CI" ] || ! go version </dev/null >/dev/null 2>&1; then exit 0; fi; \

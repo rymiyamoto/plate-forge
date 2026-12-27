@@ -82,8 +82,9 @@ make worktree-clean                  # マージ済みの worktree とブラン�
 
 ## マージ済みの worktree の片付け
 
-`git worktree add` のたびに、lefthook の post-checkout がマージ済みの worktree とそのブランチを消す。
-`git switch` やファイルを戻す操作、CI では動かない。失敗しても、30 秒で終わらなくても、worktree は作られる。
+push のたびに、lefthook の pre-push がほかの検査と並べて、マージ済みの worktree とそのブランチを消す。
+CI では動かない。片付けに失敗しても、30 秒で終わらなくても、push は止めない。
+post-checkout で動かさないのは、他人のブランチを取り出しただけで、そのブランチの `lefthook.yml` のコマンドが動いてしまうため。
 すぐに消したいときや結果を見たいときは `make worktree-clean` を実行する。gh のログインが必要。
 
 消すのは、次をすべて満たす worktree だけ。最初の checkout と、実行している worktree は消さない。

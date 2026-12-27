@@ -61,53 +61,51 @@ func sh(t *testing.T, dir, bin, script string, env ...string) shResult {
 	return shResult{code: cmd.ProcessState.ExitCode(), out: string(b), calls: string(c)}
 }
 
-type hookJob struct {
-	Run string `yaml:"run"`
-}
+const hookTarget = "worktree-clean-hook"
 
-func postCheckoutRun(t *testing.T) string {
+// lefthook.yml の片付けのジョブの run を、{files} を埋めて返す
+func prePushRun(t *testing.T) string {
 	t.Helper()
-	var conf map[string]yaml.Node
+	var conf struct {
+		PrePush struct {
+			Jobs []struct {
+				Run string `yaml:"run"`
+			} `yaml:"jobs"`
+		} `yaml:"pre-push"`
+	}
 	if err := yaml.Unmarshal([]byte(readRepoFile(t, "lefthook.yml")), &conf); err != nil {
 		t.Fatal(err)
 	}
-	var hook struct {
-		Jobs []hookJob `yaml:"jobs"`
+	var runs []string
+	for _, j := range conf.PrePush.Jobs {
+		if strings.Contains(j.Run, hookTarget) {
+			runs = append(runs, strings.ReplaceAll(j.Run, "{files}", "lefthook.yml"))
+		}
 	}
-	node := conf["post-checkout"]
-	if err := node.Decode(&hook); err != nil {
-		t.Fatal(err)
-	}
-	if len(hook.Jobs) != 1 {
-		t.Fatalf("post-checkout のジョブが 1 つでない: %+v", hook)
+	if len(runs) != 1 {
+		t.Fatalf("pre-push に片付けのジョブが 1 つでない: %q", runs)
 	}
 
-	return hook.Jobs[0].Run
+	return runs[0]
 }
 
-func TestPostCheckout(t *testing.T) {
+func TestPrePush(t *testing.T) {
 	t.Parallel()
-	run := postCheckoutRun(t)
-	zero := strings.Repeat("0", len(sha))
-	const called = "make -s -f Makefile worktree-clean-hook\n"
+	run := prePushRun(t)
 	tests := []struct {
-		name, prev, flag, makeCode string
-		want                       string
+		name, makeCode string
 	}{
-		{name: "worktree add", prev: zero, flag: "1", makeCode: "0", want: called},
-		{name: "片付けが失敗した", prev: zero, flag: "1", makeCode: "2", want: called},
-		{name: "SHA-256 のリポジトリ", prev: strings.Repeat("0", 64), flag: "1", makeCode: "0", want: called},
-		{name: "switch", prev: "10" + zero[2:], flag: "1", makeCode: "0"},
-		{name: "ファイルを戻す", prev: zero, flag: "0", makeCode: "0"},
+		{name: "片付いた", makeCode: "0"},
+		{name: "片付けが失敗した", makeCode: "2"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			bin := t.TempDir()
 			fakeTool(t, bin, "make", tt.makeCode)
-			script := strings.NewReplacer("{1}", tt.prev, "{2}", sha, "{3}", tt.flag).Replace(run)
-			if got := sh(t, bin, bin, script); got != (shResult{calls: tt.want}) {
-				t.Errorf("= %+v, want 0, 出力なし, 呼んだもの %q", got, tt.want)
+			want := shResult{calls: "make -s -f Makefile " + hookTarget + "\n"}
+			if got := sh(t, bin, bin, run); got != want {
+				t.Errorf("= %+v, want %+v", got, want)
 			}
 		})
 	}
@@ -130,7 +128,7 @@ func TestHookTargetSkips(t *testing.T) {
 			writeFile(t, filepath.Join(root, "Makefile"), readRepoFile(t, "Makefile"), 0o600)
 			bin := t.TempDir()
 			fakeTool(t, bin, "go", tt.goCode)
-			got := sh(t, root, bin, "make -s worktree-clean-hook", "CI="+tt.ci)
+			got := sh(t, root, bin, "make -s "+hookTarget, "CI="+tt.ci)
 			if got != (shResult{calls: tt.want}) {
 				t.Errorf("= %+v, want 0, 出力なし, 呼んだもの %q", got, tt.want)
 			}
@@ -138,7 +136,7 @@ func TestHookTargetSkips(t *testing.T) {
 	}
 }
 
-// 片付く worktree の中のシェルから git worktree add しても、そのシェルのいる worktree は残る
+// 片付く worktree の中から push しても、その worktree は残る
 func TestHookFromLinkedWorktree(t *testing.T) {
 	t.Parallel()
 	needLsof(t)
@@ -164,28 +162,30 @@ func TestHookFromLinkedWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(bin, "gh"), "#!/bin/sh\ncat <<'E'\n"+string(pulls)+"\nE\n", 0o700)
+	r.git("", "init", "-q", "--bare", r.path("remote"))
 	// lefthook の代わりに、lefthook.yml の run をそのまま流す
-	run := strings.NewReplacer("'", `"`, "{1}", "$1", "{2}", "$2", "{3}", "$3").Replace(postCheckoutRun(t))
-	writeFile(t, filepath.Join(r.root(), ".git", "hooks", "post-checkout"), "#!/bin/sh\n"+run+"\n", 0o700)
+	hook := "#!/bin/sh\n" + prePushRun(t) + "\n"
+	writeFile(t, filepath.Join(r.root(), ".git", "hooks", "pre-push"), hook, 0o700)
 	link := filepath.Join(bin, "link")
 	if err := os.Symlink(r.path("used"), link); err != nil {
 		t.Fatal(err)
 	}
 	env := []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "GIT_CONFIG_GLOBAL=" + os.DevNull}
 	steps := []struct {
-		dir, add string
-		want     []string
+		dir, push string
+		want      []string
 	}{
-		{dir: filepath.Join(link, "tools"), add: "new1", want: []string{"feat/used", "main", "new1"}},
-		{dir: r.root(), add: "new2", want: []string{"main", "new1", "new2"}},
+		{dir: filepath.Join(link, "tools"), push: "new1", want: []string{"feat/used", "main"}},
+		{dir: r.root(), push: "new2", want: []string{"main"}},
 	}
 	for _, s := range steps {
-		got := sh(t, s.dir, bin, "git worktree add -q '"+r.path(s.add)+"' -b "+s.add+"; echo $?", env...)
-		if !strings.HasSuffix(got.out, "0\n") {
-			t.Errorf("%s = %+v", s.add, got)
+		got := sh(t, s.dir, bin, "git push -q '"+r.path("remote")+"' HEAD:refs/heads/"+s.push, env...)
+		if got.code != 0 {
+			t.Errorf("%s = %+v", s.push, got)
 		}
 		if branches := r.branches(); !slices.Equal(branches, s.want) {
-			t.Errorf("%s のあとのブランチ = %q, want %q\n%s", s.add, branches, s.want, got.out)
+			t.Errorf("%s のあとのブランチ = %q, want %q\n%s", s.push, branches, s.want, got.out)
 		}
+		r.git("", "ls-remote", "--exit-code", r.path("remote"), s.push)
 	}
 }
