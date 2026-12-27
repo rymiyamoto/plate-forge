@@ -3,8 +3,8 @@ import { ElButton, ElDrawer, ElInput } from "element-plus";
 import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
 import { choices, isGood } from "../model/plateRange";
 import type { NumberRange } from "../model/plateRange";
-import { readNumber } from "./readNumber";
-import { selectAll } from "./selectAll";
+import { readNumber } from "../input/readNumber";
+import { selectAll } from "../input/selectAll";
 import SmoothHeight from "./SmoothHeight.vue";
 
 const { modelValue, label, range, tip } = defineProps<{
