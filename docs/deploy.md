@@ -72,7 +72,8 @@ URL は `https://pr-<番号>-plate-forge-preview.<サブドメイン>.workers.de
 - `All checks passed` は結果を見ないので、失敗してもマージできる。secret が無ければ、案内だけ出して成功で終わる
 - 公開と片付けは PR ごとに順に流し、どちらも、その時点の PR の状態に合うときだけ変える。古い run を Re-run しても、新しい内容は戻らず、開いている PR のプレビューも消えない
 - PR を閉じると、`Web preview cleanup` がすぐに消し、コメントも削除済みに変える
-- main と衝突したまま閉じた PR では GitHub が workflow を動かさないので、1 日 1 回の見回りで消す。すぐ消すなら、Actions > Web preview cleanup > Run workflow で流す。見回りは、リポジトリに 60 日動きが無いと GitHub が止めるので、止まったら Actions の画面で有効に戻す
+- main と衝突したまま閉じた PR では GitHub が workflow を動かさないので、1 日 1 回の見回りで消す。すぐ消すなら、Actions > Web preview cleanup > Run workflow で流す
+- リポジトリに 60 日動きが無いと、GitHub が `Web preview cleanup` をまるごと止める（PR を閉じたときの片付けと Run workflow も）。Actions の画面で有効に戻す
 - Cloudflare は 100 個（無料プラン）を超えると、最後の公開が古いものから消す
 
 ### プレビューの準備
