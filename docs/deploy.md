@@ -20,7 +20,7 @@ main にマージすると、GitHub Actions の `Web deploy` が自動で公開�
    3. 範囲を「指定された Workers」にして `plate-forge` を選び、Developer Platform の Individual Workers で「Editor」だけにチェックを入れる
    4. 「トークンの有効期限」で期限を選ぶ。期限が来たら、作り直して 5 の secret を入れ替える
    5. クライアント IP アドレス フィルタリングは空のままにする（GitHub Actions の IP は変わるため）
-   6. 「トークンを確認」に進んで作り、値をコピーする。値は一度しか出ない
+   6. 「トークンを確認」、「トークンを作成」の順に押し、値をコピーする。値は一度しか出ない
 5. GitHub の Settings > Environments で、New environment から `production` を作る
    1. Deployment branches で Selected branches and tags を選び、Add deployment branch or tag rule で、Branch の `main` だけを足す
    2. Environment secrets の Add environment secret で、`CLOUDFLARE_API_TOKEN`（4 のトークン）と `CLOUDFLARE_ACCOUNT_ID`（3 の ID）を入れる。リポジトリの secret には入れない（PR の CI からも読めるようになるため）
@@ -30,7 +30,7 @@ main にマージすると、GitHub Actions の `Web deploy` が自動で公開�
 
 ## 公開する
 
-main へのマージで、公開するものが変わりうるときだけ自動で流れる（対象のパスは `web-deploy.yml` の `paths`）。必須のチェックを通ったものだけが main に入るので、main の CI は待たない。
+main へのマージで、公開するものが変わりうるときだけ自動で流れる（対象のパスは `web-deploy.yml` の `paths`）。main の CI は待たずに公開する。続けてマージした組み合わせは PR のチェックでは確かめていないので、main の CI が落ちたら、直すか[戻す](#前の版に戻す)。
 マージが続くと、途中の公開は最後まで流れ、待っている古い run は取り消されて、次の run が流れる。どの run も、流れた時点の main の先端を公開する。
 
 初回、失敗したとき、`force` を付けるときは、手で流す。
@@ -72,14 +72,16 @@ curl -sSI "$url/fonts/NotoSansJP-Bold-2.004.otf"
 
 Rollback だけでは、次のマージでまた main の内容が出る。main も戻す。
 
-1. 急ぐときは、先に Rollback で戻す。流れている `Web deploy` があれば、終わるのを待つ（あとから上書きされるため）。Workers & Pages で `plate-forge` を選び、Deployments で、戻したい版の右の三点のメニューから Rollback を選ぶ
+1. 急ぐときは、先に Rollback で戻す。その前に、流れている `Web deploy` は終わるのを待ち、待っているものは取り消す（あとから上書きされるため）。Workers & Pages で `plate-forge` を選び、Deployments で、戻したい版の右の三点のメニューから Rollback を選ぶ
 2. 原因の変更を revert する PR を出してマージする。マージすると、戻した内容が自動で公開される。それまでは、ほかの PR をマージしない
 3. `Deploy` が上書きの前に止まったら、[公開する](#公開する)のとおり `force` を入れて流す
 
 ## トークンが漏れたとき
 
-1. ダッシュボードの Account API tokens で、そのトークンの三点のメニューから Delete を選び、失効させる
-2. [初回の準備](#初回の準備)の 4 のとおりに作り直し、`production` の `CLOUDFLARE_API_TOKEN` を入れ替える
+1. ダッシュボードのアカウント API トークンの画面で、そのトークンを削除し、失効させる
+2. `production` の `CLOUDFLARE_API_TOKEN` を消す（`gh secret delete CLOUDFLARE_API_TOKEN --env production`）。入れ直すまで、`Web deploy` は依存を入れる前に止まる
+3. 漏れた元を調べて除く。依存が元なら、main から除くまで新しいトークンを入れない（次の公開でまた漏れるため）
+4. [初回の準備](#初回の準備)の 4 のとおりに作り直し、`production` に入れる
    - コマンドなら `gh secret set CLOUDFLARE_API_TOKEN --env production`。値は、聞かれてから貼る（引数に書くと、シェルの履歴に残る）
-3. Worker の Deployments に、覚えのない公開が無いかを、漏れたころまでさかのぼって見る（あとのマージで上書きされ、最新には出ないことがある）
-4. 覚えのない公開があったか、入れ替える前のマージで `Web deploy` が落ちていたら、Run workflow で新しく流し、main の内容にする。止まったら `force` を入れて、もう一度新しく流す
+5. Worker の Deployments に、覚えのない公開が無いかを、漏れたころまでさかのぼって見る（あとのマージで上書きされ、最新には出ないことがある）
+6. 覚えのない公開があったか、入れ直す前のマージで `Web deploy` が落ちていたら、Run workflow で新しく流し、main の内容にする。止まったら `force` を入れて、もう一度新しく流す
