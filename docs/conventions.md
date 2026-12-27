@@ -2,9 +2,14 @@
 
 ## PR の形
 
-- ブランチ名は `type/snake_case`（例 `feat/strict_csp`）
+- ブランチ名は `type/snake_case`（例 `feat/strict_csp`）。`/` の後は小文字の英数字の語を `_` で 2〜4 語つなぐ。例外は `main`・`renovate/…`・`dependabot/…` だけ
+- `claude/…` は中身が分からないので使わない。クラウドのスレッドが自動で付けた名前は、決まりに合う名前へ変えてから push する
 - コミットと PR のタイトルは「type: 日本語の要約」。`feat(web)!: …` のように scope と `!` も書ける
 - type は `feat`・`fix`・`refactor`・`perf`・`test`・`docs`・`ci`・`chore`・`revert`。小文字で書き、コロンの後に半角の空白を置く
+- git が作る `Merge …`・`Revert "…"`・`Reapply "…"` は、コミットの 1 行目ではそのままでよい。PR のタイトルでは使えない
+- `fixup!`・`squash!`・`amend!` のコミットは手元では作れるが、CI で落ちるので、PR を出す前に元のコミットにまとめる
+- GitHub の Revert ボタンが作るブランチ名とタイトルは決まりに合わない。手元で `revert/…` のブランチを切って戻す
+- ブランチ名・コミットの 1 行目・タイトルの形は、手元のフックと CI（`PR lint`）が `.github/scripts/naming.sh` で確かめる。要約が日本語かは見ない
 - コミットは 1 つの意味ごとに分ける
 - PR の本文は「## 概要」と「## 補足」に分ける
 - squash でマージする
