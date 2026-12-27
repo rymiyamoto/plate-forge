@@ -11,6 +11,7 @@
 - [docs/architecture.md](docs/architecture.md): packages/core か apps/web/src のコードを変えるとき
 - [docs/tech-selection.md](docs/tech-selection.md): ライブラリを足す・替える、WASM や Web Worker まわりを変えるとき
 - [docs/tool-versions.md](docs/tool-versions.md): 道具の版を上げるとき
+- [docs/deploy.md](docs/deploy.md): 公開の設定や Web deploy の workflow を変えるとき
 - [docs/printing.md](docs/printing.md): 寸法・色替え・スタンドを変えるとき
 - [docs/fonts.md](docs/fonts.md): 同梱のフォントを変えるとき
 

@@ -24,8 +24,8 @@ else ifeq ($(value WASM_DIR),$(WASM_DIR_WEB))
 override WASM_OUT := $(WASM_DIR_WEB)
 endif
 # $ を含む値は展開すると別のコマンドが走りうるので、展開する前に止める
-ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value GOLANGCI_LINT)$(value TINYGO)$(value NODE)$(value NPM)$(value MUTATION_BASE)$(value MUTATION_SHARD)$(value MUTATION_OUT)$(value MUTATION_RECORDS)$(value MUTATION_INCREMENTAL)$(value MUTATION_ALLOW_IGNORE)),)
-$(error GO・GO_TEST_FLAGS・GOLANGCI_LINT・TINYGO・NODE・NPM・MUTATION_BASE・MUTATION_SHARD・MUTATION_OUT・MUTATION_RECORDS・MUTATION_INCREMENTAL・MUTATION_ALLOW_IGNORE に $$ は使えない)
+ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value GOLANGCI_LINT)$(value TINYGO)$(value NODE)$(value NPM)$(value MUTATION_BASE)$(value MUTATION_SHARD)$(value MUTATION_OUT)$(value MUTATION_RECORDS)$(value MUTATION_INCREMENTAL)$(value MUTATION_ALLOW_IGNORE)$(value DEPLOY_FORCE)),)
+$(error GO・GO_TEST_FLAGS・GOLANGCI_LINT・TINYGO・NODE・NPM・MUTATION_BASE・MUTATION_SHARD・MUTATION_OUT・MUTATION_RECORDS・MUTATION_INCREMENTAL・MUTATION_ALLOW_IGNORE・DEPLOY_FORCE に $$ は使えない)
 endif
 # 差分版で比べるコミット。値をレシピに展開せず、環境変数として道具（tools/cmd/mutation）に渡す
 export MUTATION_BASE
@@ -66,6 +66,7 @@ unexport CDPATH
 
 .PHONY: lint fmt vet golangci go-build test govulncheck ci-lint actionlint shellcheck sh-fmt-check sh-fmt zizmor lychee renovate-check scorecard wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff web-mutation-merge build web-preview \
+	deploy-check deploy deploy-upload \
 	web-e2e-install web-e2e web-clean mutation mutation-diff mutation-merge commit-msg-check push-ref-check
 
 lint: fmt vet golangci
@@ -366,6 +367,28 @@ web-preview: build
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
 	$(NPM) run preview --prefix ./apps/web
+
+# 認証なしで、何も送らずに確かめる。cf は利用状況の送信が既定で有効なので止める
+deploy-check: build
+	$(call require,NPM)
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	CF_SEND_TELEMETRY=false $(NPM) run deploy:check --prefix ./apps/web
+
+deploy: build
+	$(IN_ROOT) && \
+	$(MAKE) deploy-upload
+
+# 今あるビルドをそのまま公開する。CI で、ビルドのステップに Cloudflare のトークンを渡さないために分けている。
+# DEPLOY_FORCE=true は、cf が上書きを確かめるために止まる所（docs/deploy.md）を通す
+deploy-upload:
+	$(call require,NPM)
+	$(if $(filter-out true false,$(DEPLOY_FORCE)),$(error DEPLOY_FORCE は true か false))
+	$(IN_ROOT) && \
+	$(call have,$(NPM)) && \
+	$(need_installed) && \
+	CF_SEND_TELEMETRY=false $(NPM) run deploy --prefix ./apps/web $(if $(filter true,$(DEPLOY_FORCE)),-- --force)
 
 # Playwright のブラウザ（Chromium の headless shell）を手元のキャッシュに入れる。OS のライブラリは入れない
 web-e2e-install:
