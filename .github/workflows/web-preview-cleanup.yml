@@ -51,3 +51,34 @@ jobs:
             exit 1
             ;;
           esac
+
+  comment:
+    name: Update comment
+    needs: cleanup
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Mark the comment as deleted
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          ids="$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- web-preview -->"))) | .id')"
+          for id in $ids; do
+            comment="$(gh api "repos/$REPO/issues/comments/$id")"
+            # 表になる前の形のコメントは、置き換える所が無いのでそのまま残す
+            patch="$(printf '%s\n' "$comment" | jq '
+              (now | floor) as $now
+              | select(.body | contains("✅ 公開済み"))
+              | {body: (.body
+                | sub("✅ 公開済み"; "削除済み")
+                | sub("<a href=\"[^\"]*\">プレビューを開く</a>"; "—")
+                | sub("<relative-time [^>]*>[^<]*</relative-time>";
+                    "<relative-time datetime=\"\($now | todate)\">\($now + 9 * 3600 | strftime("%Y-%m-%d %H:%M JST"))</relative-time>"))}')"
+            [ -n "$patch" ] || continue
+            printf '%s\n' "$patch" | gh api -X PATCH "repos/$REPO/issues/comments/$id" --input - --silent
+          done
