@@ -524,7 +524,7 @@ function wantView(parts: PlatePart[], ratio: number) {
   return must(framing(box, 40, ratio), "視点");
 }
 
-describe("視点を戻す", () => {
+describe("視点をリセット", () => {
   const small = [part("base", 1, 50)];
   const large = [part("base", 1, 100)];
 
@@ -582,7 +582,7 @@ describe("視点を戻す", () => {
     }
     await wrapper.vm.$nextTick();
     expect(wrapper.findAll("button").map((b) => b.text())).toStrictEqual(
-      shown ? ["視点を戻す"] : [],
+      shown ? ["視点をリセット"] : [],
     );
   });
 });

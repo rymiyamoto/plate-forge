@@ -113,7 +113,7 @@ export async function expectStill(page: Page): Promise<void> {
 // 1 コマあけて撮った 2 枚が同じになるまで待つ
 export async function stillPreview(page: Page): Promise<Buffer> {
   // 重なるボタンの角は、明暗を替えて戻すだけでも色がわずかに変わる。style で隠すと CSP 違反になるので塗りつぶす
-  const hidden = { mask: [page.getByRole("button", { name: "視点を戻す" })] };
+  const hidden = { mask: [page.getByRole("button", { name: "視点をリセット" })] };
   let shot: Buffer = Buffer.alloc(0);
   await expect(async () => {
     await expectStill(page);

@@ -122,7 +122,7 @@ onBeforeUnmount(() => {
           class="reset"
           @click="scene?.resetView()"
         >
-          視点を戻す
+          視点をリセット
         </button>
       </div>
     </div>
@@ -189,7 +189,7 @@ onBeforeUnmount(() => {
 }
 .reset {
   flex: none;
-  padding: 4px 14px;
+  padding: 4px 12px;
   border: 1px solid var(--sub);
   border-radius: 8px;
   background: var(--panel);
