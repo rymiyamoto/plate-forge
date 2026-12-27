@@ -106,13 +106,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// 底面 z=0 から高さ size mm の斜めの面（三角形 2 つ）
-function part(name: string, filament: number, size = 10): PlatePart {
-  const h = size / 2;
+// 底面 z=0 の斜めの面（三角形 2 つ）。size は mm で、横と縦を変えるなら [横, 縦]。高さは横と同じ
+function part(name: string, filament: number, size: number | [number, number] = 10): PlatePart {
+  const [x, y] = typeof size === "number" ? [size, size] : size;
+  const [w, h] = [x / 2, y / 2];
   // prettier-ignore
   const positions = new Float32Array([
-    -h, -h, 0, h, -h, 0, h, h, size,
-    -h, -h, 0, h, h, size, -h, h, size,
+    -w, -h, 0, w, -h, 0, w, h, x,
+    -w, -h, 0, w, h, x, -w, h, x,
   ]);
   return { name, filament, positions };
 }
@@ -424,6 +425,19 @@ describe("大きさの変化", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it.each([
+    { name: "横だけ", next: part("base", 1, [50, 100]), x: 2, y: 1 },
+    { name: "縦だけ", next: part("base", 1, [100, 50]), x: 1, y: 2 },
+    { name: "横と縦", next: part("base", 1, [50, 200]), x: 2, y: 0.5 },
+  ])("$name 変わったら、横 $x 倍・縦 $y 倍から始めて 1 倍で終わる", async ({ next, x, y }) => {
+    fakeText();
+    const { wrapper } = setup([part("base", 1, 100)]);
+    await wrapper.setProps({ parts: [next] });
+    expect(scales()).toStrictEqual(both(x, y));
+    frames(300);
+    expect(scales()).toStrictEqual(both(1));
+  });
+
   it("途中でまた変わったら、見えている大きさから続ける", async () => {
     fakeText();
     const { wrapper } = setup([part("base", 1, 100)]);
@@ -451,6 +465,24 @@ describe("大きさの変化", () => {
       matches: calm && query === "(prefers-reduced-motion: reduce)",
     }));
     const { wrapper } = setup([part("base", 1, 100)]);
+    await wrapper.setProps({ parts: next });
+    expect(scales()[0]).toStrictEqual([1, 1, 1]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    { name: "土台がなくなる", next: [part("logo", 2, 50)], calm: false },
+    { name: "動きを減らす設定に変わる", next: [part("base", 1, 200)], calm: true },
+  ])("途中で $name と、すぐ 1 倍に戻して止める", async ({ next, calm }) => {
+    let reduced = false;
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: reduced && query === "(prefers-reduced-motion: reduce)",
+    }));
+    const { wrapper } = setup([part("base", 1, 100)]);
+    await wrapper.setProps({ parts: [part("base", 1, 50)] });
+    frames(100);
+    expect(scales()[0]?.[0]).toBeGreaterThan(1);
+    reduced = calm;
     await wrapper.setProps({ parts: next });
     expect(scales()[0]).toStrictEqual([1, 1, 1]);
     expect(vi.getTimerCount()).toBe(0);
