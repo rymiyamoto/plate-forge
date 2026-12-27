@@ -65,6 +65,12 @@
   ],
   "packageRules": [
     {
+      "description": "版を固定する。overrides は下限なので範囲のままにする",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["dependencies", "devDependencies"],
+      "rangeStrategy": "pin"
+    },
+    {
       "matchManagers": ["npm"],
       "matchDepTypes": ["devDependencies", "overrides"],
       "matchUpdateTypes": ["minor", "patch"],
