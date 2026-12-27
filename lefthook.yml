@@ -69,3 +69,11 @@ pre-push:
       run: ": {files} && make -s -f Makefile web-typecheck"
     - name: 🧪 web のテスト
       run: ": {files} && make -s -f Makefile web-test"
+
+# git worktree add のときだけ、マージ済みの PR の worktree を片付ける（消す条件は docs/development.md）。
+# 前のコミットが 0 だけになるのは worktree add と clone で、3 つ目が 1 なのはファイルを戻す checkout でないとき。
+# ここで失敗すると git worktree add も失敗の終了コードになるので、いつも成功で終える
+post-checkout:
+  jobs:
+    - name: 🧹 マージ済みの worktree の片付け
+      run: "[ '{3}' = 1 ] && [ -z \"$(echo '{1}' | tr -d 0)\" ] && make -s -f Makefile worktree-clean-hook || :"

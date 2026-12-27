@@ -71,7 +71,7 @@ unexport CDPATH
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff web-mutation-merge build web-preview \
 	deploy-check deploy deploy-upload \
 	web-e2e-install web-e2e web-clean mutation mutation-diff mutation-merge commit-msg-check push-ref-check \
-	worktree-clean worktree-clean-check
+	worktree-clean worktree-clean-check worktree-clean-hook
 
 lint: fmt vet golangci
 
@@ -182,6 +182,13 @@ worktree-clean:
 
 worktree-clean-check:
 	@$(WORKTREES) check
+
+# lefthook の post-checkout から呼ぶ。CI と、go を動かせないとき（mise が trust していないなど）は黙って飛ばす。
+# git worktree add を待たせないよう、ツールのダウンロードはさせず、片付けにも時間の上限を付ける
+worktree-clean-hook:
+	@export MISE_AUTO_INSTALL=false GOTOOLCHAIN=local GOPROXY=off; \
+	if [ -n "$$CI" ] || ! go version </dev/null >/dev/null 2>&1; then exit 0; fi; \
+	$(WORKTREES) clean -timeout 30s
 
 # install スクリプトは re2 だけ動かす。無いと JS の正規表現で確かめることになり、Renovate で使える (?m) が誤りになる
 renovate-check:
