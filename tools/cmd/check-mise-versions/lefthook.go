@@ -68,6 +68,10 @@ func checkLefthookKeys(content string) []string {
 			problems = append(problems, fmt.Sprintf("lefthook.yml の %d 行目: %s は min_version を上書きできるので使わない",
 				key.Line, name))
 		}
+		if name == "post-checkout" {
+			problems = append(problems, fmt.Sprintf("lefthook.yml の %d 行目: post-checkout は、"+
+				"他人のブランチを取り出しただけでそのブランチのコマンドが動くので使わない", key.Line))
+		}
 		if name == "min_version" {
 			minVersions = append(minVersions, value.Value)
 		}

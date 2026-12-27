@@ -24,6 +24,11 @@ func TestCheckLefthookKeys(t *testing.T) {
 			content: "min_version: 2.3.3\nextends:\n  - other.yml\n",
 			want:    []string{"2 行目: extends は min_version を上書きできる"},
 		},
+		{
+			name:    "post-checkout",
+			content: "min_version: 2.3.3\npost-checkout:\n  jobs:\n    - run: make x\n",
+			want:    []string{"2 行目: post-checkout は"},
+		},
 		{name: "remotes", content: "remotes:\n  - git_url: x\nmin_version: 2.3.3\n", want: []string{"1 行目: remotes は"}},
 		{name: "引用符で囲んだ extends", content: "min_version: 2.3.3\n\"extends\": [a.yml]\n", want: []string{"extends は"}},
 		{
