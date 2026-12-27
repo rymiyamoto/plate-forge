@@ -61,6 +61,26 @@ main へのマージで、公開するものが変わりうるときだけ自動
 手元の `make deploy-check` は、認証なしで、何も送らずに設定とビルドを確かめる。PR の CI も同じものを流す。
 `make deploy` は手元のコードをそのまま公開するので、ふだんは使わない。
 
+## PR のプレビュー
+
+画面が変わりうる PR には、`Web preview` がプレビューを出し、URL を PR のコメントに書く。push のたびに同じ URL の中身とコメントを更新する。
+URL は `https://pr-<番号>-plate-forge-preview.<サブドメイン>.workers.dev` で、誰でも開ける。
+
+- 本番とは別の Worker `plate-forge-preview` に、[Previews](https://developers.cloudflare.com/workers/previews/) として出す。Worker の名前は `cloudflare.config.ts` が選ぶ
+- トークンを使う job では、PR のコードも依存も動かさない。cf と設定は main のものを使い、PR からはビルドしたファイルだけを受け取る。cf の版や `cloudflare.config.ts` の変更は、マージするまでプレビューに効かない
+- fork と Dependabot の PR には出ない（secret が渡らないため）
+- `All checks passed` は結果を見ないので、失敗してもマージできる。secret が無ければ、案内だけ出して成功で終わる
+- PR を閉じると `Web preview cleanup` が消す。main と衝突したまま閉じた PR では GitHub が workflow を動かさず、プレビューが残る。Cloudflare は 100 個（無料プラン）を超えると、最後の公開が古いものから消す
+
+### プレビューの準備
+
+1 回だけする。4 の secret は、`Web preview` が main に入ってから入れる。公開には main の設定とスクリプトを使うので、それまでは失敗するため。
+
+1. [初回の準備](#初回の準備)の 1 と同じ手順で、Worker name を `plate-forge-preview` にして見本の Worker を作る。独自ドメインは付けない
+2. その Worker の「ドメイン」のタブ > Worker URL で、Preview をオンにする
+3. [初回の準備](#初回の準備)の 4 と同じ手順で、トークンをもう 1 つ作る。「指定された Workers」では `plate-forge-preview` だけを選ぶ。本番のトークンは使い回さない
+4. GitHub の Settings > Environments で `preview` を開き（無ければ New environment で作る）、Environment secrets に `CLOUDFLARE_API_TOKEN`（3 のトークン）と `CLOUDFLARE_ACCOUNT_ID`（本番と同じ ID）を入れる。Deployment branches は制限しない（PR の job は main で動かないため）
+
 ## 公開したあとに見ること
 
 ```sh

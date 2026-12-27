@@ -35,6 +35,7 @@ web の検査の前に `make web-install` を流す。シェルで mise を有�
 | `.github/scripts/naming*.sh` | `sh .github/scripts/naming_test.sh` と `sh .github/scripts/pr-type-label_test.sh` |
 | `.github/scripts/pr-gate*.sh` | `sh .github/scripts/pr-gate_test.sh` |
 | `.github/scripts/pr-type-label*.sh` | `sh .github/scripts/pr-type-label_test.sh` |
+| `.github/scripts/preview-files*.sh` | `sh .github/scripts/preview-files_test.sh` |
 | `.golangci.yml` | `make golangci` |
 | `renovate.json` | `make renovate-check` |
 | `mise.toml`・`mise.lock`・`.node-version`・`lefthook.yml`・`Makefile`・`go.mod`・`.github` | `make test` と `go -C tools run ./cmd/check-mise-versions` |
