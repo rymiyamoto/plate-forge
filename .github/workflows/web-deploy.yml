@@ -100,7 +100,7 @@ jobs:
           [ "$HAS_API_TOKEN" = true ] || missing="$missing CLOUDFLARE_API_TOKEN"
           [ "$HAS_ACCOUNT_ID" = true ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
           if [ -n "$missing" ]; then
-            echo "::error title=Web deploy::environment production の secret が足りない:$missing（docs/deploy.md）"
+            echo "::error title=Web deploy::environment production の secret が足りない:$missing（docs/deploy/setup.md）"
             exit 1
           fi
       - uses: actions/checkout@v7.0.1

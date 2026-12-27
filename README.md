@@ -25,13 +25,20 @@ mise exec -- make dev    # http://localhost:5173/ で開く
 
 [コントリビュートの手引き](CONTRIBUTING.md)から読む。
 
-- [決まり](docs/conventions.md): PR の形、コメント、テスト、依存とライセンス
-- [開発](docs/development.md): 環境の準備、make のターゲット、e2e、ミューテーションテスト
-- [構成と依存の向き](docs/architecture.md): 層と各ディレクトリの役割、設計上の制約
-- [技術選定](docs/tech-selection.md): 決めたことと理由、TinyGo の制約、未決のこと
-- [道具の版](docs/tool-versions.md): バージョンの管理場所と上げ方
-- [公開](docs/deploy.md): Cloudflare の準備、公開の流れ、戻し方
-- [同梱しているフォント](docs/fonts.md): 入手元、ライセンス、差し替え方
+- 開発の進め方
+  - [決まり](docs/conventions.md): PR の形、コメント、テスト、依存とライセンス
+  - [開発](docs/development.md): 環境の準備、make のターゲット、e2e、ミューテーションテスト
+  - [道具の版](docs/tool-versions.md): バージョンの管理場所と上げ方
+- 設計
+  - [構成と依存の向き](docs/design/architecture.md): 層と各ディレクトリの役割
+  - [コアの処理](docs/design/core.md): ロゴ・文字・3MF の扱い
+  - [画面の処理](docs/design/web.md): 文言、入力、Worker
+  - [技術選定](docs/design/tech-selection.md): 決めたことと理由、TinyGo の制約、未決のこと
+  - [同梱しているフォント](docs/design/fonts.md): 入手元、ライセンス、差し替え方
+- 公開
+  - [公開](docs/deploy/deploy.md): 公開の流れ、PR のプレビュー、戻し方
+  - [公開の準備](docs/deploy/setup.md): Cloudflare と GitHub の設定
+  - [トークンが漏れたとき](docs/deploy/token-leak.md)
 
 ## ライセンス
 

@@ -83,7 +83,7 @@ gh api repos/<持ち主>/<リポジトリ>/releases/tags/v<版> --jq '.assets[] 
 ### TinyGo
 
 - `git grep -n 'TinyGo 0\.'` で版を書いたコメントと docs を探し、挙動が変わっていないかを確かめて直す
-- [TinyGo の制約](tech-selection.md#tinygo-の制約)を確かめ直す
+- [TinyGo の制約](design/tech-selection.md#tinygo-の制約)を確かめ直す
 - `make wasm-gc` が落ちたら、`tools/cmd/wasmtool/gc.go` の `editGC` を新しいソースに合わせる
 - `make wasm-std wasm-gc check-gc` が通ったら、`tools/cmd/wasmtool/build.go` の `linkFlags` を外し、TinyGo のキャッシュを空にして流し、今度は落ちることを確かめる
   - 外しても落ちなければ [tinygo#7260](https://github.com/tinygo-org/tinygo/issues/7260) を見る。直っていればフラグと見張り（`packages/core/cmd/wasm/internal/gcprobe`）を外し、直っていなければ見張りを壊れる形に作り直す

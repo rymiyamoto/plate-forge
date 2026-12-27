@@ -32,7 +32,7 @@ make dev              # 依存が古ければ入れ直し、開発サーバー�
 make build            # 配信用のビルド（apps/web/.cloudflare/output）
 make web-preview      # 配信用のビルドを Workers のランタイムで開く
 
-# 公開（docs/deploy.md）
+# 公開（docs/deploy/）
 make deploy-check     # ビルドし、何も送信せずに公開の設定を確認する（認証は不要）
 make deploy           # ビルドして公開する。普段は main にマージすると Web deploy が公開する
 
@@ -83,7 +83,7 @@ make clean web-clean                 # WASM の成果物と、web の成果物�
 変更したファイルに関係する workflow だけが動く。`All checks passed`（`.github/workflows/pr-gate.yml`）はそのすべてを待ち、1 つでも通らなければ失敗する。
 `PR lint` は、タイトル・ブランチ名・コミットの 1 行目を見る。fork・Dependabot・Renovate からの PR では飛ばす。タイトルを直すと自動で再実行される。
 CodeQL は GitHub の既定の設定で動くので、ここには含まない。
-`Web preview` と `Web preview cleanup` は、失敗してもマージを止めないよう、結果を見ない（[PR のプレビュー](deploy.md#pr-のプレビュー)）。
+`Web preview` と `Web preview cleanup` は、失敗してもマージを止めないよう、結果を見ない（[PR のプレビュー](deploy/deploy.md#pr-のプレビュー)）。
 失敗した workflow を再実行したときは、終わってから `All checks passed` も再実行する。
 
 ## npm の install スクリプト

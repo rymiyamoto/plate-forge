@@ -387,7 +387,7 @@ deploy: build
 	$(MAKE) deploy-upload
 
 # 今あるビルドをそのまま公開する。CI で、ビルドのステップに Cloudflare のトークンを渡さないために分けている。
-# DEPLOY_FORCE=true は、cf が上書きを確かめるために止まる所（docs/deploy.md）を通す
+# DEPLOY_FORCE=true は、cf が上書きを確かめるために止まる所（docs/deploy/deploy.md）を通す
 deploy-upload:
 	$(call require,NPM)
 	$(if $(filter-out true false,$(DEPLOY_FORCE)),$(error DEPLOY_FORCE は true か false))

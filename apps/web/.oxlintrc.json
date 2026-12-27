@@ -76,7 +76,7 @@
     "unicorn/require-post-message-target-origin": "off" // Worker の postMessage は targetOrigin を取らない
   },
   "overrides": [
-    // 層の依存の向き（docs/architecture.md）。同じ規則は後の override が置き換えるので、層ごとにすべて書く。
+    // 層の依存の向き（docs/design/architecture.md）。同じ規則は後の override が置き換えるので、層ごとにすべて書く。
     // 末尾が層の名前だけの形は index.ts の読み込み。npm のパッケージ（@vueuse/core など）や同じ層のファイルに当てないよう、../ から書く
     {
       // 層の外に置いたファイル
@@ -147,7 +147,7 @@
                   "**/files/**",
                   "../**/files"
                 ],
-                "message": "依存は docs/architecture.md の向きにそろえる"
+                "message": "依存は docs/design/architecture.md の向きにそろえる"
               }
             ]
           }
@@ -185,7 +185,7 @@
                   "**/files/**",
                   "../**/files"
                 ],
-                "message": "依存は docs/architecture.md の向きにそろえる"
+                "message": "依存は docs/design/architecture.md の向きにそろえる"
               }
             ]
           }
@@ -224,7 +224,7 @@
                   "**/files/**",
                   "../**/files"
                 ],
-                "message": "依存は docs/architecture.md の向きにそろえる"
+                "message": "依存は docs/design/architecture.md の向きにそろえる"
               }
             ]
           }
@@ -263,7 +263,7 @@
                   "**/files/**",
                   "../**/files"
                 ],
-                "message": "依存は docs/architecture.md の向きにそろえる"
+                "message": "依存は docs/design/architecture.md の向きにそろえる"
               }
             ]
           }
@@ -300,7 +300,7 @@
                   "**/input/**",
                   "../**/input"
                 ],
-                "message": "依存は docs/architecture.md の向きにそろえる"
+                "message": "依存は docs/design/architecture.md の向きにそろえる"
               },
               {
                 "group": ["**/core/**", "../**/core", "!**/core/deadline"],
@@ -338,7 +338,7 @@
                   "**/input/**",
                   "../**/input"
                 ],
-                "message": "依存は docs/architecture.md の向きにそろえる"
+                "message": "依存は docs/design/architecture.md の向きにそろえる"
               }
             ]
           }

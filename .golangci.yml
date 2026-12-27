@@ -22,7 +22,7 @@ linters:
     - wsl_v5 # 空行の好みで、gofmt にも Google Go Style Guide にもない規則
   settings:
     depguard:
-      # packages/core の依存の向き（docs/architecture.md）。許可リストは置かず、向きに逆らう import だけを落とす
+      # packages/core の依存の向き（docs/design/architecture.md）。許可リストは置かず、向きに逆らう import だけを落とす
       rules:
         domain:
           files: ["**/packages/core/domain/**"]

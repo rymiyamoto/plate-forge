@@ -48,7 +48,7 @@ jobs:
         run: |
           echo "ready=$READY" >> "$GITHUB_OUTPUT"
           [ "$READY" = true ] ||
-            echo "::notice title=Web preview::environment preview の secret が無いので、プレビューを出さない（docs/deploy.md）"
+            echo "::notice title=Web preview::environment preview の secret が無いので、プレビューを出さない（docs/deploy/setup.md）"
 
   # PR のコードと依存を動かすので、secret を渡さない
   build:
@@ -171,7 +171,7 @@ jobs:
           url="$(printf '%s\n' "$result" | jq -r --arg host "pr-$PR_NUMBER-plate-forge-preview" \
             'first(.preview_urls[]? | select(test("^https://" + $host + "\\.[a-z0-9-]+\\.workers\\.dev/?$"))) // ""')"
           [ -n "$url" ] || {
-            echo "::error title=Web preview::プレビューの URL が無い。plate-forge-preview の Worker URL で、Preview がオンかを確かめる（docs/deploy.md）"
+            echo "::error title=Web preview::プレビューの URL が無い。plate-forge-preview の Worker URL で、Preview がオンかを確かめる（docs/deploy/setup.md）"
             exit 1
           }
           echo "url=$url" >> "$GITHUB_OUTPUT"
