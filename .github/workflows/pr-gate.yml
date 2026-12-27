@@ -46,8 +46,7 @@ jobs:
               --json conclusion,databaseId,name,number,status,url,workflowDatabaseId); then
               code=0
               # プレビューは見るためだけのもので、Cloudflare の不調などでマージを止めないよう、結果を見ない
-              printf '%s\n' "$runs" | sh .github/scripts/pr-gate.sh "$GITHUB_RUN_ID" 'Pins verify' \
-                'Web preview' 'Web preview cleanup' || code=$?
+              printf '%s\n' "$runs" | sh .github/scripts/pr-gate.sh "$GITHUB_RUN_ID" 'Pins verify' 'Web preview' || code=$?
             else
               echo "run の一覧を取れなかったので、次の回で取り直す"
             fi

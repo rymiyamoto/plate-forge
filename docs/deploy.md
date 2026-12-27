@@ -70,7 +70,8 @@ URL は `https://pr-<番号>-plate-forge-preview.<サブドメイン>.workers.de
 - トークンを使う job では、PR のコードも依存も動かさない。cf と設定は main のものを使い、PR からはビルドしたファイルだけを受け取る。cf の版や `cloudflare.config.ts` の変更は、マージするまでプレビューに効かない
 - fork と Dependabot の PR には出ない（secret が渡らないため）
 - `All checks passed` は結果を見ないので、失敗してもマージできる。secret が無ければ、案内だけ出して成功で終わる
-- PR を閉じると `Web preview cleanup` が消し、コメントも削除済みに変える。main と衝突したまま閉じた PR では GitHub が workflow を動かさず、プレビューが残る。Cloudflare は 100 個（無料プラン）を超えると、最後の公開が古いものから消す
+- 公開と片付けは PR ごとに順に流し、どちらも、その時点の PR の状態に合うときだけ変える。古い run を Re-run しても、新しい内容は戻らず、開いている PR のプレビューも消えない
+- PR を閉じると `Web preview cleanup` が消し、コメントも削除済みに変える。Cloudflare は 100 個（無料プラン）を超えると、最後の公開が古いものから消す
 
 ### プレビューの準備
 
@@ -108,6 +109,12 @@ Rollback だけでは、次のマージでまた main の内容が出る。main 
 
 ## トークンが漏れたとき
 
+先に、漏れたのがどちらかを確かめる。secret の名前は同じ `CLOUDFLARE_API_TOKEN` で、environment だけが違う。
+
+- 本番（`production`、`plate-forge` を変えられる）: 下の手順
+- プレビュー（`preview`、`plate-forge-preview` だけを変えられる）: [プレビューのトークン](#プレビューのトークン)
+- どちらか分からないとき、または元が main の依存（cf など）のとき: 両方。どちらの公開も main の依存にトークンを渡すため。先に両方のトークンを失効させる
+
 1. ダッシュボードのアカウント API トークンの画面で、そのトークンを削除し、失効させる
 2. `production` の `CLOUDFLARE_API_TOKEN` を消す（`gh secret delete CLOUDFLARE_API_TOKEN --env production`）。入れ直すまで、公開の job は依存を入れる前に止まる（テストの job は流れるが、このトークンは渡らない）
 3. Worker の Deployments を、漏れたころまでさかのぼって見る（あとのマージで上書きされ、最新には出ないことがある）。今出ている版が、覚えのない公開か疑わしい依存でビルドした公開なら、該当する最初の公開より前の版へ Rollback する（このトークンは要らない）
@@ -115,3 +122,17 @@ Rollback だけでは、次のマージでまた main の内容が出る。main 
 5. [初回の準備](#初回の準備)の 4 のとおりに作り直し、`production` に入れる
    - コマンドなら `gh secret set CLOUDFLARE_API_TOKEN --env production`。値は、聞かれてから貼る（引数に書くと、シェルの履歴に残る）
 6. Rollback したか、入れ直す前のマージで `Web deploy` が落ちていたら、Run workflow で新しく流し、main の内容にする。上書きの前に止まったら `force` を入れて、もう一度新しく流す
+
+### プレビューのトークン
+
+漏れたのがこのトークンだけと分かっているときは、本番の secret・公開・版はそのままにする。
+
+1. ダッシュボードのアカウント API トークンの画面で、`plate-forge-preview` のトークンを削除し、失効させる
+2. `gh secret delete CLOUDFLARE_API_TOKEN --env preview` で消す。`--env production` にすると、本番の公開が止まる。入れ直すまで、プレビューの公開と片付けは何もせずに成功で終わる
+3. ダッシュボードの `plate-forge-preview` を元に戻す
+   - Deployments に、最初に作った見本のほかに覚えのない版があれば、見本の版へ Rollback する（Worker の本体の URL で公開されているため）
+   - 「ドメイン」のタブに覚えのない変更があれば、[プレビューの準備](#プレビューの準備)のとおりに戻す
+   - プレビューは、見分けずに全部消す。開いている PR のものも上書きされうるため
+4. 漏れた元を調べて除く。依存が元なら、本番のトークンも漏れているので、[本番の手順](#トークンが漏れたとき)もする。main から除くまで、新しいトークンは入れない
+5. [プレビューの準備](#プレビューの準備)の 3 のとおりに作り直し、`gh secret set CLOUDFLARE_API_TOKEN --env preview` で入れる。値は、聞かれてから貼る
+6. プレビューが要る PR は、main を取り込んで push する。依存が元でなければ、`Web preview` の Re-run all jobs でもよい（Re-run は最初の実行と同じコミットをビルドするので、除く前の依存に戻る。最初の実行から 30 日まで）

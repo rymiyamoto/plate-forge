@@ -1,36 +1,49 @@
-# name は PR gate が結果を見ない workflow として使う。変えるなら pr-gate.yml も直す
 name: Web preview cleanup
 
 # 途中の push で画面の変更が無くなった PR でも片付けるよう、web-preview.yml と分けて paths で絞らない
 on:
-  pull_request:
+  # pull_request は、main と衝突したまま閉じた PR では動かない
+  pull_request_target: # zizmor: ignore[dangerous-triggers] main の定義だけが動き、PR のコードは checkout も実行もしない
     types: [closed]
 
 permissions: {}
 
-# web-preview.yml と同じ group にして、流れている公開を止めてから片付ける
-concurrency:
-  group: web-preview-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
   cleanup:
     name: Delete preview
-    # fork と Dependabot の PR には secret が渡らず、プレビューも無い
+    # fork と Dependabot の PR にはプレビューが無い。pull_request_target では fork の PR にも secret が渡るので、ここで外す
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    # 順に流す理由は web-preview.yml の deploy にある
+    concurrency:
+      group: web-preview-pr-${{ github.event.pull_request.number }}
+      queue: max
+    permissions:
+      pull-requests: read
     environment:
       name: preview
       deployment: false
     outputs:
       deleted: ${{ steps.delete.outputs.deleted }}
     steps:
+      - name: Check that the PR is closed
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          state="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .state)"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          [ "$state" = closed ] ||
+            echo "::notice title=Web preview cleanup::PR が開き直されているので、消さない"
       # cf previews delete と同じ API を呼ぶ。依存を入れずに済み、無いとき（404）を見分けられる
       - name: Delete preview
         id: delete
+        if: steps.pr.outputs.state == 'closed'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -62,6 +75,9 @@ jobs:
     if: needs.cleanup.outputs.deleted == 'true'
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    concurrency:
+      group: web-preview-pr-${{ github.event.pull_request.number }}
+      queue: max
     permissions:
       pull-requests: write
     steps:
@@ -71,6 +87,11 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
+          state="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .state)"
+          [ "$state" = closed ] || {
+            echo "PR が開き直されているので、変えない"
+            exit 0
+          }
           ids="$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- web-preview -->"))) | .id')"
           for id in $ids; do
