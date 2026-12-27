@@ -78,27 +78,7 @@ func lsFilesAnswers(dir, root, out string, err error) commander {
 			return out, err
 		}
 
-		return fakeCommander(dir, root, nil, nil)(ctx, d, name, args...)
-	}
-}
-
-// tool-pin.sh は最上位で、platform と道具を引数にして流す
-func TestOpenRepoPin(t *testing.T) {
-	t.Parallel()
-	const dir, root = "/start/tools", "/start"
-	var got []string
-	pin := func(args ...string) (string, error) {
-		got = args
-
-		return "pinned", nil
-	}
-	r, err := openRepo(t.Context(), dir, fakeCommander(dir, root, nil, pin))
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := r.pin("linux-x64", "go")
-	if out != "pinned" || err != nil || !slices.Equal(got, []string{"linux-x64", "go"}) {
-		t.Errorf("pin() = (%q, %v) を %q で流した", out, err, got)
+		return fakeCommander(dir, root, nil)(ctx, d, name, args...)
 	}
 }
 
@@ -114,7 +94,7 @@ func TestOpenRepoLsFilesFails(t *testing.T) {
 
 func TestRepoRead(t *testing.T) {
 	t.Parallel()
-	r := fakeRepo(t, map[string]string{"a/b": "中身", "d/x": ""}, nil)
+	r := fakeRepo(t, map[string]string{"a/b": "中身", "d/x": ""})
 	tests := []struct {
 		name       string
 		file       string

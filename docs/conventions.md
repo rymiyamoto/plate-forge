@@ -22,7 +22,7 @@
 - 依存は一方向にする。層と向きは[構成と依存の向き](design/architecture.md)にあり、逆向きの import は lint でエラーになる
 - 検査用のツールは、Go なら `tools/cmd/<名前>`、web なら `apps/web/scripts` に TS で書く。Makefile は呼び出しの入口にとどめる
 - Go のツールは標準の `flag` で書き、cobra などは使わない
-- `.github/scripts/tool-pin.sh` と `.github/scripts/mise-install.sh` は Go を入れる前に動くので、シェルのままにする
+- `.github/scripts/mise-install.sh` は Go を入れる前に動くので、シェルのままにする
 - `.github/scripts/naming.sh` もシェルにする。Go を入れない job で動かし、commit のたびに Go のビルドを待たずに済ませるため
 - workflow は対象ごとに分け、ファイル名は `<対象>-<すること>.yml`、`name:` は同じ語順の英語にする（`go-lint.yml` は `Go lint`）
 - WASM（`core.wasm` と `wasm_exec.js`）はビルドのたびに作り、コミットしない

@@ -113,7 +113,7 @@ func TestCheckLefthookFiles(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := checkLefthookFiles(fakeRepo(t, tt.files, nil))
+			got := checkLefthookFiles(fakeRepo(t, tt.files))
 			if len(got) != len(tt.want) {
 				t.Fatalf("checkLefthookFiles() = %q, want %q", got, tt.want)
 			}

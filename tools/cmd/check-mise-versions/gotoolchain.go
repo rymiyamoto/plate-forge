@@ -30,7 +30,7 @@ func goToolchainProblems(file, src string) []string {
 			// 字句として正しいので失敗しない
 			v, _ := strconv.Unquote(lit.Value)
 			if toolchainValue.MatchString(v) && !allowedToolchainLocal(v, stack) {
-				problems = append(problems, fmt.Sprintf("%s:%d: %s", file, fset.Position(lit.Pos()).Line, reasonOtherInstall))
+				problems = append(problems, problemAt(file, fset.Position(lit.Pos()).Line, reasonOtherInstall))
 			}
 		}
 

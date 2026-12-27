@@ -116,8 +116,7 @@ linters:
         linters:
           - gosec
         text: G30[12]
-      # tools/ は git と tool-pin.sh をシェルを通さずに引数で呼ぶ。mise.toml から読んで引数に渡すのは、
-      # 行の形の検査（英小文字・数字・- で、- で始まらない）を通った道具の名前だけなので、別のコマンドもオプションにもならない
+      # tools/ は git や検査のツールを、シェルを通さずに引数で呼ぶ
       - path: ^tools/
         linters:
           - gosec

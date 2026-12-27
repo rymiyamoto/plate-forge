@@ -11,9 +11,7 @@ const (
 	reasonVersion  = "mise で入れる道具の近くに版がある"
 	reasonSHA      = "mise で入れる道具の近くに sha256 がある"
 	reasonURL      = "URL を直書きしている"
-	reasonInstall  = "mise-install.sh か tool-pin.sh を通さない入れ方"
-	reasonGo       = "go-version は mise.toml から読んだ steps の出力か go-version-file で渡す"
-	reasonNode     = "node-version でなく node-version-file: mise.toml で渡す"
+	reasonInstall  = "mise-install.sh を通さない入れ方"
 )
 
 func TestHardcodeReason(t *testing.T) {
@@ -62,7 +60,6 @@ func TestHardcodeReason(t *testing.T) {
 		{name: "go install（shfmt）", line: "go install mvdan.cc/sh/v3/cmd/shfmt@v3", want: reasonInstall},
 		{name: "action（zizmor）", line: "uses: zizmorcore/zizmor-action@v0", want: reasonInstall},
 		{name: "action（lychee）", line: "uses: lycheeverse/lychee-action@v2", want: reasonInstall},
-		{name: "tool-pin.sh で読むのは通す", line: "pin=\"$(sh .github/scripts/tool-pin.sh linux-x64 zizmor)\"", want: ""},
 		{name: "mise-install.sh で入れるのは通す", line: "- run: sh .github/scripts/mise-install.sh go zizmor", want: ""},
 		{name: "GOTOOLCHAIN", line: "  GOTOOLCHAIN: go1.27.0", want: reasonInstall},
 		{
@@ -118,18 +115,6 @@ func TestHardcodeReason(t *testing.T) {
 		{name: "Go の行末のコメント", line: "\tx := 1 // tinygo 0.42.0", file: "tools/a.go", want: ""},
 		{name: "Go では # をコメントにしない", line: "\tx := \"# tinygo 0.42.0\"", file: "tools/a.go", want: reasonVersion},
 		{name: "Go でない行の // はコメントにしない", line: "run: x // tinygo 0.42.0", want: reasonVersion},
-		{name: "go-version を直に渡す", line: "          go-version: '1.27'", want: reasonGo},
-		{name: "go-version を steps から渡す", line: "          go-version: ${{ steps.go.outputs.version }}", want: ""},
-		{name: "go-version を steps から渡す（空白なし）", line: "\tgo-version:${{steps.go-1.outputs.v_2}}", want: ""},
-		{name: "steps の後ろに足す", line: "          go-version: ${{ steps.go.outputs.version }}.1", want: reasonGo},
-		{name: "env から渡す", line: "          go-version: ${{ env.GO }}", want: reasonGo},
-		{name: "字下げなし", line: "go-version: ${{ steps.go.outputs.version }}", want: reasonGo},
-		{name: "CRLF は通さない", line: "          go-version: ${{ steps.go.outputs.version }}\r", want: reasonGo},
-		{name: "引用符で囲んだキー", line: "          \"go-version\": '1.27'", want: reasonGo},
-		{name: "go-version-file は通す", line: "          go-version-file: packages/core/go.mod", want: ""},
-		{name: "Makefile の go-version は見ない", line: "go-version: 1", file: "Makefile", want: ""},
-		{name: "node-version", line: "          node-version: 24", want: reasonNode},
-		{name: "node-version-file は通す", line: "          node-version-file: mise.toml", want: ""},
 		{name: "行の先頭のコメント", line: "  # tinygo 0.42.0", want: ""},
 		{name: "行末のコメント", line: "run: make # tinygo 0.42.0", want: ""},
 		{name: "空白の無い # はコメントにしない", line: "x#tinygo 0.42.0", want: reasonVersion},
@@ -149,13 +134,15 @@ func TestCIFiles(t *testing.T) {
 	t.Parallel()
 	files := []string{
 		".github/workflows/go-lint.yml", ".github/workflows/a.yaml", ".github/workflows/actions.lock",
-		".github/actions/x/action.yml", ".github/scripts/tool-pin.sh", ".github/scripts/pr-type-label.sh",
+		".github/actions/x/action.yml", "tools/internal/misepin/lock.go", "tools/internal/misepin/toml.go",
+		".github/scripts/pr-type-label.sh",
 		".github/dependabot.yml", "Makefile", "apps/Makefile", "makefile", "GNUmakefile", "Makefile.bak", "docs/a.yml",
 		"tools/cmd/x/main.go", "tools/cmd/x/main_test.go", "tools/go.mod", "packages/core/a.go", "tools/a.go.txt",
 	}
 	want := []string{
 		".github/workflows/go-lint.yml", ".github/workflows/a.yaml", ".github/actions/x/action.yml",
-		".github/scripts/pr-type-label.sh", "Makefile", "makefile", "GNUmakefile", "tools/cmd/x/main.go",
+		"tools/internal/misepin/toml.go", ".github/scripts/pr-type-label.sh",
+		"Makefile", "makefile", "GNUmakefile", "tools/cmd/x/main.go",
 	}
 	if got := ciFiles(files); !slices.Equal(got, want) {
 		t.Errorf("ciFiles() = %q, want %q", got, want)
@@ -179,25 +166,38 @@ func TestCheckHardcoded(t *testing.T) {
 		{
 			name: "通る",
 			files: map[string]string{
-				".github/workflows/a.yml": "x\n", "Makefile": "GOTOOLCHAIN=local tinygo\n",
+				".github/workflows/a.yml": "on: push\n", "Makefile": "GOTOOLCHAIN=local tinygo\n",
 				"packages/core/go.mod": "go 1.26\n", "tools/go.mod": "go 1.26\n",
 			},
 		},
 		{
 			name: "行の番号はファイルごとに数える",
 			files: map[string]string{
-				".github/workflows/a.yml": "a\r\nnode-version: 24\r\n", ".github/workflows/b.yml": "\n\n\ngo-version: 1\n",
+				".github/workflows/a.yml": "a: 1\r\nb: tinygo 0.42.0\r\n", ".github/workflows/b.yml": "\n\n\na: tinygo 0.42.0\n",
 				"Makefile": "x\nTINYGO_VERSION := 1", "packages/core/go.mod": "go 1.26\n", "tools/go.mod": "go 1.26\n",
 			},
 			want: []string{
-				".github/workflows/a.yml:2: " + reasonNode, ".github/workflows/b.yml:4: " + reasonGo,
+				".github/workflows/a.yml:2: " + reasonVersion, ".github/workflows/b.yml:4: " + reasonVersion,
 				"Makefile:2: " + reasonVariable,
+			},
+		},
+		{
+			name: "setup-go・setup-node は workflow と composite action だけで見る",
+			files: map[string]string{
+				".github/actions/x/action.yml": "runs:\n  steps:\n    - uses: actions/setup-node@v7\n",
+				".github/scripts/a.yml":        "runs:\n  steps:\n    - uses: actions/setup-node@v7\n",
+				".github/workflows/a.yaml":     "jobs:\n  a:\n    steps:\n      - uses: actions/setup-go@v7\n",
+				"Makefile":                     "go-version: 1\n", "tools/a.go": "package p\n\nvar e = \"node-version: 24\"\n",
+				"packages/core/go.mod": "go 1.26\n", "tools/go.mod": "go 1.26\n",
+			},
+			want: []string{
+				".github/actions/x/action.yml:3: " + reasonSetupNode, ".github/workflows/a.yaml:4: " + reasonSetupGo,
 			},
 		},
 		{
 			name: "Go のコードの GOTOOLCHAIN は構文木で見る",
 			files: map[string]string{
-				".github/workflows/a.yml": "x\n", "tools/a.go": "package p\n\nvar e = \"GOTOOLCHAIN=auto\"\n",
+				".github/workflows/a.yml": "on: push\n", "tools/a.go": "package p\n\nvar e = \"GOTOOLCHAIN=auto\"\n",
 				"packages/core/go.mod": "go 1.26\n", "tools/go.mod": "go 1.26\n",
 			},
 			want: []string{"tools/a.go:3: " + reasonInstall},
@@ -205,21 +205,21 @@ func TestCheckHardcoded(t *testing.T) {
 		{
 			name: "toolchain 行",
 			files: map[string]string{
-				".github/workflows/a.yml": "x\n", "packages/core/go.mod": "module m\n\ngo 1.26\ntoolchain go1.27.0\n",
+				".github/workflows/a.yml": "on: push\n", "packages/core/go.mod": "module m\n\ngo 1.26\ntoolchain go1.27.0\n",
 				"tools/go.mod": "go 1.26\n toolchain go1.27.0\n",
 			},
 			want: []string{"packages/core/go.mod:4: toolchain を書かない（Go の版は mise.toml と go 行で決める）"},
 		},
 		{
 			name:  "go.mod が無い",
-			files: map[string]string{".github/workflows/a.yml": "x\n", "tools/go.mod": "go 1.26\n"},
+			files: map[string]string{".github/workflows/a.yml": "on: push\n", "tools/go.mod": "go 1.26\n"},
 			want:  []string{"packages/core/go.mod を読めない"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			r := fakeRepo(t, tt.files, nil)
+			r := fakeRepo(t, tt.files)
 			got := checkHardcoded(r)
 			if len(got) != len(tt.want) {
 				t.Fatalf("checkHardcoded() = %q, want %q", got, tt.want)
@@ -236,7 +236,7 @@ func TestCheckHardcoded(t *testing.T) {
 func TestCheckHardcodedUnreadable(t *testing.T) {
 	t.Parallel()
 	// 一覧にあって作業ツリーに無いファイルは読めないので落とす
-	r := fakeRepo(t, map[string]string{"packages/core/go.mod": "go 1.26\n", "tools/go.mod": "go 1.26\n"}, nil)
+	r := fakeRepo(t, map[string]string{"packages/core/go.mod": "go 1.26\n", "tools/go.mod": "go 1.26\n"})
 	r.files = append(r.files, ".github/workflows/gone.yml")
 	got := checkHardcoded(r)
 	if len(got) != 1 || !strings.HasPrefix(got[0], ".github/workflows/gone.yml を読めない") {
