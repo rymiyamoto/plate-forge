@@ -218,7 +218,7 @@ test("右上のヘルプから、印刷の案内とコアの版を読める", as
   await expect(help.getByText(/^バージョン：\d+\.\d+\.\d+/u)).toBeVisible();
   for (const { title, line } of [
     { title: "プリンターの選び方", line: /プライムタワーが近すぎる/u },
-    { title: "スタンドの印刷方法", line: "傾斜の短い側を手前にして置く" },
+    { title: "スタンドの印刷方法", line: "使うときは、傾斜の短い側を手前にして置く" },
     { title: "単色のプリンターでの色替え", line: /^印刷が終わったら、追加した行だけを削除する/u },
   ]) {
     await help.getByText(title, { exact: true }).click();

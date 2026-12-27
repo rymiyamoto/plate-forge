@@ -28,7 +28,7 @@ async function openSheet(page: Page, label: string) {
 test("数字は下からのシートで選び、3D は上に残る", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
-  await page.getByRole("button", { name: "厚み (mm)" }).tap();
+  await page.getByRole("button", { name: "厚さ (mm)" }).tap();
   await openSheet(page, "土台の厚さ");
   await expect(list(page).getByRole("option", { selected: true })).toHaveText("2.6");
   await expect(list(page).getByRole("option", { selected: true })).toBeInViewport();
@@ -46,7 +46,7 @@ test("数字は下からのシートで選び、3D は上に残る", async ({ pa
 test("シートが開ききる前や、送っている途中に押しても、押した値になる", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
-  await page.getByRole("button", { name: "厚み (mm)" }).tap();
+  await page.getByRole("button", { name: "厚さ (mm)" }).tap();
   const opener = page.getByRole("button", { name: /^土台の厚さ .* を変更$/u });
   await opener.tap();
   // 動く的を狙わず、開く途中の出来事だけを起こす
@@ -69,7 +69,7 @@ for (const ms of [250, 270, 285, 300, 320]) {
   test(`シートを開いて ${ms} ms で行を押しても、押した値のまま`, async ({ page }) => {
     await page.goto("/");
     await expectReady(page);
-    await page.getByRole("button", { name: "厚み (mm)" }).tap();
+    await page.getByRole("button", { name: "厚さ (mm)" }).tap();
     const opener = page.getByRole("button", { name: /^土台の厚さ .* を変更$/u });
     // 待ち時間がテストとの往復でぶれないよう、ページの中で押す
     await opener.evaluate((button: HTMLElement, wait) => {
@@ -95,7 +95,7 @@ for (const ms of [250, 270, 285, 300, 320]) {
 test("シートを指で送っても選べる", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
-  await page.getByRole("button", { name: "厚み (mm)" }).tap();
+  await page.getByRole("button", { name: "厚さ (mm)" }).tap();
   await openSheet(page, "土台の厚さ");
   // 2 行（88 px）送る
   await list(page).dispatchEvent("touchstart");
@@ -112,7 +112,7 @@ for (const { name, point } of closers) {
   test(`はじいてすぐ「${name}」で閉じても、あとから値が変わらない`, async ({ page }) => {
     await page.goto("/");
     await expectReady(page);
-    await page.getByRole("button", { name: "厚み (mm)" }).tap();
+    await page.getByRole("button", { name: "厚さ (mm)" }).tap();
     await openSheet(page, "土台の厚さ");
     // 開ききってから位置が決まるのを待つ
     await page.waitForTimeout(500);

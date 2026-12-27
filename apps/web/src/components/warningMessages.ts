@@ -83,7 +83,7 @@ export const warningMessages: Record<string, Message> = {
   },
   svg_entity: {
     title: "SVG の中の参照（&名前;）は反映されません",
-    details: ["形が違うときは、書き出しの設定を変更するか、別のアプリで書き出してください"],
+    details: ["形が違う場合は、書き出しの設定を変更するか、別のアプリで書き出してください"],
   },
   svg_root_transform: {
     title: "SVG 全体に適用した変形（transform）は反映されません",
@@ -104,7 +104,7 @@ export const warningMessages: Record<string, Message> = {
     title: "2 色以上か濃淡のある画像です",
     details: [
       "ロゴにする部分はすべて同じ 1 色になり、接した色の境目は表示されません",
-      "盛り上がらない色がある可能性があります",
+      "盛り上がらない色が含まれる場合があります",
       "形が違う場合は「ロゴにする部分」を切り替えるか、ロゴにする部分を黒、残す部分を白にした画像に変更してください",
     ],
   },

@@ -166,7 +166,7 @@ describe("入力欄", () => {
       ["画像", "文字", "色", "サイズ", "スタンドを付ける", "プリンター"],
     );
     expect(wrapper.findAll(".el-collapse-item__header").map((b) => b.text())).toStrictEqual([
-      "厚み (mm)",
+      "厚さ (mm)",
       "積層の設定 (mm)",
     ]);
     expect(wrapper.findAll(".el-collapse-item.is-active")).toHaveLength(0);

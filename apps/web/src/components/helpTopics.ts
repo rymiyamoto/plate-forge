@@ -22,7 +22,7 @@ export const helpTopics: Readonly<Record<HelpId, HelpTopic>> = {
     title: "スタンドの印刷方法",
     lines: [
       "プレートとは別に印刷する",
-      "傾斜の短い側を手前にして置く",
+      "使うときは、傾斜の短い側を手前にして置く",
       "色替えの行を追加している場合は、印刷の前に削除する",
     ],
   },

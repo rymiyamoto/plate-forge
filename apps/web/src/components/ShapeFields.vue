@@ -28,7 +28,7 @@ const fields = [
       <NumberFold
         :fields="fields"
         :params="params"
-        title="厚み"
+        title="厚さ"
         @change="(values) => emit('change', values)"
       />
     </section>

@@ -68,7 +68,7 @@ export async function pick(page: Page, group: string, label: string): Promise<vo
 // 横と縦は「自由」を選ぶまで、ほかは見出しを開くまで出ない
 export async function openFields(page: Page): Promise<void> {
   await pick(page, "サイズ", "自由");
-  for (const name of ["厚み (mm)", "積層の設定 (mm)"]) {
+  for (const name of ["厚さ (mm)", "積層の設定 (mm)"]) {
     await page.getByRole("button", { name, exact: true }).click();
   }
   await expect(field(page, "firstLayerMm")).toBeVisible();

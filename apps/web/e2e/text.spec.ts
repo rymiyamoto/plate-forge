@@ -39,7 +39,7 @@ const editor = (page: Page) => page.getByRole("textbox", { name: "文字", exact
 const fontSelect = (page: Page) => page.getByRole("combobox", { name: "フォント" });
 const size = (page: Page) => page.getByRole("spinbutton", { name: "文字の大きさ (mm)" });
 
-// 寸法は字形で決まるので、厚みだけを見る
+// 寸法は字形で決まるので、厚さだけを見る
 const withText = /文字・フィラメント 2: [\d.]+ × [\d.]+ × 1\.6 mm）$/u;
 
 function recordFonts(page: Page): string[] {
