@@ -169,7 +169,7 @@ func (c *cleaner) leftovers(ctx context.Context, w worktree) string {
 	var left, steps []string
 	if _, err := os.Lstat(w.path); !errors.Is(err, fs.ErrNotExist) {
 		left = append(left, "ディレクトリ "+w.path)
-		steps = append(steps, "ディレクトリを消して git worktree prune を実行する")
+		steps = append(steps, "要るものが無ければディレクトリを消して git worktree prune を実行する")
 	}
 	if out, err := c.git(ctx, c.root, "rev-parse", "--verify", "refs/heads/"+w.branch); err == nil {
 		left = append(left, "ブランチ "+w.branch)

@@ -256,7 +256,7 @@ func TestCleanPartly(t *testing.T) {
 	r.chmod("stuck/apps/web/node_modules", 0o500)
 	r.age("stuck", testNow().Add(-idle))
 	want := r.path("stuck") + "（feat/stuck）を消しきれなかった（残っているもの: ディレクトリ " + r.path("stuck") + "、ブランチ feat/stuck" +
-		"。後始末: ディレクトリを消して git worktree prune を実行する、git branch -D feat/stuck を実行する）: "
+		"。後始末: 要るものが無ければディレクトリを消して git worktree prune を実行する、git branch -D feat/stuck を実行する）: "
 	if got := r.run("clean"); got.code != 1 || !strings.Contains(got.errOut, want) {
 		t.Errorf("= %+v\nwant %q", got, want)
 	}
