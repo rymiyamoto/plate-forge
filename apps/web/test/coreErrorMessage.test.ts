@@ -22,7 +22,7 @@ const causes = () => logged.mock.calls.map(([, cause]) => cause as unknown);
 const complex = "形が複雑すぎます\n図形を結合するか、パスを単純にしてください";
 const broken = "ファイルが破損している可能性があります\nもう一度書き出してから選択してください";
 const unknown =
-  "対応していない内容が含まれています\n書き出しの設定を変更するか、別のアプリで書き出してください";
+  "読み込めない内容が含まれています\n書き出しの設定を変更するか、別のアプリで書き出してください";
 
 const coreSource = () =>
   findRepoFiles("packages/core/**/*.go")

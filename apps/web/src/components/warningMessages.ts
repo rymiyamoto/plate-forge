@@ -56,7 +56,7 @@ export const warningMessages: Record<string, Message> = {
     details: ["文字をアウトライン化してください"],
   },
   svg_image: {
-    title: "対応していない画像は除外しました",
+    title: "読み込めない画像は除外しました",
     details: [
       "対応しているのは、SVG に埋め込んだ PNG だけです",
       "PNG を埋め込むか、トレースしてパスに変換してください",

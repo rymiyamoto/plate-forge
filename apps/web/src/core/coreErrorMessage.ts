@@ -155,7 +155,7 @@ const sources: readonly { kind: string; phrases: Phrases; other: Message }[] = [
     other: {
       title: "SVG を読み込めませんでした",
       details: [
-        "対応していない内容が含まれています",
+        "読み込めない内容が含まれています",
         "書き出しの設定を変更するか、別のアプリで書き出してください",
       ],
     },
