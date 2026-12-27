@@ -9,7 +9,8 @@ on:
       - 'Makefile'
       # 標準ライブラリの脆弱性は Go の版で決まる
       - 'mise.toml'
-      - '.github/scripts/tool-pin.sh'
+      - 'mise.lock'
+      - '.github/scripts/mise-install.sh'
       - '.github/workflows/go-vuln.yml'
       - '.github/workflows/actions.lock'
   schedule:
@@ -33,17 +34,6 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      # 配る WASM に入る標準ライブラリと同じ系列で調べる（TinyGo は mise.toml の系列の Go を使う）
-      - name: Read Go version from mise.toml
-        id: go
-        shell: bash
-        run: |
-          v="$(sh .github/scripts/tool-pin.sh series go)"
-          echo "version=$v.x" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version: ${{ steps.go.outputs.version }}
-          check-latest: true
-          cache: false
+      - run: sh .github/scripts/mise-install.sh go
       - run: go version
       - run: make govulncheck

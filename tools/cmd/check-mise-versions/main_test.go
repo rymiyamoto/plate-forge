@@ -71,7 +71,7 @@ func checkedFiles(t *testing.T, src fs.FS) []string {
 	}
 
 	return slices.Concat([]string{
-		"mise.toml", "mise.lock", ".node-version", "Makefile", "lefthook.yml",
+		"mise.toml", "mise.lock", "Makefile", "lefthook.yml",
 		"packages/core/go.mod", "tools/go.mod", ".github/scripts/tool-pin.sh",
 	}, workflows, goFiles)
 }
@@ -139,7 +139,6 @@ func passingFiles() map[string]string {
 	files := consistentFiles()
 	files["mise.toml"] = "[tools]\ngo = \"1.27\"\n" + validSettings
 	files["mise.lock"] = ""
-	files[".node-version"] = "24\n"
 	files[".github/workflows/a.yml"] = "x\n"
 
 	return files
@@ -156,7 +155,7 @@ const passingOut = "[1/6] OK mise.toml の形\n" +
 func TestRun(t *testing.T) {
 	t.Parallel()
 	const dir = "/start"
-	const missing = "NG mise.toml・mise.lock・.node-version が無い: {root}\n"
+	const missing = "NG mise.toml・mise.lock が無い: {root}\n"
 	tests := []struct {
 		name  string
 		files map[string]string
@@ -195,7 +194,6 @@ func TestRun(t *testing.T) {
 		},
 		{name: "mise.toml が無い", gone: []string{"mise.toml"}, wantErr: missing, wantCode: 1},
 		{name: "mise.lock が無い", gone: []string{"mise.lock"}, wantErr: missing, wantCode: 1},
-		{name: ".node-version が無い", gone: []string{".node-version"}, wantErr: missing, wantCode: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

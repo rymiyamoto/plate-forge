@@ -65,6 +65,14 @@
     },
     {
       "customType": "regex",
+      "description": "Go と同じく、次の系列はここで出す",
+      "managerFilePatterns": ["/^mise\\.toml$/"],
+      "matchStrings": ["(?m)^node = \"(?<currentValue>\\d+)\"$"],
+      "depNameTemplate": "node",
+      "datasourceTemplate": "node-version"
+    },
+    {
+      "customType": "regex",
       "description": "CI で入れる mise 本体。sha256 はリリースの SHASUMS256.txt から同じ PR で書き換わる",
       "managerFilePatterns": ["/^\\.github/scripts/mise-install\\.sh$/"],
       "matchStrings": ["(?m)^version=(?<currentValue>\\S+)\\nsha256=(?<currentDigest>[0-9a-f]{64})$"],

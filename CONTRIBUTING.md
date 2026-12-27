@@ -38,7 +38,7 @@ web の検査の前に `make web-install` を実行する。シェルで mise �
 | `.github/scripts/preview-files*.sh` | `sh .github/scripts/preview-files_test.sh` |
 | `.golangci.yml` | `make golangci` |
 | `renovate.json` | `make renovate-check` |
-| `mise.toml`・`mise.lock`・`.node-version`・`lefthook.yml`・`Makefile`・`go.mod`・`.github` | `make test` と `go -C tools run ./cmd/check-mise-versions` |
+| `mise.toml`・`mise.lock`・`lefthook.yml`・`Makefile`・`go.mod`・`.github` | `make test` と `go -C tools run ./cmd/check-mise-versions` |
 | `.md`、ファイルの移動・削除 | `make lychee` |
 | `.gomuignore` だけ | なし（CI のミューテーションテストで確認する） |
 

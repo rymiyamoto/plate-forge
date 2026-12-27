@@ -9,13 +9,13 @@ Linux か macOS（x64・arm64）と、次の 2 つが必要。ほかのツール
 
 ```sh
 mise trust          # 初回だけ。mise.toml を読んでから実行する
-mise install        # mise.toml のツールと Node を、mise.lock の sha256 と照合して入れる
+mise install        # mise.toml のツールを、mise.lock の sha256 と照合して入れる
 lefthook install    # 初回だけ。commit・push の前の検査を入れる
 make web-install    # web の依存を入れる
 ```
 
 - シェルで mise を有効にする（`mise activate`）か、`mise exec -- make dev`・`mise exec -- git commit` のように付けて実行する。どちらもしないと、PATH にある別のバージョンのツールが使われる
-- mise.toml・mise.lock・`.node-version` が変わったら `mise install` を再実行する
+- mise.toml・mise.lock が変わったら `mise install` を再実行する
 - workflow の `uses:` を変えるときは、gh と拡張（`gh extension install github/gh-actions-lock`）も必要
 
 mise の設定ファイルからはコマンドを実行できる。`mise trust` の許可はディレクトリ単位で残り、あとで内容が変わっても確認されない。

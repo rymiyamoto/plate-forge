@@ -1,11 +1,12 @@
-# CI は .github/scripts/mise-install.sh で入れる。まだ切り替えていない job は、.github/scripts/tool-pin.sh でここと
-# mise.lock からバージョン・URL・sha256 を読んで入れる
+# CI は .github/scripts/mise-install.sh で入れる。まだ切り替えていない web-deploy.yml は、.github/scripts/tool-pin.sh で
+# ここと mise.lock からバージョン・URL・sha256 を読んで入れる
 # lockfile_version 5 の mise.lock を読めて、locked が checksum を求める最初の版
 min_version = "2026.11.15"
 
 [tools]
-# TinyGo が受け付ける系列にする（CI の TinyGo の job の setup-go もここから読む）
+# TinyGo が受け付ける系列にする
 go = "1.27"
+node = "26"
 tinygo = "0.42.0"
 golangci-lint = "2.16.0"
 lefthook = "2.3.3"
@@ -17,8 +18,6 @@ scorecard = "5.7.0"
 lychee = "0.24.2"
 
 [settings]
-# Node は CI の setup-node と同じく .node-version から読む
-idiomatic_version_file_enable_tools = ["node"]
 lockfile = true
 # mise.lock に無い版は入れない（入れるものは mise.lock の sha256 と照らす）
 locked = true

@@ -7,7 +7,6 @@ import (
 )
 
 const validSettings = `[settings]
-idiomatic_version_file_enable_tools = ["node"]
 lockfile = true
 locked = true
 `
@@ -22,11 +21,11 @@ func TestCheckMiseTOML(t *testing.T) {
 	}{
 		{
 			name: "今の形",
-			content: "# コメント\nmin_version = \"2026.11.15\"\n\n[tools]\ngo = \"1.27\"\ngolangci-lint = \"2.16.0\"\n" +
-				validSettings,
+			content: "# コメント\nmin_version = \"2026.11.15\"\n\n[tools]\ngo = \"1.27\"\nnode = \"26\"\n" +
+				"golangci-lint = \"2.16.0\"\n" + validSettings,
 		},
 		{name: "空のファイルは [settings] が足りない", content: "", want: []string{
-			`idiomatic_version_file_enable_tools=["node"] が 1 つでない`, "locked=true が 1 つでない", "lockfile=true が 1 つでない",
+			"locked=true が 1 つでない", "lockfile=true が 1 つでない",
 		}},
 		{
 			name: "CRLF・行末のコメント・字下げ・空白の違いは通す",
@@ -61,25 +60,19 @@ func TestCheckMiseTOML(t *testing.T) {
 		{
 			name:    "backend を付けた名前",
 			content: "[tools]\n\"aqua:foo/bar\" = \"1.0.0\"\n" + validSettings,
-			want:    []string{`名前 = "数字の版"`},
+			want:    []string{`名前 = "数字のバージョン"`},
 		},
-		{name: "- で始まる名前", content: "[tools]\n-x = \"1.0.0\"\n" + validSettings, want: []string{`名前 = "数字の版"`}},
+		{name: "- で始まる名前", content: "[tools]\n-x = \"1.0.0\"\n" + validSettings, want: []string{`名前 = "数字のバージョン"`}},
 		{name: "1 文字の名前", content: "[tools]\nx = \"1.0.0\"\n" + validSettings},
 		{name: "- を含む名前", content: "[tools]\ngolangci-lint = \"2.16.0\"\n" + validSettings},
-		{name: "版の範囲", content: "[tools]\ngo = \"^1.27\"\n" + validSettings, want: []string{`名前 = "数字の版"`}},
-		{name: "latest", content: "[tools]\ngo = \"latest\"\n" + validSettings, want: []string{`名前 = "数字の版"`}},
-		{name: "空の版", content: "[tools]\ngo = \"\"\n" + validSettings, want: []string{`名前 = "数字の版"`}},
-		{name: "表の形", content: "[tools]\ngo = { version = \"1.27\" }\n" + validSettings, want: []string{`名前 = "数字の版"`}},
-		{name: "配列の形", content: "[tools]\ngo = [\"1.27\", \"1.26\"]\n" + validSettings, want: []string{`名前 = "数字の版"`}},
-		{name: "引用符なし", content: "[tools]\ngo = 1.27\n" + validSettings, want: []string{`名前 = "数字の版"`}},
-		{name: "行末の空白", content: "[tools]\ngo = \"1.27\" \n" + validSettings, want: []string{`名前 = "数字の版"`}},
-		{
-			name:    "node は .node-version",
-			content: "[tools]\nnode = \"24\"\n" + validSettings,
-			want:    []string{"node は .node-version"},
-		},
-		{name: "空白なしの node も落とす", content: "[tools]\nnode=\"24\"\n" + validSettings, want: []string{"node は .node-version"}},
-		{name: "大文字の名前", content: "[tools]\nGo = \"1.27\"\n" + validSettings, want: []string{`名前 = "数字の版"`}},
+		{name: "バージョンの範囲", content: "[tools]\ngo = \"^1.27\"\n" + validSettings, want: []string{`名前 = "数字のバージョン"`}},
+		{name: "latest", content: "[tools]\ngo = \"latest\"\n" + validSettings, want: []string{`名前 = "数字のバージョン"`}},
+		{name: "空のバージョン", content: "[tools]\ngo = \"\"\n" + validSettings, want: []string{`名前 = "数字のバージョン"`}},
+		{name: "表の形", content: "[tools]\ngo = { version = \"1.27\" }\n" + validSettings, want: []string{`名前 = "数字のバージョン"`}},
+		{name: "配列の形", content: "[tools]\ngo = [\"1.27\", \"1.26\"]\n" + validSettings, want: []string{`名前 = "数字のバージョン"`}},
+		{name: "引用符なし", content: "[tools]\ngo = 1.27\n" + validSettings, want: []string{`名前 = "数字のバージョン"`}},
+		{name: "行末の空白", content: "[tools]\ngo = \"1.27\" \n" + validSettings, want: []string{`名前 = "数字のバージョン"`}},
+		{name: "大文字の名前", content: "[tools]\nGo = \"1.27\"\n" + validSettings, want: []string{`名前 = "数字のバージョン"`}},
 		{
 			name:    "複数行の文字列",
 			content: "[tools]\ngo = \"\"\"\n1.27\n\"\"\"\n" + validSettings,
@@ -88,12 +81,12 @@ func TestCheckMiseTOML(t *testing.T) {
 		{
 			name:    "決めていない設定",
 			content: validSettings + "paranoid = false\n",
-			want:    []string{"[settings] は決めた 3 つだけ: paranoid = false"},
+			want:    []string{"[settings] は決めた 2 つだけ: paranoid = false"},
 		},
 		{
 			name:    "設定の値を緩める",
 			content: strings.Replace(validSettings, "locked = true", "locked = false", 1),
-			want:    []string{"[settings] は決めた 3 つだけ: locked = false"},
+			want:    []string{"[settings] は決めた 2 つだけ: locked = false"},
 		},
 		{
 			name:    "設定が 2 つ",
@@ -106,9 +99,9 @@ func TestCheckMiseTOML(t *testing.T) {
 			want:    []string{"lockfile=true が 1 つでない"},
 		},
 		{
-			name:    "node 以外の版のファイルを読ませる",
-			content: strings.Replace(validSettings, `["node"]`, `["node", "go"]`, 1),
-			want:    []string{`[settings] は決めた 3 つだけ: idiomatic_version_file_enable_tools = ["node", "go"]`},
+			name:    ".node-version などのファイルも読ませる",
+			content: validSettings + "idiomatic_version_file_enable_tools = [\"node\"]\n",
+			want:    []string{`[settings] は決めた 2 つだけ: idiomatic_version_file_enable_tools = ["node"]`},
 		},
 	}
 	for _, tt := range tests {

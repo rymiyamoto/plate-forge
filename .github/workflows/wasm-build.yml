@@ -10,7 +10,6 @@ on:
       - 'mise.toml'
       - 'mise.lock'
       - '.github/scripts/mise-install.sh'
-      - '.node-version'
       - '.github/workflows/wasm-build.yml'
       - '.github/workflows/actions.lock'
   push:
@@ -23,7 +22,6 @@ on:
       - 'mise.toml'
       - 'mise.lock'
       - '.github/scripts/mise-install.sh'
-      - '.node-version'
       - '.github/workflows/wasm-build.yml'
       - '.github/workflows/actions.lock'
 
@@ -50,9 +48,7 @@ jobs:
           check-latest: true
           cache: false
       - run: go version
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version-file: .node-version
+      - run: sh .github/scripts/mise-install.sh node
       - run: node --version
       - run: make wasm-std
       - run: make smoke-std

@@ -1,4 +1,5 @@
-// CI は道具の版と sha256 を tool-pin.sh で mise.toml・mise.lock から読むので、
+// CI はツールのバージョンと sha256 を mise-install.sh と tool-pin.sh で
+// mise.toml・mise.lock から読むので、
 // ここでは mise.toml の形、mise.lock の中身、mise が読むほかの設定ファイル、
 // workflow・Makefile での版の直書き、mise.toml の版を書き写したファイルとの整合、
 // lefthook の設定ファイルを見る。git の作業ツリーの中で動かし、最上位は git に聞く
@@ -38,7 +39,7 @@ func steps() []step {
 	return []step{
 		{"mise.toml の形", func(_ *repo, miseTOML string) []string { return checkMiseTOML(miseTOML) }},
 		{"mise.lock の中身（tool-pin.sh）", checkPins},
-		{"mise が読むほかの設定ファイル", func(r *repo, _ string) []string { return checkOtherMiseFiles(r.files) }},
+		{"mise が読むほかの設定ファイル", func(r *repo, _ string) []string { return checkOtherMiseFiles(r) }},
 		{"workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方", func(r *repo, _ string) []string { return checkHardcoded(r) }},
 		{"mise.toml の版とほかのファイルの整合", func(r *repo, _ string) []string { return checkConsistency(r) }},
 		{"lefthook の設定ファイル", func(r *repo, _ string) []string { return checkLefthookFiles(r) }},
@@ -49,8 +50,8 @@ func steps() []step {
 const exitUsage = 2
 
 const (
-	miseTOMLFile    = "mise.toml"
-	nodeVersionFile = ".node-version"
+	miseTOMLFile = "mise.toml"
+	miseLockFile = "mise.lock"
 )
 
 func run(ctx context.Context, args []string, dir string, p *ui.Printer, usage io.Writer, command commander) int {
@@ -83,9 +84,9 @@ func run(ctx context.Context, args []string, dir string, p *ui.Printer, usage io
 }
 
 func check(r *repo, p *ui.Printer) int {
-	for _, f := range []string{miseTOMLFile, "mise.lock", nodeVersionFile} {
+	for _, f := range []string{miseTOMLFile, miseLockFile} {
 		if !r.exists(f) {
-			p.Fail("mise.toml・mise.lock・.node-version が無い: " + r.root)
+			p.Fail("mise.toml・mise.lock が無い: " + r.root)
 
 			return 1
 		}
