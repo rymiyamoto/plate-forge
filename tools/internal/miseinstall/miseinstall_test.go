@@ -1,4 +1,5 @@
-// 本物の sh で .github/scripts/mise-install.sh を実行する。toolpin と同じく、変異の対象になるコードは置かない
+// 本物の sh で .github/scripts/mise-install.sh を実行する。gomu は変異ごとにパッケージのテストを実行するので、
+// 時間がかからないよう、変異の対象になるコードは置かない
 package miseinstall_test
 
 import (

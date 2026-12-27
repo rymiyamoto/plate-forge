@@ -11,7 +11,7 @@ import (
 // Makefile・tools/ の Go のコードに版・sha256・URL を直書きしたものや、別の入れ方（go install・action・
 // GOTOOLCHAIN）、setup-go・setup-node に版を直に渡すものを落とす。行ごとに見る網なので、変数に分けて
 // 書いたものや apt で入れるものまでは追えない。Go のコードの GOTOOLCHAIN だけは
-// 構文木で見る（gotoolchain.go）。tool-pin.sh は版と URL の形を持つので見ない
+// 構文木で見る（gotoolchain.go）。misepin の lock.go は URL の形を持つので見ない
 var (
 	ciFile = regexp.MustCompile(
 		`(?s)^(\.github/((workflows|actions)/.*\.ya?ml|scripts/.*)|(GNUm|m|M)akefile|tools/.*\.go)$`)
@@ -47,7 +47,8 @@ var (
 
 const (
 	sha256HexLen       = 64
-	reasonOtherInstall = "mise-install.sh か tool-pin.sh を通さない入れ方"
+	reasonOtherInstall = "mise-install.sh を通さない入れ方"
+	misepinSources     = "tools/internal/misepin/lock.go"
 )
 
 // GNU make が最上位で探す名前
@@ -56,7 +57,7 @@ func makefiles() []string { return []string{"GNUmakefile", "makefile", "Makefile
 func ciFiles(files []string) []string {
 	var out []string
 	for _, f := range files {
-		if ciFile.MatchString(f) && f != ".github/scripts/tool-pin.sh" && !strings.HasSuffix(f, "_test.go") {
+		if ciFile.MatchString(f) && f != misepinSources && !strings.HasSuffix(f, "_test.go") {
 			out = append(out, f)
 		}
 	}

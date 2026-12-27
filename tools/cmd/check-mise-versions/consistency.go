@@ -7,9 +7,6 @@ import (
 	"strings"
 )
 
-// tool-pin.sh で mise.toml の版を読むときの最初の引数
-const pinSeries = "series"
-
 var (
 	golangciMinorLine = regexp.MustCompile(`^override GOLANGCI_LINT_MINOR := ([0-9.]*)$`)
 	goLine            = regexp.MustCompile(`^go ([0-9][0-9.]*)$`)
@@ -21,12 +18,12 @@ var (
 )
 
 // mise.toml の版を書き写したほかのファイルとの整合
-func checkConsistency(r *repo) []string {
+func checkConsistency(r *repo, all map[string]string) []string {
 	var problems []string
-	problems = append(problems, checkGolangciMinor(r)...)
-	problems = append(problems, checkGoLines(r)...)
+	problems = append(problems, checkGolangciMinor(r, all)...)
+	problems = append(problems, checkGoLines(r, all)...)
 
-	return append(problems, checkLefthookMinVersion(r)...)
+	return append(problems, checkLefthookMinVersion(r, all)...)
 }
 
 func matchLines(re *regexp.Regexp, content string) []string {
@@ -40,12 +37,11 @@ func matchLines(re *regexp.Regexp, content string) []string {
 	return values
 }
 
-func checkGolangciMinor(r *repo) []string {
-	series, err := r.pin(pinSeries, "golangci-lint")
-	if err != nil {
-		return []string{err.Error()}
+func checkGolangciMinor(r *repo, all map[string]string) []string {
+	series, ok := all["golangci-lint"]
+	if !ok {
+		return []string{noSeries("golangci-lint")}
 	}
-	series = strings.TrimSuffix(series, "\n")
 	makefile, err := r.read("Makefile")
 	if err != nil {
 		return []string{err.Error()}
@@ -60,12 +56,11 @@ func checkGolangciMinor(r *repo) []string {
 }
 
 // go.mod は 1.26 とも 1.26.0 とも書けるので、上 2 つの数で比べる
-func checkGoLines(r *repo) []string {
-	series, err := r.pin(pinSeries, "go")
-	if err != nil {
-		return []string{err.Error()}
+func checkGoLines(r *repo, all map[string]string) []string {
+	series, ok := all["go"]
+	if !ok {
+		return []string{noSeries("go")}
 	}
-	series = strings.TrimSuffix(series, "\n")
 	var problems []string
 	for _, mod := range goModules() {
 		content, err := r.read(mod)
@@ -111,12 +106,11 @@ func majorMinor(v string) ([2]int, bool) {
 
 // lefthook.yml の min_version は PATH の古い lefthook を止めるためのもので、
 // 版の出どころを mise.toml に揃える
-func checkLefthookMinVersion(r *repo) []string {
-	series, err := r.pin(pinSeries, "lefthook")
-	if err != nil {
-		return []string{err.Error()}
+func checkLefthookMinVersion(r *repo, all map[string]string) []string {
+	series, ok := all["lefthook"]
+	if !ok {
+		return []string{noSeries("lefthook")}
 	}
-	series = strings.TrimSuffix(series, "\n")
 	if !r.exists(lefthookConfig) {
 		return []string{"lefthook.yml が無い"}
 	}

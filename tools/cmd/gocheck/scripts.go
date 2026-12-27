@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
+	"github.com/rymiyamoto/plate-forge/tools/internal/misepin"
 )
 
 const (
@@ -126,11 +129,14 @@ func (c *checker) pinned(ctx context.Context, tool string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("mise で入れる道具を使えない: %w", err)
 	}
-	want, err := c.output(ctx, "", "sh", ".github/scripts/tool-pin.sh", "series", tool)
+	miseTOML, err := os.ReadFile(filepath.Join(c.root, "mise.toml"))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("mise.toml を読めない: %w", err)
 	}
-	want = command.TrimOutput(want)
+	want, err := misepin.Series(string(miseTOML), tool)
+	if err != nil {
+		return "", fmt.Errorf("%s の版が決まらない: %w", tool, err)
+	}
 	got, err := c.output(ctx, "", bin, "--version")
 	if err != nil {
 		return "", fmt.Errorf("%s を動かせない: %w", bin, err)

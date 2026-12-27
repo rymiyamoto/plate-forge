@@ -1,77 +1,92 @@
 package main
 
 import (
-	"errors"
+	"io/fs"
+	"os"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
+
+	"github.com/rymiyamoto/plate-forge/tools/internal/misepin"
 )
+
+// misepin のテストと同じ mise.toml と mise.lock
+func validPins(t *testing.T) map[string]string {
+	t.Helper()
+	testdata := os.DirFS("../../internal/misepin/testdata")
+	pins := map[string]string{}
+	for name, file := range map[string]string{miseTOMLFile: "valid.toml", miseLockFile: "valid.lock"} {
+		b, err := fs.ReadFile(testdata, file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pins[name] = string(b)
+	}
+
+	return pins
+}
 
 func TestCheckPins(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name     string
-		miseTOML string
-		// tool-pin.sh を落とす「platform 道具」
-		fail      map[string]string
-		wantTools []string
-		want      []string
+		name string
+		// mise.lock だけから消すもの
+		lockWithout string
+		want        []string
 	}{
-		{
-			name:     "mise.toml が空でも CI の道具は見る",
-			miseTOML: "",
-			wantTools: []string{
-				"actionlint", "go", "golangci-lint", "lychee", "node", "shellcheck", "shfmt", "tinygo", "zizmor",
-			},
-		},
-		{
-			name:     "mise.toml の道具を足し、重ねて数えない",
-			miseTOML: "[tools]\ngo = \"1.27\"\njq = \"1.8.2\"\nlefthook = \"2.3.3\"\n",
-			wantTools: []string{
-				"actionlint", "go", "golangci-lint", "jq", "lefthook", "lychee", "node", "shellcheck", "shfmt", "tinygo", "zizmor",
-			},
-		},
-		{
-			name:     "落ちた理由を順に返し、同じ理由は 1 つにする",
-			miseTOML: "[tools]\njq = \"1.8.2\"\n",
-			fail:     map[string]string{"linux-x64 jq": "jq が読めない", "macos-arm64 jq": "jq が読めない", "macos-x64 go": "go の URL"},
-			wantTools: []string{
-				"actionlint", "go", "golangci-lint", "jq", "lychee", "node", "shellcheck", "shfmt", "tinygo", "zizmor",
-			},
-			want: []string{"go の URL", "jq が読めない"},
-		},
+		{name: "通る"},
+		{name: "mise.lock の問題", lockWithout: goLockBackend, want: []string{"mise.lock の go の backend が core:go でない: <nil>"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			var mu sync.Mutex
-			calls := map[string][]string{}
-			pin := func(args ...string) (string, error) {
-				mu.Lock()
-				calls[args[1]] = append(calls[args[1]], args[0])
-				mu.Unlock()
-				if msg, ok := tt.fail[strings.Join(args, " ")]; ok {
-					return "", errors.New(msg)
-				}
-
-				return "", nil
-			}
-			got := checkPins(fakeRepo(t, nil, pin), tt.miseTOML)
-			if !slices.Equal(got, tt.want) {
+			pins := validPins(t)
+			series, _ := misepin.ReadTOML(pins[miseTOMLFile])
+			lock := strings.Replace(pins[miseLockFile], tt.lockWithout, "", 1)
+			if got := checkPins(fakeRepo(t, map[string]string{miseLockFile: lock}), series); !slices.Equal(got, tt.want) {
 				t.Errorf("checkPins() = %q, want %q", got, tt.want)
 			}
-			tools := make([]string, 0, len(calls))
-			for tool, ps := range calls {
-				tools = append(tools, tool)
-				slices.Sort(ps)
-				if want := slices.Sorted(slices.Values(platforms())); !slices.Equal(ps, want) {
-					t.Errorf("%s の platform = %q, want %q", tool, ps, want)
-				}
+		})
+	}
+}
+
+func TestCheckPinsMissingLock(t *testing.T) {
+	t.Parallel()
+	got := checkPins(fakeRepo(t, nil), nil)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "mise.lock を読めない: ") {
+		t.Errorf("checkPins() = %q, want mise.lock を読めないこと", got)
+	}
+}
+
+func TestCheckCITools(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		tool string
+		ok   bool
+	}{
+		{tool: "go"},
+		{tool: "tinygo"},
+		{tool: "golangci-lint"},
+		{tool: "node"},
+		{tool: "actionlint"},
+		{tool: "shellcheck"},
+		{tool: "shfmt"},
+		{tool: "zizmor"},
+		{tool: "lychee"},
+		// CI で入れないツール
+		{tool: "scorecard", ok: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.tool, func(t *testing.T) {
+			t.Parallel()
+			series, _ := misepin.ReadTOML(validPins(t)[miseTOMLFile])
+			delete(series, tt.tool)
+			var want []string
+			if !tt.ok {
+				want = []string{"mise.toml の [tools] から " + tt.tool + " のバージョンを読めない"}
 			}
-			slices.Sort(tools)
-			if !slices.Equal(tools, tt.wantTools) {
-				t.Errorf("確かめた道具 = %q, want %q", tools, tt.wantTools)
+			if got := checkCITools(series); !slices.Equal(got, want) {
+				t.Errorf("checkCITools() = %q, want %q", got, want)
 			}
 		})
 	}

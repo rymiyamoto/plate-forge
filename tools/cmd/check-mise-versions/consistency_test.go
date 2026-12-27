@@ -154,7 +154,10 @@ func TestCheckConsistency(t *testing.T) {
 		{
 			name:   "mise.toml の版を読めない",
 			series: map[string]string{},
-			want:   []string{errFakePin.Error(), errFakePin.Error(), errFakePin.Error()},
+			want: []string{
+				"mise.toml の [tools] から golangci-lint のバージョンを読めない",
+				"mise.toml の [tools] から go のバージョンを読めない", "mise.toml の [tools] から lefthook のバージョンを読めない",
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -172,7 +175,7 @@ func TestCheckConsistency(t *testing.T) {
 			if series == nil {
 				series = consistentSeries()
 			}
-			got := checkConsistency(fakeRepo(t, files, fakeSeries(series)))
+			got := checkConsistency(fakeRepo(t, files), series)
 			if len(got) != len(tt.want) {
 				t.Fatalf("checkConsistency() = %q, want %q", got, tt.want)
 			}
@@ -187,7 +190,7 @@ func TestCheckConsistency(t *testing.T) {
 
 func TestCheckConsistencyMissingFiles(t *testing.T) {
 	t.Parallel()
-	got := checkConsistency(fakeRepo(t, map[string]string{}, fakeSeries(consistentSeries())))
+	got := checkConsistency(fakeRepo(t, map[string]string{}), consistentSeries())
 	want := []string{"Makefile を読めない", "packages/core/go.mod を読めない", "tools/go.mod を読めない", "lefthook.yml が無い"}
 	if len(got) != len(want) {
 		t.Fatalf("checkConsistency() = %q, want %q", got, want)

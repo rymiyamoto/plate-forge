@@ -11,7 +11,7 @@ const (
 	reasonVersion  = "mise で入れる道具の近くに版がある"
 	reasonSHA      = "mise で入れる道具の近くに sha256 がある"
 	reasonURL      = "URL を直書きしている"
-	reasonInstall  = "mise-install.sh か tool-pin.sh を通さない入れ方"
+	reasonInstall  = "mise-install.sh を通さない入れ方"
 	reasonGo       = "go-version は mise.toml から読んだ steps の出力か go-version-file で渡す"
 	reasonNode     = "node-version でなく node-version-file: mise.toml で渡す"
 )
@@ -62,7 +62,6 @@ func TestHardcodeReason(t *testing.T) {
 		{name: "go install（shfmt）", line: "go install mvdan.cc/sh/v3/cmd/shfmt@v3", want: reasonInstall},
 		{name: "action（zizmor）", line: "uses: zizmorcore/zizmor-action@v0", want: reasonInstall},
 		{name: "action（lychee）", line: "uses: lycheeverse/lychee-action@v2", want: reasonInstall},
-		{name: "tool-pin.sh で読むのは通す", line: "pin=\"$(sh .github/scripts/tool-pin.sh linux-x64 zizmor)\"", want: ""},
 		{name: "mise-install.sh で入れるのは通す", line: "- run: sh .github/scripts/mise-install.sh go zizmor", want: ""},
 		{name: "GOTOOLCHAIN", line: "  GOTOOLCHAIN: go1.27.0", want: reasonInstall},
 		{
@@ -149,13 +148,15 @@ func TestCIFiles(t *testing.T) {
 	t.Parallel()
 	files := []string{
 		".github/workflows/go-lint.yml", ".github/workflows/a.yaml", ".github/workflows/actions.lock",
-		".github/actions/x/action.yml", ".github/scripts/tool-pin.sh", ".github/scripts/pr-type-label.sh",
+		".github/actions/x/action.yml", "tools/internal/misepin/lock.go", "tools/internal/misepin/toml.go",
+		".github/scripts/pr-type-label.sh",
 		".github/dependabot.yml", "Makefile", "apps/Makefile", "makefile", "GNUmakefile", "Makefile.bak", "docs/a.yml",
 		"tools/cmd/x/main.go", "tools/cmd/x/main_test.go", "tools/go.mod", "packages/core/a.go", "tools/a.go.txt",
 	}
 	want := []string{
 		".github/workflows/go-lint.yml", ".github/workflows/a.yaml", ".github/actions/x/action.yml",
-		".github/scripts/pr-type-label.sh", "Makefile", "makefile", "GNUmakefile", "tools/cmd/x/main.go",
+		"tools/internal/misepin/toml.go", ".github/scripts/pr-type-label.sh",
+		"Makefile", "makefile", "GNUmakefile", "tools/cmd/x/main.go",
 	}
 	if got := ciFiles(files); !slices.Equal(got, want) {
 		t.Errorf("ciFiles() = %q, want %q", got, want)
@@ -219,7 +220,7 @@ func TestCheckHardcoded(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			r := fakeRepo(t, tt.files, nil)
+			r := fakeRepo(t, tt.files)
 			got := checkHardcoded(r)
 			if len(got) != len(tt.want) {
 				t.Fatalf("checkHardcoded() = %q, want %q", got, tt.want)
@@ -236,7 +237,7 @@ func TestCheckHardcoded(t *testing.T) {
 func TestCheckHardcodedUnreadable(t *testing.T) {
 	t.Parallel()
 	// 一覧にあって作業ツリーに無いファイルは読めないので落とす
-	r := fakeRepo(t, map[string]string{"packages/core/go.mod": "go 1.26\n", "tools/go.mod": "go 1.26\n"}, nil)
+	r := fakeRepo(t, map[string]string{"packages/core/go.mod": "go 1.26\n", "tools/go.mod": "go 1.26\n"})
 	r.files = append(r.files, ".github/workflows/gone.yml")
 	got := checkHardcoded(r)
 	if len(got) != 1 || !strings.HasPrefix(got[0], ".github/workflows/gone.yml を読めない") {

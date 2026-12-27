@@ -1,7 +1,10 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"maps"
+	"strings"
 	"testing"
 
 	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
@@ -9,7 +12,6 @@ import (
 )
 
 const (
-	pinScript = ": sh .github/scripts/tool-pin.sh series "
 	listShell = ": git ls-files -s -z -- *.sh"
 	listMD    = ": git ls-files -s -z -- *.md"
 	// 通常のファイル・実行できるファイル・シンボリックリンク
@@ -31,18 +33,13 @@ const (
 
 func scriptReplies(changed map[string]reply) map[string]reply {
 	all := map[string]reply{
-		pinScript + "actionlint": {Out: "1.7.12\n"},
-		pinScript + "shellcheck": {Out: "0.12.0\n"},
-		pinScript + "shfmt":      {Out: "3.15.0\n"},
-		pinScript + "zizmor":     {Out: "1.33.1\n"},
-		pinScript + "lychee":     {Out: "0.24.2\n"},
-		actionlintVersion:        {Out: "1.7.12\ninstalled by downloading from release page\n"},
-		shellcheckVersion:        {Out: "ShellCheck - shell script analysis tool\nversion: 0.12.0\nlicense: x\n"},
-		shfmtVersion:             {Out: "v3.15.0\n"},
-		zizmorVersion:            {Out: "zizmor 1.33.1\n"},
-		lycheeVersion:            {Out: "lychee 0.24.2\n"},
-		listShell:                {Out: shellIndex},
-		listMD:                   {Out: "100644 0a 0\tREADME.md\x00120000 0b 0\tlink.md\x00100644 0c 0\t.claude/a b.md\x00"},
+		actionlintVersion: {Out: "1.7.12\ninstalled by downloading from release page\n"},
+		shellcheckVersion: {Out: "ShellCheck - shell script analysis tool\nversion: 0.12.0\nlicense: x\n"},
+		shfmtVersion:      {Out: "v3.15.0\n"},
+		zizmorVersion:     {Out: "zizmor 1.33.1\n"},
+		lycheeVersion:     {Out: "lychee 0.24.2\n"},
+		listShell:         {Out: shellIndex},
+		listMD:            {Out: "100644 0a 0\tREADME.md\x00120000 0b 0\tlink.md\x00100644 0c 0\t.claude/a b.md\x00"},
 	}
 	maps.Copy(all, changed)
 
@@ -52,12 +49,12 @@ func scriptReplies(changed map[string]reply) map[string]reply {
 func TestScripts(t *testing.T) {
 	t.Parallel()
 	actionlintReady := []string{
-		goVersion, pinScript + "actionlint", actionlintVersion, pinScript + "shellcheck", shellcheckVersion,
+		goVersion, actionlintVersion, shellcheckVersion,
 	}
-	shellcheckReady := []string{goVersion, pinScript + "shellcheck", shellcheckVersion}
-	shfmtReady := []string{goVersion, pinScript + "shfmt", shfmtVersion}
-	zizmorCalls := []string{goVersion, pinScript + "zizmor", zizmorVersion, runZizmor}
-	lycheeReady := []string{goVersion, pinScript + "lychee", lycheeVersion, listMD}
+	shellcheckReady := []string{goVersion, shellcheckVersion}
+	shfmtReady := []string{goVersion, shfmtVersion}
+	zizmorCalls := []string{goVersion, zizmorVersion, runZizmor}
+	lycheeReady := []string{goVersion, lycheeVersion, listMD}
 	failed := reply{Err: commandtest.ErrExit}
 	runCases(t, []runCase{
 		{
@@ -75,7 +72,7 @@ func TestScripts(t *testing.T) {
 		{
 			name: "actionlint を動かせない", args: []string{subActionlint},
 			replies:   scriptReplies(map[string]reply{actionlintVersion: failed}),
-			wantCalls: actionlintReady[:3],
+			wantCalls: actionlintReady[:2],
 			wantErr:   "NG /p/actionlint を動かせない: exit status 1\n", wantCode: 1,
 		},
 		{
@@ -92,10 +89,10 @@ func TestScripts(t *testing.T) {
 			wantOut:   "[1/1] OK shellcheck（2 個）\nOK shellcheck は通った\n",
 		},
 		{
-			name: "shellcheck の版を読めない", args: []string{subShellcheck},
-			replies:   scriptReplies(map[string]reply{pinScript + "shellcheck": failed}),
-			wantCalls: shellcheckReady[:2],
-			wantErr:   "NG exit status 1\n", wantCode: 1,
+			name: "mise.toml にツールが無い", args: []string{subShellcheck}, replies: scriptReplies(nil),
+			miseTOML:  strings.Replace(pinnedTOML, "shellcheck", "x", 1),
+			wantCalls: shellcheckReady[:1],
+			wantErr:   "NG shellcheck の版が決まらない: mise.toml の [tools] からバージョンを読めない: shellcheck\n", wantCode: 1,
 		},
 		{
 			name: "シェルが無い", args: []string{subShellcheck}, replies: scriptReplies(map[string]reply{listShell: {}}),
@@ -148,7 +145,7 @@ func TestScripts(t *testing.T) {
 		{
 			name: "zizmor の版を読むところで止められる", args: []string{subZizmor}, cancelAt: zizmorVersion,
 			replies:   scriptReplies(map[string]reply{zizmorVersion: failed}),
-			wantCalls: zizmorCalls[:3],
+			wantCalls: zizmorCalls[:2],
 			wantErr:   "NG 止められた\n", wantCode: 1,
 		},
 	})
@@ -176,6 +173,7 @@ func TestPinnedVersion(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			root := repotest.NewRoot(t)
+			writeMiseTOML(t, root, pinnedTOML)
 			d := testDeps(root, newFake(root, scriptReplies(map[string]reply{shfmtVersion: {Out: tt.version}})))
 			c := &checker{root: root, lookPath: d.lookPath, command: d.command}
 			bin, err := c.pinned(t.Context(), subShfmt)
@@ -183,6 +181,17 @@ func TestPinnedVersion(t *testing.T) {
 				t.Errorf("pinned(%q) = %q, %v, want ok=%v", tt.version, bin, err, tt.ok)
 			}
 		})
+	}
+}
+
+func TestPinnedMissingMiseTOML(t *testing.T) {
+	t.Parallel()
+	root := repotest.NewRoot(t)
+	d := testDeps(root, newFake(root, scriptReplies(nil)))
+	c := &checker{root: root, lookPath: d.lookPath, command: d.command}
+	_, err := c.pinned(t.Context(), subShfmt)
+	if !errors.Is(err, fs.ErrNotExist) || !strings.HasPrefix(err.Error(), "mise.toml を読めない: ") {
+		t.Errorf("pinned() = %v, want mise.toml を読めないこと", err)
 	}
 }
 
