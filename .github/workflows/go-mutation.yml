@@ -12,6 +12,10 @@ on:
       # 外すファイルを変えると門に掛かるファイルが変わるので、packages/core の外の .gomuignore も見る
       - '.gomuignore'
       - '**/.gomuignore'
+      # Go のバージョンはここで決まる
+      - 'mise.toml'
+      - 'mise.lock'
+      - '.github/scripts/mise-install.sh'
       - '.github/workflows/go-mutation.yml'
       - '.github/workflows/actions.lock'
   schedule:
