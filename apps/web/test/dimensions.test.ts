@@ -15,6 +15,7 @@ const colors: SceneColors = {
   dimensionLine: "#040404",
   dimensionInk: "#050505",
   dimensionHalo: "#060606",
+  baseEdge: undefined,
 };
 
 afterEach(() => {

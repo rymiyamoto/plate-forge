@@ -17,13 +17,17 @@
 @import "element-plus/theme-chalk/el-select.css";
 @import "element-plus/theme-chalk/el-select-dropdown.css";
 @import "element-plus/theme-chalk/el-switch.css";
+@import "element-plus/theme-chalk/dark/css-vars.css" (prefers-color-scheme: dark);
 
 /* 画面と 3D の色はここだけに書く。3D は preview/sceneColors.ts が読む */
 :root {
+  color-scheme: light dark;
+
   --ink: #1d2733;
   --sub: #5b6776;
   --line: #d5dbe2;
   --line-strong: #9aa7b5;
+  --control-line: #d5dbe2;
   --panel: #fff;
   --field: #f3f5f8;
   --view: #e9edf2;
@@ -42,10 +46,90 @@
   --dimension-line: #57606a;
   --dimension-ink: #1f2328;
   --dimension-halo: #fff;
+  /* 土台の輪郭線。none なら引かない */
+  --base-edge: none;
 
   background: var(--view);
   color: var(--ink);
   font-family: system-ui, "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", sans-serif;
+}
+
+/* 文字は 4.5:1、操作する部品の枠と記号は 3:1 以上にする（test/contrast.test.ts） */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e6ebf1;
+    --sub: #a7b2bf;
+    --line: #38434f;
+    --line-strong: #8492a1;
+    --control-line: #738090;
+    --panel: #1b2129;
+    --field: #12171d;
+    --view: #0f1318;
+    --accent: #6cb0f5;
+    --good: #74b5f7;
+    --picked-bg: #26364a;
+    --swatch-line: #8a96a3;
+    --sheet-shadow: #000c;
+    --warn-ink: #f3c678;
+    --warn-bg: #292218;
+    --error-ink: #ffb0b0;
+    --error-bg: #2a1d1d;
+    --error-line: #e06c6c;
+    --bed-axis: #5a6673;
+    --bed-grid: #2c353f;
+    --dimension-line: #9aa7b5;
+    --dimension-ink: #f0f4f8;
+    --dimension-halo: #0f1318;
+    /* 黒い土台は背景と明るさが近く、面の色だけでは形が分からない */
+    --base-edge: #93a1b0;
+    /* 白い文字を載せる塗り。Element Plus の primary では 2.8:1 しかない */
+    --fill: #2f73bb;
+    --fill-hover: #29659f;
+    --fill-active: #245a90;
+  }
+
+  html.dark {
+    --el-bg-color: var(--panel);
+    --el-bg-color-overlay: var(--panel);
+    --el-text-color-primary: var(--ink);
+    --el-border-color: var(--control-line);
+    --el-border-color-hover: var(--line-strong);
+    --el-border-color-light: var(--line);
+    --el-border-color-lighter: #2a333e;
+    --el-fill-color-blank: var(--panel);
+    --el-fill-color-light: var(--field);
+    --el-fill-color-dark: #2a333e;
+    --el-fill-color-darker: #343f4c;
+    --el-color-warning-light-5: var(--el-color-warning-light-3);
+    --el-color-warning-light-9: var(--warn-bg);
+    --el-color-error-light-9: var(--error-bg);
+  }
+
+  html.dark .el-button {
+    --el-button-hover-border-color: var(--el-color-primary-light-3);
+    --el-button-outline-color: var(--accent);
+  }
+
+  html.dark .el-button--primary {
+    --el-button-hover-link-text-color: var(--el-color-primary-dark-2);
+  }
+
+  html.dark .el-button--primary:not(.is-link) {
+    --el-button-bg-color: var(--fill);
+    --el-button-border-color: var(--fill);
+    --el-button-hover-bg-color: var(--fill-hover);
+    --el-button-hover-border-color: var(--fill);
+    --el-button-active-bg-color: var(--fill-active);
+    --el-button-active-border-color: var(--fill);
+  }
+
+  html.dark .el-segmented {
+    --el-segmented-item-selected-bg-color: var(--fill);
+  }
+
+  html.dark .el-switch {
+    --el-switch-on-color: var(--fill);
+  }
 }
 
 *,

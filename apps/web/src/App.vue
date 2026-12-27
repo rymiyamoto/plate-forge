@@ -94,7 +94,7 @@ const progress = computed(() => {
 }
 .help {
   padding: 4px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 8px;
   background: var(--panel);
   color: inherit;
