@@ -80,11 +80,23 @@ make clean web-clean                 # WASM の成果物と、web の成果物�
 
 ## PR の CI
 
-変更したファイルに関係する workflow だけが動く。`All checks passed`（`.github/workflows/pr-gate.yml`）はそのすべてを待ち、1 つでも通らなければ失敗する。
-`PR lint` は、タイトル・ブランチ名・コミットの 1 行目を見る。fork・Dependabot・Renovate からの PR では飛ばす。タイトルを直すと自動で再実行される。
-CodeQL は GitHub の既定の設定で動くので、ここには含まない。
-`Web preview` と `Web preview cleanup` は、失敗してもマージを止めないよう、結果を見ない（[PR のプレビュー](deploy/deploy.md#pr-のプレビュー)）。
-失敗した workflow を再実行したときは、終わってから `All checks passed` も再実行する。
+`PR check`（`.github/workflows/pr-check.yml`）が、変更したファイルに関係する検査だけを呼び出す。最後の `All checks passed` は、呼び出した検査が 1 つでも通らなければ失敗する。
+失敗した job を再実行すると、`All checks passed` も自動でやり直される。
+
+次のものは `PR check` に含まない。
+
+- `Pins verify`: ツールと action のバージョンの固定を確認する。どの PR でも動く
+- `PR lint`: タイトル・ブランチ名・コミットの 1 行目を見る。fork・Dependabot・Renovate からの PR では飛ばす。タイトルを直すと自動で再実行される
+- `Web preview`・`Web preview cleanup`: 失敗してもマージを止めない（[PR のプレビュー](deploy/deploy.md#pr-のプレビュー)）
+- CodeQL: GitHub の既定の設定で動く
+
+### 検査を足す
+
+1. `<名前>.yml` の `on:` に `workflow_call:` を書き、`pull_request:` は書かない。`concurrency` の group は `<名前>-` で始める
+2. `pr-check.yml` に足す。場所は、`changes` の `outputs` と `PATHS`（検査を実行するパス）、検査を呼び出す job、`result` の `needs` の 4 つ
+3. main への push でも `paths` で絞って実行するなら、`push` の `paths` を `PATHS` とそろえる
+
+足し忘れや食い違いがあると `Verify mise pins` が失敗する。
 
 ## npm の install スクリプト
 
@@ -119,5 +131,6 @@ Go は gomu（`tools/cmd/mutation`）、web は Stryker（`apps/web/scripts/web-
 - CI では、PR のときは差分だけ、毎日の定期実行（Go は 03:00、web は 03:30 JST）では全体を対象にする。どちらも複数台に分け、最後の summary が、対象に漏れや重複がないかをチェックする
 - 差分版はコミット済みの変更だけを対象にする
 - Go の差分版は変更した Go のコードだけを対象にするので、テストだけを弱めた変更は見逃す。web の差分版は、モジュールの読み込み時に動くコードの変異をスコアに数えない。どちらも毎日の全体実行で見つける
+- `mutation-ignore-reviewed` のラベルは、付けても外しても自動では再実行されない。付けたら、失敗した `Go mutation` の job を再実行する。外したときは、次の push か再実行まで確認し直されない
 - PR では前回の結果を使い回す。push で取り消された回の結果は残らない
 - gomu は一時ディレクトリに入れて動かすので、`TMPDIR` が noexec なら別の場所を指定する

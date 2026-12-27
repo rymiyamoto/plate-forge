@@ -129,4 +129,4 @@ mise を上げて `mise lock` が新しいキーや値を書くようになる�
 
 ## 必須のチェック
 
-ruleset で必須にしているのは `Verify actions.lock`・`Verify mise pins`・`All checks passed`。job の名前で結び付くので、名前を変えるときは ruleset も直す。
+ruleset で必須にしているのは `Verify actions.lock`・`Verify mise pins`・`All checks passed`・`Check title`・`Check branch name`・`Check commit subjects`。job の名前で結び付くので、名前を変えるときは ruleset も直す。
