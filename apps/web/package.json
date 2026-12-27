@@ -41,7 +41,7 @@
     "typescript": "7.1.2",
     "vite": "8.4.4",
     "vitest": "5.1.2",
-    "vize": "0.920.0"
+    "vize": "0.924.0"
   },
   "overrides": {
     "@stryker-mutator/core": {
