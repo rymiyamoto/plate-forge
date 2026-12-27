@@ -103,6 +103,10 @@ function onClear() {
   flex: 1 1 auto;
   margin-left: 0;
 }
+/* スクロールバーが幅を取る環境では、文字の左右の余白を詰めて欄に収める */
+.file:not(.chosen) .el-button {
+  min-width: 0;
+}
 .file.chosen .el-button {
   flex: none;
 }

@@ -44,7 +44,10 @@ const rows: { key: keyof PlateColors; label: string }[] = [
 .colors {
   display: flex;
   align-items: center;
-  gap: 7px;
+  justify-content: space-between;
+  gap: 3px;
+  /* 丸の間を 7px にする幅。スクロールバーが幅を取る環境では、間を詰めて欄に収める */
+  max-width: 277px;
 }
 .label {
   flex: none;
@@ -77,8 +80,7 @@ const rows: { key: keyof PlateColors; label: string }[] = [
 }
 @media (pointer: coarse) {
   .colors {
-    justify-content: space-between;
-    gap: 3px;
+    max-width: none;
   }
   .colors label {
     padding: 8px 0;
