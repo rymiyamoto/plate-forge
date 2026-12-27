@@ -251,13 +251,17 @@ ul {
   gap: 6px 8px;
   margin-top: 7px;
 }
+/* 狭い列でも注意の枠が縮むよう、長い文は折り返す */
 .actions .el-button {
+  height: auto;
   min-height: 32px;
   margin-left: 0;
   color: inherit;
+  line-height: 1.4;
+  white-space: normal;
 }
 .actions .el-button:not(.is-link) {
-  padding: 0 9px;
+  padding: 4px 9px;
   border-color: currentColor;
   background: var(--panel);
 }
