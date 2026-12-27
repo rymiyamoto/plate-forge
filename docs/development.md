@@ -91,12 +91,13 @@ make worktree-clean                  # マージ済みの worktree とブラン�
 - ブランチを指していて、そのブランチのマージ済みの PR の最後のコミットが HEAD と同じ。同じブランチ名で開いている PR が無い
 - 変更も、追跡していないファイルも無い。git が無視するファイルは、`node_modules` やビルドの成果物など作り直せるものだけ（一覧は `tools/cmd/worktrees/inspect.go`）。`.dev.vars` や `.env` があれば残す
 - lock されておらず、rebase や merge の途中でもない
-- 最後に git を使ってから 24 時間以上たっている。`git status` も使ったことに数える
+- 最後に git を使ってから 24 時間以上たっている。数えるのは add・commit・switch・fetch など git dir に書く操作で、`git status` や `git log` など見るだけの操作は数えないことがある
+- 中（下のディレクトリも含む）をカレントディレクトリにしているプロセスが無い。`lsof` で調べ、使えなければ何も消さない
 
-消したくない worktree は `git worktree lock <パス>` で残す。開いたまま 24 時間以上 git を使わないものも、lock しないと消えることがある。
+消したくない worktree は `git worktree lock <パス>` で残す。エディターで開いているだけのものは、24 時間以上 git を使わないと消えることがある。
 
-消したものは、パス・ブランチ・コミット・PR の番号が `$(git rev-parse --git-common-dir)/worktree-clean.log` に残る。自動で動いたときの失敗もここに書く。
-`git worktree add -b <ブランチ> <パス> <コミット>` で戻せる。コミットが手元に無ければ、先に `git fetch origin pull/<番号>/head` を実行する。無視していたファイルは戻らない。
+消したものは、パス・ブランチ・コミット・PR の番号が `$(git rev-parse --git-common-dir)/worktree-clean.log` に残る。片付けの途中の失敗もここに書く。自動で動いたときに、go が動かない・ツールのビルドに失敗したなどで始められなかったことは、どこにも残らない。
+`git worktree add -b <ブランチ> <パス> <コミット>` で戻せる。コミットが手元に無ければ、先に `git fetch origin pull/<番号>/head` を実行する。無視していたファイルと、reflog だけに残っていたコミットは戻らない。
 
 ## PR の CI
 
