@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -30,7 +31,12 @@ cp "$FAKE_DIR/archive" "$2"
 	fakeMise = `#!/bin/sh
 echo "$*" >>"$FAKE_DIR/mise.log"
 [ "$1" != "$FAKE_MISE_FAIL" ] || exit 1
-[ "$1" != bin-paths ] || { shift; printf '/installs/%s/bin\n' "$@"; }
+[ "$1" = bin-paths ] || exit 0
+shift
+# 本物と同じく、入っていないツールは黙って飛ばして 0 で終わる
+for tool in "$@"; do
+	[ "$tool" = "$FAKE_MISE_MISSING" ] || echo "/installs/$tool/bin"
+done
 `
 )
 
@@ -91,6 +97,9 @@ func scriptFor(t *testing.T, content []byte) []byte {
 	return sha256Line.ReplaceAll(src, []byte("sha256="+hex.EncodeToString(sum[:])))
 }
 
+// 書き込みに失敗したときの終了コードは sh の実装で違うので、0 でないことだけを見る
+const anyFailure = -1
+
 const pathBefore, envBefore = "/before\n", "BEFORE=1\n"
 
 // 記録と GITHUB_PATH・GITHUB_ENV は dir の下の curl.log・mise.log・path・env に残る
@@ -111,7 +120,7 @@ func runScript(t *testing.T, dir string, extra string, env, args []string) (int,
 	cmd := exec.CommandContext(t.Context(), "sh", append([]string{filepath.Join(dir, "script.sh")}, args...)...)
 	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"RUNNER_TEMP="+dir, "GITHUB_PATH="+filepath.Join(dir, "path"), "GITHUB_ENV="+filepath.Join(dir, "env"),
-		"FAKE_DIR="+dir, "FAKE_CURL_FAIL=", "FAKE_MISE_FAIL=")
+		"FAKE_DIR="+dir, "FAKE_CURL_FAIL=", "FAKE_MISE_FAIL=", "FAKE_MISE_MISSING=")
 	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.CombinedOutput()
 	if exit := (*exec.ExitError)(nil); err != nil && !errors.As(err, &exit) {
@@ -130,15 +139,17 @@ func TestMiseInstall(t *testing.T) {
 		extra    string
 		env      []string
 		wantCode int
+		// 出力に含む文字
+		wantOut string
 		// curl を呼んだか
 		wantCurl bool
 		wantMise string
-		// GITHUB_PATH に足した行。無ければ GITHUB_ENV も変えない
+		// GITHUB_PATH に足した行
 		wantPath string
 	}{
 		{
 			name: "渡したツールだけを入れて PATH に通す", args: []string{"go", "node", "tinygo"}, wantCurl: true,
-			wantMise: "install go node tinygo\nbin-paths go node tinygo\n",
+			wantMise: "install go node tinygo\nbin-paths go\nbin-paths node\nbin-paths tinygo\n",
 			wantPath: "/installs/go/bin\n/installs/node/bin\n/installs/tinygo/bin\n",
 		},
 		{
@@ -156,21 +167,37 @@ func TestMiseInstall(t *testing.T) {
 			name: "mise bin-paths の失敗", args: []string{"go"}, env: []string{"FAKE_MISE_FAIL=bin-paths"},
 			wantCode: 1, wantCurl: true, wantMise: "install go\nbin-paths go\n",
 		},
+		{
+			name: "bin-paths が空", args: []string{"go"}, env: []string{"FAKE_MISE_MISSING=go"},
+			wantCode: 1, wantOut: "go の PATH を", wantCurl: true, wantMise: "install go\nbin-paths go\n",
+		},
+		{
+			name: "bin-paths が一部のツールだけ空", args: []string{"go", "node", "tinygo"},
+			env: []string{"FAKE_MISE_MISSING=node"}, wantCode: 1, wantOut: "node の PATH を", wantCurl: true,
+			wantMise: "install go node tinygo\nbin-paths go\nbin-paths node\n", wantPath: "/installs/go/bin\n",
+		},
+		{
+			name: "GITHUB_PATH に書けない", args: []string{"go"}, env: []string{"GITHUB_PATH=/dev/null/path"},
+			wantCode: anyFailure, wantCurl: true, wantMise: "install go\nbin-paths go\n",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			code, out := runScript(t, dir, tt.extra, tt.env, tt.args)
-			if code != tt.wantCode {
+			if code != tt.wantCode && (tt.wantCode != anyFailure || code == 0) {
 				t.Errorf("終了コード: got %d, want %d\n%s", code, tt.wantCode, out)
+			}
+			if !strings.Contains(out, tt.wantOut) {
+				t.Errorf("出力に %q が無い:\n%s", tt.wantOut, out)
 			}
 			wantCurl, wantEnv := "", envBefore
 			if tt.wantCurl {
 				wantCurl = "-fsSL --retry 3 -o " + dir + "/mise.tar.gz " +
 					"https://github.com/jdx/mise/releases/download/v1.2.3/mise-v1.2.3-linux-x64.tar.gz\n"
 			}
-			if tt.wantPath != "" {
+			if tt.wantCode == 0 {
 				wantEnv += "GOTOOLCHAIN=local\n"
 			}
 			for _, f := range []struct{ name, want string }{

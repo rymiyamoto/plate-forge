@@ -23,8 +23,15 @@ mise=$RUNNER_TEMP/mise/bin/mise
 
 "$mise" install "$@"
 # shims は呼ぶたびに mise が動いて設定を読み直すので、実体のディレクトリを通す
-paths=$("$mise" bin-paths "$@")
-printf '%s\n' "$paths" >>"$GITHUB_PATH"
+for tool in "$@"; do
+	# bin-paths は入っていないツールを黙って飛ばして 0 で終わる。そのままだと runner に元からある go や node で進む
+	paths=$("$mise" bin-paths "$tool")
+	[ -n "$paths" ] || {
+		echo "$tool の PATH を mise から取れない" >&2
+		exit 1
+	}
+	printf '%s\n' "$paths" >>"$GITHUB_PATH"
+done
 # go.mod の go 行が新しくても、go に mise.lock と違うバージョンを取りに行かせない
 cat >>"$GITHUB_ENV" <<'ENV'
 GOTOOLCHAIN=local
