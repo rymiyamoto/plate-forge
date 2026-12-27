@@ -69,12 +69,14 @@ make clean web-clean                 # WASM の成果物と、web の成果物�
 
 - commit の前: 変わった側（Go か web）の整形の確かめと、web の lint。`.github` かシェルを変えたら `make ci-lint`、`.md` を変えたら `make lychee`
 - push の前: Go の vet・lint・テストと、`make ci-lint`・`make lychee`、web の型検査・テストを毎回すべて流す
+- コミットの 1 行目と push 先のブランチ名が[決まり](conventions.md#pr-の形)に合うかも、commit と push のたびに確かめる
 - commit に入れていない変更も含めて、作業ツリー全体を見る
 - ミューテーション・e2e・WASM は CI だけで流す
 
 ## PR の CI
 
 変えたファイルに関わる workflow だけが動き、`All checks passed`（`.github/workflows/pr-gate.yml`）がその全部を待って、1 つでも通らなければ落ちる。
+`PR lint` は、タイトル・ブランチ名・コミットの 1 行目を見る。fork・Dependabot・Renovate からの PR では飛ばす。タイトルを直すと自動で流れ直す。
 CodeQL は GitHub の既定の設定で動くので、ここには含まない。
 落ちた workflow を流し直したときは、終わってから `All checks passed` も流し直す。
 
