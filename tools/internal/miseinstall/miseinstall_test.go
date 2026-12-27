@@ -20,15 +20,7 @@ import (
 // go test はモジュールの外のファイルが変わっても前の結果を使い回すので、tools/ の中に置いたリンクを通して読む
 const script = "testdata/mise-install.sh"
 
-const (
-	// 渡された引数を記録し、URL の代わりに手元のアーカイブを -o の先に置く
-	fakeCurl = `#!/bin/sh
-echo "$*" >>"$FAKE_DIR/curl.log"
-[ -z "$FAKE_CURL_FAIL" ] || exit 22
-while [ "$1" != -o ]; do shift; done
-cp "$FAKE_DIR/archive" "$2"
-`
-	fakeMise = `#!/bin/sh
+const fakeMise = `#!/bin/sh
 echo "$*" >>"$FAKE_DIR/mise.log"
 echo "$MISE_NO_ENV $MISE_NO_HOOKS ${PWD%/*}" $(ls -A) $(cat mise.toml mise.lock) >>"$FAKE_DIR/mise-env.log"
 [ "$1" != "$FAKE_MISE_FAIL" ] || exit 1
@@ -39,7 +31,6 @@ for tool in "$@"; do
 	[ "$tool" = "$FAKE_MISE_MISSING" ] || echo "/installs/$tool/bin"
 done
 `
-)
 
 var (
 	versionLine = regexp.MustCompile(`(?m)^version=.*$`)
@@ -65,10 +56,35 @@ func archive(t *testing.T) []byte {
 	return b.Bytes()
 }
 
-func write(t *testing.T, path string, content []byte, mode os.FileMode) {
+// 実行ビットは付けない。書き込みで開いている間にほかのテストが fork すると、その子が fd を引き継ぎ、
+// linux では実行が ETXTBSY で失敗する（golang/go#22315）
+func write(t *testing.T, path string, content []byte) {
 	t.Helper()
-	if err := os.WriteFile(path, content, mode); err != nil {
+	if err := os.WriteFile(path, content, 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// 偽の curl が動かないとき、sh は PATH の続きにある本物へ進むので、要るコマンドだけを並べる
+func linkCommands(t *testing.T, bin string) {
+	t.Helper()
+	commands := map[string]string{"curl": "testdata/curl.sh"}
+	// gzip は GNU tar が呼ぶ
+	for _, name := range []string{"cat", "cp", "gzip", "ls", "mktemp", "sha256sum", "tar"} {
+		commands[name] = name
+	}
+	for name, command := range commands {
+		found, err := exec.LookPath(command)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target, err := filepath.Abs(found)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -124,18 +140,18 @@ func runScript(t *testing.T, dir, extra, missing string, env, args []string) (in
 		"mise.toml", "mise.lock", ".tool-versions", ".miserc.toml", "mise.ci.toml", ".mise/config.toml",
 	} {
 		if f != missing {
-			write(t, filepath.Join(repo, f), []byte("content:"+f+"\n"), 0o600)
+			write(t, filepath.Join(repo, f), []byte("content:"+f+"\n"))
 		}
 	}
-	write(t, filepath.Join(bin, "curl"), []byte(fakeCurl), 0o700)
-	write(t, filepath.Join(dir, "script.sh"), src, 0o600)
-	write(t, filepath.Join(dir, "archive"), append(content, extra...), 0o600)
-	write(t, filepath.Join(dir, "path"), []byte(pathBefore), 0o600)
-	write(t, filepath.Join(dir, "env"), []byte(envBefore), 0o600)
+	linkCommands(t, bin)
+	write(t, filepath.Join(dir, "script.sh"), src)
+	write(t, filepath.Join(dir, "archive"), append(content, extra...))
+	write(t, filepath.Join(dir, "path"), []byte(pathBefore))
+	write(t, filepath.Join(dir, "env"), []byte(envBefore))
 
 	cmd := exec.CommandContext(t.Context(), "sh", append([]string{filepath.Join(dir, "script.sh")}, args...)...)
 	cmd.Dir = repo
-	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+	cmd.Env = append(os.Environ(), "PATH="+bin,
 		"RUNNER_TEMP="+filepath.Join(dir, "temp"),
 		"GITHUB_PATH="+filepath.Join(dir, "path"), "GITHUB_ENV="+filepath.Join(dir, "env"),
 		"FAKE_DIR="+dir, "FAKE_CURL_FAIL=", "FAKE_MISE_FAIL=", "FAKE_MISE_MISSING=",
