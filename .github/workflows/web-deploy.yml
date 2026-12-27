@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: 'ダッシュボードでの変更と食い違っていても上書きする（--force）'
+        description: 'cf が上書きの前に止まったとき、差を見たうえで上書きする（--force）'
         type: boolean
         default: false
 
@@ -22,9 +22,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
-    env:
-      CF_SEND_TELEMETRY: 'false'
     steps:
+      # Re-run は元の実行のコミットと入力を使うので、古い内容が公開される
+      - name: Reject re-runs
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [ "$RUN_ATTEMPT" -gt 1 ]; then
+            echo "::error title=Web deploy::Re-run では公開できない。Run workflow から新しく流す"
+            exit 1
+          fi
       # 値は渡さず、入っているかだけを見る
       - name: Check secrets
         env:

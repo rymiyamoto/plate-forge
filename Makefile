@@ -368,27 +368,27 @@ web-preview: build
 	$(need_installed) && \
 	$(NPM) run preview --prefix ./apps/web
 
-# 認証なしで、何も送らずに確かめる
+# 認証なしで、何も送らずに確かめる。cf は利用状況の送信が既定で有効なので止める
 deploy-check: build
 	$(call require,NPM)
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
-	$(NPM) run deploy:check --prefix ./apps/web
+	CF_SEND_TELEMETRY=false $(NPM) run deploy:check --prefix ./apps/web
 
 deploy: build
 	$(IN_ROOT) && \
 	$(MAKE) deploy-upload
 
 # 今あるビルドをそのまま公開する。CI で、ビルドのステップに Cloudflare のトークンを渡さないために分けている。
-# DEPLOY_FORCE=true は、ダッシュボードでの変更と食い違っていても上書きする
+# DEPLOY_FORCE=true は、cf が上書きを確かめるために止まる所（docs/deploy.md）を通す
 deploy-upload:
 	$(call require,NPM)
 	$(if $(filter-out true false,$(DEPLOY_FORCE)),$(error DEPLOY_FORCE は true か false))
 	$(IN_ROOT) && \
 	$(call have,$(NPM)) && \
 	$(need_installed) && \
-	$(NPM) run deploy --prefix ./apps/web $(if $(filter true,$(DEPLOY_FORCE)),-- --force)
+	CF_SEND_TELEMETRY=false $(NPM) run deploy --prefix ./apps/web $(if $(filter true,$(DEPLOY_FORCE)),-- --force)
 
 # Playwright のブラウザ（Chromium の headless shell）を手元のキャッシュに入れる。OS のライブラリは入れない
 web-e2e-install:

@@ -31,8 +31,16 @@ main の CI が通っていることを見てから流す。
 - 画面: Actions > Web deploy > Run workflow で、ブランチを main のままにして Run workflow を押す。main 以外を選ぶと、何もせずに終わる
 - コマンド: `gh workflow run web-deploy.yml`
 
-ダッシュボードでの変更とリポジトリの設定が食い違うと、`Deploy` のステップが止まる。空の Worker を作った直後の初回に起きうる。
-ログに出る差を見て、消えてよいものだけなら、`force` を入れて流し直す（`gh workflow run web-deploy.yml -f force=true`）。ふだんは付けない。
+やり直すときも、Run workflow で新しく流す。Re-run は、前と同じコミットを公開してしまうので使えない。
+`Deploy` が失敗しても、公開は済んでいることがある（最後の `workers.dev` の設定だけ失敗したときなど）。Worker の Deployments で確かめる。
+
+次のときは、上書きの前に `Deploy` が止まる。ログを見て、上書きしてよければ、`force` を入れて新しく流す（`gh workflow run web-deploy.yml -f force=true`）。ふだんは付けない。
+
+- 最後のデプロイがダッシュボードからで、設定がリポジトリと食い違う（空の Worker を作った直後の初回に起きうる）
+- 最後の更新が script API から
+- トラフィックを複数の版に分けている
+
+最後が `Web deploy` なら、ダッシュボードで変えた設定は、止まらずに上書きされうる。Worker の設定はリポジトリで変える。
 
 手元の `make deploy-check` は、認証なしで、何も送らずに設定とビルドを確かめる。PR の CI も同じものを流す。
 `make deploy` は手元のコードをそのまま公開するので、ふだんは使わない。
@@ -62,4 +70,4 @@ Workers & Pages で `plate-forge` を選び、Deployments で、戻したい版�
 1. ダッシュボードの Account API tokens で、そのトークンの三点のメニューから Delete を選び、失効させる
 2. [初回の準備](#初回の準備)の 3 のとおりに作り直し、`production` の `CLOUDFLARE_API_TOKEN` を入れ替える
    - コマンドなら `gh secret set CLOUDFLARE_API_TOKEN --env production`。値は、聞かれてから貼る（引数に書くと、シェルの履歴に残る）
-3. Worker の Deployments に、覚えのない公開が無いかを見る。あれば `Web deploy` を流し直し、main の内容に戻す
+3. Worker の Deployments に、覚えのない公開が無いかを見る。あれば `Web deploy` を Run workflow で新しく流し、main の内容に戻す。止まったら `force` を入れて、もう一度新しく流す
