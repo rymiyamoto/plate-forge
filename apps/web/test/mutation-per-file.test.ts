@@ -114,6 +114,14 @@ describe(check, () => {
     expect(notes).toStrictEqual(["src/b.ts: 変異が 0 件（すべて無効）"]);
   });
 
+  it("分けずに流した全体では、canary の変異がすべて無効でも知らせるだけ", () => {
+    const files = { [canary]: file(0, 0, ["Ignored"]), "src/a.ts": file(1, 0) };
+    expect(check(report(files), 85)).toStrictEqual({
+      errors: [],
+      notes: [`${canary}: 変異が 0 件（すべて無効）`],
+    });
+  });
+
   it("差分で流したファイルの変異がすべて無効なら、門から外れたとして落とす", () => {
     const { errors } = check(
       report({ [canary]: file(1, 0), "src/b.ts": file(0, 0, ["Ignored"]) }),
@@ -454,7 +462,7 @@ describe("web 全体を台に分けたうちの担当", () => {
   const off = file(0, 0, ["Ignored"]);
   const types = "src/types.ts";
   const sources = ["src/a.ts", "src/b.ts", "src/other.ts", types];
-  const none = "変異が 0 件。mutate や除外の設定と、置き場所のパスの glob の記号を確かめる";
+  const statics = { mutants: [isStatic] };
 
   it.each([
     {
@@ -523,11 +531,41 @@ describe("web 全体を台に分けたうちの担当", () => {
       files: { [canary]: undefined, "src/a.ts": one, "src/b.ts": one },
       errors: [expect.stringMatching(/^src\/main\.ts がレポートに無い/u)],
     },
+    // canary が当たっていれば、有効な変異が 0 件の担当でも、分けずに流したときと同じく通す
+    {
+      name: "担当も canary も static だけなら通す",
+      files: { [canary]: statics, "src/a.ts": statics, "src/b.ts": statics },
+      mode: { ignoreStatic: true },
+      notes: [canary, "src/a.ts", "src/b.ts"].map((f) => note(f, 1, 0)),
+    },
+    {
+      name: "担当がコメントで外したものだけで、canary が static だけなら通す",
+      files: { [canary]: statics, "src/a.ts": off, "src/b.ts": off },
+      mode: { ignoreStatic: true },
+      notes: [
+        note(canary, 1, 0),
+        "src/a.ts: 変異が 0 件（すべて無効）",
+        "src/b.ts: 変異が 0 件（すべて無効）",
+      ],
+    },
+    {
+      name: "担当が変異の無くてよいファイルだけで、canary が static だけなら通す",
+      listed: [types],
+      files: { [canary]: statics },
+      mode: { ignoreStatic: true },
+      notes: [note(canary, 1, 0)],
+    },
+    // 除外の設定ですべての変異が無効になったときは、どの台の canary も無効になる
     {
       name: "canary も担当もすべて無効なら落とす",
       files: { [canary]: off, "src/a.ts": off, "src/b.ts": off },
-      errors: [none],
-      notes: [canary, "src/a.ts", "src/b.ts"].map((f) => `${f}: 変異が 0 件（すべて無効）`),
+      errors: [allInvalid(canary)],
+      notes: ["src/a.ts", "src/b.ts"].map((f) => `${f}: 変異が 0 件（すべて無効）`),
+    },
+    {
+      name: "どのファイルにも当たらなければ、canary が無いとして落とす",
+      files: { [canary]: undefined },
+      errors: [expect.stringMatching(/^src\/main\.ts がレポートに無い/u)],
     },
   ] as {
     name: string;

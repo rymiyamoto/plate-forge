@@ -181,7 +181,9 @@ export function check(
       // 無効化のコメントなどで外したファイル。前は有効だったかは分からないので、差分版で流したものだけ落とす。
       // 無効化の書式そのものをコメントの頭に書くと、Stryker が効かせてこのファイルの変異が外れる
       const invalid = `${file}: 変異が 0 件（すべて無効）`;
-      if (whole && !changed.includes(file)) {
+      // 担当を渡して流したときの canary は、当たったかを見分けるのに使うので、差分版と同じく落とす
+      const judged = file === canary && files !== undefined;
+      if (whole && !changed.includes(file) && !judged) {
         notes.push(invalid);
       } else if (file === canary) {
         errors.push(
@@ -211,7 +213,8 @@ export function check(
   if (whole) {
     const unmatched: string[] = [];
     // 知らない状態で飛ばしたファイルがあれば、0 件はそのせいなので設定の案内は出さない
-    if (total === 0 && !skipped) {
+    // 台に分けると、担当が型や static だけになりうるので、担当を渡したときは canary だけで見分ける
+    if (files === undefined && total === 0 && !skipped) {
       unmatched.push("変異が 0 件。mutate や除外の設定と、置き場所のパスの glob の記号を確かめる");
     }
     // 前の結果を使うと、どのファイルにも当たらなくてもそれが載って 0 件にならないので、必ず流し直す canary で見分ける。
