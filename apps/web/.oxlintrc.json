@@ -398,21 +398,7 @@
     },
     {
       // Node で動かす検査のスクリプトとそのテスト。CLI として同期で順に流す
-      "files": [
-        "scripts/**",
-        "test/build-stamp.test.ts",
-        "test/check-folders.test.ts",
-        "test/check-tsconfig.test.ts",
-        "test/child.ts",
-        "test/dev-install.test.ts",
-        "test/mutation-per-file.test.ts",
-        "test/mutation-shard.test.ts",
-        "test/repo-root.ts",
-        "test/script-entry.test.ts",
-        "test/sys.test.ts",
-        "test/web-clean.test.ts",
-        "test/web-mutation.test.ts"
-      ],
+      "files": ["scripts/**", "test/scripts/**", "test/support/repo-root.ts"],
       "rules": {
         "import/no-nodejs-modules": "off",
         "node/no-sync": "off",

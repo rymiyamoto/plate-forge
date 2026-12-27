@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { readRepoFile } from "./repo-root.ts";
+import { readRepoFile } from "./support/repo-root.ts";
 
 const { dependencies } = JSON.parse(readRepoFile("apps/web/package.json")) as {
   dependencies: Record<string, string>;

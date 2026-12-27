@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { colorChoices } from "../src/model/plateColor";
-import { readRepoFile } from "./repo-root.ts";
+import { readRepoFile } from "./support/repo-root.ts";
 
 type Rgba = [red: number, green: number, blue: number, alpha: number];
 interface Rule {

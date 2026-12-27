@@ -6,7 +6,7 @@
 
 - 画面と 3D の色は、明暗とも `style.css` だけに書き、部品にも `preview/` にも直に書かない。3D は `preview/sceneColors.ts` が変数を読む。見本の色（`model/plateColor.ts`）は選択肢の値なので除く。明暗で変えない 3D の光（`preview/plateScene.ts`）と、番号の分からないフィラメントの色（`preview/plateView.ts`）も除く
 - 明暗は、`html` の `class="dark"` があるかだけで決める。最初は端末の設定（`prefers-color-scheme`）に従う。画面上部のスイッチを押した結果が端末の設定と違えば `localStorage` に保存し、同じなら保存した値を消す。保存した値があるあいだは、端末の設定が変わっても変えない
-- 開いた直後に違う色が一瞬見えないよう、head の `public/color-scheme.js` が描画の前に class を付ける。そのあとの切り替えは `composables/useColorScheme.ts` が担当する。同じ判断を 2 か所に書くので、`test/useColorScheme.test.ts` が両方を同じ表でテストする
+- 開いた直後に違う色が一瞬見えないよう、head の `public/color-scheme.js` が描画の前に class を付ける。そのあとの切り替えは `composables/useColorScheme.ts` が担当する。同じ判断を 2 か所に書くので、`test/composables/useColorScheme.test.ts` が両方を同じ表でテストする
 - 明暗が変わったら、3D は形と視点を変えずに色だけを変える
 - 3D の視点を合わせるのは、部品が最初に届いたときと「視点をリセット」を押したときだけ。入力や画面の大きさが変わっても、見ている向きを勝手に変えない
 - 動きを減らす設定では、どの動きも止める。CSS は `style.css` の一括指定、JS は `model/reducedMotion.ts` を見る
