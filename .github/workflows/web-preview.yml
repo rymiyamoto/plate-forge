@@ -1,4 +1,3 @@
-# name は PR gate が結果を見ない workflow として使う。変えるなら pr-gate.yml も直す
 name: Web preview
 
 on:

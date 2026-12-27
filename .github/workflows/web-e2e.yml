@@ -1,18 +1,6 @@
 name: Web e2e
 
 on:
-  pull_request:
-    paths:
-      - 'apps/web/**'
-      - 'packages/core/**'
-      # make build は web-wasm から tools/cmd/wasmtool を通る
-      - 'tools/**'
-      - 'Makefile'
-      - 'mise.toml'
-      - 'mise.lock'
-      - '.github/scripts/mise-install.sh'
-      - '.github/workflows/web-e2e.yml'
-      - '.github/workflows/actions.lock'
   # main では Web deploy から呼ばれて流れる
   workflow_call:
 

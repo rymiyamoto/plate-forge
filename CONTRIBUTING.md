@@ -33,7 +33,7 @@ web の検査の前に `make web-install` を実行する。シェルで mise �
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | 上に加えて `make web-test`（ヘルプのリンクが渡す欄の id とそろっているかを確認する） |
 | `.github/workflows` の `uses:` | `gh actions-lock` でロックを作り直す（gh と拡張の入れ方は[準備](docs/development.md#準備)） |
 | `.github/scripts/naming*.sh` | `sh .github/scripts/naming_test.sh` と `sh .github/scripts/pr-type-label_test.sh` |
-| `.github/scripts/pr-gate*.sh` | `sh .github/scripts/pr-gate_test.sh` |
+| `.github/scripts/pr-check*.sh` | `sh .github/scripts/pr-check-targets_test.sh` と `sh .github/scripts/pr-check-result_test.sh` |
 | `.github/scripts/pr-type-label*.sh` | `sh .github/scripts/pr-type-label_test.sh` |
 | `.github/scripts/preview-files*.sh` | `sh .github/scripts/preview-files_test.sh` |
 | `.golangci.yml` | `make golangci` |

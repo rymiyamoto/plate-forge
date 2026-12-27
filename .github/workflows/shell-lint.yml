@@ -1,16 +1,6 @@
 name: Shell lint
 
 on:
-  pull_request:
-    paths:
-      - '**/*.sh'
-      # 検査の中身は tools/cmd/gocheck にある
-      - 'tools/**'
-      - 'Makefile'
-      - 'mise.toml'
-      - 'mise.lock'
-      - '.github/workflows/shell-lint.yml'
-      - '.github/workflows/actions.lock'
   push:
     branches: [main]
     paths:

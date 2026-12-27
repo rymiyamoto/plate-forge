@@ -1,14 +1,6 @@
 name: Actions lint
 
 on:
-  pull_request:
-    paths:
-      - '.github/**'
-      # 検査の中身は tools/cmd/gocheck にある
-      - 'tools/**'
-      - 'Makefile'
-      - 'mise.toml'
-      - 'mise.lock'
   push:
     branches: [main]
     paths:
