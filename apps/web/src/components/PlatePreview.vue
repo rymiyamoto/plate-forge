@@ -7,11 +7,13 @@ import type { PlateColors } from "../model/plateColor";
 import { plateLabel } from "../preview/plateLabel";
 import { createPlateScene } from "../preview/plateScene";
 import type { PlateScene } from "../preview/plateScene";
+import { readSceneColors } from "../preview/sceneColors";
 
-const { parts, colors, stale } = defineProps<{
+const { parts, colors, stale, dark } = defineProps<{
   parts: PlatePart[];
   colors: PlateColors;
   stale: boolean;
+  dark: boolean;
 }>();
 
 const container = ref<HTMLDivElement>();
@@ -62,7 +64,7 @@ onMounted(() => {
     return;
   }
   try {
-    scene = createPlateScene(window.devicePixelRatio);
+    scene = createPlateScene(window.devicePixelRatio, readSceneColors());
   } catch (error) {
     logFailure("WebGL を使えません", error);
     webglFailed.value = true;
@@ -84,6 +86,10 @@ watch(
   () => scene?.paint(colors),
 );
 watch(() => stale, label);
+watch(
+  () => dark,
+  () => scene?.recolor(readSceneColors()),
+);
 
 onBeforeUnmount(() => {
   observer?.disconnect();
@@ -121,7 +127,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 .preview.stale :deep(canvas) {
-  opacity: 0.35;
+  opacity: var(--stale-opacity);
   filter: grayscale(1);
 }
 /* 重なりのない所は、下の 3D を回せるように通す */

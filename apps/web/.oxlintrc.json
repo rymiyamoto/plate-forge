@@ -279,6 +279,16 @@
       }
     },
     {
+      // Vue の部品は、import が無くてもモジュールとして読まれる
+      "files": ["src/components/*.vue"],
+      "rules": { "import/unambiguous": "off" }
+    },
+    {
+      // head から読むクラシックなスクリプトなので、モジュールにできない
+      "files": ["public/*.js"],
+      "rules": { "import/unambiguous": "off" }
+    },
+    {
       // 環境変数の CI・E2E_PORT・E2E_NPM で、やり直しの回数・ポート・npm を切り替える
       "files": ["playwright.config.ts"],
       "rules": { "node/no-process-env": "off" }

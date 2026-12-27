@@ -2,6 +2,7 @@ import * as THREE from "three";
 
 import type { PlatePart } from "../model/plate";
 import { mm } from "./plateLabel";
+import type { SceneColors } from "./sceneColors";
 
 // 部品の寸法（mm）。プレートの中心が原点
 interface PlateExtent {
@@ -32,10 +33,6 @@ const tickHalf = 3;
 const textHeight = 16;
 const textGap = 3;
 
-const lineColor = 0x57606a;
-const textColor = "#1f2328";
-const haloColor = "#ffffff";
-
 export interface Dimensions {
   group: THREE.Group;
   // 数字がどちらを向いても収まる範囲
@@ -44,7 +41,7 @@ export interface Dimensions {
 }
 
 // プレートの奥に横、右に縦の寸法を出す。手前にはタブが伸びる
-export function createDimensions(parts: PlatePart[]): Dimensions | undefined {
+export function createDimensions(parts: PlatePart[], colors: SceneColors): Dimensions | undefined {
   const extent = plateExtent(parts);
   if (!extent) {
     return undefined;
@@ -65,7 +62,7 @@ export function createDimensions(parts: PlatePart[]): Dimensions | undefined {
   ]);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(lines, 3));
-  const material = new THREE.LineBasicMaterial({ color: lineColor });
+  const material = new THREE.LineBasicMaterial({ color: colors.dimensionLine });
   const group = new THREE.Group();
   group.add(new THREE.LineSegments(geometry, material));
   const box = new THREE.Box3().setFromArray(lines);
@@ -73,7 +70,7 @@ export function createDimensions(parts: PlatePart[]): Dimensions | undefined {
 
   // 横から見ても線と重ならないよう、数字の幅の半分だけ線から離す
   function addText(text: string, place: (offset: number) => [x: number, y: number]) {
-    const sprite = textSprite(text, textHeight * unit);
+    const sprite = textSprite(text, textHeight * unit, colors);
     if (!sprite) {
       return;
     }
@@ -110,7 +107,11 @@ const haloWidth = 12;
 const font = `600 ${fontSize}px system-ui, sans-serif`;
 
 // いつもこちらを向く文字。2D の描画を使えなければ、数字だけをあきらめる
-function textSprite(text: string, height: number): THREE.Sprite | undefined {
+function textSprite(
+  text: string,
+  height: number,
+  { dimensionInk, dimensionHalo }: SceneColors,
+): THREE.Sprite | undefined {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
   if (!context) {
@@ -125,8 +126,8 @@ function textSprite(text: string, height: number): THREE.Sprite | undefined {
   context.textBaseline = "middle";
   context.lineJoin = "round";
   context.lineWidth = haloWidth;
-  context.strokeStyle = haloColor;
-  context.fillStyle = textColor;
+  context.strokeStyle = dimensionHalo;
+  context.fillStyle = dimensionInk;
   context.strokeText(text, canvas.width / 2, canvas.height / 2);
   context.fillText(text, canvas.width / 2, canvas.height / 2);
   const map = new THREE.CanvasTexture(canvas);
