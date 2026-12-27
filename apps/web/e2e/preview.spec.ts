@@ -4,6 +4,7 @@ import {
   enter,
   expect,
   expectReady,
+  expectStill,
   field,
   goodSvg,
   logoSize,
@@ -134,6 +135,37 @@ test("低い画面でも、開いた直後と、3D が上に貼り付いたあ�
   }, bar);
   await expect.poll(top).toBe(0);
   await expect(reset).toBeInViewport({ ratio: 1 });
+});
+
+test("低くて狭い画面でも、注意が切れず、「視点を戻す」と重ならない", async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.goto("/");
+  await expectReady(page);
+  await openFields(page);
+  await enter(field(page, "baseMm"), "2");
+  await expect(warnings(page)).toHaveText([warningTexts.baseTooThin]);
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+  await expectStill(page);
+  await expect(page.getByRole("button", { name: "注意を閉じる" })).toBeInViewport({ ratio: 1 });
+  const notices = page.locator(".notices");
+  const { scrollWidth, clientWidth } = await notices.evaluate((e) => ({
+    scrollWidth: e.scrollWidth,
+    clientWidth: e.clientWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  const notice = await notices.boundingBox();
+  const reset = await page.getByRole("button", { name: "視点を戻す" }).boundingBox();
+  if (!notice || !reset) {
+    throw new Error("注意かボタンが見えない");
+  }
+  const apart =
+    notice.x + notice.width <= reset.x ||
+    reset.x + reset.width <= notice.x ||
+    notice.y + notice.height <= reset.y ||
+    reset.y + reset.height <= notice.y;
+  expect(apart).toBe(true);
 });
 
 // 範囲は src/model/plateRange.ts。項目ごとの細かい境目は test/readNumber.test.ts で見る
