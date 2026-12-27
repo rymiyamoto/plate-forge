@@ -78,10 +78,13 @@ func (c *checker) build(ctx context.Context, _ options) int {
 
 func (c *checker) test(ctx context.Context, o options) int {
 	args := append(append([]string{subTest}, o.testFlags...), allPackages)
+	// lefthook.yml や mise.toml は tools/ の外なのでテストのキャッシュの鍵に入らず、変えても前の結果が返る
+	fresh := append(append([]string{subTest, "-count=1"}, o.testFlags...), "./cmd/check-mise-versions")
 
 	return c.jobs(ctx, []job{
 		{title: "go test（packages/core）", dir: coreDir, name: c.goBin, args: args},
 		{title: "go test（tools）", dir: toolsDir, name: c.goBin, args: args},
+		{title: "go test（tools の check-mise-versions、キャッシュなし）", dir: toolsDir, name: c.goBin, args: fresh},
 	}, "go test は通った")
 }
 
