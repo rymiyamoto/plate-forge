@@ -4,6 +4,7 @@ package trace
 import (
 	"errors"
 	"math"
+	"slices"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
@@ -49,20 +50,27 @@ func Trace(img Image, maxPoints int) (Shapes, error) {
 	if err := t.trace(); err != nil {
 		return Shapes{}, err
 	}
-	out := Shapes{Dark: t.rings, Toned: img.toned(deepest), Specks: t.rings == nil && img.speckled(dark)}
-	if !img.hasLight(dark) {
-		return out, nil
-	}
-	if img.Alpha == nil {
+	out := Shapes{Dark: t.rings, Toned: img.toned(deepest)}
+	switch {
+	case !img.hasLight(dark):
+	case img.Alpha == nil:
 		w, h := float64(img.Width), float64(img.Height)
 		out.Opaque = []outline.Ring{{{}, {X: w}, {X: w, Y: h}, {Y: h}}}
-		return out, nil
+	default:
+		t.level, t.rings = img.Alpha, nil
+		if err := t.trace(); err != nil {
+			return Shapes{}, err
+		}
+		out.Opaque = t.rings
 	}
-	t.level, t.rings = img.Alpha, nil
-	if err := t.trace(); err != nil {
-		return Shapes{}, err
+	if t.pixelArt {
+		out.Opaque = withoutDots(out.Opaque)
+		// 透明な地の絵では、不透明な所に形があれば、目のような 1 画素の点も絵の一部
+		if out.Opaque == nil || !img.hasHidden() {
+			out.Dark = withoutDots(out.Dark)
+		}
 	}
-	out.Opaque = t.rings
+	out.Specks = out.Dark == nil && img.speckled(dark)
 	return out, nil
 }
 
@@ -129,6 +137,10 @@ func (img Image) dark(peak int) []uint8 {
 }
 
 func (img Image) visible(i int) bool { return img.Alpha == nil || img.Alpha[i] >= threshold }
+
+func (img Image) hasHidden() bool {
+	return slices.ContainsFunc(img.Alpha, func(v uint8) bool { return v < threshold })
+}
 
 // 不透明で明るい所があるか
 func (img Image) hasLight(dark []uint8) bool {

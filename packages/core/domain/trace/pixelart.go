@@ -117,7 +117,10 @@ func cornersOf(raw []vertex) outline.Ring {
 	return ring
 }
 
-// 離れた 1 画素の点しかないか
-func onlyDots(rings []outline.Ring) bool {
-	return !slices.ContainsFunc(rings, func(r outline.Ring) bool { return math.Abs(area(r)) > dot })
+// 離れた 1 画素の点しかなければ、汚れとみなして nil
+func withoutDots(rings []outline.Ring) []outline.Ring {
+	if slices.ContainsFunc(rings, func(r outline.Ring) bool { return math.Abs(area(r)) > dot }) {
+		return rings
+	}
+	return nil
 }

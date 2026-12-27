@@ -75,16 +75,6 @@ const margins = 2 // 延ばした分の左右か上下
 func (t *tracer) index(p pixel) int { return (p.y+1)*(t.width+margins) + p.x + 1 }
 
 func (t *tracer) trace() error {
-	if err := t.scan(); err != nil {
-		return err
-	}
-	if t.pixelArt && onlyDots(t.rings) {
-		t.rings = nil
-	}
-	return nil
-}
-
-func (t *tracer) scan() error {
 	t.seen = newBitset((t.width + margins) * (t.height + margins))
 	steps := maxSteps
 	right := pixel{x: 1}

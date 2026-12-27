@@ -58,6 +58,9 @@ func (img Image) raiseOn(back Color, maxPoints int) (Shapes, error) {
 	if err := t.trace(); err != nil {
 		return Shapes{}, err
 	}
+	if pixelArt {
+		t.rings = withoutDots(t.rings)
+	}
 	out.Dark = slices.DeleteFunc(t.rings, img.isGrain)
 	out.Specks = len(out.Dark) == 0
 	return out, nil

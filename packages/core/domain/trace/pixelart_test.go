@@ -391,6 +391,58 @@ func TestPixelArtDots(t *testing.T) {
 	}
 }
 
+// 透明な地の絵では、不透明な所に形があれば、濃い所が 1 画素の点だけでも残す
+func TestPixelArtEyes(t *testing.T) {
+	t.Parallel()
+	const blank = "        "
+	face := []string{blank, " oooooo ", " o#oo#o ", " oooooo ", blank}
+	eyes := []outline.Ring{rect(2, 2, 3, 3), rect(5, 2, 6, 3)}
+	head := []outline.Ring{rect(1, 1, 7, 4)}
+	draw := func(rows ...string) trace.Image {
+		return enlarge(1, paints{'#': rgb{}, 'o': white()}, rows...)
+	}
+	// 透明な地をなくし、不透明度の並びは残す
+	filled := func(alpha uint8) trace.Image {
+		img := enlarge(1, paints{'#': rgb{}, 'o': white(), ' ': white()}, face...)
+		return fade(img, 0, 0, img.Width, img.Height, alpha)
+	}
+	flat := filled(255)
+	flat.Alpha = nil
+	whole := []outline.Ring{rect(0, 0, 8, 5)}
+	tests := []struct {
+		name         string
+		in           trace.Image
+		dark, opaque []outline.Ring
+		specks       bool
+	}{
+		{"face", draw(face...), eyes, head, false},
+		{"no alpha", flat, nil, whole, true},
+		{"opaque alpha", filled(255), nil, whole, true},
+		{"faintest visible alpha", filled(128), nil, whole, true},
+		{"white and black dots apart", draw(blank, " o   #  ", blank), nil, nil, false},
+		{"black dots", draw(blank, " #   #  ", blank), nil, nil, false},
+		{
+			"white and black dots side by side", draw(blank, " o#     ", blank),
+			[]outline.Ring{rect(2, 1, 3, 2)}, []outline.Ring{rect(1, 1, 3, 2)}, false,
+		},
+		{
+			"white dot and a black shape", draw(blank, " o  ##  ", blank),
+			[]outline.Ring{rect(4, 1, 6, 2)}, []outline.Ring{rect(1, 1, 2, 2), rect(4, 1, 6, 2)}, false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := mustTrace(t, tt.in)
+			checkRings(t, "Dark", got.Dark, tt.dark, 0)
+			checkRings(t, "Opaque", got.Opaque, tt.opaque, 0)
+			if got.Specks != tt.specks {
+				t.Errorf("Specks = %t, want %t", got.Specks, tt.specks)
+			}
+		})
+	}
+}
+
 func TestPixelArtLimits(t *testing.T) {
 	t.Parallel()
 	img := enlarge(1, paints{'#': rgb{}, '.': white()}, "........", ".#..##..", "........")
