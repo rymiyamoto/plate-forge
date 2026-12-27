@@ -138,7 +138,7 @@ func passingFiles(t *testing.T) map[string]string {
 	t.Helper()
 	files := consistentFiles()
 	maps.Copy(files, validPins(t))
-	files[".github/workflows/a.yml"] = "x\n"
+	files[".github/workflows/a.yml"] = "on: push\n"
 
 	return files
 }
