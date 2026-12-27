@@ -3,6 +3,7 @@ import type { ComputedRef, Ref, ShallowRef } from "vue";
 
 import { createCoreClient, sameInput } from "../core/coreClient";
 import type { CoreInput } from "../core/protocol";
+import { beginGeneration, endGeneration } from "../files/savedInputs";
 import { exportFileName, saveFile } from "../files/saveFile";
 import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
@@ -67,6 +68,8 @@ export function useCore(): Core {
   );
 
   const textOmitted = ref(false);
+  // 生成が終わったときに残す、終わらなかった生成の回数
+  let unfinished = 0;
   // 文字を抜いた結果も最新とみなさず、文字のないファイルを保存させない
   const current = computed(
     () =>
@@ -92,6 +95,9 @@ export function useCore(): Core {
       version.value = v;
     },
     sent() {
+      const before = beginGeneration();
+      // 文字を抜いた生成のあとには、文字を入れた生成が続く。そこで落ちる画像も数えられるよう、消さずに元の回数に戻す
+      unfinished = textOmitted.value ? before : 0;
       busy.value = true;
     },
     waiting() {
@@ -101,6 +107,7 @@ export function useCore(): Core {
       busy.value = false;
     },
     result(input, r) {
+      endGeneration(unfinished);
       busy.value = false;
       lastError.value = undefined;
       retrying.value = false;
@@ -108,6 +115,7 @@ export function useCore(): Core {
       resultInput.value = input;
     },
     inputError(input, message) {
+      endGeneration(unfinished);
       busy.value = false;
       failedInput.value = input;
       lastError.value = message;
@@ -141,7 +149,9 @@ export function useCore(): Core {
       retrying.value = false;
       fatal.value = message;
     },
+    // 途中で落ちたときも時間切れも、ここを通る
     stopped() {
+      endGeneration(unfinished);
       busy.value = false;
       loadedBytes.value = undefined;
     },

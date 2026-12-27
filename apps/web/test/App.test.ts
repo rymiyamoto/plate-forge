@@ -20,7 +20,10 @@ vi.mock(import("../src/composables/useCore"), () => ({
   useCore: () => core as Core,
 }));
 
-beforeEach(() => stubPointer(false));
+beforeEach(() => {
+  stubPointer(false);
+  sessionStorage.clear();
+});
 
 afterEach(() => {
   unmountAll();
@@ -610,6 +613,91 @@ describe("プリンターとサイズ", () => {
       expect(part(wrapper, "FileList").props("towerHint")).toBe(hint);
     },
   );
+});
+
+const reload = async () => {
+  unmountAll();
+  return setup(false, {}, []);
+};
+const saved = () => JSON.parse(sessionStorage.getItem("inputs") ?? "null") as unknown;
+
+describe("再読み込み", () => {
+  it("何も変えなければ、何も残さない", async () => {
+    await setup(false);
+    await nextTick();
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it("入力と画像を戻し、1 回だけ生成する", async () => {
+    vi.stubGlobal("fetch", () => Promise.withResolvers<never>().promise);
+    const before = await setup(false);
+    const colors = { base: "#2a2d31", raised: "#e9b824" };
+    await choose(before, imageFile("a.png"));
+    await pickArea(before, "dark");
+    await pickPrinter(before, true);
+    await change(before, { widthMm: 120, tab: true });
+    await write(before, "あ");
+    await emit(before, "update:font", "notoSansJp");
+    part(before, "ColorPicker").vm.$emit("update:colors", colors);
+    await nextTick();
+    const last = generate().mock.lastCall;
+
+    const wrapper = await reload();
+    await flushPromises();
+    expect(generate().mock.calls).toStrictEqual([last]);
+    expect(last?.[0]).toStrictEqual({
+      ...defaultParams,
+      widthMm: 120,
+      heightMm: 130,
+      tab: true,
+      text: "あ",
+      logoArea: "dark",
+    });
+    expect(area(wrapper)).toBe("dark");
+    expect(part(wrapper, "LogoPicker").props()).toMatchObject({ name: "a.png", error: undefined });
+    expect(part(wrapper, "TextEditor").props("font")).toBe("notoSansJp");
+    expect(part(wrapper, "PlatePreview").props("colors")).toStrictEqual(colors);
+    expect(part(wrapper, "PrinterPicker").props("ams")).toBe(true);
+  });
+
+  it.each<{ name: string; act: (w: Wrapper) => Promise<void>; want: number[] }>([
+    { name: "選んでいなければ、多色で中になる", act: (w) => write(w, " "), want: [130, 130] },
+    // 寸法は変わらず、自分で選んだことだけが変わる
+    { name: "自由を選んでいれば、変えない", act: (w) => pickSize(w, "自由"), want: [160, 160] },
+  ])("サイズを$name", async ({ act, want }) => {
+    await act(await setup(false));
+    const wrapper = await reload();
+    await pickPrinter(wrapper, true);
+    expect(sizeOf(wrapper)).toStrictEqual(want);
+  });
+
+  it("画像は、変わったときだけ書く", async () => {
+    const wrapper = await setup(false);
+    await choose(wrapper, svgFile("<svg/>"));
+    expect(sessionStorage.getItem("logo")).toBe("<svg/>");
+    sessionStorage.setItem("logo", "書き直していない印");
+    await change(wrapper, { widthMm: 120 });
+    expect(saved()).toMatchObject({ params: { widthMm: 120 }, logoName: "a.svg" });
+    expect(sessionStorage.getItem("logo")).toBe("書き直していない印");
+    // 名前が同じでも、選び直したら書く
+    await choose(wrapper, svgFile("<svg></svg>"));
+    expect(sessionStorage.getItem("logo")).toBe("<svg></svg>");
+    await clear(wrapper);
+    expect(sessionStorage.getItem("logo")).toBeNull();
+    expect(alerts(await reload())).toStrictEqual([]);
+  });
+
+  it("画像を残せなかったら、選び直すよう知らせ、選ぶと消える", async () => {
+    await choose(await setup(false), svgFile("<svg/>"));
+    sessionStorage.removeItem("logo");
+    const wrapper = await reload();
+    expect(alerts(wrapper)).toStrictEqual([
+      "a.svg は大きいため、再読み込みで外れました もう一度選択してください",
+    ]);
+    expect(generate().mock.calls).toStrictEqual([[defaultParams, undefined, undefined]]);
+    await choose(wrapper, svgFile("<svg/>"));
+    expect(alerts(wrapper)).toStrictEqual([]);
+  });
 });
 
 describe("書き出し", () => {
