@@ -1,6 +1,7 @@
 import type { PlateParams } from "../model/plate";
 import { rangeOf } from "../model/plateRange";
-import { notRaisedCode } from "./warningMessages";
+import { initialSize } from "../model/plateSize";
+import { noTowerSpaceCode, notRaisedCode } from "./warningMessages";
 
 export interface QuickFix {
   label: string;
@@ -41,6 +42,13 @@ export function quickFixes(codes: readonly string[], params: PlateParams): Quick
   const { max } = rangeOf("heightMm", params.tab);
   if (codes.includes("exceeds_bed") && params.heightMm > max) {
     fixes.push({ label: `縦を ${max} mm に変更`, change: { heightMm: max } });
+  }
+  if (codes.includes(noTowerSpaceCode)) {
+    const { mm } = initialSize(true);
+    fixes.push({
+      label: `サイズを ${mm} × ${mm} mm に変更`,
+      change: { widthMm: mm, heightMm: mm },
+    });
   }
   return fixes;
 }

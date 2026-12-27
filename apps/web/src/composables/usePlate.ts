@@ -5,6 +5,7 @@ import { defaultFont } from "../model/font";
 import type { FontId } from "../model/font";
 import { defaultParams } from "../model/plate";
 import type { PlateParams } from "../model/plate";
+import { initialSize } from "../model/plateSize";
 import { coreText } from "../model/text";
 import { logoFormat } from "./logoFormat";
 import { useCore } from "./useCore";
@@ -15,7 +16,12 @@ import { useLogo } from "./useLogo";
 import type { Logo } from "./useLogo";
 
 export interface Plate {
-  params: PlateParams;
+  // 変えるときは change を通す
+  params: Readonly<PlateParams>;
+  change: (values: Partial<PlateParams>) => void;
+  // 多色（AMS）のプリンターで刷る
+  ams: Readonly<Ref<boolean>>;
+  setAms: (ams: boolean) => void;
   fontId: Ref<FontId>;
   // 空白でも目に見えない文字でもない文字がある
   hasText: ComputedRef<boolean>;
@@ -29,6 +35,9 @@ export interface Plate {
 // 画面の入力をまとめて持ち、変わるたびに生成する
 export function usePlate(): Plate {
   const params = reactive<PlateParams>({ ...defaultParams });
+  const ams = ref(false);
+  // 自分で選んだサイズは、プリンターを切り替えても変えない
+  let sizeChosen = false;
   const fontId = ref<FontId>(defaultFont);
   const hasText = computed(() => coreText(params.text) !== "");
   const core = useCore();
@@ -55,5 +64,20 @@ export function usePlate(): Plate {
     { immediate: true },
   );
 
-  return { params, fontId, hasText, logo, areaSelectable, font, core };
+  function change(values: Partial<PlateParams>) {
+    if (values.widthMm !== undefined || values.heightMm !== undefined) {
+      sizeChosen = true;
+    }
+    Object.assign(params, values);
+  }
+
+  function setAms(value: boolean) {
+    ams.value = value;
+    if (!sizeChosen) {
+      const { mm } = initialSize(value);
+      Object.assign(params, { widthMm: mm, heightMm: mm });
+    }
+  }
+
+  return { params, change, ams, setAms, fontId, hasText, logo, areaSelectable, font, core };
 }

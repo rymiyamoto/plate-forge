@@ -3,13 +3,13 @@ import { computed } from "vue";
 import { exportFileName } from "../composables/saveFile";
 import type { Plate } from "../composables/usePlate";
 import type { ExportFormat } from "../model/plate";
+import { fitsPrimeTower } from "../model/plateSize";
 import ColorChangeGuide from "./ColorChangeGuide.vue";
 import FileList from "./FileList.vue";
 
-const { plate, ams, filled } = defineProps<{
+const { plate, filled } = defineProps<{
   // 画面を開いているあいだ同じもの
   plate: Plate;
-  ams: boolean;
   // ロゴか文字を入れてある
   filled: boolean;
 }>();
@@ -17,6 +17,7 @@ const { plate, ams, filled } = defineProps<{
 const { result, stale, textOmitted, current, exportable, exporting, exportError, exportFile } =
   plate.core;
 const { logo } = plate.logo;
+const { ams, params } = plate;
 
 const listed = (logoName: string | undefined, format: ExportFormat, what: string) => ({
   format,
@@ -26,10 +27,13 @@ const listed = (logoName: string | undefined, format: ExportFormat, what: string
 const files = computed(() => {
   const name = logo.value?.name;
   return [
-    listed(name, ams ? "3mf" : "stl", "プレート"),
-    ...(plate.params.tab ? [listed(name, "stand", "スタンド（別印刷）")] : []),
+    listed(name, ams.value ? "3mf" : "stl", "プレート"),
+    ...(params.tab ? [listed(name, "stand", "スタンド（別印刷）")] : []),
   ];
 });
+
+// ロゴも文字もなければ 1 色で、プライムタワーは立たない
+const towerHint = computed(() => filled && ams.value && fitsPrimeTower(params));
 
 const shown = computed(() => (stale.value ? undefined : result.value));
 const change = computed(() => (textOmitted.value ? undefined : shown.value?.colorChange));
@@ -43,6 +47,7 @@ const thin = computed(() => shown.value?.warnings.includes("raise_below_layer") 
       :exporting="exporting"
       :files="files"
       :ready="exportable"
+      :tower-hint="towerHint"
       @export="(format) => exportFile(format, logo?.name)"
     />
     <ColorChangeGuide

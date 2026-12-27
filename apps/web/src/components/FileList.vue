@@ -10,12 +10,14 @@ interface File {
   what: string;
 }
 
-const { files, ready, exporting, error } = defineProps<{
+const { files, ready, exporting, error, towerHint } = defineProps<{
   files: File[];
   ready: boolean;
   // 書き出しているファイルの名前
   exporting: string | undefined;
   error: Message | undefined;
+  // プライムタワーから離す案内を出す
+  towerHint: boolean;
 }>();
 const emit = defineEmits<{ export: [format: ExportFormat] }>();
 
@@ -47,6 +49,9 @@ function save(format: ExportFormat) {
         保存
       </ElButton>
     </div>
+    <p v-if="towerHint" class="hint">
+      Bambu Studio で開いたら、A キー（全てをレイアウト）でプレートをプライムタワーから離してください
+    </p>
     <p class="hint" role="status">{{ exporting ? `${exporting} を書き出しています…` : "" }}</p>
     <ElAlert v-if="error" :closable="false" show-icon type="error">
       <template #title>

@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from "vitest";
 
 import { defaultParams } from "../src/model/plate";
-import { plateSizeOf, plateSizes } from "../src/model/plateSize";
+import { fitsPrimeTower, initialSize, plateSizeOf, plateSizes } from "../src/model/plateSize";
 
 test("小・中・大は 100・130・160 mm で、CD ケースとの比べを添える", () => {
   expect(plateSizes).toStrictEqual([
@@ -11,8 +11,44 @@ test("小・中・大は 100・130・160 mm で、CD ケースとの比べを添
   ]);
 });
 
-test("既定は大", () => {
-  expect(plateSizeOf(defaultParams.widthMm, defaultParams.heightMm)?.mm).toBe(160);
+test("既定は大で、単色の最初のサイズと同じ", () => {
+  expect(plateSizeOf(defaultParams.widthMm, defaultParams.heightMm)).toBe(initialSize(false));
+});
+
+describe(initialSize, () => {
+  it.each([
+    { ams: false, label: "大", mm: 160 },
+    { ams: true, label: "中", mm: 130 },
+  ])("多色が $ams なら $label", ({ ams, label, mm }) => {
+    expect(initialSize(ams)).toMatchObject({ label, mm });
+  });
+
+  it.each([false, true])("多色の最初のサイズは、タブが %s でもプライムタワーを置ける", (tab) => {
+    const { mm } = initialSize(true);
+    expect(fitsPrimeTower({ widthMm: mm, heightMm: mm, tab })).toBe(true);
+  });
+});
+
+describe(fitsPrimeTower, () => {
+  it.each([
+    { width: 130, height: 130, tab: false, want: true },
+    { width: 131, height: 131, tab: false, want: true },
+    { width: 132, height: 132, tab: false, want: false },
+    { width: 160, height: 160, tab: false, want: false },
+    // 短い辺だけで決まる
+    { width: 180, height: 131, tab: false, want: true },
+    { width: 180, height: 132, tab: false, want: false },
+    { width: 131, height: 180, tab: false, want: true },
+    { width: 132, height: 180, tab: false, want: false },
+    // タブは縦にだけ足す
+    { width: 170, height: 120, tab: true, want: true },
+    { width: 170, height: 121, tab: true, want: true },
+    { width: 170, height: 122, tab: true, want: false },
+    { width: 131, height: 160, tab: true, want: true },
+    { width: 132, height: 160, tab: true, want: false },
+  ])("横 $width・縦 $height・タブ $tab なら $want", ({ width, height, tab, want }) => {
+    expect(fitsPrimeTower({ widthMm: width, heightMm: height, tab })).toBe(want);
+  });
 });
 
 describe(plateSizeOf, () => {

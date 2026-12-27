@@ -4,8 +4,16 @@ import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
 import type { PlateParams } from "../model/plate";
+import { fitsPrimeTower } from "../model/plateSize";
 import { quickFixes } from "./quickFixes";
-import { notRaised, notRaisedCode, unknownWarning, warningMessages } from "./warningMessages";
+import {
+  noTowerSpace,
+  noTowerSpaceCode,
+  notRaised,
+  notRaisedCode,
+  unknownWarning,
+  warningMessages,
+} from "./warningMessages";
 
 interface Failure {
   message: Message;
@@ -13,29 +21,37 @@ interface Failure {
   retry: (() => void) | undefined;
 }
 
-const { failures, warnings, params, filled } = defineProps<{
+const { failures, warnings, params, filled, ams } = defineProps<{
   failures: Failure[];
   // コアが返した警告のコード。いまの入力の結果がなければ undefined
   warnings: string[] | undefined;
   params: PlateParams;
   // ロゴか文字を入れてある
   filled: boolean;
+  // 多色（AMS）のプリンターで刷る
+  ams: boolean;
 }>();
 const emit = defineEmits<{ fix: [change: Partial<PlateParams>] }>();
 
+// コアの警告のほかに、画面が足すもの
+const added: Record<string, Message> = {
+  [notRaisedCode]: notRaised,
+  [noTowerSpaceCode]: noTowerSpace,
+};
 const codes = computed(() => {
   if (!warnings) {
     return [];
   }
-  return filled && params.raiseMm === 0 ? [...warnings, notRaisedCode] : warnings;
+  return [
+    ...warnings,
+    ...(filled && params.raiseMm === 0 ? [notRaisedCode] : []),
+    // ロゴも文字もなければ 1 色で、プライムタワーは立たない
+    ...(filled && ams && !fitsPrimeTower(params) ? [noTowerSpaceCode] : []),
+  ];
 });
 // 知らないコードがいくつあっても、同じ文は 1 つにする
 const messages = computed(() => [
-  ...new Set(
-    codes.value.map((code) =>
-      code === notRaisedCode ? notRaised : (warningMessages[code] ?? unknownWarning),
-    ),
-  ),
+  ...new Set(codes.value.map((code) => added[code] ?? warningMessages[code] ?? unknownWarning)),
 ]);
 // 生成のたびに同じ警告が届くので、同じコードは 1 度だけ残す
 const loggedCodes = new Set<string>();

@@ -7,6 +7,7 @@ import type { PlateParams } from "../src/model/plate";
 const base = (mm: number) => ({ label: `土台を ${mm} mm に変更`, change: { baseMm: mm } });
 const raise = { label: "ロゴ・文字の厚さを 1.6 mm に変更", change: { raiseMm: 1.6 } };
 const height = (mm: number) => ({ label: `縦を ${mm} mm に変更`, change: { heightMm: mm } });
+const medium = { label: "サイズを 130 × 130 mm に変更", change: { widthMm: 130, heightMm: 130 } };
 
 describe(quickFixes, () => {
   it.each<{ codes: string[]; params?: Partial<PlateParams>; want: unknown[] }>([
@@ -21,6 +22,12 @@ describe(quickFixes, () => {
     { codes: ["raise_below_layer"], want: [raise] },
     { codes: ["not_raised"], want: [raise] },
     { codes: ["not_raised", "base_too_thin", "base_off_layers"], want: [base(2.6), raise] },
+    { codes: ["no_tower_space"], want: [medium] },
+    {
+      codes: ["exceeds_bed", "no_tower_space"],
+      params: { heightMm: 171, tab: true },
+      want: [height(170), medium],
+    },
     // 縦だけが直せる
     { codes: ["exceeds_bed"], params: { heightMm: 180 }, want: [] },
     { codes: ["exceeds_bed"], params: { heightMm: 181 }, want: [height(180)] },

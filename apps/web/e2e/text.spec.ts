@@ -13,13 +13,14 @@ import {
 } from "./files";
 import {
   chooseLogo,
-  defaultPlate,
   enter,
   expect,
   expectReady,
   field,
   goodSvg,
+  mediumPlate,
   openFields,
+  pick,
   preview,
   previewName,
   test,
@@ -69,7 +70,9 @@ async function expectSavable(page: Page) {
 test("文字だけのプレートを、STL と 3MF で保存する", async ({ page }) => {
   const requested = recordFonts(page);
   await page.goto("/");
-  await expectReady(page);
+  // STL と 3MF で大きさをそろえる
+  await pick(page, "サイズ", "中");
+  await expectReady(page, mediumPlate);
   // 文字がなければ、フォントと大きさは出ない
   await expect(size(page)).toHaveCount(0);
   await expect(fontSelect(page)).toHaveCount(0);
@@ -88,8 +91,8 @@ test("文字だけのプレートを、STL と 3MF で保存する", async ({ pa
   const { facets, ranges } = readStl(stl.data);
   expect(facets).toBeGreaterThan(1000);
   expectRanges(ranges, [
-    [-80, 80],
-    [-80, 80],
+    [-65, 65],
+    [-65, 65],
     [0, 4.2],
   ]);
   const threemf = await download(page, "3mf");
@@ -98,11 +101,12 @@ test("文字だけのプレートを、STL と 3MF で保存する", async ({ pa
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   await editor(page).fill("");
-  await expect(preview(page)).toHaveAccessibleName(previewName(defaultPlate));
+  await expect(preview(page)).toHaveAccessibleName(previewName(mediumPlate));
 });
 
 test("ロゴと文字は同じフィラメントで、部品を分けて保存する", async ({ page }) => {
   await page.goto("/");
+  await pick(page, "サイズ", "中");
   await chooseLogo(page, "ring.svg", goodSvg);
   await editor(page).fill(sample);
   await expect(preview(page)).toHaveAccessibleName(

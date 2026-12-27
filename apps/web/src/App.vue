@@ -12,13 +12,11 @@ import { defaultColors } from "./model/plateColor";
 
 const { dark, toggle: toggleDark } = useColorScheme();
 const plate = usePlate();
-const { params, core, font } = plate;
+const { params, ams, core, font } = plate;
 const { version, result, error, fatal, stale, busy, retryable, retrying, loadedBytes } = core;
 const { loading: fontLoading, error: fontError } = font;
 
 const colors = ref(defaultColors);
-// 多色（AMS）のプリンターで刷る
-const ams = ref(false);
 
 const filled = computed(() => plate.logo.logo.value !== undefined || plate.hasText.value);
 const warnings = computed(() => (stale.value ? undefined : result.value?.warnings));
@@ -48,16 +46,17 @@ const progress = computed(() => {
   <JapaneseLocale>
     <div class="app">
       <TopBar class="top" :dark="dark" :version="version" @toggle-dark="toggleDark" />
-      <SettingsPanel v-model:ams="ams" v-model:colors="colors" class="side" :plate="plate" />
+      <SettingsPanel v-model:colors="colors" class="side" :plate="plate" />
       <main class="view">
         <PlatePreview :colors="colors" :dark="dark" :parts="result?.parts ?? []" :stale="stale">
           <template #notice>
             <PlateNotice
+              :ams="ams"
               :failures="failures"
               :filled="filled"
               :params="params"
               :warnings="warnings"
-              @fix="(change) => Object.assign(params, change)"
+              @fix="plate.change"
             />
           </template>
           <template #status>
@@ -67,7 +66,7 @@ const progress = computed(() => {
           </template>
         </PlatePreview>
       </main>
-      <OutputDock :ams="ams" class="dock" :filled="filled" :plate="plate" />
+      <OutputDock class="dock" :filled="filled" :plate="plate" />
     </div>
   </JapaneseLocale>
 </template>
