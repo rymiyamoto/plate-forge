@@ -26,9 +26,9 @@ mise exec -- make dev    # http://localhost:5173/ で開く
 [コントリビュートの手引き](CONTRIBUTING.md)から読む。
 
 - 開発の進め方
-  - [決まり](docs/conventions.md): PR の形、コメント、テスト、依存とライセンス
-  - [開発](docs/development.md): 環境の準備、make のターゲット、e2e、ミューテーションテスト
-  - [道具の版](docs/tool-versions.md): バージョンの管理場所と上げ方
+  - [決まり](docs/development/conventions.md): PR の形、コメント、テスト、依存とライセンス
+  - [開発](docs/development/setup.md): 環境の準備、make のターゲット、e2e、ミューテーションテスト
+  - [ツールのバージョン](docs/development/tool-versions.md): バージョンの管理場所と上げ方
 - 設計
   - [構成と依存の向き](docs/design/architecture.md): 層と各ディレクトリの役割
   - [コアの処理](docs/design/core.md): ロゴ・文字・3MF の扱い

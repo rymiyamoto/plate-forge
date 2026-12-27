@@ -29,7 +29,7 @@ argument-hint: "[ci|alerts|settings|docs|cleanup] [起点のコミット]"
 - Dependency Dashboard: `gh issue list -R rymiyamoto/plate-forge --author 'renovate[bot]' --json body --jq '.[].body | split("## Detected Dependencies")[0]'`
 - たまっている PR: `gh pr list -R rymiyamoto/plate-forge -L 100 --json number,title,createdAt,author --jq '.[] | [.number, .createdAt, .author.login, .title] | @tsv'`
 
-更新の扱いは `docs/tool-versions.md` にある。
+更新の扱いは `docs/development/tool-versions.md` にある。
 
 ## 3. GitHub の設定（settings）
 
@@ -41,7 +41,7 @@ argument-hint: "[ci|alerts|settings|docs|cleanup] [起点のコミット]"
 Scorecard が見ないもの:
 
 - main の ruleset: `gh api repos/rymiyamoto/plate-forge/rules/branches/main --jq '.[] | [.type, (.parameters | .allowed_merge_methods, .required_status_checks)] | tostring'`
-  - squash だけか、必須のチェックが `docs/tool-versions.md` と同じか
+  - squash だけか、必須のチェックが `docs/development/tool-versions.md` と同じか
 - Actions の権限: `for p in "" /workflow /selected-actions /fork-pr-contributor-approval; do gh api "repos/rymiyamoto/plate-forge/actions/permissions$p"; echo; done`
   - 既定が読み取りだけか、許可する action が `uses:` に要るものだけか（`allowed_actions` が `all` なら絞れていない）、fork の PR が承認待ちになるか
 - 非公開の脆弱性報告: `gh api repos/rymiyamoto/plate-forge/private-vulnerability-reporting`

@@ -17,7 +17,7 @@ mise exec -- make dev       # http://localhost:5173/ で開く
 ```
 
 commit と push の前に検査を実行するフックは、`mise exec -- lefthook install` で入る。シェルで mise を有効にしていなければ、そのあとは `mise exec -- git commit`・`mise exec -- git push` を使う。
-詳しくは[開発](docs/development.md)にある。
+詳しくは[開発](docs/development/setup.md)にある。
 
 ## 変更した場所ごとの検査
 
@@ -31,7 +31,7 @@ web の検査の前に `make web-install` を実行する。シェルで mise �
 | `apps/web` | `make web-fmt-check web-lint web-typecheck web-test` |
 | `.github`・`*.sh` | `make ci-lint`（シェルの整形は `make sh-fmt`） |
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | 上に加えて `make web-test`（ヘルプのリンクが渡す欄の id とそろっているかを確認する） |
-| `.github/workflows` の `uses:` | `gh actions-lock` でロックを作り直す（gh と拡張の入れ方は[準備](docs/development.md#準備)） |
+| `.github/workflows` の `uses:` | `gh actions-lock` でロックを作り直す（gh と拡張の入れ方は[準備](docs/development/setup.md#準備)） |
 | `.github/scripts/naming*.sh` | `sh .github/scripts/naming_test.sh` と `sh .github/scripts/pr-type-label_test.sh` |
 | `.github/scripts/pr-gate*.sh` | `sh .github/scripts/pr-gate_test.sh` |
 | `.github/scripts/pr-type-label*.sh` | `sh .github/scripts/pr-type-label_test.sh` |
@@ -51,8 +51,8 @@ Bambu Lab A1 mini がなくても PR は出せる。
 
 ## PR を出す
 
-1. main からブランチを切り、[決まり](docs/conventions.md)に沿って直す
-2. タイトルは「type: 日本語の要約」、本文は「## 概要」と「## 補足」にする（[PR の形](docs/conventions.md#pr-の形)）
+1. main からブランチを切り、[決まり](docs/development/conventions.md)に沿って直す
+2. タイトルは「type: 日本語の要約」、本文は「## 概要」と「## 補足」にする（[PR の形](docs/development/conventions.md#pr-の形)）
 3. main に向けて PR を出す
 
 出したあとの流れ:
