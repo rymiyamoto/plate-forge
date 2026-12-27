@@ -33,6 +33,7 @@ export const noMutants = [
   // 変異の対象にならないテンプレートと型だけ（ShapeFields は as const の定数も持ち、Stryker は変えない）
   "src/components/HelpDrawer.vue",
   "src/components/NumberFold.vue",
+  "src/components/SettingsPanel.vue",
   "src/components/ShapeFields.vue",
   "src/components/TextEditor.vue",
 ];
