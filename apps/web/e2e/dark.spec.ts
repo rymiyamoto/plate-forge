@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { chooseLogo, expect, expectReady, preview, staleNote, test } from "./support";
+import { chooseLogo, expect, expectReady, preview, staleNote, stillPreview, test } from "./support";
 
 // 期待する色は src/style.css の変数の値
 const looks = {
@@ -63,7 +63,7 @@ for (const { from, to } of [
       expect(response?.headers()["content-security-policy"]).toContain("style-src 'self';");
       await expectReady(page);
       await expectLook(page, looks[from]);
-      const before = await preview(page).screenshot();
+      const before = await stillPreview(page);
 
       await page.emulateMedia({ colorScheme: to });
       await expectLook(page, looks[to]);
@@ -71,7 +71,7 @@ for (const { from, to } of [
 
       await page.emulateMedia({ colorScheme: from });
       await expectLook(page, looks[from]);
-      const after = await preview(page).screenshot();
+      const after = await stillPreview(page);
       expect(after.equals(before)).toBe(true);
     });
   });

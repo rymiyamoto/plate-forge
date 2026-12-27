@@ -21,6 +21,7 @@ import {
   shape,
   staleNote,
   stalePreviewName,
+  stillPreview,
   test,
   warningTexts,
   warnings,
@@ -37,13 +38,13 @@ test("SVG を選ぶとロゴが 2 つ目の部品になり、寸法を変えて�
   await page.goto("/");
   await expectReady(page);
   await expect(logoStatus(page)).toHaveText(noLogo);
-  const plain = await preview(page).screenshot();
+  const plain = await stillPreview(page);
 
   await chooseLogo(page, "ring.svg", goodSvg);
   await expectReady(page, defaultPlate, logoSize);
   await expect(logoStatus(page)).toHaveText("ring.svg");
   await expect(warnings(page)).toHaveCount(0);
-  expect(await preview(page).screenshot()).not.toStrictEqual(plain);
+  expect(await stillPreview(page)).not.toStrictEqual(plain);
 
   await openFields(page);
   // 余白は短い辺の 1 割ずつなので、幅 170 mm では 138 × 128 mm に収まる 138 × 69 mm
@@ -61,7 +62,7 @@ test("SVG を選ぶとロゴが 2 つ目の部品になり、寸法を変えて�
   await expect(page.getByRole("button", { name: "画像を削除" })).toHaveCount(0);
   await expect(chooseButton(page)).toBeFocused();
   // 視点を戻していないので、選ぶ前と同じ絵になる
-  expect(await preview(page).screenshot()).toStrictEqual(plain);
+  expect(await stillPreview(page)).toStrictEqual(plain);
 });
 
 test("盛り上げが 0 mm なら、ロゴが出ないことを知らせる", async ({ page }) => {

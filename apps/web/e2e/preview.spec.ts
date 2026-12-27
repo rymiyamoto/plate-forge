@@ -12,6 +12,7 @@ import {
   pick,
   preview,
   previewName,
+  stillPreview,
   test,
   warningTexts,
   warnings,
@@ -41,10 +42,10 @@ test("寸法を変えると描き直す", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
   await openFields(page);
-  const before = await preview(page).screenshot();
+  const before = await stillPreview(page);
   await enter(field(page, "widthMm"), "60");
   await expect(preview(page)).toHaveAccessibleName(previewName({ ...defaultPlate, widthMm: 60 }));
-  expect(await preview(page).screenshot()).not.toStrictEqual(before);
+  expect(await stillPreview(page)).not.toStrictEqual(before);
 });
 
 test("サイズを選ぶと横と縦が変わり、自由にすると今の寸法から直せる", async ({ page }) => {
@@ -79,18 +80,12 @@ test("3D の色を選んでも、形と視点は変わらない", async ({ page 
   await page.goto("/");
   await chooseLogo(page, "ring.svg", goodSvg);
   await expectReady(page, defaultPlate, logoSize);
-  const before = await preview(page).screenshot();
+  const before = await stillPreview(page);
   const raised = page.getByRole("radiogroup", { name: "ロゴ・文字の色" });
   await raised.getByRole("radio", { name: "赤" }).press("Space");
-  await expect(async () => {
-    const after = await preview(page).screenshot();
-    expect(after.equals(before)).toBe(false);
-  }).toPass();
+  expect(await stillPreview(page)).not.toStrictEqual(before);
   await raised.getByRole("radio", { name: "青" }).press("Space");
-  await expect(async () => {
-    const after = await preview(page).screenshot();
-    expect(after.equals(before)).toBe(true);
-  }).toPass();
+  expect(await stillPreview(page)).toStrictEqual(before);
   await expectReady(page, defaultPlate, logoSize);
 });
 

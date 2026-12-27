@@ -95,6 +95,29 @@ export function preview(page: Page): Locator {
   return page.getByRole("img", { name: /^プレートのプレビュー/u });
 }
 
+// 動きは長くても 0.5 秒なので、終わらなければ期限で落ちる
+export async function expectStill(page: Page): Promise<void> {
+  await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+}
+
+// 動きが終わってからの 3D の絵。3D の伸び縮みは requestAnimationFrame で描き、getAnimations に出ないので、
+// 1 コマあけて撮った 2 枚が同じになるまで待つ
+export async function stillPreview(page: Page): Promise<Buffer> {
+  let shot: Buffer = Buffer.alloc(0);
+  await expect(async () => {
+    await expectStill(page);
+    const before = await preview(page).screenshot();
+    await page.evaluate(async () => {
+      const next = Promise.withResolvers();
+      requestAnimationFrame(next.resolve);
+      await next.promise;
+    });
+    shot = await preview(page).screenshot();
+    expect(shot.equals(before)).toBe(true);
+  }).toPass({ timeout: 10_000 });
+  return shot;
+}
+
 export async function expectReady(
   page: Page,
   plate: Plate = defaultPlate,
