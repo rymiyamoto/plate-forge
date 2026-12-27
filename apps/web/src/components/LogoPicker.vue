@@ -4,6 +4,7 @@ import { computed, useTemplateRef } from "vue";
 import type { Message } from "../model/message";
 import type { LogoArea } from "../model/plate";
 import HelpTip from "./HelpTip.vue";
+import SmoothHeight from "./SmoothHeight.vue";
 
 const { name, reading, error, area } = defineProps<{
   name: string | undefined;
@@ -74,22 +75,24 @@ function onClear() {
       <ElButton v-if="chosen" aria-label="画像を削除" link type="primary" @click="onClear"
       >削除</ElButton>
     </div>
-    <ElAlert v-if="error" :closable="false" show-icon type="error">
-      <template #title>
-        {{ error.title }}
-        <p v-for="line in error.details" :key="line">{{ line }}</p>
-      </template>
-    </ElAlert>
-    <div v-if="area" class="field">
-      <span class="label">ロゴにする部分<HelpTip label="ロゴにする部分" topic="area" /></span>
-      <ElSegmented
-        aria-label="ロゴにする部分"
-        block
-        :model-value="area"
-        :options="areas"
-        @update:model-value="(value) => emit('update:area', value as LogoArea)"
-      />
-    </div>
+    <SmoothHeight>
+      <ElAlert v-if="error" :closable="false" show-icon type="error">
+        <template #title>
+          {{ error.title }}
+          <p v-for="line in error.details" :key="line">{{ line }}</p>
+        </template>
+      </ElAlert>
+      <div v-if="area" class="field">
+        <span class="label">ロゴにする部分<HelpTip label="ロゴにする部分" topic="area" /></span>
+        <ElSegmented
+          aria-label="ロゴにする部分"
+          block
+          :model-value="area"
+          :options="areas"
+          @update:model-value="(value) => emit('update:area', value as LogoArea)"
+        />
+      </div>
+    </SmoothHeight>
   </section>
 </template>
 

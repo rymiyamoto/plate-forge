@@ -5,6 +5,7 @@ import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
 import type { PlateParams } from "../model/plate";
 import { fitsPrimeTower } from "../model/plateSize";
+import SmoothHeight from "./SmoothHeight.vue";
 import { quickFixes } from "./quickFixes";
 import {
   noTowerSpace,
@@ -127,31 +128,33 @@ function press(run: () => void) {
       </button>
       <ElAlert v-else class="warning" :closable="false" role="status" show-icon type="warning">
         <template #title>
-          <ul>
-            <li v-for="message in messages" :key="message.title">
-              {{ message.title }}
-              <template v-if="detailed">
-                <p v-for="line in message.details" :key="line">{{ line }}</p>
-              </template>
-            </li>
-          </ul>
-          <div v-if="fixes.length > 0 || hasDetails" class="actions">
-            <ElButton
-              v-for="{ label, change } in fixes"
-              :key="label"
-              @click="press(() => emit('fix', change))"
-            >
-              {{ label }}
-            </ElButton>
-            <ElButton
-              v-if="hasDetails"
-              link
-              :aria-expanded="detailed"
-              @click="detailed = !detailed"
-            >
-              {{ detailed ? "詳細を閉じる" : "詳細を表示" }}
-            </ElButton>
-          </div>
+          <SmoothHeight class="lines">
+            <ul>
+              <li v-for="message in messages" :key="message.title">
+                {{ message.title }}
+                <template v-if="detailed">
+                  <p v-for="line in message.details" :key="line">{{ line }}</p>
+                </template>
+              </li>
+            </ul>
+            <div v-if="fixes.length > 0 || hasDetails" class="actions">
+              <ElButton
+                v-for="{ label, change } in fixes"
+                :key="label"
+                @click="press(() => emit('fix', change))"
+              >
+                {{ label }}
+              </ElButton>
+              <ElButton
+                v-if="hasDetails"
+                link
+                :aria-expanded="detailed"
+                @click="detailed = !detailed"
+              >
+                {{ detailed ? "詳細を閉じる" : "詳細を表示" }}
+              </ElButton>
+            </div>
+          </SmoothHeight>
           <button
             type="button"
             aria-label="注意を閉じる"
@@ -182,6 +185,10 @@ function press(run: () => void) {
 .notices > * {
   flex: none;
   pointer-events: auto;
+}
+.notices .el-alert,
+.chip {
+  animation: appear 0.2s ease-out;
 }
 .notices .el-alert {
   width: auto;
@@ -226,6 +233,9 @@ function press(run: () => void) {
   stroke: currentColor;
   stroke-linecap: round;
   stroke-width: 1.6;
+}
+.lines {
+  --gap: 0px;
 }
 ul {
   display: grid;

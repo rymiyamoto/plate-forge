@@ -62,7 +62,7 @@ const progress = computed(() => {
           <template #status>
             <p class="note" :class="{ empty: !progress }" role="status">{{ progress }}</p>
             <!-- 入力のたびに出るので、読み上げない -->
-            <p v-if="busy && !progress" aria-hidden="true" class="note">生成中…</p>
+            <p v-if="busy && !progress" aria-hidden="true" class="note late">生成中…</p>
           </template>
         </PlatePreview>
       </main>
@@ -95,6 +95,11 @@ const progress = computed(() => {
   min-width: 0;
   min-height: 0;
   background: var(--view);
+}
+/* すぐ終わる生成では出さない */
+.note.late {
+  animation-delay: 0.3s;
+  animation-fill-mode: backwards;
 }
 /* display: none にすると、次に入る文が読み上げられない */
 .empty {

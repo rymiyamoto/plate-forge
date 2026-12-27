@@ -1,5 +1,7 @@
-import { onScopeDispose, readonly, ref } from "vue";
+import { nextTick, onScopeDispose, readonly, ref } from "vue";
 import type { Ref } from "vue";
+
+import { reducedMotion } from "../model/reducedMotion";
 
 type Scheme = "light" | "dark";
 
@@ -39,8 +41,10 @@ export function useColorScheme(): ColorScheme {
   let chosen = load();
   const dark = ref(false);
 
+  const wanted = () => (chosen === undefined ? device.matches : chosen === "dark");
+
   function apply() {
-    const next = chosen === undefined ? device.matches : chosen === "dark";
+    const next = wanted();
     const html = document.documentElement;
     html.classList.add("switching");
     html.classList.toggle("dark", next);
@@ -52,11 +56,28 @@ export function useColorScheme(): ColorScheme {
     dark.value = next;
   }
 
+  // 3D も含めた画面ごと、前の色から次の色へ重ねて替える。使えないブラウザではすぐ替わる
+  async function fade() {
+    if (!("startViewTransition" in document) || reducedMotion()) {
+      apply();
+      return;
+    }
+    const transition = document.startViewTransition(async () => {
+      apply();
+      await nextTick();
+    });
+    try {
+      await transition.ready;
+    } catch {
+      // 続けて押すと、前の動きは打ち切られて失敗になる。明暗は替わっているので、何もしない
+    }
+  }
+
   function toggle() {
-    const next = !dark.value;
+    const next = !wanted();
     chosen = next === device.matches ? undefined : nameOf(next);
     save(chosen);
-    apply();
+    fade();
   }
 
   apply();

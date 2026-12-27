@@ -1,6 +1,15 @@
 import type { Page } from "@playwright/test";
 
-import { chooseLogo, expect, expectReady, preview, staleNote, test } from "./support";
+import {
+  chooseLogo,
+  expect,
+  expectReady,
+  expectStill,
+  preview,
+  staleNote,
+  stillPreview,
+  test,
+} from "./support";
 
 // 期待する色は src/style.css の変数の値
 const looks = {
@@ -63,7 +72,7 @@ for (const { from, to } of [
       expect(response?.headers()["content-security-policy"]).toContain("style-src 'self';");
       await expectReady(page);
       await expectLook(page, looks[from]);
-      const before = await preview(page).screenshot();
+      const before = await stillPreview(page);
 
       await page.emulateMedia({ colorScheme: to });
       await expectLook(page, looks[to]);
@@ -71,7 +80,7 @@ for (const { from, to } of [
 
       await page.emulateMedia({ colorScheme: from });
       await expectLook(page, looks[from]);
-      const after = await preview(page).screenshot();
+      const after = await stillPreview(page);
       expect(after.equals(before)).toBe(true);
     });
   });
@@ -176,18 +185,30 @@ for (const { device, other } of [
   });
 }
 
-// 待つ確かめ方だと、遅れて替わっても通ってしまうので、押した直後から 3 回の描画のあいだ、
-// 動いているものをページの中で集める
-const transitionsAfterPress = (page: Page) =>
-  page.evaluate(async () => {
-    document.querySelector<HTMLElement>("header .scheme")?.click();
+// 待つ確かめ方だと、遅れて替わっても通ってしまうので、押した直後から、明暗が替わって 3 回描くまでのあいだ、
+// 動いているものをページの中で集める。明暗は View Transitions で替わるので、押してから何コマか後になる
+async function transitionsAfterPress(page: Page): Promise<string[]> {
+  // 押す前からの動きを数えない
+  await expectStill(page);
+  return page.evaluate(async () => {
+    const html = document.documentElement;
+    const isDark = () => html.classList.contains("dark");
+    const before = isDark();
+    const deadline = performance.now() + 10_000;
     const moving = new Set<string>();
-    for (let i = 0; i < 3; i++) {
+    document.querySelector<HTMLElement>("header .scheme")?.click();
+    for (let drawn = 0; drawn <= 3;) {
+      if (performance.now() > deadline) {
+        throw new Error("押しても明暗が替わらない");
+      }
       for (const animation of document.getAnimations()) {
         if (animation instanceof CSSTransition) {
           const { target } = animation.effect as KeyframeEffect;
           moving.add(`${target?.className} ${animation.transitionProperty}`);
         }
+      }
+      if (isDark() !== before) {
+        drawn++;
       }
       const next = Promise.withResolvers();
       requestAnimationFrame(next.resolve);
@@ -195,6 +216,7 @@ const transitionsAfterPress = (page: Page) =>
     }
     return [...moving];
   });
+}
 const thumb = (page: Page) => schemeSwitch(page).locator(".thumb");
 
 test("切り替えた直後に動くのは、スイッチのつまみの位置だけ", async ({ page }) => {

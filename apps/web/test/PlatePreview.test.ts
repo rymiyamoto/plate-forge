@@ -106,13 +106,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// 底面 z=0 から高さ size mm の斜めの面（三角形 2 つ）
-function part(name: string, filament: number, size = 10): PlatePart {
-  const h = size / 2;
+// 底面 z=0 の斜めの面（三角形 2 つ）。size は mm で、横と縦を変えるなら [横, 縦]。高さは横と同じ
+function part(name: string, filament: number, size: number | [number, number] = 10): PlatePart {
+  const [x, y] = typeof size === "number" ? [size, size] : size;
+  const [w, h] = [x / 2, y / 2];
   // prettier-ignore
   const positions = new Float32Array([
-    -h, -h, 0, h, -h, 0, h, h, size,
-    -h, -h, 0, h, h, size, -h, h, size,
+    -w, -h, 0, w, -h, 0, w, h, x,
+    -w, -h, 0, w, h, x, -w, h, x,
   ]);
   return { name, filament, positions };
 }
@@ -396,6 +397,117 @@ const dimensions = () =>
 const texts = (drawn: ReturnType<typeof fakeText>) =>
   drawn.filter((d) => d.op === "fill").map((d) => d.text);
 
+const scales = () =>
+  [scene().children.find((c) => c instanceof THREE.Group), dimensions()[0]].map((c) =>
+    c?.scale.toArray().map((v) => Number(v.toFixed(3))),
+  );
+// 始まりの時刻は、最初のコマで決まる
+const frames = (ms: number) => vi.advanceTimersByTime(ms);
+const both = (x: number, y = x) => [
+  [x, y, 1],
+  [x, y, 1],
+];
+
+describe("大きさの変化", () => {
+  it("前の大きさから始めて次の大きさで終わり、終わったら描き続けない", async () => {
+    fakeText();
+    const { wrapper } = setup([part("base", 1, 100)]);
+    expect(scales()).toStrictEqual(both(1));
+    await wrapper.setProps({ parts: [part("base", 1, 50)] });
+    expect(scales()).toStrictEqual(both(2));
+    frames(100);
+    const x = scales()[0]?.[0];
+    expect(x).toBeGreaterThan(1);
+    expect(x).toBeLessThan(2);
+    expect(scales()).toStrictEqual(both(x ?? 0));
+    frames(300);
+    expect(scales()).toStrictEqual(both(1));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    { name: "横だけ", next: part("base", 1, [50, 100]), x: 2, y: 1 },
+    { name: "縦だけ", next: part("base", 1, [100, 50]), x: 1, y: 2 },
+    { name: "横と縦", next: part("base", 1, [50, 200]), x: 2, y: 0.5 },
+  ])("$name 変わったら、横 $x 倍・縦 $y 倍から始めて 1 倍で終わる", async ({ next, x, y }) => {
+    fakeText();
+    const { wrapper } = setup([part("base", 1, 100)]);
+    await wrapper.setProps({ parts: [next] });
+    expect(scales()).toStrictEqual(both(x, y));
+    frames(300);
+    expect(scales()).toStrictEqual(both(1));
+  });
+
+  it("途中でまた変わったら、見えている大きさから続ける", async () => {
+    fakeText();
+    const { wrapper } = setup([part("base", 1, 100)]);
+    await wrapper.setProps({ parts: [part("base", 1, 50)] });
+    await wrapper.setProps({ parts: [part("base", 1, 200)] });
+    expect(scales()).toStrictEqual(both(0.5));
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("途中で色を替えても、寸法が部品とずれない", async () => {
+    fakeText();
+    const { wrapper } = setup([part("base", 1, 100)]);
+    await wrapper.setProps({ parts: [part("base", 1, 50)] });
+    applyStyle("dark");
+    await wrapper.setProps({ dark: true });
+    expect(scales()).toStrictEqual(both(2));
+  });
+
+  it.each([
+    { name: "大きさが同じ", next: [part("base", 1, 100)], calm: false },
+    { name: "土台がなくなった", next: [part("logo", 2, 50)], calm: false },
+    { name: "動きを減らす設定", next: [part("base", 1, 50)], calm: true },
+  ])("$name なら動かさない", async ({ next, calm }) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: calm && query === "(prefers-reduced-motion: reduce)",
+    }));
+    const { wrapper } = setup([part("base", 1, 100)]);
+    await wrapper.setProps({ parts: next });
+    expect(scales()[0]).toStrictEqual([1, 1, 1]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    { name: "土台がなくなる", next: [part("logo", 2, 50)], calm: false },
+    { name: "動きを減らす設定に変わる", next: [part("base", 1, 200)], calm: true },
+  ])("途中で $name と、すぐ 1 倍に戻して止める", async ({ next, calm }) => {
+    let reduced = false;
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: reduced && query === "(prefers-reduced-motion: reduce)",
+    }));
+    const { wrapper } = setup([part("base", 1, 100)]);
+    await wrapper.setProps({ parts: [part("base", 1, 50)] });
+    frames(100);
+    expect(scales()[0]?.[0]).toBeGreaterThan(1);
+    reduced = calm;
+    await wrapper.setProps({ parts: next });
+    expect(scales()[0]).toStrictEqual([1, 1, 1]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("途中で外したら止める", async () => {
+    const { wrapper } = setup([part("base", 1, 100)]);
+    await wrapper.setProps({ parts: [part("base", 1, 50)] });
+    wrapper.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("前の部品は、次の部品を描いてから捨てる", async () => {
+    const { wrapper } = setup([part("base", 1, 100)]);
+    const old = must(meshes()[0], "部品");
+    gl.render.mockClear();
+    const drawnBefore: number[] = [];
+    (old.material as THREE.Material).addEventListener("dispose", () =>
+      drawnBefore.push(gl.render.mock.calls.length),
+    );
+    await wrapper.setProps({ parts: [part("base", 1, 100)] });
+    expect(drawnBefore).toStrictEqual([1]);
+  });
+});
+
 describe("寸法の表示", () => {
   it("描いた土台に合わせて作り直し、前のものを捨て、土台がなくなれば消す", async () => {
     const drawn = fakeText();
@@ -586,6 +698,24 @@ describe("明暗", () => {
       ]),
     );
     expect(baseEdges()).toHaveLength(0);
+  });
+
+  it.each([
+    { name: "方眼", find: () => bedGrid() },
+    { name: "寸法線", find: () => dimensions()[0]?.children[0] as THREE.LineSegments },
+    { name: "輪郭線", find: () => must(baseEdges()[0], "輪郭線") },
+  ])("前の $name は、次の色で描いてから捨てる", async ({ find }) => {
+    applyStyle("dark");
+    fakeText();
+    const { wrapper } = setup([part("base", 1)]);
+    const drawnBefore: number[] = [];
+    (find().material as THREE.Material).addEventListener("dispose", () =>
+      drawnBefore.push(gl.render.mock.calls.length),
+    );
+    gl.render.mockClear();
+    applyStyle("light");
+    await wrapper.setProps({ dark: false });
+    expect(drawnBefore).toStrictEqual([1]);
   });
 
   it.each([
