@@ -55,6 +55,7 @@ make mutation                        # Go のミューテーションテスト
 make mutation-diff MUTATION_BASE=main
 make web-mutation                    # web のミューテーションテスト
 make web-mutation-diff MUTATION_BASE=main
+                                     # どれも MUTATION_SHARD=1/6 のように付けると、分けた 1 台分だけを流す
 
 # 片付け
 make clean web-clean                 # WASM の成果物と、web の成果物・テストの結果を消す
@@ -102,7 +103,7 @@ make web-install
 
 Go は gomu（`tools/cmd/mutation`）、web は Stryker（`apps/web/scripts/web-mutation.ts`）で流す。しきい値と、ファイルを外すときの決まりは[決まり](conventions.md#テスト)にある。
 
-- CI は、PR で差分だけ、毎日（Go は 03:00、web は 03:30 JST）全体を流す
+- CI は、PR で差分だけ、毎日（Go は 03:00、web は 03:30 JST）全体を流す。どちらも複数台に分け、最後の summary が、対象のすべてをちょうど 1 台ずつが受け持ったかを確かめる
 - 差分版はコミット済みの変更だけを見る
 - Go の差分版は変えた Go のコードだけを流すので、テストだけを弱めた変更は見逃す。web の差分版は、モジュールの読み込み時に動くコードの変異を点に数えない。どちらも毎日の全体で見つける
 - PR では前の回の結果を使い回す。push で取り消された回の結果は残らない
