@@ -9,8 +9,8 @@ main にマージすると、GitHub Actions の `Web deploy` が自動で公開�
 
 1. 空の Worker を作る。下のトークンでは、Worker を新しく作れないため
    1. [Cloudflare のダッシュボード](https://dash.cloudflare.com/)の Workers & Pages で、Create application を選ぶ
-   2. Start with Hello World! の Get started を選び、名前を `plate-forge` にして Deploy を選ぶ
-2. 独自ドメインを付ける。作った Worker の Settings > Domains & Routes > Add > Custom Domain で、`plate-forge.pandam.dev` を入れて Add Custom Domain を選ぶ
+   2. Start with Hello World! の Get started を選び、「Deploy Hello World」の画面で Worker name を `plate-forge` にして「デプロイ」を押す。「Cloudflare Accessで保護」はオフのままにする
+2. 独自ドメインを付ける。作った Worker の「ドメイン」のタブ >「ドメインを追加」で、サブドメインの欄に `plate-forge` を入れ（後ろに `.pandam.dev` が付く）、有効化対象を「本番」にして追加する
    - DNS のレコードと証明書は Cloudflare が作る。同じ名前の CNAME のレコードがあると付けられない
    - 最初の公開までは、見本の画面がこの URL と `workers.dev` の URL で誰にでも見える
 3. アカウント ID を控える。Workers & Pages の Account Details にある Account ID の、コピーのボタンを押す
@@ -64,7 +64,7 @@ curl -sSI "$url/fonts/NotoSansJP-Bold-2.004.otf"
 - フォントの `cache-control` が `public, max-age=31536000, immutable`
 - ブラウザでロゴを入れ、STL を保存できる
 - iPhone の実機で、画面が崩れず、ファイルを保存できる
-- Worker の Settings > Domains & Routes で、`workers.dev` が無効になっている
+- Worker の「ドメイン」のタブの Worker URL で、`workers.dev` の本番とプレビューがどちらもオフになっている
 
 ## 前の版に戻す
 
