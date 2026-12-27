@@ -5,6 +5,9 @@ export default defineConfig({
   worker: {
     name: "plate-forge",
     compatibilityDate: "2026-12-19",
+    workersDev: true,
+    // 公開する URL を 1 つにする
+    previewUrls: false,
     assets: {
       notFoundHandling: "single-page-application",
     },
