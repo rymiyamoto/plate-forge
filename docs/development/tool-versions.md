@@ -46,12 +46,12 @@ GitHub の Dependabot alerts と security updates は有効のままにする。
 - npm の間接の依存は、修正バージョンが親の指定する範囲の外だと PR が出ず、alert にエラーが付くだけ。親を上げるか `overrides` で直す
 - mise のツールと Go・Node.js は通常どおり 7 日待つ。急ぐなら[手動で上げる](#上げ方)。Go の標準ライブラリの脆弱性は、mise.lock の Go を上げるまで CI の `Go vuln` が失敗する
 
-待たずに PR が出るのは修正するパッケージだけなので、一緒に上がる npm の依存が公開から 7 日たっていないと、ロックファイルが更新されないか、OS ごとの本体のパッケージが抜ける。
+待ち期間が外れるのは修正するパッケージだけなので、一緒に上がる npm の依存が公開から 7 日たっていないと、ロックファイルが更新されないか、OS ごとの本体のパッケージが抜ける。
 そのときと、手動で急いで上げるときは、package.json を直し、必要な名前だけ待ち期間を外す。範囲の中で直る間接の依存なら、下の `install` を `audit fix` にする。
 
 ```sh
 npm install --prefix ./apps/web --package-lock-only --min-release-age-exclude='oxlint,@oxlint/*'   # 例。OS ごとの本体も書く
-git diff apps/web/package-lock.json   # 必要なものだけが変わり、本体が抜けていないか
+git diff apps/web/package-lock.json   # 修正に必要なものだけが変わり、本体が抜けていないか
 make web-install
 ```
 
@@ -100,7 +100,7 @@ gh api repos/<所有者>/<リポジトリ>/releases/tags/v<バージョン> --jq
 - [TinyGo の制約](../design/tech-selection.md#tinygo-の制約)を確認し直す
 - `make wasm-gc` が落ちたら、`tools/cmd/wasmtool/gc.go` の `editGC` を新しいソースに合わせる
 - `make wasm-std wasm-gc check-gc` が通ったら、`tools/cmd/wasmtool/build.go` の `linkFlags` を外し、TinyGo のキャッシュを空にして実行し、今度は失敗することを確認する
-  - 外しても失敗しなければ [tinygo#7260](https://github.com/tinygo-org/tinygo/issues/7260) を見る。修正済みならフラグと検査用のコード（`packages/core/cmd/wasm/internal/gcprobe`）を外し、未修正なら検査用のコードを、また壊れる形に作り直す
+  - 外しても失敗しなければ [tinygo#7260](https://github.com/tinygo-org/tinygo/issues/7260) を見る。修正済みならフラグと検査用のコード（`packages/core/cmd/wasm/internal/gcprobe`）を外し、未修正なら、検査用のコードをもう一度壊れる形に作り直す
 - `apps/web/public/THIRD_PARTY_LICENSES.txt` を見直す
 
 ### Go
