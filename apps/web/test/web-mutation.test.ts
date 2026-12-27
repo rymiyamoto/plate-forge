@@ -785,14 +785,14 @@ describe("台に分けて流す", () => {
     expect(a.out.at(-1)).toBe(want);
     expect(readFileSync(path.join(root, resultsFile), "utf8")).toBe("x");
     // 流さない台も、突き合わせのために結果を書く
-    expect(existsSync(path.join(out, `shard-${shard[0]}.json`))).toBe(true);
+    expect(existsSync(path.join(out, `web-shard-${shard[0]}.json`))).toBe(true);
   });
 
   it("対象のすべてと担当を MUTATION_OUT に書く", () => {
     const out = path.join(root, "deep/out");
     const a = arrangeShard({ env: { MUTATION_SHARD: "2/2", MUTATION_OUT: out } });
     expect(main(["all", "npm"], a.deps)).toBe(0);
-    expect(JSON.parse(readFileSync(path.join(out, "shard-2.json"), "utf8"))).toStrictEqual({
+    expect(JSON.parse(readFileSync(path.join(out, "web-shard-2.json"), "utf8"))).toStrictEqual({
       index: 2,
       total: 2,
       targets: shardTargets,
@@ -892,7 +892,7 @@ describe("台の結果の突き合わせ", () => {
 
   it("読めない結果が混ざれば、残りがそろっていても落とす", () => {
     const a = runShards(["1/2", "2/2"]);
-    writeFileSync(path.join(root, "out/shard-3.json"), "[]");
+    writeFileSync(path.join(root, "out/web-shard-3.json"), "[]");
     expect(main(["merge"], a.deps)).toBe(1);
     expect(a.out).toStrictEqual([
       "[1/2] NG 台の結果を読む\n",

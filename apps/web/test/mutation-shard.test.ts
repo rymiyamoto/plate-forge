@@ -176,7 +176,7 @@ describe("台の結果のファイル", () => {
     for (const s of shards) {
       writeShard(out, s);
     }
-    expect(JSON.parse(readFileSync(path.join(out, "shard-10.json"), "utf8"))).toStrictEqual(
+    expect(JSON.parse(readFileSync(path.join(out, "web-shard-10.json"), "utf8"))).toStrictEqual(
       shards[1],
     );
     expect(readShards(out)).toStrictEqual({
@@ -186,7 +186,12 @@ describe("台の結果のファイル", () => {
   });
 
   it("ほかの名前のファイルは読まない", () => {
-    for (const name of ["shard-1.json.bak", "x-shard-1.json", "shard-1xjson"]) {
+    for (const name of [
+      "web-shard-1.json.bak",
+      "shard-1.json",
+      "x-web-shard-1.json",
+      "web-shard-1xjson",
+    ]) {
       writeFileSync(path.join(dir, name), "{");
     }
     expect(readShards(dir)).toStrictEqual({ shards: [], problems: [] });
@@ -214,23 +219,23 @@ describe("台の結果のファイル", () => {
     { name: "担当が無い", raw: { ...good, mine: undefined } },
     { name: "担当に数が混ざる", raw: { ...good, mine: ["a", 1] } },
   ])("$name なら形が違うとし、残りの台は返す", ({ raw }) => {
-    writeFileSync(path.join(dir, "shard-1.json"), JSON.stringify(raw));
+    writeFileSync(path.join(dir, "web-shard-1.json"), JSON.stringify(raw));
     writeShard(dir, shard(2, []));
     expect(readShards(dir)).toStrictEqual({
       shards: [shard(2, [])],
-      problems: ["shard-1.json の形が違う"],
+      problems: ["web-shard-1.json の形が違う"],
     });
   });
 
   it("JSON でない・開けないものは理由を返し、残りの台は返す", () => {
-    writeFileSync(path.join(dir, "shard-1.json"), "{");
-    mkdirSync(path.join(dir, "shard-3.json"));
+    writeFileSync(path.join(dir, "web-shard-1.json"), "{");
+    mkdirSync(path.join(dir, "web-shard-3.json"));
     writeShard(dir, shard(2, []));
     const { shards, problems } = readShards(dir);
     expect(shards).toStrictEqual([shard(2, [])]);
     expect(problems).toStrictEqual([
-      expect.stringMatching(/^shard-1\.json を読めない: \S/u),
-      expect.stringMatching(/^shard-3\.json を読めない: EISDIR/u),
+      expect.stringMatching(/^web-shard-1\.json を読めない: \S/u),
+      expect.stringMatching(/^web-shard-3\.json を読めない: EISDIR/u),
     ]);
   });
 });

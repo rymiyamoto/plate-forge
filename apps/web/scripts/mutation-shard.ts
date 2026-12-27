@@ -1,5 +1,6 @@
 // web のミューテーションテストを複数台に分けるときの、割り当てと、台ごとの結果の突き合わせ。
-// 渡し方（MUTATION_SHARD・MUTATION_OUT）と結果の形は、Go の tools/cmd/mutation にそろえる
+// 渡し方（MUTATION_SHARD・MUTATION_OUT）は Go の tools/cmd/mutation にそろえる。結果の名前は、同じ MUTATION_OUT を
+// 使っても Go の突き合わせが web の結果を読まないように変える
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -62,7 +63,7 @@ export interface ShardResult extends Shard {
 
 export function writeShard(dir: string, result: ShardResult): void {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, `shard-${result.index}.json`), JSON.stringify(result));
+  writeFileSync(path.join(dir, `web-shard-${result.index}.json`), JSON.stringify(result));
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -86,7 +87,7 @@ export function readShards(dir: string): { shards: ShardResult[]; problems: stri
   const problems: string[] = [];
   let names: string[];
   try {
-    names = readdirSync(dir).filter((f) => /^shard-.*\.json$/u.test(f));
+    names = readdirSync(dir).filter((f) => /^web-shard-.*\.json$/u.test(f));
   } catch (error) {
     return { shards, problems: [`台の結果の置き場所を読めない: ${(error as Error).message}`] };
   }
