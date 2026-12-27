@@ -23,16 +23,9 @@ func forbiddenLefthookKeys() []string { return []string{"extends", "remotes", "<
 
 func allowedLefthookHooks() []string { return []string{"pre-commit", "commit-msg", "pre-push"} }
 
-// lefthook 2.3.3 の最上位のキーのうち、フックでないもの。これと許したフック以外はすべてフックとみなして止める
-// （post-checkout.jobs のように点でつないだキーもフックとして読まれ、名前を並べて止めると漏れるため）。
-// ai はエージェントのフックを登録するので入れない
-func lefthookSettings() []string {
-	return []string{
-		"min_version", "output", "colors", "no_tty", "skip_lfs", "source_dir", "source_dir_local", "rc", "lefthook",
-		"templates", "assert_lefthook_installed", "glob_matcher", "install_non_git_hooks", "no_auto_install",
-		"telemetry", "$schema",
-	}
-}
+// 今使っている、フックでない設定。ほかのキーは、post-checkout.jobs のような書き方でもフックとして読まれ、
+// rc・lefthook は別のファイルを読ませられるので、確かめてから足す
+func lefthookSettings() []string { return []string{"min_version", "output"} }
 
 func checkLefthookFiles(r *repo) []string {
 	var problems []string
@@ -66,7 +59,8 @@ func lefthookKeyProblem(name string) string {
 	}
 
 	return "使わない。フックは " + strings.Join(allowedLefthookHooks(), "・") + " だけにする" +
-		"（取り出しただけで他人のブランチのコマンドが動くものを入れないため）"
+		"（取り出しただけで他人のブランチのコマンドが動くものを入れないため）。" +
+		"フックでない設定なら、確かめてから lefthook.go の lefthookSettings に足す"
 }
 
 // 行で読んだ min_version を、YAML として読んだものとも突き合わせる（複数行の文字列やアンカーで
