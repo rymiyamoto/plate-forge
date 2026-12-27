@@ -9,6 +9,7 @@ import SmoothHeight from "../src/components/SmoothHeight.vue";
 interface Move {
   target: string;
   frames: Keyframe[];
+  timing: unknown;
   cancel: () => void;
 }
 
@@ -35,15 +36,23 @@ beforeEach(() => {
   ) {
     return new DOMRect(0, 0, 100, seen ?? this.querySelectorAll("p").length * 20);
   });
-  Element.prototype.animate = function animate(this: Element, frames: Keyframe[]) {
+  vi.spyOn(Element.prototype, "animate").mockImplementation(function animate(
+    this: Element,
+    frames,
+    timing,
+  ) {
     const cancel = vi.fn<() => void>(() => (seen = undefined));
-    moves.push({ target: this.id || this.className, frames, cancel });
+    moves.push({
+      target: this.id || this.className,
+      frames: frames as Keyframe[],
+      timing,
+      cancel,
+    });
     return { cancel } as unknown as Animation;
-  } as typeof Element.prototype.animate;
+  });
 });
 
 afterEach(() => {
-  Reflect.deleteProperty(Element.prototype, "animate");
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -66,6 +75,16 @@ describe("中身の増減", () => {
     await wrapper.setProps({ rows: [...to] });
     expect(heights()).toStrictEqual(height);
     expect(faded()).toStrictEqual(fades);
+  });
+
+  it("高さも中身も、220 ms かけて、終わりをゆるやかに動かす", async () => {
+    const wrapper = mount(Host, { props: { rows: ["a"] } });
+    await wrapper.setProps({ rows: ["a", "b"] });
+    const timing = { duration: 220, easing: "ease-out" };
+    expect(moves.map((m) => [m.target, m.timing])).toStrictEqual([
+      ["smooth", timing],
+      ["b", timing],
+    ]);
   });
 
   it("動いているあいだだけ、はみ出しを切る", async () => {
