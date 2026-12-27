@@ -42,7 +42,8 @@ function checkTests(root: string): string[] {
     const dir = path.dirname(f);
     const top = dir === "test";
     if (!f.endsWith(".test.ts")) {
-      return free.test(f) ? [] : [`${f}: ${top ? "test の直下" : dir} に置けるのは .test.ts だけ`];
+      const where = top ? "test の直下に" : `${dir} に`;
+      return free.test(f) ? [] : [`${f}: ${where}置けるのは .test.ts だけ`];
     }
     if (homes.includes(f)) {
       return [];

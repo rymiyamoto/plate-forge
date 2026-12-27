@@ -129,14 +129,14 @@ describe(checkFolders, () => {
   );
 
   it.each([
-    { file: "test/a.ts", dir: "test の直下" },
-    { file: "test/composables/useA.ts", dir: "test/composables" },
-    { file: "test/core/support/a.ts", dir: "test/core/support" },
-    { file: "test/components/A.spec.ts", dir: "test/components" },
-  ])("テストでない $file は止める", ({ file, dir }) => {
+    { file: "test/a.ts", where: "test の直下に" },
+    { file: "test/composables/useA.ts", where: "test/composables に" },
+    { file: "test/core/support/a.ts", where: "test/core/support に" },
+    { file: "test/components/A.spec.ts", where: "test/components に" },
+  ])("テストでない $file は止める", ({ file, where }) => {
     arrange([file]);
     expect(checkFolders(root)).toStrictEqual([
-      `${file}: ${dir} に置けるのは .test.ts だけ`,
+      `${file}: ${where}置けるのは .test.ts だけ`,
       testGuide,
     ]);
   });
