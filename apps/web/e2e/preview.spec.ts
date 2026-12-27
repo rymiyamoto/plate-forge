@@ -45,7 +45,8 @@ test("寸法を変えると描き直す", async ({ page }) => {
   const before = await stillPreview(page);
   await enter(field(page, "widthMm"), "60");
   await expect(preview(page)).toHaveAccessibleName(previewName({ ...defaultPlate, widthMm: 60 }));
-  expect(await stillPreview(page)).not.toStrictEqual(before);
+  const after = await stillPreview(page);
+  expect(after.equals(before)).toBe(false);
 });
 
 test("サイズを選ぶと横と縦が変わり、自由にすると今の寸法から直せる", async ({ page }) => {
@@ -83,9 +84,11 @@ test("3D の色を選んでも、形と視点は変わらない", async ({ page 
   const before = await stillPreview(page);
   const raised = page.getByRole("radiogroup", { name: "ロゴ・文字の色" });
   await raised.getByRole("radio", { name: "赤" }).press("Space");
-  expect(await stillPreview(page)).not.toStrictEqual(before);
+  const red = await stillPreview(page);
+  expect(red.equals(before)).toBe(false);
   await raised.getByRole("radio", { name: "青" }).press("Space");
-  expect(await stillPreview(page)).toStrictEqual(before);
+  const blue = await stillPreview(page);
+  expect(blue.equals(before)).toBe(true);
   await expectReady(page, defaultPlate, logoSize);
 });
 
