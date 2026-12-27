@@ -5,7 +5,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PlatePart } from "../src/model/plate";
 import { createDimensions, plateExtent } from "../src/preview/dimensions";
+import type { SceneColors } from "../src/preview/sceneColors";
 import { fakeText } from "./fake-text";
+
+const colors: SceneColors = {
+  background: "#010101",
+  bedAxis: "#020202",
+  bedGrid: "#030303",
+  dimensionLine: "#040404",
+  dimensionInk: "#050505",
+  dimensionHalo: "#060606",
+};
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -70,7 +80,7 @@ describe(plateExtent, () => {
     { name: "土台に頂点がない", parts: [{ ...logo, name: "base", positions: new Float32Array() }] },
   ])("$name なら寸法を出さない", ({ parts }) => {
     expect(plateExtent(parts)).toBeUndefined();
-    expect(createDimensions(parts)).toBeUndefined();
+    expect(createDimensions(parts, colors)).toBeUndefined();
   });
 });
 
@@ -84,12 +94,12 @@ describe(createDimensions, () => {
     { size: { width: 100, height: 320 }, right: 50, unit: 2 },
   ])("$size の奥と右に、端の印の付いた線を引く", ({ size, right, unit }) => {
     fakeText();
-    const { group } = must(createDimensions([base(size)]));
+    const { group } = must(createDimensions([base(size)], colors));
     const [x, y, top] = [size.width / 2, size.height / 2, Math.fround(2.6)];
     const [lineX, lineY, tick] = [right + 8 * unit, y + 8 * unit, 3 * unit];
     const lines = linesOf(group);
     expect(lines).toBeInstanceOf(THREE.LineSegments);
-    expect((lines.material as THREE.LineBasicMaterial).color.getHex()).toBe(0x57606a);
+    expect((lines.material as THREE.LineBasicMaterial).color.getHex()).toBe(0x040404);
     const position = lines.geometry.getAttribute("position");
     expect(position.itemSize).toBe(3);
     // prettier-ignore
@@ -109,7 +119,7 @@ describe(createDimensions, () => {
     { size: { width: 1000, height: 1000 }, texts: ["1000 mm", "1000 mm"], unit: 6.25 },
   ])("$size の数字は $texts で、線の外側に置く", ({ size, texts, unit }) => {
     const drawn = fakeText();
-    const { group, box } = must(createDimensions([base(size)]));
+    const { group, box } = must(createDimensions([base(size)], colors));
     expect(drawn.filter((d) => d.op === "fill").map((d) => d.text)).toStrictEqual(texts);
     const right = Math.max(size.width / 2, size.tab ? 40 : 0);
     for (const [i, sprite] of spritesOf(group).entries()) {
@@ -131,9 +141,9 @@ describe(createDimensions, () => {
     expect(box.max.z).toBeCloseTo(2.6 + 8 * unit, 3);
   });
 
-  it("数字は白い縁を付けて中央に描き、プレートの陰でも最後に描く", () => {
+  it("数字は縁を付けて中央に描き、プレートの陰でも最後に描く", () => {
     const drawn = fakeText();
-    const { group } = must(createDimensions([base({ width: 160, height: 100 })]));
+    const { group } = must(createDimensions([base({ width: 160, height: 100 })], colors));
     const common = {
       text: "160 mm",
       at: [132, 48],
@@ -144,8 +154,8 @@ describe(createDimensions, () => {
       lineJoin: "round",
     };
     expect(drawn.slice(0, 2)).toStrictEqual([
-      { op: "stroke", style: "#ffffff", ...common },
-      { op: "fill", style: "#1f2328", ...common },
+      { op: "stroke", style: "#060606", ...common },
+      { op: "fill", style: "#050505", ...common },
     ]);
     const sprites = spritesOf(group);
     expect(sprites).toHaveLength(2);
@@ -159,14 +169,14 @@ describe(createDimensions, () => {
 
   it("2D の描画を使えなければ、線だけを出す", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-    const { group, dispose } = must(createDimensions([base({ width: 160, height: 100 })]));
+    const { group, dispose } = must(createDimensions([base({ width: 160, height: 100 })], colors));
     expect(group.children).toStrictEqual([linesOf(group)]);
     expect(dispose).not.toThrow();
   });
 
   it("線と数字の、形・材質・絵をすべて捨てる", () => {
     fakeText();
-    const { group, dispose } = must(createDimensions([base({ width: 160, height: 100 })]));
+    const { group, dispose } = must(createDimensions([base({ width: 160, height: 100 })], colors));
     const disposed: string[] = [];
     const lines = linesOf(group);
     lines.geometry.addEventListener("dispose", () => disposed.push("線の形"));

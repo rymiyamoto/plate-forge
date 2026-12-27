@@ -7,6 +7,7 @@ import type { PlateColors } from "../model/plateColor";
 import { plateLabel } from "../preview/plateLabel";
 import { createPlateScene } from "../preview/plateScene";
 import type { PlateScene } from "../preview/plateScene";
+import { readSceneColors } from "../preview/sceneColors";
 
 const { parts, colors, stale } = defineProps<{
   parts: PlatePart[];
@@ -62,7 +63,7 @@ onMounted(() => {
     return;
   }
   try {
-    scene = createPlateScene(window.devicePixelRatio);
+    scene = createPlateScene(window.devicePixelRatio, readSceneColors());
   } catch (error) {
     logFailure("WebGL を使えません", error);
     webglFailed.value = true;

@@ -10,6 +10,7 @@ import { defaultColors } from "../src/model/plateColor";
 import { createDimensions } from "../src/preview/dimensions";
 import { aspect, framing, partColor } from "../src/preview/plateView";
 import { fakeText } from "./fake-text";
+import { applyStyle } from "./scene-style.ts";
 
 const gl = vi.hoisted(() => ({
   // 投げる値。undefined なら作れる
@@ -70,6 +71,7 @@ vi.mock(import("three/addons/controls/OrbitControls.js"), async (importOriginal)
 });
 
 beforeEach(() => {
+  applyStyle();
   vi.useFakeTimers();
   gl.fail = undefined;
   gl.options = undefined;
@@ -273,7 +275,7 @@ describe("描画", () => {
     }
     expect(camera().position.equals(before)).toBe(!empty);
     const box = new THREE.Box3().setFromObject(meshes()[0] as THREE.Mesh);
-    box.union(must(createDimensions([part("base", 1, 10)]), "寸法").box);
+    box.union(must(createDimensions([part("base", 1, 10)], applyStyle()), "寸法").box);
     const want = must(framing(box, camera().fov, camera().aspect), "視点");
     expect(camera().position.distanceTo(want.position)).toBeCloseTo(0);
     await wrapper.setProps({ parts: [part("base", 1, 100)] });

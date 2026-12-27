@@ -7,6 +7,7 @@ import { bedMm } from "../model/plateRange";
 import { createDimensions } from "./dimensions";
 import type { Dimensions } from "./dimensions";
 import { aspect, framing, partColor } from "./plateView";
+import type { SceneColors } from "./sceneColors";
 
 export interface PlateScene {
   canvas: HTMLCanvasElement;
@@ -19,12 +20,12 @@ export interface PlateScene {
 }
 
 // WebGL を使えなければ投げる
-export function createPlateScene(pixelRatio: number): PlateScene {
+export function createPlateScene(pixelRatio: number, sceneColors: SceneColors): PlateScene {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(pixelRatio);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xe9edf2);
+  scene.background = new THREE.Color(sceneColors.background);
   // コアは Z が上。y と z を入れ替えると鏡映になるので、座標は変えずカメラの上を Z にする
   const camera = new THREE.PerspectiveCamera(40, 1, 1, 5000);
   camera.up.set(0, 0, 1);
@@ -37,7 +38,7 @@ export function createPlateScene(pixelRatio: number): PlateScene {
   sun.position.set(100, -150, 300);
   scene.add(sun);
   // XZ 平面に敷かれるので、Z が上のコアに合わせて回す
-  const bed = new THREE.GridHelper(bedMm, bedMm / 10, 0x8c959f, 0xc8d1da);
+  const bed = new THREE.GridHelper(bedMm, bedMm / 10, sceneColors.bedAxis, sceneColors.bedGrid);
   bed.rotation.x = Math.PI / 2;
   scene.add(bed);
   const meshes = new THREE.Group();
@@ -100,7 +101,7 @@ export function createPlateScene(pixelRatio: number): PlateScene {
       mesh.userData = { filament: part.filament };
       meshes.add(mesh);
     }
-    dimensions = createDimensions(parts);
+    dimensions = createDimensions(parts, sceneColors);
     if (dimensions) {
       scene.add(dimensions.group);
     }
