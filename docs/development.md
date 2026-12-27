@@ -55,7 +55,7 @@ make mutation                        # Go のミューテーションテスト
 make mutation-diff MUTATION_BASE=main
 make web-mutation                    # web のミューテーションテスト
 make web-mutation-diff MUTATION_BASE=main
-                                     # どれも MUTATION_SHARD=1/4 を付けると、分けた 1 台分だけを流す
+                                     # どれも MUTATION_SHARD=1/6 のように付けると、分けた 1 台分だけを流す
 
 # 片付け
 make clean web-clean                 # WASM の成果物と、web の成果物・テストの結果を消す

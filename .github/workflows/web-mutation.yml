@@ -29,9 +29,10 @@ jobs:
       # 1 台が落ちても、ほかの台の担当で生き残った変異が見えるように最後まで流す
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
-    # テストや流し方を変えると web 全体を流すので、full と同じだけ取る
-    timeout-minutes: 15
+        # 毎晩の結果を同じ台が読むので、full と同じ台数にする
+        shard: [1, 2, 3, 4, 5, 6]
+    # テストや流し方を変えると、static な変異を外した web 全体を流す。1 台で流すと約 18 分かかった
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -102,9 +103,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
-    # 1 台で全部を流すと 13〜20 分かかった。4 台なら 1 台に 4〜7 分の見込みで、変異が増えても収まるように取る
-    timeout-minutes: 15
+        shard: [1, 2, 3, 4, 5, 6]
+    # static な変異は 1 件ごとにすべてのテストを流すので、それの多い台が長くなる
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -152,7 +153,7 @@ jobs:
   summary:
     name: Stryker (summary)
     needs: [diff, full]
-    # 台が落ちても取り消されても走らせて落とす（skipped だと必須のチェックを通ってしまう）
+    # 台が落ちたときも、足りない台や担当の漏れをここで見せる
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10

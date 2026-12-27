@@ -1,6 +1,6 @@
 // make web-mutation・web-mutation-diff の中身。Stryker を流し、mutation-per-file.ts でファイルごとの点を確かめる。
 // 使い方: node apps/web/scripts/web-mutation.ts <all|diff> <npm のコマンド...>（リポジトリの最上位で流す）。
-// 環境変数 MUTATION_SHARD=1/4 を渡すと、分けた 1 台分だけを流す。MUTATION_OUT に台ごとの結果を書かせると、
+// 環境変数 MUTATION_SHARD=1/6 のように渡すと、分けた 1 台分だけを流す。MUTATION_OUT に台ごとの結果を書かせると、
 // merge（make web-mutation-merge）が突き合わせる。merge は CI で依存を入れずに流すので、npm のパッケージを読まない。
 // diff を渡すと、環境変数 MUTATION_BASE と HEAD の分かれ目から HEAD までのコミット済みの差分にある apps/web/src の
 // .ts・.vue だけを流す（MUTATION_BASE が進んでもその変更は入らず、コミットしていない変更は見ない）。
@@ -305,7 +305,7 @@ function divide(shard: Shard, out: string, d: Deps): Division | { problems: stri
     }
     // 担当は glob でなく名前で渡すので、Stryker の設定が止める名前は、どの台でもここで止める
     mutateFrom(names.join("\n"));
-    // 流す時間は変異の数にほぼ比例し、それに近いのが文字数。バイト数だと、日本語の多いファイルが重く出て偏る
+    // 流すまで時間はわからないので、ファイルの大きさで見積もる
     const targets = Object.fromEntries(
       names.map((f) => [f, readFileSync(path.join(web, f), "utf8").length]),
     );
