@@ -1,13 +1,16 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -62,8 +65,8 @@ type hookJob struct {
 	Run string `yaml:"run"`
 }
 
-func TestPostCheckout(t *testing.T) {
-	t.Parallel()
+func postCheckoutRun(t *testing.T) string {
+	t.Helper()
 	var conf map[string]yaml.Node
 	if err := yaml.Unmarshal([]byte(readRepoFile(t, "lefthook.yml")), &conf); err != nil {
 		t.Fatal(err)
@@ -78,6 +81,13 @@ func TestPostCheckout(t *testing.T) {
 	if len(hook.Jobs) != 1 {
 		t.Fatalf("post-checkout のジョブが 1 つでない: %+v", hook)
 	}
+
+	return hook.Jobs[0].Run
+}
+
+func TestPostCheckout(t *testing.T) {
+	t.Parallel()
+	run := postCheckoutRun(t)
 	zero := strings.Repeat("0", len(sha))
 	const called = "make -s -f Makefile worktree-clean-hook\n"
 	tests := []struct {
@@ -95,7 +105,7 @@ func TestPostCheckout(t *testing.T) {
 			t.Parallel()
 			bin := t.TempDir()
 			fakeTool(t, bin, "make", tt.makeCode)
-			script := strings.NewReplacer("{1}", tt.prev, "{2}", sha, "{3}", tt.flag).Replace(hook.Jobs[0].Run)
+			script := strings.NewReplacer("{1}", tt.prev, "{2}", sha, "{3}", tt.flag).Replace(run)
 			if got := sh(t, bin, bin, script); got != (shResult{calls: tt.want}) {
 				t.Errorf("= %+v, want 0, 出力なし, 呼んだもの %q", got, tt.want)
 			}
@@ -125,5 +135,57 @@ func TestHookTargetSkips(t *testing.T) {
 				t.Errorf("= %+v, want 0, 出力なし, 呼んだもの %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// 片付く worktree の中のシェルから git worktree add しても、そのシェルのいる worktree は残る
+func TestHookFromLinkedWorktree(t *testing.T) {
+	t.Parallel()
+	needLsof(t)
+	r := newGitRepo(t)
+	if err := os.CopyFS(filepath.Join(r.root(), "tools2"), os.DirFS(filepath.Join(repoRoot, "tools"))); err != nil {
+		t.Fatal(err)
+	}
+	r.git("", "rm", "-rq", "tools")
+	if err := os.Rename(filepath.Join(r.root(), "tools2"), filepath.Join(r.root(), "tools")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(r.root(), "Makefile"), readRepoFile(t, "Makefile"), 0o600)
+	r.git("", "add", ".")
+	r.git("", "commit", "-q", "-m", "tools")
+	// used2 は、名前の前だけが同じ隣
+	for _, name := range []string{"used", "used2"} {
+		r.add(name)
+		r.age(name, time.Now().Add(-idle))
+	}
+	bin := t.TempDir()
+	pulls, err := json.Marshal(r.pulls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(bin, "gh"), "#!/bin/sh\ncat <<'E'\n"+string(pulls)+"\nE\n", 0o700)
+	// lefthook の代わりに、lefthook.yml の run をそのまま流す
+	run := strings.NewReplacer("'", `"`, "{1}", "$1", "{2}", "$2", "{3}", "$3").Replace(postCheckoutRun(t))
+	writeFile(t, filepath.Join(r.root(), ".git", "hooks", "post-checkout"), "#!/bin/sh\n"+run+"\n", 0o700)
+	link := filepath.Join(bin, "link")
+	if err := os.Symlink(r.path("used"), link); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "GIT_CONFIG_GLOBAL=" + os.DevNull}
+	steps := []struct {
+		dir, add string
+		want     []string
+	}{
+		{dir: filepath.Join(link, "tools"), add: "new1", want: []string{"feat/used", "main", "new1"}},
+		{dir: r.root(), add: "new2", want: []string{"main", "new1", "new2"}},
+	}
+	for _, s := range steps {
+		got := sh(t, s.dir, bin, "git worktree add -q '"+r.path(s.add)+"' -b "+s.add+"; echo $?", env...)
+		if !strings.HasSuffix(got.out, "0\n") {
+			t.Errorf("%s = %+v", s.add, got)
+		}
+		if branches := r.branches(); !slices.Equal(branches, s.want) {
+			t.Errorf("%s のあとのブランチ = %q, want %q\n%s", s.add, branches, s.want, got.out)
+		}
 	}
 }

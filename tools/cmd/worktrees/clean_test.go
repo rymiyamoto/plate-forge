@@ -21,7 +21,7 @@ const (
 )
 
 func removals(calls []string) []string {
-	return slices.DeleteFunc(calls, func(c string) bool { return c != removeKey && c != branchKey })
+	return slices.DeleteFunc(calls, func(c string) bool { return c != removeKey })
 }
 
 // 条件を 1 つずつ外すと残り、何も消さない
@@ -85,6 +85,18 @@ func TestKeep(t *testing.T) {
 			name: "作り直せないファイル", want: "作り直せるとは限らないファイルがある: apps/web/.dev.vars",
 			replies: map[string]reply{ignoredKey: {Out: "bin/wasm/core.wasm\x00apps/web/.dev.vars\x00"}},
 		},
+		{
+			name: "中にプロセスがいる", want: "中で動いているプロセスがある（PID 12）",
+			replies: map[string]reply{processKey: {Out: strings.ReplaceAll(processOut, "n/r\n", "n/r/wt/a\n")}},
+		},
+		{
+			name: "lsof が無い", want: "調べられない: 使っているプロセスを読めない（lsof が無い・動かないなど）: status 127",
+			replies: map[string]reply{processKey: {Out: "10\nstatus 127\n"}},
+		},
+		{
+			name: "シェルを動かせない", want: "調べられない: 使っているプロセスを読めない: exit status 1",
+			replies: map[string]reply{processKey: {Err: commandtest.ErrExit}},
+		},
 		{name: "PR が無い", want: "マージ済みの PR が無い", replies: map[string]reply{ghKey: {Out: "[]"}}},
 		{
 			name: "git dir を読めない", want: "調べられない: git dir の場所を読めない: exit status 1",
@@ -141,8 +153,9 @@ func TestClean(t *testing.T) {
 	const (
 		noPulls = "NG PR を調べられない（gh が無い・ログインしていない・通信できないなど）: "
 		started = stamp + "消す: " + wtLine
+		partly  = "{root}/wt（feat/a）を消しきれなかった（残っているもの: "
 	)
-	both := []string{removeKey, branchKey}
+	removed := []string{removeKey}
 	tests := []struct {
 		name     string
 		args     []string
@@ -153,11 +166,11 @@ func TestClean(t *testing.T) {
 	}{
 		{
 			name: "24 時間ちょうど", args: []string{"clean"},
-			want: result{out: mainKept + "OK 消した: " + wtLine}, log: started, removals: both,
+			want: result{out: mainKept + "OK 消した: " + wtLine}, log: started, removals: removed,
 		},
 		{
 			name: "上限の前に終わる", args: []string{"clean", "-timeout", "1h"},
-			want: result{out: mainKept + "OK 消した: " + wtLine}, log: started, removals: both,
+			want: result{out: mainKept + "OK 消した: " + wtLine}, log: started, removals: removed,
 		},
 		{name: "確かめるだけ", args: []string{"check"}, want: result{out: mainKept + "消せる: " + wtLine}},
 		{
@@ -187,40 +200,15 @@ func TestClean(t *testing.T) {
 			want: result{code: 1, errOut: "NG git dir の場所を読めない: \"x\\n\"\n"},
 		},
 		{
-			name: "worktree を消せない", args: []string{"clean"}, replies: map[string]reply{removeKey: {Err: commandtest.ErrExit}},
-			want:     result{code: 1, out: mainKept, errOut: "NG {root}/wt（feat/a）を消せない: exit status 1\n"},
-			log:      started + stamp + "失敗: {root}/wt（feat/a）を消せない: exit status 1\n",
-			removals: both[:1],
+			name: "ブランチだけ残った", args: []string{"clean"},
+			replies: map[string]reply{removeKey: {Err: commandtest.ErrExit}, refKey: {Out: sha + "\n"}},
+			want:    result{code: 1, out: mainKept, errOut: "NG " + partly + "ブランチ feat/a）: exit status 1\n"},
+			log:     started + stamp + "失敗: " + partly + "ブランチ feat/a）: exit status 1\n", removals: removed,
 		},
 		{
-			name: "ブランチを消せない", args: []string{"clean"}, replies: map[string]reply{branchKey: {Err: commandtest.ErrExit}},
-			want: result{
-				code: 1, out: mainKept,
-				errOut: "NG {root}/wt（feat/a）の worktree は消したが、ブランチを消せない: git branch -D: exit status 1\n",
-			},
-			log: started + stamp +
-				"失敗: {root}/wt（feat/a）の worktree は消したが、ブランチを消せない: git branch -D: exit status 1\n",
-			removals: both,
-		},
-		{
-			name: "ブランチが動いた", args: []string{"clean"}, replies: map[string]reply{refKey: {Out: otherSHA + "\n"}},
-			want: result{
-				code: 1, out: mainKept,
-				errOut: "NG {root}/wt（feat/a）の worktree は消したが、ブランチを消せない: ブランチの指すコミットが変わった: " + otherSHA + "\n",
-			},
-			log: started + stamp +
-				"失敗: {root}/wt（feat/a）の worktree は消したが、ブランチを消せない: ブランチの指すコミットが変わった: " + otherSHA + "\n",
-			removals: both[:1],
-		},
-		{
-			name: "ブランチを読めない", args: []string{"clean"}, replies: map[string]reply{refKey: {Err: commandtest.ErrExit}},
-			want: result{
-				code: 1, out: mainKept,
-				errOut: "NG {root}/wt（feat/a）の worktree は消したが、ブランチを消せない: ブランチを読めない: exit status 1\n",
-			},
-			log: started + stamp +
-				"失敗: {root}/wt（feat/a）の worktree は消したが、ブランチを消せない: ブランチを読めない: exit status 1\n",
-			removals: both[:1],
+			name: "何も残っていない", args: []string{"clean"}, replies: map[string]reply{removeKey: {Err: commandtest.ErrExit}},
+			want: result{code: 1, out: mainKept, errOut: "NG " + partly + "無し）: exit status 1\n"},
+			log:  started + stamp + "失敗: " + partly + "無し）: exit status 1\n", removals: removed,
 		},
 	}
 	for _, tt := range tests {
@@ -302,6 +290,12 @@ func TestCleanChangedWhileAsking(t *testing.T) {
 			change: func(_ *testing.T, f *fixture) { f.fake.Replies[listKey] = reply{Err: commandtest.ErrExit} },
 		},
 		{
+			name: "中でプロセスが動き始めた", want: "中で動いているプロセスがある（PID 12）",
+			change: func(_ *testing.T, f *fixture) {
+				f.fake.Replies[processKey] = reply{Out: strings.ReplaceAll(processOut, "n/r\n", "n/r/wt\n")}
+			},
+		},
+		{
 			name: "使われた", want: "最後に git を使ってから 24 時間たっていない（2026-12-28 12:00）",
 			change: func(t *testing.T, f *fixture) {
 				t.Helper()
@@ -331,14 +325,13 @@ func TestCleanChangedWhileAsking(t *testing.T) {
 	}
 }
 
-// 消し始めてから時間切れになっても、途中で止めない
-func TestRemoveIgnoresCancel(t *testing.T) {
+// 消し始めたら、時間切れでも Ctrl-C でも途中で止めない
+func TestRemoveIsNotInterrupted(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, nil)
-	var canceled []string
 	cmd := func(ctx context.Context, c command.Call) (string, error) {
-		if ctx.Err() != nil {
-			canceled = append(canceled, c.String())
+		if ctx.Err() != nil || !c.Detach {
+			t.Errorf("途中で止まる呼び方: %v, Detach = %t", ctx.Err(), c.Detach)
 		}
 
 		return f.fake.Command(ctx, c)
@@ -350,8 +343,5 @@ func TestRemoveIgnoresCancel(t *testing.T) {
 	}
 	if err := c.remove(ctx, worktree{path: f.root + "/wt", head: sha, branch: "feat/a"}, "x"); err != nil {
 		t.Fatal(err)
-	}
-	if canceled != nil {
-		t.Errorf("取り消した ctx で呼んだ: %q", canceled)
 	}
 }

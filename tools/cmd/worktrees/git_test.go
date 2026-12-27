@@ -8,10 +8,12 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 	"github.com/rymiyamoto/plate-forge/tools/internal/repo/repotest"
@@ -80,8 +82,8 @@ func (r *gitRepo) add(name string) {
 	})
 }
 
-// name の worktree の git dir を、24 時間前に最後に使ったことにする
-func (r *gitRepo) age(name string) {
+// name の worktree の git dir を、at に最後に使ったことにする
+func (r *gitRepo) age(name string, at time.Time) {
 	r.t.Helper()
 	dir := r.git(name, "rev-parse", "--absolute-git-dir")
 	root, err := os.OpenRoot(dir)
@@ -89,7 +91,6 @@ func (r *gitRepo) age(name string) {
 		r.t.Fatal(err)
 	}
 	defer func() { _ = root.Close() }()
-	at := testNow().Add(-idle)
 	err = fs.WalkDir(root.FS(), ".", func(p string, _ fs.DirEntry, err error) error {
 		return errors.Join(err, root.Chtimes(p, at, at))
 	})
@@ -149,7 +150,12 @@ func (r *gitRepo) cases() []gitCase {
 			r.git("hidden", "update-index", "--assume-unchanged", "a.txt")
 			file("hidden", "a.txt")()
 		}},
-		{name: "unpushed", reason: "マージした PR（#8）と HEAD が違う", prepare: func() {
+		{name: "unreadable", reason: "調べられない: 無視しているファイルを読めない: " +
+			"warning: could not open directory 'apps/web/node_modules/': Permission denied", prepare: func() {
+			file("unreadable", "apps/web/node_modules/a")()
+			r.chmod("unreadable/apps/web/node_modules", 0)
+		}},
+		{name: "unpushed", reason: "マージした PR（#9）と HEAD が違う", prepare: func() {
 			r.git("unpushed", "commit", "-q", "--allow-empty", "-m", "x")
 		}},
 		{name: "locked", reason: "lock されている", prepare: func() { r.git("", "worktree", "lock", r.path("locked")) }},
@@ -158,6 +164,17 @@ func (r *gitRepo) cases() []gitCase {
 		}},
 		{name: "bisecting", reason: "git の操作の途中（BISECT_LOG）", prepare: func() { r.git("bisecting", "bisect", "start") }},
 	}
+}
+
+// 読めなくしたものは、テストの後片付けで消せるように戻す
+func (r *gitRepo) chmod(name string, perm os.FileMode) {
+	r.t.Helper()
+	p := r.path(name)
+	if err := os.Chmod(p, perm); err != nil {
+		r.t.Fatal(err)
+	}
+	writable := perm | 0o700
+	r.t.Cleanup(func() { _ = os.Chmod(p, writable) })
 }
 
 func (r *gitRepo) check(tt gitCase, number int, out, log string) {
@@ -177,15 +194,26 @@ func (r *gitRepo) check(tt gitCase, number int, out, log string) {
 	}
 }
 
+func needLsof(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("lsof"); err != nil {
+		t.Skipf("lsof が無いと何も消さない: %v", err)
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root には読めないディレクトリが無い")
+	}
+}
+
 func TestCleanWithGit(t *testing.T) {
 	t.Parallel()
+	needLsof(t)
 	r := newGitRepo(t)
 	tests := r.cases()
 	want := []string{"feat/recent", "main"}
 	for _, tt := range tests {
 		r.add(tt.name)
 		tt.prepare()
-		r.age(tt.name)
+		r.age(tt.name, testNow().Add(-idle))
 		if tt.reason != "" {
 			want = append(want, "feat/"+tt.name)
 		}
@@ -209,5 +237,39 @@ func TestCleanWithGit(t *testing.T) {
 	}
 	if got := r.branches(); !slices.Equal(got, want) {
 		t.Errorf("残ったブランチ = %q\nwant %q", got, want)
+	}
+}
+
+// 書けないディレクトリがあると git worktree remove は途中で失敗する。残ったものを出し、次からは直し方を出す
+func TestCleanPartly(t *testing.T) {
+	t.Parallel()
+	needLsof(t)
+	r := newGitRepo(t)
+	r.add("stuck")
+	writeFile(t, filepath.Join(r.path("stuck"), "apps/web/node_modules/a"), "x", 0o600)
+	r.chmod("stuck/apps/web/node_modules", 0o500)
+	r.age("stuck", testNow().Add(-idle))
+	want := r.path("stuck") + "（feat/stuck）を消しきれなかった（残っているもの: ディレクトリ " + r.path("stuck") + "、ブランチ feat/stuck）: "
+	if got := r.run("clean"); got.code != 1 || !strings.Contains(got.errOut, want) {
+		t.Errorf("= %+v\nwant %q", got, want)
+	}
+	if got := r.branches(); !slices.Equal(got, []string{"feat/stuck", "main"}) {
+		t.Errorf("ブランチ = %q", got)
+	}
+}
+
+// 調べたあとにブランチが動いていたら、ブランチは残す
+func TestRemoveMovedBranch(t *testing.T) {
+	t.Parallel()
+	r := newGitRepo(t)
+	r.add("moved")
+	c := &cleaner{
+		root: r.root(), dirs: gitDirs{common: filepath.Join(r.root(), ".git")}, now: testNow, command: r.command,
+		p: discard(),
+	}
+	w := worktree{path: r.path("moved"), head: otherSHA, branch: "feat/moved"}
+	want := w.String() + "を消しきれなかった（残っているもの: ブランチ feat/moved）: ブランチの指すコミットが変わった"
+	if err := c.remove(t.Context(), w, "x"); err == nil || err.Error() != want {
+		t.Errorf("= %v\nwant %s", err, want)
 	}
 }

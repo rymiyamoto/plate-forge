@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -20,7 +21,8 @@ func (c *cleaner) keepReason(ctx context.Context, w worktree) string {
 	if reason := listedReason(w); reason != "" {
 		return reason
 	}
-	for _, check := range []func(context.Context, worktree) (string, error){c.gitDirReason, c.filesReason} {
+	checks := []func(context.Context, worktree) (string, error){c.gitDirReason, c.filesReason, c.processReason}
+	for _, check := range checks {
 		reason, err := check(ctx, w)
 		if err != nil {
 			return "調べられない: " + err.Error()
@@ -40,12 +42,25 @@ func listedReason(w worktree) string {
 	case w.locked:
 		return "lock されている"
 	case w.prunable:
-		return "ディレクトリが無い（git worktree prune で一覧から消せる）"
+		return prunableReason(w)
 	case w.branch == "":
 		return "ブランチを指していない"
 	default:
 		return ""
 	}
+}
+
+// 消している途中で止まると、.git と登録だけが食い違って中身とブランチが残る。prune は中身もブランチも消さない
+func prunableReason(w worktree) string {
+	if _, err := os.Lstat(w.path); errors.Is(err, fs.ErrNotExist) {
+		return "ディレクトリが無い（git worktree prune で一覧から消せる）"
+	}
+	reason := ".git が無く、中身だけが残っている。要るものが無ければ " + w.path + " を消し、git worktree prune"
+	if w.branch != "" {
+		reason += " と git branch -D " + w.branch
+	}
+
+	return reason + " を実行する"
 }
 
 // 途中で止まっている操作の印と、いま動いている git の lock
@@ -118,7 +133,7 @@ func lastUsed(gitDir string) (time.Time, error) {
 
 func (c *cleaner) filesReason(ctx context.Context, w worktree) (string, error) {
 	// 手元の設定（status.showUntrackedFiles など）で隠れないよう、見るものを引数で決める
-	out, err := c.git(ctx, w.path, "status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none")
+	out, err := c.gitFiles(ctx, w.path, "status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none")
 	if err != nil {
 		return "", fmt.Errorf("変更を読めない: %w", err)
 	}
@@ -126,7 +141,7 @@ func (c *cleaner) filesReason(ctx context.Context, w worktree) (string, error) {
 		return "コミットしていない変更か、追跡していないファイルがある", nil
 	}
 	// assume-unchanged（小文字）と skip-worktree（S）のファイルは、変えても status に出ない
-	if out, err = c.git(ctx, w.path, "ls-files", "-v", "-z"); err != nil {
+	if out, err = c.gitFiles(ctx, w.path, "ls-files", "-v", "-z"); err != nil {
 		return "", fmt.Errorf("追跡しているファイルを読めない: %w", err)
 	}
 	for _, f := range splitNUL(out) {
@@ -134,7 +149,7 @@ func (c *cleaner) filesReason(ctx context.Context, w worktree) (string, error) {
 			return "変更を git に見せない印の付いたファイルがある: " + f[min(len(f), len("H ")):], nil
 		}
 	}
-	if out, err = c.git(ctx, w.path, "ls-files", "--others", "--ignored", "--exclude-standard", "-z"); err != nil {
+	if out, err = c.gitFiles(ctx, w.path, "ls-files", "--others", "--ignored", "--exclude-standard", "-z"); err != nil {
 		return "", fmt.Errorf("無視しているファイルを読めない: %w", err)
 	}
 	for _, f := range splitNUL(out) {

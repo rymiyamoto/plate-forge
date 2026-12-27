@@ -29,7 +29,19 @@ func (w worktree) String() string {
 
 // 見るだけの git status が index を書き換えると、最後に使った時刻が変わるので止める
 func (c *cleaner) git(ctx context.Context, dir string, args ...string) (string, error) {
-	return c.command(ctx, command.Call{Dir: dir, Name: "git", Args: append([]string{"--no-optional-locks"}, args...)})
+	return c.command(ctx, gitCall(dir, args))
+}
+
+// 読めないディレクトリがあっても、git は警告を出すだけで、中を見ないまま成功で終わる
+func (c *cleaner) gitFiles(ctx context.Context, dir string, args ...string) (string, error) {
+	call := gitCall(dir, args)
+	call.FailOnStderr = true
+
+	return c.command(ctx, call)
+}
+
+func gitCall(dir string, args []string) command.Call {
+	return command.Call{Dir: dir, Name: "git", Args: append([]string{"--no-optional-locks"}, args...)}
 }
 
 func (c *cleaner) list(ctx context.Context) ([]worktree, error) {

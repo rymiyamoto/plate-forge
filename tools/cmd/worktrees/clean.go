@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
@@ -122,6 +124,11 @@ func (c *cleaner) changedReason(ctx context.Context, w worktree) string {
 	return c.keepReason(ctx, w)
 }
 
+// worktree を消したあとにこのツールだけが止められても、ブランチが残らないよう、1 つの子でまとめて消す
+const removeScript = `git worktree remove -- "$1" || exit
+[ "$(git rev-parse --verify "refs/heads/$2")" = "$3" ] || { echo "ブランチの指すコミットが変わった" >&2; exit 1; }
+git branch -q -D -- "$2"`
+
 func (c *cleaner) remove(ctx context.Context, w worktree, line string) error {
 	// 途中で止めると中身が半分だけ消えた worktree が残るので、始めたら終わるまで待つ
 	ctx = context.WithoutCancel(ctx)
@@ -129,30 +136,28 @@ func (c *cleaner) remove(ctx context.Context, w worktree, line string) error {
 	if err := c.log("消す: " + line); err != nil {
 		return fmt.Errorf("%sを消さない: %w", w, err)
 	}
-	if _, err := c.git(ctx, c.root, worktreeCmd, "remove", "--", w.path); err != nil {
-		return fmt.Errorf("%sを消せない: %w", w, err)
-	}
-	if err := c.removeBranch(ctx, w); err != nil {
-		return fmt.Errorf("%sの worktree は消したが、ブランチを消せない: %w", w, err)
+	_, err := c.command(ctx, command.Call{
+		Dir: c.root, Name: shell, Args: []string{"-c", removeScript, shell, w.path, w.branch, w.head}, Detach: true,
+	})
+	if err != nil {
+		return fmt.Errorf("%sを消しきれなかった（残っているもの: %s）: %w", w, c.leftovers(ctx, w), err)
 	}
 	c.p.Succeed("消した: " + line)
 
 	return nil
 }
 
-var errMoved = errors.New("ブランチの指すコミットが変わった")
-
-func (c *cleaner) removeBranch(ctx context.Context, w worktree) error {
-	out, err := c.git(ctx, c.root, "rev-parse", "--verify", "refs/heads/"+w.branch)
-	if err != nil {
-		return fmt.Errorf("ブランチを読めない: %w", err)
+func (c *cleaner) leftovers(ctx context.Context, w worktree) string {
+	var left []string
+	if _, err := os.Lstat(w.path); !errors.Is(err, fs.ErrNotExist) {
+		left = append(left, "ディレクトリ "+w.path)
 	}
-	if head := command.TrimOutput(out); head != w.head {
-		return fmt.Errorf("%w: %s", errMoved, head)
+	if _, err := c.git(ctx, c.root, "rev-parse", "--verify", "refs/heads/"+w.branch); err == nil {
+		left = append(left, "ブランチ "+w.branch)
 	}
-	if _, err := c.git(ctx, c.root, "branch", "-D", "--", w.branch); err != nil {
-		return fmt.Errorf("git branch -D: %w", err)
+	if left == nil {
+		return "無し"
 	}
 
-	return nil
+	return strings.Join(left, "、")
 }

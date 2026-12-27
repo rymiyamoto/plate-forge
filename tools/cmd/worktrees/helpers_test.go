@@ -31,9 +31,11 @@ const (
 	ignoredKey = "wt: " + gitKey + "ls-files --others --ignored --exclude-standard -z"
 	ghKey      = ": GH_REPO= GH_PROMPT_DISABLED=1 gh pr list --head feat/a --state all --limit 100 " +
 		"--json number,state,headRefName,headRefOid,isCrossRepository"
-	removeKey = ": " + gitKey + "worktree remove -- {root}/wt"
-	refKey    = ": " + gitKey + "rev-parse --verify refs/heads/feat/a"
-	branchKey = ": " + gitKey + "branch -D -- feat/a"
+	processKey = "wt: sh -c " + cwdScript
+	removeKey  = ": sh -c " + removeScript + " sh {root}/wt feat/a " + sha
+	refKey     = ": " + gitKey + "rev-parse --verify refs/heads/feat/a"
+	// 調べるためのシェル（10）と lsof（11）、別の場所にいるプロセス（12）
+	processOut = "10\np10\nR1\nfcwd\nn/r/wt\np11\nR10\nfcwd\nn/r/wt\np12\nR1\nfcwd\nn/r\nstatus 0\n"
 
 	mainItem = "worktree {root}\x00HEAD " + otherSHA + "\x00branch refs/heads/main\x00\x00"
 	wtItem   = "worktree {root}/wt\x00HEAD " + sha + "\x00branch refs/heads/feat/a\x00"
@@ -81,7 +83,8 @@ func newFixture(t *testing.T, replies map[string]reply) *fixture {
 		dirsKey:    {Out: "{root}/.git/worktrees/wt\n{root}/.git\n"},
 		trackedKey: {Out: "H a.go\x00H b.go\x00"},
 		ghKey:      {Out: "[" + mergedPR + "]"},
-		refKey:     {Out: sha + "\n"},
+		processKey: {Out: processOut},
+		refKey:     {Err: commandtest.ErrExit},
 	}
 	maps.Copy(all, replies)
 	for k, r := range all {
