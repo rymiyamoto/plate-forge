@@ -56,18 +56,27 @@ const lockOf = (top: object, a = {}) =>
     2,
   )}\n`;
 
-function arrange(lock: string, pkg: object = manifest) {
+function arrange(lock: string, pkg: object = manifest, npmrc = "") {
   writeFileSync(path.join(root, "package.json"), JSON.stringify(pkg));
   writeFileSync(path.join(root, "package-lock.json"), lock);
-  writeFileSync(path.join(root, ".npmrc"), "strict-allow-scripts=true\n");
+  writeFileSync(path.join(root, ".npmrc"), `strict-allow-scripts=true\n${npmrc}`);
 }
 
 const { name, dependencies, devDependencies } = manifest;
+const extra = lockOf({ ...manifest, dependencies: { ...dependencies, c: "1.0.0" } });
 const guide = expect.stringContaining("npm install --package-lock-only") as string;
 const says = (s: string) => [expect.stringContaining(s) as string, guide];
+const extraFound = says('-        "c": "1.0.0"');
 
 describe(checkLockfile, () => {
-  it.each<{ name: string; lock: string; pkg?: object; want: string[] }>([
+  it.each<{
+    name: string;
+    lock: string;
+    pkg?: object;
+    npmrc?: string;
+    env?: Record<string, string>;
+    want: string[];
+  }>([
     { name: "同じなら通す", lock: lockOf(manifest), want: [] },
     {
       name: "承認していない install スクリプトがあっても、同じなら通す",
@@ -76,8 +85,8 @@ describe(checkLockfile, () => {
     },
     {
       name: "ロックに余分な依存",
-      lock: lockOf({ ...manifest, dependencies: { ...dependencies, c: "1.0.0" } }),
-      want: says('-        "c": "1.0.0"'),
+      lock: extra,
+      want: extraFound,
     },
     {
       name: "ロックに依存が足りない",
@@ -117,10 +126,37 @@ describe(checkLockfile, () => {
     },
     { name: "ロックが壊れている", lock: "{", want: says("ENOTCACHED") },
     { name: "ロックが空", lock: "", want: says("ENOTCACHED") },
+    {
+      name: ".npmrc の save=false（npm がロックを書かずに 0 で終わる）でも、余分な依存を見つける",
+      lock: extra,
+      npmrc: "save=false\n",
+      want: extraFound,
+    },
+    {
+      name: ".npmrc の dry-run=true（npm がロックを書かずに 0 で終わる）でも、余分な依存を見つける",
+      lock: extra,
+      npmrc: "dry-run=true\n",
+      want: extraFound,
+    },
+    {
+      name: "環境変数の save=false（npm がロックを書かずに 0 で終わる）でも、余分な依存を見つける",
+      lock: extra,
+      env: { npm_config_save: "false" },
+      want: extraFound,
+    },
+    {
+      name: "環境変数の dry-run=true（npm がロックを書かずに 0 で終わる）でも、余分な依存を見つける",
+      lock: extra,
+      env: { npm_config_dry_run: "true" },
+      want: extraFound,
+    },
   ])(
     "$name",
-    ({ lock, pkg, want }) => {
-      arrange(lock, pkg);
+    ({ lock, pkg, npmrc, env = {}, want }) => {
+      arrange(lock, pkg, npmrc);
+      for (const [key, value] of Object.entries(env)) {
+        vi.stubEnv(key, value);
+      }
       expect(checkLockfile(root, ["npm"])).toStrictEqual(want);
       expect(readFileSync(path.join(root, "package-lock.json"), "utf8")).toBe(lock);
       // npm と Node も一時ディレクトリにキャッシュを残すことがある

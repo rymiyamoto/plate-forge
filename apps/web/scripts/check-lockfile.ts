@@ -20,8 +20,17 @@ export function checkLockfile(root: string, npm: string[]): string[] {
     }
     // 合っているロックなら取りに行くものは無い。--offline で、公開された版や待ち期間に結果が左右されないようにする。
     // install スクリプトの承認は npm ci が見るので、ここでは --ignore-scripts で外す。
+    // 手元の save=false や dry-run=true が効くと、ロックを書かずに 0 で終わるので、引数で打ち消す。
     // mise の shim は今いる場所で版を選ぶので、cwd は移さずに --prefix で渡す
-    const flags = ["--prefix", dir, "--package-lock-only", "--offline", "--ignore-scripts"];
+    const flags = [
+      "--prefix",
+      dir,
+      "--package-lock-only",
+      "--offline",
+      "--ignore-scripts",
+      "--save",
+      "--no-dry-run",
+    ];
     const [cmd = "", ...args] = [...npm, "install", ...flags];
     const made = spawnSync(cmd, args, { encoding: "utf8" });
     if (made.error) {
