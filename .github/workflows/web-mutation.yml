@@ -22,11 +22,16 @@ concurrency:
 
 jobs:
   diff:
-    name: Stryker (changed files)
+    name: Stryker (changed files, ${{ matrix.shard }}/${{ strategy.job-total }})
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    strategy:
+      # 1 台が落ちても、ほかの台の担当で生き残った変異が見えるように最後まで流す
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     # テストや流し方を変えると web 全体を流すので、full と同じだけ取る
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -48,12 +53,14 @@ jobs:
             exit 1
           }
       # Stryker が前の結果と見比べるのは src とテストのファイルだけなので、ほかに結果を左右するものを鍵に入れる。
+      # 台どうしの結果はテストの id が違って混ぜられないので、何台目かと台数も入れる。
       # packages/core の .go はテストが読む。入れたもの（node_modules）や作ったものが混ざらないよう、web-install の前に作る
       - id: results
         env:
+          SHARD: ${{ matrix.shard }}-${{ strategy.job-total }}
           HASH: ${{ hashFiles('apps/web/**', '!apps/web/src/**/*.ts', '!apps/web/src/**/*.vue', '!apps/web/test/**/*.test.ts', '!apps/web/e2e/**', '!apps/web/node_modules/**', 'packages/core/**/*.go', 'Makefile', '.node-version', '.github/workflows/web-mutation.yml', '.github/workflows/actions.lock') }}
-        run: echo "key=web-mutation-$RUNNER_OS-$RUNNER_ARCH-$(node --version)-$HASH" >> "$GITHUB_OUTPUT"
-      # この PR の前の回が無ければ、main の毎晩の結果から始める。読めなければ全部流す
+        run: echo "key=web-mutation-$RUNNER_OS-$RUNNER_ARCH-$(node --version)-$HASH-$SHARD" >> "$GITHUB_OUTPUT"
+      # この PR の前の回が無ければ、main の毎晩の同じ台の結果から始める。読めなければ全部流す
       - uses: actions/cache/restore@v6.1.0
         continue-on-error: true
         with:
@@ -66,6 +73,8 @@ jobs:
       - run: make web-mutation-diff MUTATION_BASE=HEAD^1
         env:
           MUTATION_INCREMENTAL: true
+          MUTATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          MUTATION_OUT: ${{ runner.temp }}/web-mutation
       # 点が足りずに落ちた回の結果も残す。生き残りは前の結果のまま数えるので、次の回が通ってしまうことはない。
       # PR で保存したものはその PR からしか読めない（main の毎晩には届かない）
       - uses: actions/cache/save@v6.1.0
@@ -74,12 +83,28 @@ jobs:
         with:
           path: apps/web/reports/stryker-incremental.json
           key: ${{ steps.results.outputs.key }}-pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+      # 落ちた台も、割り当ての突き合わせのために結果を渡す
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: web-mutation-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/web-mutation/
+          # 台に分ける前に落ちた台は結果を書かない。足りない台は summary で落とす
+          if-no-files-found: ignore
+          # 落ちた台だけの流し直しで、前の回の結果を置き換える
+          overwrite: true
+          retention-days: 7
 
   full:
-    name: Stryker (all files)
+    name: Stryker (all files, ${{ matrix.shard }}/${{ strategy.job-total }})
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    # 1 台で全部を流すと 13〜20 分かかった。4 台なら 1 台に 4〜7 分の見込みで、変異が増えても収まるように取る
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -92,19 +117,69 @@ jobs:
       - run: node --version
       - run: npm --version
       # Stryker が前の結果と見比べるのは src とテストのファイルだけなので、ほかに結果を左右するものを鍵に入れる。
+      # 台どうしの結果はテストの id が違って混ぜられないので、何台目かと台数も入れる。
       # packages/core の .go はテストが読む。入れたもの（node_modules）や作ったものが混ざらないよう、web-install の前に作る
       - id: results
         env:
+          SHARD: ${{ matrix.shard }}-${{ strategy.job-total }}
           HASH: ${{ hashFiles('apps/web/**', '!apps/web/src/**/*.ts', '!apps/web/src/**/*.vue', '!apps/web/test/**/*.test.ts', '!apps/web/e2e/**', '!apps/web/node_modules/**', 'packages/core/**/*.go', 'Makefile', '.node-version', '.github/workflows/web-mutation.yml', '.github/workflows/actions.lock') }}
-        run: echo "key=web-mutation-$RUNNER_OS-$RUNNER_ARCH-$(node --version)-$HASH" >> "$GITHUB_OUTPUT"
+        run: echo "key=web-mutation-$RUNNER_OS-$RUNNER_ARCH-$(node --version)-$HASH-$SHARD" >> "$GITHUB_OUTPUT"
       - run: make web-install
       # 前の結果に頼った見逃しをここで見つけるので、キャッシュは読まずに全部流す
       - run: make web-mutation
         env:
           MUTATION_INCREMENTAL: true
+          MUTATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          MUTATION_OUT: ${{ runner.temp }}/web-mutation
       - uses: actions/cache/save@v6.1.0
         if: ${{ !cancelled() && hashFiles('apps/web/reports/stryker-incremental.json') != '' }}
         continue-on-error: true
         with:
           path: apps/web/reports/stryker-incremental.json
           key: ${{ steps.results.outputs.key }}-full-${{ github.run_id }}-${{ github.run_attempt }}
+      # 落ちた台も、割り当ての突き合わせのために結果を渡す
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: web-mutation-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/web-mutation/
+          # 台に分ける前に落ちた台は結果を書かない。足りない台は summary で落とす
+          if-no-files-found: ignore
+          # 落ちた台だけの流し直しで、前の回の結果を置き換える
+          overwrite: true
+          retention-days: 7
+
+  summary:
+    name: Stryker (summary)
+    needs: [diff, full]
+    # 台が落ちても取り消されても走らせて落とす（skipped だと必須のチェックを通ってしまう）
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: web-mutation-shard-*
+          path: ${{ runner.temp }}/web-mutation
+          merge-multiple: true
+      - run: make web-mutation-merge
+        env:
+          MUTATION_OUT: ${{ runner.temp }}/web-mutation
+      - name: Check every shard passed
+        if: always()
+        env:
+          RESULTS: ${{ needs.diff.result }}/${{ needs.full.result }}
+        run: |
+          case "$RESULTS" in
+            success/skipped | skipped/success) ;;
+            *)
+              echo "通っていない台がある（diff/full の結果は $RESULTS）" >&2
+              exit 1
+              ;;
+          esac
