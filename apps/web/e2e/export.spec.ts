@@ -180,7 +180,7 @@ test("今の入力の結果でないあいだは保存できず、直すと保�
   page,
   expectedErrors,
 }) => {
-  expectedErrors.push(/<svg> is not closed/u);
+  expectedErrors.push(/generate: invalid svg: line \d+: is not closed @/u);
   await page.goto("/");
   await expectReady(page);
   let downloads = 0;

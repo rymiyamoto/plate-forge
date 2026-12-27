@@ -88,7 +88,7 @@ test("壊れた SVG は直し方を示し、同じ名前の直した SVG を選�
   page,
   expectedErrors,
 }) => {
-  expectedErrors.push(/generate: invalid svg: line 4: <svg> is not closed/u, /not an SVG/u);
+  expectedErrors.push(/generate: invalid svg: line 4: is not closed @/u, /not an SVG/u);
   await page.goto("/");
   await chooseLogo(page, "ring.svg", goodSvg);
   await expectReady(page, defaultPlate, logoSize);
@@ -352,7 +352,7 @@ for (const { width, height } of [
   { width: 641, height: 400 },
 ]) {
   test(`幅 ${width} px で、横にはみ出さない`, async ({ page, expectedErrors }) => {
-    expectedErrors.push(/<svg> is not closed/u);
+    expectedErrors.push(/generate: invalid svg: line \d+: is not closed @/u);
     const overflow = () =>
       page.evaluate(() => {
         const { scrollWidth, clientWidth } = document.documentElement;

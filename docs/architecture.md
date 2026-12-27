@@ -133,7 +133,7 @@ model/           寸法と部品の型、既定値、選べる大きさと範囲
 - 画面の色は `style.css` の `:root` の変数にまとめ、部品に直に書かない。見本の色（`model/plateColor.ts`）は選択肢の値なので除く
 - 見本の色は 3D に塗るだけで、STL・3MF にもコアにも渡さない
 - 知らせは、見出しの 1 文と、直し方の行に分けて持つ（`model/message.ts`）
-- コアの英語の文や例外の中身は画面に出さず、`model/logFailure.ts` でコンソールに残す。英語の文を知らせに替えるのは `core/coreErrorMessage.ts` だけ
+- コアの英語の文や例外の中身は画面に出さず、`model/logFailure.ts` でコンソールに残す。英語の文を知らせに替えるのは `core/coreErrorMessage.ts` だけ。文には入力の中身が混ざるので、コンソールには決まった語と行番号だけを残す
 - 「?」の吹き出しと右上のヘルプは、同じ文（`components/helpTopics.ts`）を出す
 - 操作がタッチか（`pointer: coarse`）で、数字の入れ方をシートか入力欄に分ける
 
