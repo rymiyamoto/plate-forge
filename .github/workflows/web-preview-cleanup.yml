@@ -41,7 +41,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::notice title=Web preview cleanup::environment preview の secret が無いので、何もしない（docs/deploy.md）"
+            echo "::notice title=Web preview cleanup::environment preview の secret が無いので、何もしない（docs/deploy/setup.md）"
             echo "numbers=[]" >> "$GITHUB_OUTPUT"
             exit 0
           fi
