@@ -250,6 +250,7 @@
       // Node で動かす検査のスクリプトとそのテスト。CLI として同期で順に流す
       "files": [
         "scripts/**",
+        "test/build-stamp.test.ts",
         "test/check-tsconfig.test.ts",
         "test/child.ts",
         "test/dev-install.test.ts",

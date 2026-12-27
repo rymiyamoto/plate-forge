@@ -8,6 +8,10 @@ const { open, version } = defineProps<{
   version: string | undefined;
 }>();
 const emit = defineEmits<{ close: [] }>();
+
+// 値は vite.config.ts の define が入れる
+declare const BUILD_STAMP: string;
+const stamp = BUILD_STAMP;
 </script>
 
 <template>
@@ -54,6 +58,7 @@ const emit = defineEmits<{ close: [] }>();
           >ソースコード（GitHub）</a></li>
       </ul>
     </section>
+    <p>更新 {{ stamp }}</p>
   </ElDrawer>
 </template>
 
@@ -84,5 +89,11 @@ ul {
 }
 a {
   color: var(--accent);
+}
+p {
+  margin: 0;
+  padding: 0 20px 14px;
+  color: var(--sub);
+  font-size: 12px;
 }
 </style>

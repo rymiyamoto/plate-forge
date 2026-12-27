@@ -203,14 +203,16 @@ describe("ヘルプの引き出し", () => {
     ]);
   });
 
-  it("問い合わせ先は、見出しを付けて一番下に置く", async () => {
+  it("問い合わせ先は、見出しを付けて項目の下に、更新の日とコミットは一番下に置く", async () => {
     const { sections } = await openDrawer();
     const contact = sections.at(-1)?.nextElementSibling;
     expect(contact?.querySelector("h3")?.textContent).toBe("お問い合わせ");
     expect([...(contact?.querySelectorAll("a") ?? [])].map((a) => a.rel)).toStrictEqual(
       Array.from({ length: 3 }, () => "noopener noreferrer"),
     );
-    expect(contact?.nextElementSibling).toBeNull();
+    const updated = contact?.nextElementSibling;
+    expect(updated?.textContent).toBe("更新 2026-12-27（e6c5879）");
+    expect(updated?.nextElementSibling).toBeNull();
   });
 
   it("閉じるよう頼まれたら知らせる", async () => {

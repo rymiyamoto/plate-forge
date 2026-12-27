@@ -282,6 +282,7 @@ describe.each(schemes)("$scheme の文字は 4.5:1 以上", ({ scheme }) => {
         scope: select,
       },
       { what: "引き出し", front: "--ink", back: "--el-drawer-bg-color", scope: drawer },
+      { what: "引き出しの補足", front: "--sub", back: "--el-drawer-bg-color", scope: drawer },
       { what: "吹き出し", front: "--ink", back: "--el-popover-bg-color", scope: popover },
       { what: "吹き出しの補足", front: "--sub", back: "--el-popover-bg-color", scope: popover },
       {
