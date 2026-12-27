@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { flushPromises, mount } from "@vue/test-utils";
+import type { DOMWrapper } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 import PlateNotice from "../src/components/PlateNotice.vue";
@@ -16,6 +17,11 @@ interface Props {
   filled?: boolean;
 }
 
+// 記号だけのボタンは、読み上げの名前で見分ける
+function nameOf(button: DOMWrapper<Element>) {
+  return button.text() || button.attributes("aria-label");
+}
+
 function setup({ failures = [], warnings, params, filled = true }: Props = {}) {
   const wrapper = mount(PlateNotice, {
     props: { failures, warnings, params: { ...defaultParams, ...params }, filled },
@@ -25,13 +31,13 @@ function setup({ failures = [], warnings, params, filled = true }: Props = {}) {
   });
   const titles = () => wrapper.findAll("li").map((li) => li.text());
   const button = (text: string) => {
-    const found = wrapper.findAll("button").find((b) => b.text() === text);
+    const found = wrapper.findAll("button").find((b) => nameOf(b) === text);
     if (!found) {
       throw new Error(`「${text}」のボタンがない`);
     }
     return found;
   };
-  const buttons = () => wrapper.findAll("button").map((b) => b.text());
+  const buttons = () => wrapper.findAll("button").map((b) => nameOf(b));
   return { wrapper, titles, button, buttons };
 }
 
@@ -80,11 +86,12 @@ describe("注意", () => {
   });
 
   it.each([
-    { code: "base_too_thin", want: ["土台を 2.6 mm にする", "小さくする"] },
-    { code: "unknown_code", want: ["小さくする"] },
-  ])("説明のない注意（$code）だけなら、くわしくを出さない", ({ code, want }) => {
+    { code: "base_too_thin", want: ["土台を 2.6 mm にする", "注意を閉じる"], actions: true },
+    { code: "unknown_code", want: ["注意を閉じる"], actions: false },
+  ])("説明のない注意（$code）だけなら、くわしくを出さない", ({ code, want, actions }) => {
     const { wrapper, buttons } = setup({ warnings: [code] });
     expect(buttons()).toStrictEqual(want);
+    expect(wrapper.find(".actions").exists()).toBe(actions);
     wrapper.unmount();
   });
 
@@ -100,7 +107,7 @@ describe("注意", () => {
 
 async function folded() {
   const mounted = setup({ warnings: ["base_too_thin", "svg_text"] });
-  await mounted.button("小さくする").trigger("click");
+  await mounted.button("注意を閉じる").trigger("click");
   await flushPromises();
   return mounted;
 }
@@ -116,7 +123,8 @@ describe("たたむ", () => {
     await chip.trigger("click");
     await flushPromises();
     expect(titles()).toHaveLength(2);
-    expect(document.activeElement).toBe(button("小さくする").element);
+    expect(document.activeElement).toBe(button("注意を閉じる").element);
+    expect(button("注意を閉じる").attributes("title")).toBe("注意を閉じる");
     wrapper.unmount();
   });
 

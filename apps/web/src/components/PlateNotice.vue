@@ -107,7 +107,7 @@ function press(run: () => void) {
               </template>
             </li>
           </ul>
-          <div class="actions">
+          <div v-if="fixes.length > 0 || hasDetails" class="actions">
             <ElButton
               v-for="{ label, change } in fixes"
               :key="label"
@@ -123,8 +123,16 @@ function press(run: () => void) {
             >
               {{ detailed ? "説明を閉じる" : "くわしく" }}
             </ElButton>
-            <ElButton class="fold" link @click="fold(true)">小さくする</ElButton>
           </div>
+          <button
+            type="button"
+            aria-label="注意を閉じる"
+            class="close fold"
+            title="注意を閉じる"
+            @click="fold(true)"
+          >
+            <svg aria-hidden="true" viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11" /></svg>
+          </button>
         </template>
       </ElAlert>
     </template>
@@ -154,7 +162,42 @@ function press(run: () => void) {
   border: 1px solid var(--el-color-error-light-5);
 }
 .warning {
+  --close-size: 40px;
+
+  position: relative;
+  /* 1 行だけの注意でも、ボタンの下が切れない高さ（2px は枠線） */
+  min-height: calc(var(--close-size) + 2px);
+  padding-right: calc(var(--close-size) + 4px);
   border: 1px solid var(--el-color-warning-light-5);
+}
+.close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: var(--close-size);
+  height: var(--close-size);
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.close:hover {
+  background: var(--el-color-warning-light-8);
+}
+/* 枠は overflow: hidden なので、外側の線は切れる */
+.close:focus-visible {
+  outline-offset: -2px;
+}
+.close svg {
+  width: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.6;
 }
 ul {
   display: grid;
@@ -208,6 +251,9 @@ ul {
   text-align: center;
 }
 @media (pointer: coarse) {
+  .warning {
+    --close-size: 44px;
+  }
   .chip,
   .actions .el-button {
     min-height: 44px;

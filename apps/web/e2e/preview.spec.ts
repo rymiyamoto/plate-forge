@@ -177,7 +177,7 @@ test("注意はたためて、中身が変わるとまた開く", async ({ page 
   const base = field(page, "baseMm");
   await enter(base, "2");
   await expect(warnings(page)).toHaveText([warningTexts.baseTooThin]);
-  await page.getByRole("button", { name: "小さくする" }).click();
+  await page.getByRole("button", { name: "注意を閉じる" }).click();
   await expect(warnings(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "注意 1 件を開く" })).toBeFocused();
   await enter(base, "2.2");
