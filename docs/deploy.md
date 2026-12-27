@@ -109,6 +109,11 @@ Rollback だけでは、次のマージでまた main の内容が出る。main 
 
 ## トークンが漏れたとき
 
+先に、漏れたのがどちらかを確かめる。secret の名前は同じ `CLOUDFLARE_API_TOKEN` で、environment だけが違う。
+
+- 本番（`production`、`plate-forge` を変えられる）: 下の手順
+- プレビュー（`preview`、`plate-forge-preview` だけを変えられる）: [プレビューのトークン](#プレビューのトークン)
+
 1. ダッシュボードのアカウント API トークンの画面で、そのトークンを削除し、失効させる
 2. `production` の `CLOUDFLARE_API_TOKEN` を消す（`gh secret delete CLOUDFLARE_API_TOKEN --env production`）。入れ直すまで、公開の job は依存を入れる前に止まる（テストの job は流れるが、このトークンは渡らない）
 3. Worker の Deployments を、漏れたころまでさかのぼって見る（あとのマージで上書きされ、最新には出ないことがある）。今出ている版が、覚えのない公開か疑わしい依存でビルドした公開なら、該当する最初の公開より前の版へ Rollback する（このトークンは要らない）
@@ -116,3 +121,13 @@ Rollback だけでは、次のマージでまた main の内容が出る。main 
 5. [初回の準備](#初回の準備)の 4 のとおりに作り直し、`production` に入れる
    - コマンドなら `gh secret set CLOUDFLARE_API_TOKEN --env production`。値は、聞かれてから貼る（引数に書くと、シェルの履歴に残る）
 6. Rollback したか、入れ直す前のマージで `Web deploy` が落ちていたら、Run workflow で新しく流し、main の内容にする。上書きの前に止まったら `force` を入れて、もう一度新しく流す
+
+### プレビューのトークン
+
+本番には触れないので、本番の secret・公開・版はそのままにする。
+
+1. ダッシュボードのアカウント API トークンの画面で、`plate-forge-preview` のトークンを削除し、失効させる
+2. `gh secret delete CLOUDFLARE_API_TOKEN --env preview` で消す。`--env production` にすると、本番の公開が止まる。入れ直すまで、プレビューの公開と片付けは何もせずに成功で終わる
+3. 漏れた元を調べて除く
+4. [プレビューの準備](#プレビューの準備)の 3 のとおりに作り直し、`gh secret set CLOUDFLARE_API_TOKEN --env preview` で入れる。値は、聞かれてから貼る
+5. ダッシュボードの `plate-forge-preview` で、身に覚えのないプレビューと、1 から 4 の間に閉じた PR のプレビューを消す
