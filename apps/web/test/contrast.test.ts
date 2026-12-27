@@ -104,25 +104,40 @@ describe("比の計算", () => {
   });
 });
 
-const button = [[".el-button"], ["html.dark .el-button"]];
-const primary = [
-  [".el-button", ".el-button--primary"],
-  [".el-button--primary:not(.is-link)"],
-  ["html.dark .el-button"],
-];
-const link = [
-  [".el-button", ".el-button--primary"],
-  [".el-button--primary.is-link"],
-  ["html.dark .el-button"],
-];
-const segmented = [[".el-segmented"]];
-const switches = [[".el-switch"]];
-const input = [[".el-input"]];
-const textarea = [[".el-textarea"]];
-const select = [[".el-select"]];
-const drawer = [[".el-drawer"]];
-const popover = [[".el-popper", ".el-popover"]];
-const collapse = [[".el-collapse"]];
+const scopes = {
+  button: [[".el-button"], ["html.dark .el-button"]],
+  primary: [
+    [".el-button", ".el-button--primary"],
+    [".el-button--primary:not(.is-link)"],
+    ["html.dark .el-button"],
+  ],
+  link: [
+    [".el-button", ".el-button--primary"],
+    [".el-button--primary.is-link"],
+    ["html.dark .el-button"],
+  ],
+  segmented: [[".el-segmented"]],
+  switches: [[".el-switch"]],
+  input: [[".el-input"]],
+  textarea: [[".el-textarea"]],
+  select: [[".el-select"]],
+  drawer: [[".el-drawer"]],
+  popover: [[".el-popper", ".el-popover"]],
+  collapse: [[".el-collapse"]],
+};
+const {
+  button,
+  primary,
+  link,
+  segmented,
+  switches,
+  input,
+  textarea,
+  select,
+  drawer,
+  popover,
+  collapse,
+} = scopes;
 const black = colorChoices.find((c) => c.name === "黒")?.hex ?? "";
 
 interface Pair {
@@ -433,7 +448,24 @@ const namesIn = (from: Rule[], selector: string) =>
     from.filter((r) => r.selectors.includes(selector)).flatMap((r) => r.vars.map(([name]) => name)),
   );
 
+// 表で見ないもの。色ではなく、余白と大きさ
+const sizes = new Set([
+  ".el-alert --el-alert-padding",
+  ".el-alert --el-alert-title-font-size",
+  "body --el-component-size",
+]);
+
 describe("明暗の組", () => {
+  it("style.css で変数を持つ選択子は、表のどれかの scope で見ている", () => {
+    const seen = new Set([":root", "html.dark", ...Object.values(scopes).flat().flat()]);
+    const unseen = ownRules.flatMap((r) =>
+      r.selectors
+        .filter((s) => !seen.has(s))
+        .flatMap((s) => r.vars.map(([name]) => `${s} ${name}`)),
+    );
+    expect(new Set(unseen)).toStrictEqual(sizes);
+  });
+
   // Element Plus の暗い値が明るい方に漏れず、暗い方には届いている
   it.each([
     { name: "--el-color-primary-light-3", light: "#5a93d0", dark: "#3375b9" },
