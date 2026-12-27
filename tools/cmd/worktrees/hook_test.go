@@ -63,21 +63,26 @@ func sh(t *testing.T, dir, bin, script string, env ...string) shResult {
 
 const hookTarget = "worktree-clean-hook"
 
+type hookJob struct {
+	Run string `yaml:"run"`
+}
+
 // lefthook.yml の片付けのジョブの run を、{files} を埋めて返す
 func prePushRun(t *testing.T) string {
 	t.Helper()
-	var conf struct {
-		PrePush struct {
-			Jobs []struct {
-				Run string `yaml:"run"`
-			} `yaml:"jobs"`
-		} `yaml:"pre-push"`
-	}
+	var conf map[string]yaml.Node
 	if err := yaml.Unmarshal([]byte(readRepoFile(t, "lefthook.yml")), &conf); err != nil {
 		t.Fatal(err)
 	}
+	var hook struct {
+		Jobs []hookJob `yaml:"jobs"`
+	}
+	node := conf["pre-push"]
+	if err := node.Decode(&hook); err != nil {
+		t.Fatal(err)
+	}
 	var runs []string
-	for _, j := range conf.PrePush.Jobs {
+	for _, j := range hook.Jobs {
 		if strings.Contains(j.Run, hookTarget) {
 			runs = append(runs, strings.ReplaceAll(j.Run, "{files}", "lefthook.yml"))
 		}
