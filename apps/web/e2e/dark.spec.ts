@@ -177,6 +177,35 @@ for (const { device, other } of [
   });
 }
 
+// 待つ確かめ方だと、遅れて替わっても通ってしまうので、押した直後から 3 回の描画のあいだ、ページの中で数える
+const transitionsAfterPress = (page: Page) =>
+  page.evaluate(async () => {
+    document.querySelector<HTMLElement>("header .scheme")?.click();
+    const counts: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      counts.push(document.getAnimations().filter((a) => a instanceof CSSTransition).length);
+      const next = Promise.withResolvers();
+      requestAnimationFrame(next.resolve);
+      await next.promise;
+    }
+    return counts;
+  });
+
+test("切り替えた直後から、どの部品の色も遅れて動かない", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  expect(await transitionsAfterPress(page)).toStrictEqual([0, 0, 0]);
+  await expect(page.locator("html")).toHaveClass("dark");
+  expect(await transitionsAfterPress(page)).toStrictEqual([0, 0, 0]);
+  await expect(page.locator("html")).toHaveClass("");
+  // 止めずに替えれば動くものがあり、数え方が空振りしていない
+  const unguarded = await page.evaluate(() => {
+    document.documentElement.classList.add("dark");
+    return document.getAnimations().filter((a) => a instanceof CSSTransition).length;
+  });
+  expect(unguarded).toBeGreaterThan(0);
+});
+
 test.describe("最初の明暗を決める script の不調", () => {
   test.use({ colorScheme: "dark" });
 
@@ -190,7 +219,7 @@ test.describe("最初の明暗を決める script の不調", () => {
     await expectLook(page, looks.light);
   });
 
-  test("遅れても、届けば違う色を挟まずに開く", async ({ page }) => {
+  test("遅れているあいだは画面を出さず、届いたら端末の設定の色で開く", async ({ page }) => {
     const arrived = Promise.withResolvers();
     await page.route("**/color-scheme.js", async (route) => {
       await arrived.promise;

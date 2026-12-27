@@ -41,8 +41,13 @@ export function useColorScheme(): ColorScheme {
 
   function apply() {
     const next = chosen === undefined ? device.matches : chosen === "dark";
-    document.documentElement.classList.toggle("dark", next);
+    const html = document.documentElement;
+    html.classList.add("switching");
+    html.classList.toggle("dark", next);
     document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", nameOf(next));
+    // 新しい色をここで計算させる。させずに外すと、外した後の計算で transition が始まる
+    html.getBoundingClientRect();
+    html.classList.remove("switching");
     // 3D は変わった後の CSS の変数を読むので、class より後に知らせる
     dark.value = next;
   }

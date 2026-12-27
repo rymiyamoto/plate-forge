@@ -135,6 +135,14 @@ html.dark .el-switch {
   --el-switch-on-color: var(--fill);
 }
 
+/* 明暗を替える間だけ付く（composables/useColorScheme.ts）。部品ごとに違う時間で遅れて替わるのを防ぐ。
+   !important は、.el-switch__core .el-switch__inner のような強い選択子にも勝つため */
+html.switching *,
+html.switching *::before,
+html.switching *::after {
+  transition: none !important;
+}
+
 *,
 *::before,
 *::after {

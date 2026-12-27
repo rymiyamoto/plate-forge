@@ -46,6 +46,7 @@ afterEach(() => {
     scope.stop();
   }
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function changeDevice(scheme: Scheme) {
@@ -182,6 +183,22 @@ describe("切り替え", () => {
     expect(shown()).toBe(other);
     toggle();
     expect(shown()).toBe(scheme);
+  });
+
+  it.each([
+    { how: "押した", act: (toggle: () => void) => toggle() },
+    { how: "端末の設定が変わった", act: () => changeDevice("dark") },
+  ])("$how ときは、transition を止めたまま新しい色を計算させ、知らせる前に戻す", ({ act }) => {
+    const { dark, toggle, scope } = open();
+    const steps: string[] = [];
+    vi.spyOn(html, "getBoundingClientRect").mockImplementation(() => {
+      steps.push(`計算: ${html.className}`);
+      return new DOMRect();
+    });
+    scope.run(() => watch(dark, () => steps.push(`知らせ: ${html.className}`), { flush: "sync" }));
+    act(toggle);
+    expect(steps).toStrictEqual(["計算: switching dark", "知らせ: dark"]);
+    expect(html.className).toBe("dark");
   });
 
   it("知らせたときには、class も meta も変わっている", () => {
