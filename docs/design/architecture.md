@@ -6,12 +6,12 @@ packages/core/   プレートを作る Go のコア。TinyGo で WebAssembly に
 tools/           手元と CI で実行する Go のツール
 ```
 
-共有リンクなどの API を足すときは `apps/api` に置き、`domain` と `adapter/paramsjson` で画面と同じ検査をする。
+共有リンクなどの API を足すときは `apps/api` に置き、`domain` と `adapter/paramsjson` を使って画面と同じ検査をする。
 
 ## コア（packages/core）
 
 依存は上から下への一方向。上の層は、下のどの層を使ってもよい。
-逆向きの import と、`cmd/` の外からの `syscall/js` は depguard（`.golangci.yml`）が落とす。
+逆向きの import と、`cmd/` の外からの `syscall/js` は depguard（`.golangci.yml`）でエラーになる。
 
 ```
 cmd/wasm   JS との入口。変換と生成をつなぐ
@@ -23,18 +23,18 @@ usecase/   プレートの生成の手順
 domain/    寸法の決まり、輪郭、部品、三角形
 ```
 
-| 場所 | 役目 |
+| 場所 | 役割 |
 | --- | --- |
 | `domain/params` | 寸法の既定値・範囲・警告、色を替える層、スタンドの寸法 |
 | `domain/outline` | 塗りを重ねて 1 つの領域にまとめ、0.001 mm の格子に置く |
-| `domain/trace` | 画像の濃い所か、背景と違う色の所を、輪郭にする |
+| `domain/trace` | 画像の濃い所か、背景と違う色の所から、輪郭を作る |
 | `domain/mesh` | 箱、領域の押し出し、断面を重ねた殻 |
-| `domain/mesh/internal/earcut` | 多角形の三角形分割（mapbox/earcut を Go に書き直したもの） |
+| `domain/mesh/internal/earcut` | 多角形の三角形分割（mapbox/earcut を Go に移植したもの） |
 | `domain/plate` | フィラメントの番号を付けた部品 |
 | `usecase/generate` | 土台・ロゴ・文字・タブを組み立てる。台座も作る（形を変えるのはプレートの縦だけ） |
 | `adapter/paramsjson` | 寸法と文字の JSON の読み取り |
 | `adapter/svg` | SVG の塗りの図形と、埋め込んだ PNG の読み取り |
-| `adapter/png` | PNG の復号 |
+| `adapter/png` | PNG のデコード |
 | `adapter/raster` | ロゴとして渡された PNG を塗りにする |
 | `adapter/font` | TTF・OTF の字形を行に並べる |
 | `adapter/stl`・`adapter/threemf` | STL と、Bambu Studio 向けの 3MF の書き出し |
@@ -47,7 +47,7 @@ domain/    寸法の決まり、輪郭、部品、三角形
 
 ## 画面（apps/web/src）
 
-依存は一方向。逆向きの import と、層の外での `vue`・`three`・`element-plus` は oxlint の `no-restricted-imports`（`.oxlintrc.json`）が落とす。
+依存は一方向。逆向きの import と、層の外での `vue`・`three`・`element-plus` は oxlint の `no-restricted-imports`（`.oxlintrc.json`）でエラーになる。
 
 ```
 App.vue・components/   画面
@@ -63,11 +63,11 @@ content/         画面の文言と、表示するもの（警告の文、ヘル
 input/           入力の扱い（数字の読み取り、全選択、タッチ操作かの判定）
 files/           ファイルの読み書き（ロゴとフォントの読み込み、保存）
 
-model/           寸法と部品の型、既定値、選べる大きさと範囲、見本の色、画面に出すメッセージの型、同梱のフォントの一覧、失敗の中身をコンソールに残す関数、動きを減らす設定かを見る関数（`reducedMotion.ts`）。どの層からも使う
+model/           寸法と部品の型、既定値、選べる大きさと範囲、見本の色、画面に出すメッセージの型、同梱のフォントの一覧、失敗の内容をコンソールに残す関数、動きを減らす設定かを調べる関数（`reducedMotion.ts`）。どの層からも使う
 ```
 
 - `vue` を使うのは画面と `composables`、`three` を使うのは `preview`、`element-plus` を使うのは `App.vue` と `components` だけ
-- `worker/` はクラシックな Worker なので import 文を書けない。型は `import()` で読む（この向きは lint で見ていない）
+- `worker/` はクラシックな Worker なので import 文を書けない。型は `import()` で読む（この向きは lint の対象外）
 - `components/` に置くのは `.vue` だけ、`composables/` に置くのは `use` で始まる `.ts` だけ。`make web-lint` が `scripts/check-folders.ts` でチェックする
 - `content`・`input` を使うのは `components` だけで、どちらも `model` 以外の層を使わない
 - `files` を使うのは `composables`。`components` は、保存するファイル名を表示するための `files/saveFile.ts` だけを使う
