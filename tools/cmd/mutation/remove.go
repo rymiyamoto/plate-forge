@@ -24,7 +24,11 @@ func grantDirs(dir string) error {
 		return fmt.Errorf("権限を付けられない: %w", err)
 	}
 	// WalkDir は中を読む前に呼ぶので、読めないディレクトリもここで権限を付ければたどれる
-	walked := fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, _ error) error {
+	walked := fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		// 最上位の情報を読めないとき
+		if d == nil {
+			return err
+		}
 		if d.IsDir() {
 			return root.Chmod(p, dirPerm)
 		}

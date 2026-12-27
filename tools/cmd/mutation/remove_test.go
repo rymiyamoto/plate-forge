@@ -31,6 +31,10 @@ func TestRemoveAll(t *testing.T) {
 			name: "一時の場所を開けない", dirs: []string{"."}, perm: 0, parent: 0o700,
 			wantErr: []string{"parent/tmp: permission denied\n", "権限を付けられない: open"},
 		},
+		{
+			name: "一時の場所を開けても中をたどれない", dirs: []string{"."}, perm: 0o400, parent: 0o700,
+			wantErr: []string{"parent/tmp", "\nstatat .: permission denied"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
