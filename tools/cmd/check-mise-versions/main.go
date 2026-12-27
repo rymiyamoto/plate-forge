@@ -1,4 +1,4 @@
-// CI は道具の版と sha256 を mise-install.sh と tool-pin.sh で
+// CI はツールのバージョンと sha256 を mise-install.sh と tool-pin.sh で
 // mise.toml・mise.lock から読むので、
 // ここでは mise.toml の形、mise.lock の中身、mise が読むほかの設定ファイル、
 // workflow・Makefile での版の直書き、mise.toml の版を書き写したファイルとの整合、

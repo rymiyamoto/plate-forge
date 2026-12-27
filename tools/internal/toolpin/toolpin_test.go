@@ -240,7 +240,7 @@ func checkToolPin(t *testing.T, want result, files map[string]string, args ...st
 func TestArguments(t *testing.T) {
 	t.Parallel()
 	usage := failure("使い方: tool-pin.sh series|<platform> <道具>")
-	const unreadable = "mise.toml の %s の版を 1 つの数字の版として読めない: "
+	const unreadable = "mise.toml の %s のバージョンを 1 つの数字のバージョンとして読めない: "
 	tests := []struct {
 		name string
 		args []string
@@ -362,7 +362,7 @@ func TestSeries(t *testing.T) {
 			}
 			want := result{stdout: tt.want + "\n"}
 			if tt.want == "" {
-				want = failure("mise.toml の " + name + " の版を 1 つの数字の版として読めない: " + tt.bad)
+				want = failure("mise.toml の " + name + " のバージョンを 1 つの数字のバージョンとして読めない: " + tt.bad)
 			}
 			// mise.lock は置かず、読まないことも確かめる
 			checkToolPin(t, want, map[string]string{miseTOMLFile: tt.toml}, "series", name)
@@ -370,7 +370,7 @@ func TestSeries(t *testing.T) {
 	}
 }
 
-// 理由は awk が書くので OS で違う。終了コードも決まっていないので、落ちて何も返さないことだけを見る
+// 理由は awk が書くので OS で違う。終了コードも決まっていないので、失敗して何も返さないことだけを見る
 func TestMissingFiles(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -506,7 +506,7 @@ func TestLockVersion(t *testing.T) {
 	}
 	tests := []struct {
 		tool, version string
-		// mise.toml の版。空なら上の defaults
+		// mise.toml のバージョン。空なら上の defaults
 		series string
 		want   int
 	}{

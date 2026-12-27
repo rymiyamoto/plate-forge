@@ -37,7 +37,7 @@ export const diffPaths = [
 ];
 
 // テスト・Vitest と Stryker の設定・流し方（このスクリプトと、ファイルごとの検査などの scripts）・package の json・
-// Makefile・mise.lock（Node の版が決まる）・web-mutation.yml・actions.lock を変えた差分は、弱めたテストや流し方の変更が
+// Makefile・mise.lock（Node のバージョンが決まる）・web-mutation.yml・actions.lock を変えた差分は、弱めたテストや流し方の変更が
 // 通ってしまわないよう web 全体を流す
 export const fullRun =
   /^apps\/web\/(?:test\/|scripts\/|vitest\.config\.ts$|stryker\.config\.ts$|package(?:-lock)?\.json$)|^(?:Makefile|mise\.lock|\.github\/workflows\/(?:web-mutation\.yml|actions\.lock))$/u;

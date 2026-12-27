@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck disable=SC2015 # A && B || C の C は止めるだけなので、B のあとに走っても同じ
 # CI と手元で道具の版の出どころを mise.toml・mise.lock の 1 つにするため、CI はここから版と sha256 を読む。
-#   tool-pin.sh series <道具>      mise.toml の版
+#   tool-pin.sh series <ツール>    mise.toml のバージョン
 #   tool-pin.sh <platform> <道具>  mise.lock のその platform の「版 sha256 URL」
 # mise.lock は手で書き換えられるので、backend・URL の形（決まったホストとパス）・sha256 の形・版が mise.toml の
 # 系列に入るかを確かめてから返す。道具を足すときは下の case に足す。リポジトリの最上位で動かす
@@ -39,7 +39,7 @@ case "$tool" in
 	;;
 esac
 [ "$(printf '%s\n' "$series" | grep -c '')" -eq 1 ] && printf '%s\n' "$series" | grep -Eqx '[0-9]+(\.[0-9]+)*' ||
-	fail "mise.toml の $tool の版を 1 つの数字の版として読めない: $series"
+	fail "mise.toml の $tool のバージョンを 1 つの数字のバージョンとして読めない: $series"
 if [ "$mode" = series ]; then
 	printf '%s\n' "$series"
 	exit 0

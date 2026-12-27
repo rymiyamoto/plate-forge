@@ -94,7 +94,7 @@ func miseLineProblem(l miseLine, squeezed string) string {
 		}
 	case l.section == sectionTools:
 		if !toolLine.MatchString(l.text) {
-			return `mise.toml の [tools] は 名前 = "数字の版" で書く: ` + l.text
+			return `mise.toml の [tools] は 名前 = "数字のバージョン" で書く: ` + l.text
 		}
 	default:
 		// 知らない節の中の行は、節の見出しで落としている

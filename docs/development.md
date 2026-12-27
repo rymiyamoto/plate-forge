@@ -9,7 +9,7 @@ Linux か macOS（x64・arm64）と、次の 2 つが必要。ほかのツール
 
 ```sh
 mise trust          # 初回だけ。mise.toml を読んでから実行する
-mise install        # mise.toml のツールと Node を、mise.lock の sha256 と照合して入れる
+mise install        # mise.toml のツールを、mise.lock の sha256 と照合して入れる
 lefthook install    # 初回だけ。commit・push の前の検査を入れる
 make web-install    # web の依存を入れる
 ```

@@ -44,7 +44,7 @@ GitHub の Dependabot alerts と security updates は有効のままにする。
 
 - npm と Go の依存（間接も）、gomu・govulncheck、GitHub Actions は、待たずに PR が出る
 - 間接の npm は、修正版が親の求める範囲の外だと PR が出ず、alert にエラーが付くだけ。親を上げるか `overrides` で直す
-- mise の道具と Go・Node.js は通常どおり 7 日待つ。急ぐなら[手で上げる](#上げ方)。Go の標準ライブラリの脆弱性は、mise.lock の Go を上げるまで CI の `Go vuln` が失敗する
+- mise のツールと Go・Node.js は通常どおり 7 日待つ。急ぐなら[手で上げる](#上げ方)。Go の標準ライブラリの脆弱性は、mise.lock の Go を上げるまで CI の `Go vuln` が失敗する
 
 待ちを外して PR が出るのは直すパッケージだけなので、一緒に上がる npm の依存が若いと、ロックが直らないか、OS ごとの本体が抜ける。
 そのときと手で急ぐときは、package.json を直し、要る名前だけ待ちを外す。範囲の中で直る間接の依存なら、下の `install` を `audit fix` にする。
@@ -59,7 +59,7 @@ make web-install
 
 ## 上げ方
 
-1. mise.toml の版を直す
+1. mise.toml のバージョンを直す
 2. `mise lock` で mise.lock を作り直す。系列の中のパッチだけを上げるときは `mise lock --bump <道具>`
 3. mise.lock に linux-x64・linux-arm64・macos-x64・macos-arm64 の URL と sha256 がそろっているかを見て、`mise install` で入れる
 4. 下の「ほかに直すもの」を済ませ、検査を流す
