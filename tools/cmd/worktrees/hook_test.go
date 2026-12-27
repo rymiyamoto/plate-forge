@@ -84,14 +84,19 @@ func prePushRun(t *testing.T) string {
 	var runs []string
 	for _, j := range hook.Jobs {
 		if strings.Contains(j.Run, hookTarget) {
-			runs = append(runs, strings.ReplaceAll(j.Run, "{files}", "lefthook.yml"))
+			runs = append(runs, j.Run)
 		}
 	}
 	if len(runs) != 1 {
 		t.Fatalf("pre-push に片付けのジョブが 1 つでない: %q", runs)
 	}
+	// 無いと、push するファイルが無いときに lefthook がジョブを飛ばす
+	const files = "{files}"
+	if !strings.Contains(runs[0], files) {
+		t.Errorf("run に %s が無い: %q", files, runs[0])
+	}
 
-	return runs[0]
+	return strings.ReplaceAll(runs[0], files, "lefthook.yml")
 }
 
 func TestPrePush(t *testing.T) {
