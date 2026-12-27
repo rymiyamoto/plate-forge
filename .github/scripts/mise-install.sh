@@ -21,9 +21,11 @@ echo "$sha256  $archive" | sha256sum -c -
 tar -xzf "$archive" -C "$RUNNER_TEMP"
 mise=$RUNNER_TEMP/mise/bin/mise
 
-# mise は install でも設定の [env] の exec() と [hooks] を実行する。名前の検査（check-mise-versions）をすり抜けた
-# 設定からもコマンドが動かないよう、最上位の mise.toml だけを読ませ、その中の [env]・[hooks] も止める
-export MISE_OVERRIDE_CONFIG_FILENAMES=mise.toml MISE_NO_ENV=1 MISE_NO_HOOKS=1
+# mise は install でも設定の中のコマンドを実行する。名前の検査（check-mise-versions）をすり抜けた設定からも
+# 動かないよう、最上位の mise.toml だけを読ませ、その中の [env]・[hooks] も止める。
+# MISE_ENV を空で渡さないと、.miserc.toml の env で mise.<env>.toml も読まれる。
+# 最上位の mise.toml の [tools] の postinstall と [vars] の exec() は止められず、check-mise-versions の検査だけが頼り
+export MISE_OVERRIDE_CONFIG_FILENAMES=mise.toml MISE_ENV='' MISE_NO_ENV=1 MISE_NO_HOOKS=1
 "$mise" install "$@"
 # shims は呼ぶたびに mise が動いて設定を読み直すので、実体のディレクトリを通す
 for tool in "$@"; do
