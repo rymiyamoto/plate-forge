@@ -153,7 +153,7 @@ jobs:
   summary:
     name: Stryker (summary)
     needs: [diff, full]
-    # 台が落ちたときも、足りない台や担当の漏れをここで見せる
+    # 付けないと、台が落ちたときに skipped になり、足りない台や担当の漏れを見ずに通ったように見える
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
