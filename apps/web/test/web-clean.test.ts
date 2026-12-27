@@ -89,7 +89,7 @@ describe(main, () => {
     put(
       ...files,
       "apps/web/public/wasm/other.bin",
-      "apps/web/public/favicon.svg",
+      "apps/web/public/favicon.png",
       "apps/web/.cloudflare/state/db",
       "apps/web/src/a.ts",
     );
@@ -97,7 +97,7 @@ describe(main, () => {
     expect(
       [
         "apps/web/public/wasm/other.bin",
-        "apps/web/public/favicon.svg",
+        "apps/web/public/favicon.png",
         "apps/web/.cloudflare/state/db",
         "apps/web/src/a.ts",
       ].map((p) => exists(p)),

@@ -22,7 +22,7 @@ describe("head が指すファイル", () => {
     expect(linked).toStrictEqual([
       "/color-scheme.js",
       "/favicon.ico",
-      "/favicon.svg",
+      "/favicon.png",
       "/apple-touch-icon.png",
     ]);
   });
@@ -36,6 +36,11 @@ describe("head が指すファイル", () => {
       name: "og:image",
       url: og("image"),
       size: { width: Number(og("image:width")), height: Number(og("image:height")) },
+    },
+    {
+      name: "favicon.png",
+      url: attribute('link[rel="icon"][type="image/png"]', "href"),
+      size: { width: 192, height: 192 },
     },
     {
       name: "apple-touch-icon",
