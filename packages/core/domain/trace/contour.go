@@ -17,6 +17,8 @@ const (
 type tracer struct {
 	width, height int
 	level         []uint8
+	// 輪郭を画素の境のまま取る
+	pixelArt bool
 	// 残りの点の数
 	points int
 	rings  []outline.Ring
@@ -87,7 +89,7 @@ func (t *tracer) trace() error {
 			if steps -= len(t.raw); steps < 0 || len(t.raw) == maxLength {
 				return ErrTooComplex
 			}
-			ring := simplify(t.raw)
+			ring := t.ring()
 			if t.points -= len(ring); t.points < 0 {
 				return ErrTooComplex
 			}
@@ -97,6 +99,13 @@ func (t *tracer) trace() error {
 		}
 	}
 	return nil
+}
+
+func (t *tracer) ring() outline.Ring {
+	if t.pixelArt {
+		return cornersOf(t.raw)
+	}
+	return simplify(t.raw)
 }
 
 // 内側の画素 in と、そこから out の向きに隣り合う外側の画素の境
@@ -146,6 +155,9 @@ func (t *tracer) add(in, out pixel) {
 	)
 	a, b := float64(t.at(in)), float64(t.at(in.add(out)))
 	way := (a - level) / (a - b)
+	if t.pixelArt {
+		way = half
+	}
 	x, y := float64(in.x)+half+float64(out.x)*way, float64(in.y)+half+float64(out.y)*way
 	v := vertex{
 		Point: outline.Point{X: min(max(x, 0), float64(t.width)), Y: min(max(y, 0), float64(t.height))},

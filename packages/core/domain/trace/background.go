@@ -43,6 +43,7 @@ func (img Image) raiseOn(back Color, maxPoints int) (Shapes, error) {
 	diff := img.differences(back)
 	limit := raisedFrom(diff)
 	out := Shapes{Toned: img.mixes(diff, limit)}
+	pixelArt := img.pixelArt(func(i int) bool { return int(diff[i]) >= limit }, diff)
 	for i, v := range diff {
 		// 境目が threshold になるように引き伸ばす
 		diff[i] = uint8(min(int(v)*threshold/limit, math.MaxUint8) & math.MaxUint8)
@@ -50,9 +51,15 @@ func (img Image) raiseOn(back Color, maxPoints int) (Shapes, error) {
 			diff[i] = min(diff[i], img.Alpha[i])
 		}
 	}
-	t := tracer{width: img.Width, height: img.Height, points: maxPoints, level: diff}
+	t := tracer{
+		width: img.Width, height: img.Height, points: maxPoints,
+		level: diff, pixelArt: pixelArt,
+	}
 	if err := t.trace(); err != nil {
 		return Shapes{}, err
+	}
+	if pixelArt {
+		t.rings = withoutDots(t.rings)
 	}
 	out.Dark = slices.DeleteFunc(t.rings, img.isGrain)
 	out.Specks = len(out.Dark) == 0
