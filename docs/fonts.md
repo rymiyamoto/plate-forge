@@ -16,4 +16,4 @@
 
 ## 差し替えるとき
 
-1 年キャッシュさせるので、中身を変えたら必ずファイル名のバージョンも変える。`apps/web/src/model/font.ts` の名前とサイズ、`apps/web/test/font.test.ts` の SHA-256、この表を合わせて直す。
+1 年キャッシュさせるので、中身を変えたら必ずファイル名のバージョンも変える。`apps/web/src/model/font.ts` の名前とサイズ、`apps/web/test/model/font.test.ts` の SHA-256、この表を合わせて直す。

@@ -9,6 +9,6 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     environment: "node",
-    setupFiles: ["test/dom-setup.ts"],
+    setupFiles: ["test/support/dom-setup.ts"],
   },
 });

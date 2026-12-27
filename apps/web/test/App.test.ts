@@ -10,8 +10,8 @@ import { fonts } from "../src/model/font";
 import type { Message } from "../src/model/message";
 import { defaultParams } from "../src/model/plate";
 import type { GenerateResult, PlateParams } from "../src/model/plate";
-import { track, unmountAll } from "./mounted.ts";
-import { stubPointer } from "./pointer.ts";
+import { track, unmountAll } from "./support/mounted.ts";
+import { stubPointer } from "./support/pointer.ts";
 
 const core = vi.hoisted(() => ({}) as Partial<Core>);
 

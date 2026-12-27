@@ -18,16 +18,52 @@ const guide =
   "画面の部品は src/components、use で始まるものは src/composables、文言や表示するものは src/content、" +
   "入力の扱いは src/input、ファイルの読み書きは src/files、どの層からも使う型と値は src/model に置く";
 
+const testGuide =
+  "テストは、対象の src/<フォルダ>/<名前> に合わせて test/<フォルダ>/<名前>.test.ts に置く。scripts のテストと、それだけが使う補助は test/scripts、" +
+  "ほかの補助は test/support、同じ名前の対象が無く、1 つに決まらないものは test の直下に置く";
+
+// 補助と、入口をまとめて見るものなど、同じ名前の対象が無いテストを置ける場所
+const free = /^test\/(?:scripts|support)\//u;
+
+function filesIn(root: string, dir: string): string[] {
+  const files = readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true })
+    .filter((e) => !e.isDirectory() && e.name !== ignored)
+    .map((e) => path.relative(root, path.join(e.parentPath, e.name)));
+  files.sort();
+  return files;
+}
+
+function checkTests(root: string): string[] {
+  // 対象ごとの、テストを置く場所
+  const homes = [...filesIn(root, "src"), ...filesIn(root, "scripts")]
+    .filter((f) => /\.(?:ts|vue)$/u.test(f))
+    .map((f) => `test/${f.replace(/^src\//u, "").replace(/\.\w+$/u, "")}.test.ts`);
+  const errors = filesIn(root, "test").flatMap((f) => {
+    const dir = path.dirname(f);
+    const top = dir === "test";
+    if (!f.endsWith(".test.ts")) {
+      const where = top ? "test の直下に" : `${dir} に`;
+      return free.test(f) ? [] : [`${f}: ${where}置けるのは .test.ts だけ`];
+    }
+    if (homes.includes(f)) {
+      return [];
+    }
+    const right = homes.filter((h) => path.basename(h) === path.basename(f));
+    if (right.length > 0) {
+      return [`${f}: 対象に合わせて ${right.join(" か ")} に置く`];
+    }
+    return top || free.test(f) ? [] : [`${f}: 同じ名前の対象が src にも scripts にも無い`];
+  });
+  return errors.length > 0 ? [...errors, testGuide] : [];
+}
+
 // 問題をすべて返す。空なら通す
 export function checkFolders(root: string): string[] {
   const errors = folders.flatMap(({ dir, only, fits }) => {
-    const misplaced = readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true })
-      .filter((e) => !e.isDirectory() && e.name !== ignored && !fits.test(e.name))
-      .map((e) => path.relative(root, path.join(e.parentPath, e.name)));
-    misplaced.sort();
+    const misplaced = filesIn(root, dir).filter((f) => !fits.test(path.basename(f)));
     return misplaced.map((f) => `${f}: ${dir} に置けるのは${only}だけ`);
   });
-  return errors.length > 0 ? [...errors, guide] : [];
+  return [...(errors.length > 0 ? [...errors, guide] : []), ...checkTests(root)];
 }
 
 // シンボリックリンク越しに呼ばれても入口と分かるよう、実体のパスで比べる

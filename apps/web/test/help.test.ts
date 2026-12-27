@@ -8,8 +8,8 @@ import HelpDrawer from "../src/components/HelpDrawer.vue";
 import HelpTip from "../src/components/HelpTip.vue";
 import { helpTopics } from "../src/content/helpTopics";
 import { fonts } from "../src/model/font";
-import { track, unmountAll } from "./mounted.ts";
-import { readRepoFile } from "./repo-root.ts";
+import { track, unmountAll } from "./support/mounted.ts";
+import { readRepoFile } from "./support/repo-root.ts";
 
 const topics = Object.values(helpTopics);
 

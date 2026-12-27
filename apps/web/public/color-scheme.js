@@ -1,5 +1,5 @@
 // 画面が描かれる前に、最初の明暗を決める。CSP がインラインの script を止めるので、ファイルに分けて head で読む。
-// 判断は src/composables/useColorScheme.ts とそろえる（test/useColorScheme.test.ts）
+// 判断は src/composables/useColorScheme.ts とそろえる（test/composables/useColorScheme.test.ts）
 {
   let saved;
   try {

@@ -141,6 +141,7 @@ model/           寸法と部品の型、既定値、選べる大きさと範囲
 - `vue` を使うのは画面と `composables`、`three` を使うのは `preview`、`element-plus` を使うのは `App.vue` と `components` だけ
 - `worker/` はクラシックな Worker なので import 文を書けない。型は `import()` で読む（この向きは lint で見ていない）
 - `components/` に置くのは `.vue` だけ、`composables/` に置くのは `use` で始まる `.ts` だけ。`make web-lint` が `scripts/check-folders.ts` でチェックする
+- テストは `test/` に、対象の `src/` と同じフォルダに分けて置く（`src/core/coreClient.ts` なら `test/core/coreClient.test.ts`）。`scripts/` のテストと、それだけが使う補助は `test/scripts/`、ほかの補助は `test/support/`、同じ名前の対象が無く、1 つに決まらないものは `test/` の直下に置く。置き間違いは、同じ `scripts/check-folders.ts` で失敗する
 - `content`・`input` を使うのは `components` だけで、どちらも `model` 以外の層を使わない
 - `files` を使うのは `composables`。`components` は、保存するファイル名を表示するための `files/saveFile.ts` だけを使う
 - `files` が使うのは `model` と、フォントの取得の期限に使う `core/deadline.ts` だけ
@@ -149,7 +150,7 @@ model/           寸法と部品の型、既定値、選べる大きさと範囲
 
 - 画面と 3D の色は、明暗とも `style.css` だけに書き、部品にも `preview/` にも直に書かない。3D は `preview/sceneColors.ts` が変数を読む。見本の色（`model/plateColor.ts`）は選択肢の値なので除く。明暗で変えない 3D の光（`preview/plateScene.ts`）と、番号の分からないフィラメントの色（`preview/plateView.ts`）も除く
 - 明暗は、`html` の `class="dark"` があるかだけで決める。初めは端末の設定（`prefers-color-scheme`）に従う。上の帯のスイッチを押した結果が端末の設定と違えば `localStorage` に覚え、同じなら記憶を消す。覚えた値があるあいだは、端末の設定が変わっても変えない
-- 開いた直後に違う色が一瞬見えないよう、head の `public/color-scheme.js` が描画の前に class を付ける。あとの変化は `composables/useColorScheme.ts` が受け持つ。同じ判断を 2 か所に書くので、`test/useColorScheme.test.ts` が両方を同じ表で確かめる
+- 開いた直後に違う色が一瞬見えないよう、head の `public/color-scheme.js` が描画の前に class を付ける。あとの変化は `composables/useColorScheme.ts` が受け持つ。同じ判断を 2 か所に書くので、`test/composables/useColorScheme.test.ts` が両方を同じ表で確かめる
 - 明暗が変わったら、3D は形と視点を変えずに色だけを替える
 - 3D の視点を合わせるのは、部品が最初に届いたときと「視点をリセット」を押したときだけ。入力や画面の大きさが変わっても、見ている向きを勝手に変えない
 - 動きを減らす設定では、どの動きも止める。CSS は `style.css` の一括指定、JS は `model/reducedMotion.ts` を見る
