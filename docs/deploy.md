@@ -1,7 +1,7 @@
 # 公開
 
 Cloudflare Workers の静的アセットとして <https://plate-forge.pandam.dev/> に出す。
-main にマージすると、GitHub Actions の `Web deploy` が自動で公開する。
+main にマージすると、GitHub Actions の `Web deploy` が、テストを通してから自動で公開する。
 
 ## 初回の準備
 
@@ -30,15 +30,23 @@ main にマージすると、GitHub Actions の `Web deploy` が自動で公開�
 
 ## 公開する
 
-main へのマージで、公開するものが変わりうるときだけ自動で流れる（対象のパスは `web-deploy.yml` の `paths`）。main の CI は待たずに公開する。続けてマージした組み合わせは PR のチェックでは確かめていないので、main の CI が落ちたら、直すか[戻す](#前の版に戻す)。
-マージが続くと、途中の公開は最後まで流れ、待っている古い run は取り消されて、次の run が流れる。どの run も、流れた時点の main の先端を公開する。
+main へのマージで、公開するものが変わりうるときだけ自動で流れる（対象のパスは `web-deploy.yml` の `paths`）。
+
+1. 流れた時点の main の先端を、公開するコミットに決める
+2. そのコミットで `Web test`・`Web e2e`・`Go test` を流す
+3. すべて通ったら、同じコミットを公開する。1 つでも落ちるか取り消されると公開せず、前の版が出たままになる
+
+テストを待つので、公開まで 5 分ほどかかる。lint とミューテーションテストは待たない。
+テストが落ちたら、直す PR をマージする。コードのせいでなければ、手で新しく流す。
+マージが続くと、流れている run は最後まで流れ、待っている古い run は取り消されて、次の run が流れる。
 
 初回、失敗したとき、`force` を付けるときは、手で流す。
 
 - 画面: Actions > Web deploy > Run workflow で、ブランチを main のままにして Run workflow を押す。main 以外を選ぶと、何もせずに終わる
 - コマンド: `gh workflow run web-deploy.yml`
 
-やり直すときも、Run workflow で新しく流す。Re-run は、前の `force` と workflow の定義を引き継ぐので使えない。
+手で流しても、テストを通してから公開する。
+やり直すときも、Run workflow で新しく流す。Re-run は、前の `force` と workflow の定義を引き継ぐので、テストが通っても公開の前に止まる。
 `Deploy` が失敗しても、公開は済んでいることがある（最後の `workers.dev` の設定だけ失敗したときなど）。Worker の Deployments で確かめる。
 
 次のときは、上書きの前に `Deploy` が止まる。ログを見て、上書きしてよければ、`force` を入れて新しく流す（`gh workflow run web-deploy.yml -f force=true`）。ふだんは付けない。
@@ -72,14 +80,14 @@ curl -sSI "$url/fonts/NotoSansJP-Bold-2.004.otf"
 
 Rollback だけでは、次のマージでまた main の内容が出る。main も戻す。
 
-1. 急ぐときは、先に Rollback で戻す。その前に、流れている `Web deploy` は終わるのを待ち、待っているものは取り消す（あとから上書きされるため）。Workers & Pages で `plate-forge` を選び、Deployments で、戻したい版の右の三点のメニューから Rollback を選ぶ
-2. 原因の変更を revert する PR を出してマージする。マージすると、戻した内容が自動で公開される。それまでは、ほかの PR をマージしない
+1. 急ぐときは、先に Rollback で戻す。その前に、`Web deploy` の run を止める（あとから上書きされるため）。待っているものとテスト中のものは取り消し、公開の job（`Web deploy`）まで進んだものは終わるのを待つ。Workers & Pages で `plate-forge` を選び、Deployments で、戻したい版の右の三点のメニューから Rollback を選ぶ
+2. 原因の変更を revert する PR を出してマージする。マージすると、テストが通ったあとに、戻した内容が自動で公開される。それまでは、ほかの PR をマージしない
 3. `Deploy` が上書きの前に止まったら、[公開する](#公開する)のとおり `force` を入れて流す
 
 ## トークンが漏れたとき
 
 1. ダッシュボードのアカウント API トークンの画面で、そのトークンを削除し、失効させる
-2. `production` の `CLOUDFLARE_API_TOKEN` を消す（`gh secret delete CLOUDFLARE_API_TOKEN --env production`）。入れ直すまで、`Web deploy` は依存を入れる前に止まる
+2. `production` の `CLOUDFLARE_API_TOKEN` を消す（`gh secret delete CLOUDFLARE_API_TOKEN --env production`）。入れ直すまで、公開の job は依存を入れる前に止まる（テストの job は流れるが、このトークンは渡らない）
 3. Worker の Deployments を、漏れたころまでさかのぼって見る（あとのマージで上書きされ、最新には出ないことがある）。今出ている版が、覚えのない公開か疑わしい依存でビルドした公開なら、該当する最初の公開より前の版へ Rollback する（このトークンは要らない）
 4. 漏れた元を調べて除く。依存が元なら、main から除くまで新しいトークンを入れない（次の公開でまた漏れるため）。今出ている版がその依存でビルドしたものなら、3 のとおりに戻す
 5. [初回の準備](#初回の準備)の 4 のとおりに作り直し、`production` に入れる
