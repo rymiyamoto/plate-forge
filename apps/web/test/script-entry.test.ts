@@ -89,6 +89,7 @@ const cases = [
 // 入口は process だけを見て動くので、偽物に差し替えて終了コードと出力を受け取る
 const modules = {
   "check-folders.ts": () => import("../scripts/check-folders.ts"),
+  "check-lockfile.ts": () => import("../scripts/check-lockfile.ts"),
   "check-tsconfig.ts": () => import("../scripts/check-tsconfig.ts"),
   "dev-install.ts": () => import("../scripts/dev-install.ts"),
   "mutation-per-file.ts": () => import("../scripts/mutation-per-file.ts"),
@@ -181,6 +182,25 @@ describe("check-folders.ts の入口", () => {
     writeFileSync(path.join(cwd, file), "");
     await expect(
       load("check-folders.ts", [script("check-folders.ts"), cwd]),
+    ).resolves.toStrictEqual({ status, out: "", err });
+  });
+});
+
+describe("check-lockfile.ts の入口", () => {
+  it.each([
+    { name: "問題が無い", npm: ":", status: 0, err: "" },
+    {
+      name: "問題がある",
+      npm: "echo bad >&2; exit 1",
+      status: 1,
+      err: expect.stringMatching(/^bad\n.+\n$/u) as string,
+    },
+  ])("$name なら $status で終わる", async ({ npm, status, err }) => {
+    for (const f of ["package.json", "package-lock.json", ".npmrc"]) {
+      writeFileSync(path.join(cwd, f), "");
+    }
+    await expect(
+      load("check-lockfile.ts", [script("check-lockfile.ts"), cwd, "/bin/sh", "-c", npm]),
     ).resolves.toStrictEqual({ status, out: "", err });
   });
 });

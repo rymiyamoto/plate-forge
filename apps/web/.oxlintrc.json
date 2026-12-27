@@ -409,6 +409,7 @@
         "test/mutation-shard.test.ts",
         "test/repo-root.ts",
         "test/script-entry.test.ts",
+        "test/scripts/**",
         "test/sys.test.ts",
         "test/web-clean.test.ts",
         "test/web-mutation.test.ts"
