@@ -34,6 +34,7 @@ export const noMutants = [
   "src/components/HelpDrawer.vue",
   "src/components/JapaneseLocale.vue",
   "src/components/NumberFold.vue",
+  "src/components/SchemeSwitch.vue",
   "src/components/ShapeFields.vue",
   "src/components/TextEditor.vue",
 ];

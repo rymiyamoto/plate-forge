@@ -279,6 +279,11 @@
       }
     },
     {
+      // Vue の部品は、import が無くてもモジュールとして読まれる
+      "files": ["src/components/*.vue"],
+      "rules": { "import/unambiguous": "off" }
+    },
+    {
       // head から読むクラシックなスクリプトなので、モジュールにできない
       "files": ["public/*.js"],
       "rules": { "import/unambiguous": "off" }

@@ -269,6 +269,8 @@ describe("暗い方の文字は 4.5:1 以上", () => {
 describe("暗い方の枠と記号は 3:1 以上", () => {
   it.each([
     { what: "ヘルプのボタンの枠", front: "--control-line", back: "--panel" },
+    { what: "明暗のスイッチの枠", front: "--control-line", back: "--panel" },
+    { what: "明暗のスイッチの記号", front: "--ink", back: "--thumb-on" },
     { what: "「?」の枠", front: "--line-strong", back: "--panel" },
     { what: "入力の誤りの枠", front: "--error-line", back: "--panel" },
     { what: "フォーカスの枠", front: "--accent", back: "--panel" },

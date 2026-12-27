@@ -115,17 +115,14 @@ test.describe("暗い方のヘルプ", () => {
   });
 });
 
-const schemeButton = (page: Page, to: keyof typeof looks) =>
-  page.getByRole("button", {
-    name: to === "dark" ? "ダークモードに切り替え" : "ライトモードに切り替え",
-  });
+const schemeSwitch = (page: Page) => page.getByRole("switch", { name: "ダークモード" });
 const saved = (page: Page) => page.evaluate(() => localStorage.getItem("color-scheme"));
 
 for (const { device, other } of [
   { device: "light", other: "dark" },
   { device: "dark", other: "light" },
 ] as const) {
-  test.describe(`端末の設定が ${device} のときの切り替えボタン`, () => {
+  test.describe(`端末の設定が ${device} のときのスイッチ`, () => {
     test.use({ colorScheme: device });
 
     test(`押すと ${other} になって開き直しても残り、もう一度押すと端末に従う`, async ({ page }) => {
@@ -133,16 +130,18 @@ for (const { device, other } of [
       await expectReady(page);
       await expectLook(page, looks[device]);
 
-      await schemeButton(page, other).click();
+      await schemeSwitch(page).click();
       await expectLook(page, looks[other]);
       await expect(page.locator("html")).toHaveCSS("color-scheme", other);
+      await expect(schemeSwitch(page)).toBeChecked({ checked: other === "dark" });
       expect(await saved(page)).toBe(other);
 
       await page.reload();
       await expectReady(page);
+      await expect(schemeSwitch(page)).toBeChecked({ checked: other === "dark" });
       await expectLook(page, looks[other]);
 
-      await schemeButton(page, device).click();
+      await schemeSwitch(page).click();
       await expectLook(page, looks[device]);
       await expect(page.locator("html")).toHaveCSS("color-scheme", device);
       expect(await saved(page)).toBeNull();
@@ -177,33 +176,75 @@ for (const { device, other } of [
   });
 }
 
-// 待つ確かめ方だと、遅れて替わっても通ってしまうので、押した直後から 3 回の描画のあいだ、ページの中で数える
+// 待つ確かめ方だと、遅れて替わっても通ってしまうので、押した直後から 3 回の描画のあいだ、
+// 動いているものをページの中で集める
 const transitionsAfterPress = (page: Page) =>
   page.evaluate(async () => {
     document.querySelector<HTMLElement>("header .scheme")?.click();
-    const counts: number[] = [];
+    const moving = new Set<string>();
     for (let i = 0; i < 3; i++) {
-      counts.push(document.getAnimations().filter((a) => a instanceof CSSTransition).length);
+      for (const animation of document.getAnimations()) {
+        if (animation instanceof CSSTransition) {
+          const { target } = animation.effect as KeyframeEffect;
+          moving.add(`${target?.className} ${animation.transitionProperty}`);
+        }
+      }
       const next = Promise.withResolvers();
       requestAnimationFrame(next.resolve);
       await next.promise;
     }
-    return counts;
+    return [...moving];
   });
+const thumb = (page: Page) => schemeSwitch(page).locator(".thumb");
 
-test("切り替えた直後から、どの部品の色も遅れて動かない", async ({ page }) => {
+test("切り替えた直後に動くのは、スイッチのつまみの位置だけ", async ({ page }) => {
+  // 開いたときに滑ったら、数える
+  await page.addInitScript(() => {
+    document.addEventListener("transitionrun", (e) => {
+      if ((e.target as Element).className === "thumb") {
+        document.documentElement.dataset["slid"] = "true";
+      }
+    });
+  });
   await page.goto("/");
   await expectReady(page);
-  expect(await transitionsAfterPress(page)).toStrictEqual([0, 0, 0]);
-  await expect(page.locator("html")).toHaveClass("dark");
-  expect(await transitionsAfterPress(page)).toStrictEqual([0, 0, 0]);
-  await expect(page.locator("html")).toHaveClass("");
-  // 止めずに替えれば動くものがあり、数え方が空振りしていない
+  const left = await thumb(page).boundingBox();
+  for (const { look, moved } of [
+    { look: "dark", moved: 22 },
+    { look: "light", moved: 0 },
+  ]) {
+    expect(await transitionsAfterPress(page)).toStrictEqual(["thumb transform"]);
+    await expect(page.locator("html")).toHaveClass(look === "dark" ? "dark" : "");
+    await expect
+      .poll(async () => {
+        const box = await thumb(page).boundingBox();
+        return (box?.x ?? 0) - (left?.x ?? 0);
+      })
+      .toBe(moved);
+  }
+  await expect(page.locator("html")).toHaveAttribute("data-slid", "true");
+
+  await schemeSwitch(page).press("Space");
+  await expect(schemeSwitch(page)).toBeChecked();
+  await page.reload();
+  await expectReady(page);
+  await expect(schemeSwitch(page)).toBeChecked();
+  await expect(page.locator("html")).not.toHaveAttribute("data-slid");
+
+  // 止めずに替えれば色も動き、集め方が空振りしていない
   const unguarded = await page.evaluate(() => {
-    document.documentElement.classList.add("dark");
+    document.documentElement.classList.remove("dark");
     return document.getAnimations().filter((a) => a instanceof CSSTransition).length;
   });
   expect(unguarded).toBeGreaterThan(0);
+});
+
+test("動きを減らす設定なら、つまみも滑らせない", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expectReady(page);
+  expect(await transitionsAfterPress(page)).toStrictEqual([]);
+  await expect(schemeSwitch(page)).toBeChecked();
 });
 
 test.describe("最初の明暗を決める script の不調", () => {
@@ -215,7 +256,7 @@ test.describe("最初の明暗を決める script の不調", () => {
     await page.goto("/");
     await expectReady(page);
     await expectLook(page, looks.dark);
-    await schemeButton(page, "light").click();
+    await schemeSwitch(page).click();
     await expectLook(page, looks.light);
   });
 
@@ -235,29 +276,30 @@ test.describe("最初の明暗を決める script の不調", () => {
   });
 });
 
-async function size(page: Page, name: RegExp) {
-  const box = await page.getByRole("banner").getByRole("button", { name }).boundingBox();
-  return { width: box?.width, height: box?.height };
-}
+const middle = (box: { y: number; height: number } | null) => box && box.y + box.height / 2;
 
-test.describe("切り替えボタンの大きさ", () => {
-  test("パソコンでは、ヘルプのボタンと同じ高さで左に並ぶ", async ({ page }) => {
+test.describe("スイッチの置き場所と大きさ", () => {
+  test("パソコンでは、ヘルプの左に、縦の中央をそろえて並ぶ", async ({ page }) => {
     await page.goto("/");
-    const scheme = await size(page, /モードに切り替え$/u);
-    const help = await size(page, /^ヘルプ$/u);
-    expect(scheme.height).toBeGreaterThan(0);
-    expect(scheme.height).toBe(help.height);
-    await expect(page.getByRole("banner").getByRole("button").first()).toHaveAccessibleName(
-      "ダークモードに切り替え",
-    );
+    const scheme = await schemeSwitch(page).boundingBox();
+    const help = await page.getByRole("button", { name: "ヘルプ", exact: true }).boundingBox();
+    expect(scheme).toMatchObject({ width: 52, height: 26 });
+    expect(middle(scheme)).toBe(middle(help));
+    expect((scheme?.x ?? Infinity) + 52).toBeLessThan(help?.x ?? 0);
   });
 
   test.describe("タッチ端末", () => {
-    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
 
-    test("44px 四方にする", async ({ page }) => {
+    test("44px 四方より広く押せて、帯の大きさは変わらない", async ({ page }) => {
       await page.goto("/");
-      expect(await size(page, /モードに切り替え$/u)).toStrictEqual({ width: 44, height: 44 });
+      expect(await schemeSwitch(page).boundingBox()).toMatchObject({ width: 52, height: 44 });
+      expect(await schemeSwitch(page).locator(".track").boundingBox()).toMatchObject({
+        width: 48,
+        height: 26,
+      });
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(wide).toBe(360);
     });
   });
 });

@@ -36,6 +36,7 @@
   --good: #1d6fc4;
   --picked-bg: #eef3f9;
   --swatch-line: #0003;
+  --thumb-shadow: #0004;
   --sheet-shadow: #1d273340;
   --warn-ink: #7a4a00;
   --warn-bg: #fdf6ec;
@@ -73,6 +74,9 @@ html.dark {
   --good: #74b5f7;
   --picked-bg: #26364a;
   --swatch-line: #8a96a3;
+  --thumb-shadow: #0004;
+  /* 明暗のスイッチのつまみ */
+  --thumb-on: #000;
   --sheet-shadow: #000c;
   --warn-ink: #f3c678;
   --warn-bg: #292218;

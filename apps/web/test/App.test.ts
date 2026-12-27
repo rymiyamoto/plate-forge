@@ -534,7 +534,7 @@ describe("書き出し", () => {
 
   it("スタンドを付けるなら、タブを付けて生成し、台座も保存できるようにする", async () => {
     const wrapper = await setup(false);
-    const toggle = wrapper.get("[role=switch]");
+    const toggle = wrapper.get("aside [role=switch]");
     expect(toggle.attributes("aria-label")).toBe("スタンドを付ける");
     expect(toggle.attributes("aria-checked")).toBe("false");
     await toggle.trigger("change");
@@ -605,28 +605,29 @@ describe("色替えの案内", () => {
   });
 });
 
-describe("明暗のボタン", () => {
+describe("明暗のスイッチ", () => {
   afterEach(() => {
     localStorage.clear();
     document.documentElement.className = "";
   });
 
-  it("押すたびに、画面と 3D の明暗とボタンの名前が替わる", async () => {
+  it("押すたびに、画面と 3D の明暗と、入り切りと記号が替わる", async () => {
     const wrapper = await setup(false);
-    const button = wrapper.get("header .scheme");
+    const button = wrapper.get("header [role=switch]");
     const look = () => [
-      button.attributes("aria-label"),
+      button.attributes("aria-checked"),
       document.documentElement.classList.contains("dark"),
       part(wrapper, "PlatePreview").props("dark") as unknown,
       // 太陽だけが丸を持つ
       button.find("circle").exists(),
     ];
-    const light = ["ダークモードに切り替え", false, false, false];
+    const light = ["false", false, false, true];
     expect(look()).toStrictEqual(light);
     await button.trigger("click");
-    expect(look()).toStrictEqual(["ライトモードに切り替え", true, true, true]);
+    expect(look()).toStrictEqual(["true", true, true, false]);
     await button.trigger("click");
     expect(look()).toStrictEqual(light);
+    expect(button.attributes("aria-label")).toBe("ダークモード");
     expect(button.text()).toBe("");
   });
 });
