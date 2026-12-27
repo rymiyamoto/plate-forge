@@ -130,7 +130,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 .preview.stale :deep(canvas) {
-  opacity: 0.35;
+  opacity: var(--stale-opacity);
   filter: grayscale(1);
 }
 /* 重なりのない所は、下の 3D を回せるように通す */

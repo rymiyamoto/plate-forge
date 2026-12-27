@@ -49,6 +49,8 @@
   --dimension-halo: #fff;
   /* 土台の輪郭線。none なら引かない */
   --base-edge: none;
+  /* 変更前の 3D の濃さ */
+  --stale-opacity: 0.35;
 
   background: var(--view);
   color: var(--ink);
@@ -83,6 +85,8 @@
     --dimension-halo: #0f1318;
     /* 黒い土台は背景と明るさが近く、面の色だけでは形が分からない */
     --base-edge: #93a1b0;
+    /* 0.35 では、黒い土台に載る青いロゴと文字が見えない */
+    --stale-opacity: 0.7;
     /* 白い文字を載せる塗り。Element Plus の primary では 2.8:1 しかない */
     --fill: #2f73bb;
     --fill-hover: #29659f;

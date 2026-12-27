@@ -398,6 +398,7 @@ describe("明暗の組", () => {
     { name: "--el-color-primary-light-3", light: "#79bbff", dark: "#3375b9" },
     { name: "--el-text-color-regular", light: "#606266", dark: "#cfd3dc" },
     { name: "--el-bg-color", light: "#fff", dark: "var(--panel)" },
+    { name: "--stale-opacity", light: "0.35", dark: "0.7" },
   ])("$name は、明るい方が $light、暗い方が $dark", ({ name, light, dark }) => {
     expect(varsOf("light").get(name)).toBe(light);
     expect(varsOf("dark").get(name)).toBe(dark);

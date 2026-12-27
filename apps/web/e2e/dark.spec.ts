@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, expectReady, preview, test } from "./support";
+import { chooseLogo, expect, expectReady, preview, staleNote, test } from "./support";
 
 // 期待する色は src/style.css の変数の値
 const looks = {
@@ -73,6 +73,24 @@ for (const { from, to } of [
       await expectLook(page, looks[from]);
       const after = await preview(page).screenshot();
       expect(after.equals(before)).toBe(true);
+    });
+  });
+}
+
+for (const { scheme, opacity } of [
+  { scheme: "light", opacity: "0.35" },
+  { scheme: "dark", opacity: "0.7" },
+] as const) {
+  test.describe(`端末の設定が ${scheme} の、変更前の 3D`, () => {
+    test.use({ colorScheme: scheme });
+
+    test(`濃さを ${opacity} に落とす`, async ({ page }) => {
+      await page.goto("/");
+      await expectReady(page);
+      await expect(preview(page)).toHaveCSS("opacity", "1");
+      await chooseLogo(page, "broken.svg", "x");
+      await expect(page.getByText(staleNote)).toBeVisible();
+      await expect(preview(page)).toHaveCSS("opacity", opacity);
     });
   });
 }
