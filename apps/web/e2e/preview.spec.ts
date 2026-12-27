@@ -92,6 +92,31 @@ test("3D の色を選んでも、形と視点は変わらない", async ({ page 
   await expectReady(page, defaultPlate, logoSize);
 });
 
+test("3D を動かしても、「視点を戻す」を押すと最初の絵に戻る", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  const before = await stillPreview(page);
+  const box = await preview(page).boundingBox();
+  if (!box) {
+    throw new Error("3D が見えない");
+  }
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  // 左は回す、右はずらす
+  for (const button of ["left", "right"] as const) {
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button });
+    await page.mouse.move(x + 80, y + 40, { steps: 5 });
+    await page.mouse.up({ button });
+  }
+  await page.mouse.wheel(0, 300);
+  const moved = await stillPreview(page);
+  expect(moved.equals(before)).toBe(false);
+  await page.getByRole("button", { name: "視点を戻す" }).click();
+  const after = await stillPreview(page);
+  expect(after.equals(before)).toBe(true);
+});
+
 // 範囲は src/model/plateRange.ts。項目ごとの細かい境目は test/readNumber.test.ts で見る
 const rows = [
   { key: "widthMm", under: "19", min: "20", max: "180", over: "181", range: "20〜180" },
