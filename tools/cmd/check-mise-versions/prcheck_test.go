@@ -1,0 +1,247 @@
+package main
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+const (
+	prCheckYAML = `name: PR check
+on:
+  pull_request:
+jobs:
+  changes:
+    outputs:
+      go-test: ${{ steps.targets.outputs.go-test }}
+      docs-lint: ${{ steps.targets.outputs.docs-lint }}
+    steps:
+      - uses: actions/checkout@v1
+      - id: targets
+        env:
+          PATHS: |
+            [*]
+            all
+
+            [go-test]
+            # 説明
+            a/**
+            b
+            [docs-lint]
+  go-test:
+    needs: changes
+    if: needs.changes.outputs.go-test == 'true'
+    uses: ./.github/workflows/go-test.yml
+  docs-lint:
+    needs: changes
+    if: needs.changes.outputs.docs-lint == 'true'
+    uses: ./.github/workflows/docs-lint.yml
+  result:
+    name: All checks passed
+    needs: [changes, go-test, docs-lint]
+    if: always()
+`
+	goTestYAML = `on:
+  push:
+    paths:
+      - 'b'
+      # 説明
+      - 'a/**'
+  workflow_call:
+concurrency:
+  group: go-test-x
+`
+	docsLintYAML = `on:
+  push:
+    branches: [main]
+  workflow_call:
+concurrency:
+  group: docs-lint-x
+`
+	goTestFile   = workflowDir + "go-test.yml"
+	docsLintFile = workflowDir + "docs-lint.yml"
+)
+
+// checkPRCheck が通る最小の workflow
+func prCheckFiles() map[string]string {
+	files := map[string]string{prCheckFile: prCheckYAML, goTestFile: goTestYAML, docsLintFile: docsLintYAML}
+	for _, name := range standaloneWorkflows() {
+		files[workflowDir+name] = "on: push\n"
+	}
+
+	return files
+}
+
+func TestCheckPRCheck(t *testing.T) {
+	t.Parallel()
+	const entry = prCheckFile + " の "
+	const trigger = entry + "on は pull_request だけにし、types や paths を付けない"
+	const goTestCall = goTestFile + " は " + prCheckFile + " から呼ぶので、on に workflow_call を書き、pull_request は書かない"
+	const uncalled = " を " + prCheckFile + " から呼んでいない。" +
+		"PR で流さないものなら、tools/cmd/check-mise-versions/prcheck.go の standaloneWorkflows に理由を付けて足す"
+	tests := []struct {
+		name string
+		file string
+		// 1 か所だけ置き換える。before が空なら file を after の中身で足し、after も空なら消す
+		before, after string
+		want          []string
+	}{
+		{name: "そろっている", file: ".github/workflows/sub/a.yml", after: "x"},
+		{
+			name: "一覧の並びは問わない", file: prCheckFile, before: "            a/**\n            b\n",
+			after: "            b\n            a/**\n",
+		},
+		{
+			name: "types を付けた", file: prCheckFile, before: "pull_request:\n",
+			after: "pull_request:\n    types: [edited]\n",
+			want:  []string{trigger},
+		},
+		{
+			name: "push でも動く", file: prCheckFile, before: "pull_request:\n", after: "pull_request:\n  push:\n",
+			want: []string{trigger},
+		},
+		{name: "PR で動かない", file: prCheckFile, before: "pull_request:\n", after: "push:\n", want: []string{trigger}},
+		{
+			name: "呼ぶファイルの取り違え", file: prCheckFile, before: "uses: ./.github/workflows/go-test.yml",
+			after: "uses: ./.github/workflows/docs-lint.yml",
+			want: []string{
+				entry + `go-test の uses が "./.github/workflows/go-test.yml" でなく "./.github/workflows/docs-lint.yml"`,
+			},
+		},
+		{
+			name: "if の取り違え", file: prCheckFile, before: "outputs.go-test == 'true'", after: "outputs.docs-lint == 'true'",
+			want: []string{
+				entry + `go-test の if が "needs.changes.outputs.go-test == 'true'" でなく ` +
+					`"needs.changes.outputs.docs-lint == 'true'"`,
+			},
+		},
+		{
+			name: "changes を待たない", file: prCheckFile, before: "    needs: changes\n    if: needs.changes.outputs.go-test",
+			after: "    if: needs.changes.outputs.go-test",
+			want:  []string{entry + `go-test の needs が "changes" でなく ""`},
+		},
+		{
+			name: "outputs に無い", file: prCheckFile, before: "      go-test: ${{ steps.targets.outputs.go-test }}\n",
+			want: []string{
+				entry + `changes の outputs が ["docs-lint"] で、["docs-lint" "go-test"] とそろっていない`,
+				entry + `changes の outputs の go-test が "${{ steps.targets.outputs.go-test }}" でなく ""`,
+			},
+		},
+		{
+			name: "outputs の取り違え", file: prCheckFile,
+			before: "steps.targets.outputs.go-test", after: "steps.targets.outputs.docs-lint",
+			want: []string{
+				entry + `changes の outputs の go-test が "${{ steps.targets.outputs.go-test }}" でなく ` +
+					`"${{ steps.targets.outputs.docs-lint }}"`,
+			},
+		},
+		{
+			name: "一覧に無い", file: prCheckFile, before: "            [docs-lint]\n",
+			want: []string{entry + `PATHS の [名前] が ["*" "go-test"] で、["*" "docs-lint" "go-test"] とそろっていない`},
+		},
+		{
+			name: "一覧に 2 つある", file: prCheckFile, before: "[docs-lint]\n", after: "[docs-lint]\n            [docs-lint]\n",
+			want: []string{
+				entry + `PATHS の [名前] が ["*" "docs-lint" "docs-lint" "go-test"] で、["*" "docs-lint" "go-test"] とそろっていない`,
+			},
+		},
+		{
+			name: "一覧を渡す step が無い", file: prCheckFile, before: "id: targets", after: "id: other",
+			want: []string{
+				entry + `PATHS の [名前] が [] で、["*" "docs-lint" "go-test"] とそろっていない`,
+				goTestFile + ` の push の paths が ["a/**" "b"] で、[] とそろっていない`,
+			},
+		},
+		{
+			name: "result が待たない", file: prCheckFile,
+			before: "needs: [changes, go-test, docs-lint]", after: "needs: [changes, docs-lint]",
+			want: []string{entry + `result の needs が ["changes" "docs-lint"] で、["changes" "docs-lint" "go-test"] とそろっていない`},
+		},
+		{
+			name: "result の名前と if", file: prCheckFile, before: "    name: All checks passed\n", after: "    name: Passed\n",
+			want: []string{entry + `result の name が "All checks passed" でなく "Passed"`},
+		},
+		{
+			name: "result が飛ばされうる", file: prCheckFile, before: "    if: always()\n",
+			want: []string{entry + `result の if が "always()" でなく ""`},
+		},
+		{name: "一覧のパスの行だけ減った", file: prCheckFile, before: "            b\n", want: []string{
+			goTestFile + ` の push の paths が ["a/**" "b"] で、["a/**"] とそろっていない`,
+		}},
+		{
+			name: "push の paths だけ増えた", file: docsLintFile, before: "    branches: [main]\n",
+			after: "    paths: [c]\n",
+			want: []string{
+				docsLintFile + ` の push の paths が ["c"] で、[] とそろっていない`,
+			},
+		},
+		{
+			name: "push で動かないものは paths を比べない", file: goTestFile,
+			before: "  push:\n    paths:\n      - 'b'\n      # 説明\n      - 'a/**'\n",
+		},
+		{name: "workflow_call が無い", file: goTestFile, before: "  workflow_call:\n", want: []string{goTestCall}},
+		{
+			name: "PR で二重に動く", file: goTestFile, before: "  workflow_call:\n",
+			after: "  workflow_call:\n  pull_request:\n",
+			want:  []string{goTestCall},
+		},
+		{
+			name: "group の先頭が違う", file: goTestFile, before: "group: go-test-x", after: "group: go-x",
+			want: []string{
+				goTestFile + " の concurrency の group を go-test- で始める",
+			},
+		},
+		{
+			name: "呼び忘れ", file: workflowDir + "new-lint.yml", after: "on: push\n",
+			want: []string{workflowDir + "new-lint.yml" + uncalled},
+		},
+		{
+			name: "呼び忘れ（.yaml）", file: workflowDir + "go-test.yaml", after: "on: push\n",
+			want: []string{workflowDir + "go-test.yaml" + uncalled},
+		},
+		{name: "例外のファイルが無い", file: workflowDir + "pr-label.yml", want: []string{
+			workflowDir + "pr-label.yml が無いので、standaloneWorkflows から外す",
+		}},
+		{name: "入口を読めない", file: prCheckFile, before: prCheckYAML, after: "[]", want: []string{
+			prCheckFile + " を YAML として読めない: 最上位が写像（キー: 値）でない",
+		}},
+		{name: "呼ぶものを読めない", file: goTestFile, before: goTestYAML, after: "[]", want: []string{
+			goTestFile + " を YAML として読めない: 最上位が写像（キー: 値）でない",
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			files := prCheckFiles()
+			switch {
+			case tt.before != "":
+				if !strings.Contains(files[tt.file], tt.before) {
+					t.Fatalf("%s に %q が無い", tt.file, tt.before)
+				}
+				files[tt.file] = strings.Replace(files[tt.file], tt.before, tt.after, 1)
+			case tt.after != "":
+				files[tt.file] = tt.after
+			default:
+				delete(files, tt.file)
+			}
+			if got := checkPRCheck(fakeRepo(t, files)); !slices.Equal(got, tt.want) {
+				t.Errorf("checkPRCheck() = %q\nwant %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCheckPRCheckMissingFile(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{prCheckFile, goTestFile} {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			files := prCheckFiles()
+			delete(files, file)
+			got := checkPRCheck(fakeRepo(t, files))
+			if len(got) != 1 || !strings.HasPrefix(got[0], file+" を読めない: ") {
+				t.Errorf("checkPRCheck() = %q, want %s を読めないこと", got, file)
+			}
+		})
+	}
+}

@@ -34,9 +34,9 @@ func checkSetupActions(file, content string) []string {
 
 // workflow は jobs の下の job ごと、composite action は runs の下に steps を持つ
 func actionSteps(top *yaml.Node) []*yaml.Node {
-	lists := []*yaml.Node{yamlChild(yamlChild(top, "runs"), "steps")}
+	lists := []*yaml.Node{yamlChild(yamlChild(top, "runs"), stepsKey)}
 	for _, job := range yamlPairs(yamlChild(top, "jobs")) {
-		lists = append(lists, yamlChild(job, "steps"))
+		lists = append(lists, yamlChild(job, stepsKey))
 	}
 	var steps []*yaml.Node
 	for _, list := range lists {
