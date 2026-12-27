@@ -3,11 +3,11 @@ import type { ComputedRef, Ref, ShallowRef } from "vue";
 
 import { createCoreClient, sameInput } from "../core/coreClient";
 import type { CoreInput } from "../core/protocol";
+import { exportFileName, saveFile } from "../files/saveFile";
 import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
 import type { ExportFormat, GenerateResult, PlateParams } from "../model/plate";
 import { coreText } from "../model/text";
-import { exportFileName, saveFile } from "./saveFile";
 
 export interface Core {
   version: Ref<string | undefined>;

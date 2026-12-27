@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boxSize, columnWidth, scaleItems } from "../src/components/scaleItems";
+import { boxSize, columnWidth, scaleItems } from "../src/content/scaleItems";
 
 describe(scaleItems, () => {
   // 160 mm までは 1 mm が 0.45、それより大きければ長いほうの辺が 72 になる縮尺

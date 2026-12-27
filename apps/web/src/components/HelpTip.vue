@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ElPopover } from "element-plus";
 import { onBeforeUnmount, ref, useId, watch } from "vue";
-import { helpTopics } from "./helpTopics";
-import type { HelpId } from "./helpTopics";
+import { helpTopics } from "../content/helpTopics";
+import type { HelpId } from "../content/helpTopics";
 
 const { topic, label } = defineProps<{
   topic: HelpId;

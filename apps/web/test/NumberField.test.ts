@@ -6,7 +6,7 @@ import { nextTick } from "vue";
 
 import NumberField from "../src/components/NumberField.vue";
 import NumberPicker from "../src/components/NumberPicker.vue";
-import { selectAll } from "../src/components/selectAll";
+import { selectAll } from "../src/input/selectAll";
 import { rangeOf } from "../src/model/plateRange";
 import type { NumberKey } from "../src/model/plateRange";
 import { stubPointer } from "./pointer.ts";

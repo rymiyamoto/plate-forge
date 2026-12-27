@@ -4,6 +4,7 @@ import {
   enter,
   expect,
   expectReady,
+  expectStill,
   field,
   goodSvg,
   logoSize,
@@ -90,6 +91,81 @@ test("3D の色を選んでも、形と視点は変わらない", async ({ page 
   const blue = await stillPreview(page);
   expect(blue.equals(before)).toBe(true);
   await expectReady(page, defaultPlate, logoSize);
+});
+
+test("3D を動かしても、「視点をリセット」を押すと最初の絵に戻る", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  const before = await stillPreview(page);
+  const box = await preview(page).boundingBox();
+  if (!box) {
+    throw new Error("3D が見えない");
+  }
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  // 左は回す、右はずらす
+  for (const button of ["left", "right"] as const) {
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button });
+    await page.mouse.move(x + 80, y + 40, { steps: 5 });
+    await page.mouse.up({ button });
+  }
+  await page.mouse.wheel(0, 300);
+  const moved = await stillPreview(page);
+  expect(moved.equals(before)).toBe(false);
+  await page.getByRole("button", { name: "視点をリセット" }).click();
+  const after = await stillPreview(page);
+  expect(after.equals(before)).toBe(true);
+});
+
+test("低い画面でも、開いた直後と、3D が上に貼り付いたあとに「視点をリセット」が見えている", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/");
+  await expectReady(page);
+  const reset = page.getByRole("button", { name: "視点をリセット" });
+  const top = () => preview(page).evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  const bar = await top();
+  expect(bar).toBeGreaterThan(0);
+  // click は見える所まで送ってから押すので、押せるかでは確かめられない
+  await expect(reset).toBeInViewport({ ratio: 1 });
+  await page.evaluate((y) => {
+    window.scrollTo(0, y);
+  }, bar);
+  await expect.poll(top).toBe(0);
+  await expect(reset).toBeInViewport({ ratio: 1 });
+});
+
+test("低くて狭い画面でも、注意が切れず、「視点をリセット」と重ならない", async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.goto("/");
+  await expectReady(page);
+  await openFields(page);
+  await enter(field(page, "baseMm"), "2");
+  await expect(warnings(page)).toHaveText([warningTexts.baseTooThin]);
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+  await expectStill(page);
+  await expect(page.getByRole("button", { name: "注意を閉じる" })).toBeInViewport({ ratio: 1 });
+  const notices = page.locator(".notices");
+  const { scrollWidth, clientWidth } = await notices.evaluate((e) => ({
+    scrollWidth: e.scrollWidth,
+    clientWidth: e.clientWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  const notice = await notices.boundingBox();
+  const reset = await page.getByRole("button", { name: "視点をリセット" }).boundingBox();
+  if (!notice || !reset) {
+    throw new Error("注意かボタンが見えない");
+  }
+  const apart =
+    notice.x + notice.width <= reset.x ||
+    reset.x + reset.width <= notice.x ||
+    notice.y + notice.height <= reset.y ||
+    reset.y + reset.height <= notice.y;
+  expect(apart).toBe(true);
 });
 
 // 範囲は src/model/plateRange.ts。項目ごとの細かい境目は test/readNumber.test.ts で見る

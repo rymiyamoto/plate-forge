@@ -122,7 +122,7 @@ domain/    寸法の決まり、輪郭、部品、三角形
 依存は一方向。逆向きの import と、層の外での `vue`・`three`・`element-plus` は oxlint の `no-restricted-imports`（`.oxlintrc.json`）が落とす。
 
 ```
-App.vue・components/   画面と文言
+App.vue・components/   画面
   ↓              ↓
 composables/     preview/
 画面の状態と操作   three.js の描画
@@ -131,11 +131,19 @@ core/            Worker の起動・期限・作り直しと、メッセージ�
   ↓ メッセージ
 worker/          WASM を呼ぶ
 
+content/         画面の文言と、表示するもの（警告の文、ヘルプ、対処のボタン、大きさ比べの図）
+input/           入力の扱い（数字の読み取り、全選択、タッチ操作かの判定）
+files/           ファイルの読み書き（ロゴとフォントの読み込み、保存）
+
 model/           寸法と部品の型、既定値、選べる大きさと範囲、見本の色、画面に出すメッセージの型、同梱のフォントの一覧、失敗の中身をコンソールに残す関数、動きを減らす設定かを見る関数（`reducedMotion.ts`）。どの層からも使う
 ```
 
 - `vue` を使うのは画面と `composables`、`three` を使うのは `preview`、`element-plus` を使うのは `App.vue` と `components` だけ
 - `worker/` はクラシックな Worker なので import 文を書けない。型は `import()` で読む（この向きは lint で見ていない）
+- `components/` に置くのは `.vue` だけ、`composables/` に置くのは `use` で始まる `.ts` だけ。`make web-lint` が `scripts/check-folders.ts` でチェックする
+- `content`・`input` を使うのは `components` だけで、どちらも `model` 以外の層を使わない
+- `files` を使うのは `composables`。`components` は、保存するファイル名を表示するための `files/saveFile.ts` だけを使う
+- `files` が使うのは `model` と、フォントの取得の期限に使う `core/deadline.ts` だけ
 
 ### 画面と文言
 
@@ -143,12 +151,13 @@ model/           寸法と部品の型、既定値、選べる大きさと範囲
 - 明暗は、`html` の `class="dark"` があるかだけで決める。初めは端末の設定（`prefers-color-scheme`）に従う。上の帯のスイッチを押した結果が端末の設定と違えば `localStorage` に覚え、同じなら記憶を消す。覚えた値があるあいだは、端末の設定が変わっても変えない
 - 開いた直後に違う色が一瞬見えないよう、head の `public/color-scheme.js` が描画の前に class を付ける。あとの変化は `composables/useColorScheme.ts` が受け持つ。同じ判断を 2 か所に書くので、`test/useColorScheme.test.ts` が両方を同じ表で確かめる
 - 明暗が変わったら、3D は形と視点を変えずに色だけを替える
+- 3D の視点を合わせるのは、部品が最初に届いたときと「視点をリセット」を押したときだけ。入力や画面の大きさが変わっても、見ている向きを勝手に変えない
 - 動きを減らす設定では、どの動きも止める。CSS は `style.css` の一括指定、JS は `model/reducedMotion.ts` を見る
 - 明暗とも、文字は 4.5:1、操作する部品の枠と記号は 3:1 以上にする。組は `test/contrast.test.ts` に足す
 - 見本の色は 3D に塗るだけで、STL・3MF にもコアにも渡さない
 - 画面に出すメッセージは、見出しの 1 文と、直し方の行に分けて持つ（`model/message.ts`）
 - コアの英語の文や例外の中身は画面に出さず、`model/logFailure.ts` でコンソールに残す。英語の文を画面のメッセージに変換するのは `core/coreErrorMessage.ts` だけ。文には入力の内容が混ざるので、コンソールには決まった語と行番号だけを残す
-- 「?」の吹き出しと右上のヘルプは、同じ文（`components/helpTopics.ts`）を出す。問い合わせ先と「更新」はヘルプの一番下だけに置く
+- 「?」の吹き出しと右上のヘルプは、同じ文（`content/helpTopics.ts`）を出す。問い合わせ先と「更新」はヘルプの一番下だけに置く
 - 「更新」の日付（日本時間）とコミットは、ビルドのときに `scripts/build-stamp.ts` が git から作る。追跡しているファイルにコミットしていない変更があれば `-dirty` が付き（追跡していないファイルは見ない）、git から取れなければビルドを止める。不具合の報告のリンクでも同じ値を渡し、Issue の書式の欄に入れる
 - 操作がタッチか（`pointer: coarse`）で、数字の入れ方をシートか入力欄に分ける
 

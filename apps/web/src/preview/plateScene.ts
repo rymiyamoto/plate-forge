@@ -17,6 +17,8 @@ export interface PlateScene {
   paint: (colors: PlateColors) => void;
   // 形と視点は変えずに、背景・方眼・寸法・輪郭線の色を替える
   recolor: (sceneColors: SceneColors) => void;
+  // いまの部品と画面の縦横比に合わせた、最初の向きと距離に戻す
+  resetView: () => void;
   resize: (width: number, height: number) => void;
   render: () => void;
   dispose: () => void;
@@ -160,6 +162,15 @@ export function createPlateScene(pixelRatio: number, initialColors: SceneColors)
     growing = requestAnimationFrame(step);
   }
 
+  function resetView() {
+    // 伸び縮みの途中でも、終わったときの大きさに合わせる
+    const { x, y } = meshes.scale;
+    stretch(1, 1);
+    frame();
+    stretch(x, y);
+    render();
+  }
+
   function recolor(next: SceneColors) {
     sceneColors = next;
     scene.background = new THREE.Color(sceneColors.background);
@@ -223,7 +234,7 @@ export function createPlateScene(pixelRatio: number, initialColors: SceneColors)
     renderer.dispose();
   }
 
-  return { canvas: renderer.domElement, show, paint, recolor, resize, render, dispose };
+  return { canvas: renderer.domElement, show, paint, recolor, resetView, resize, render, dispose };
 }
 
 function createBed({ bedAxis, bedGrid }: SceneColors): THREE.GridHelper {

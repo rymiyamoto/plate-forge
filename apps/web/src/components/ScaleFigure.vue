@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { boxSize, columnWidth, scaleItems } from "./scaleItems";
+import { boxSize, columnWidth, scaleItems } from "../content/scaleItems";
 
 const { widthMm, heightMm } = defineProps<{ widthMm: number; heightMm: number }>();
 const items = computed(() => scaleItems(widthMm, heightMm));

@@ -23,7 +23,12 @@ const gl = vi.hoisted(() => ({
   scene: undefined as THREE.Scene | undefined,
   camera: undefined as THREE.PerspectiveCamera | undefined,
   controls: undefined as
-    | { dispatchEvent: (e: { type: "change" }) => void; dispose: () => void }
+    | {
+        dispatchEvent: (e: { type: "change" }) => void;
+        dispose: () => void;
+        target: THREE.Vector3;
+        update: () => void;
+      }
     | undefined,
   observed: [] as Element[],
   disconnected: 0,
@@ -81,7 +86,8 @@ beforeEach(() => {
   gl.observed = [];
   gl.disconnected = 0;
   gl.resize = undefined;
-  for (const f of [gl.render, gl.setSize, gl.setPixelRatio, gl.dispose]) {
+  gl.render.mockReset();
+  for (const f of [gl.setSize, gl.setPixelRatio, gl.dispose]) {
     f.mockClear();
   }
   vi.stubGlobal(
@@ -505,6 +511,79 @@ describe("大きさの変化", () => {
     );
     await wrapper.setProps({ parts: [part("base", 1, 100)] });
     expect(drawnBefore).toStrictEqual([1]);
+  });
+});
+
+// 部品と寸法の表示が収まる、最初の視点
+function wantView(parts: PlatePart[], ratio: number) {
+  const box = new THREE.Box3();
+  for (const { positions } of parts) {
+    box.union(new THREE.Box3().setFromArray(positions));
+  }
+  box.union(must(createDimensions(parts, applyStyle("light")), "寸法").box);
+  return must(framing(box, 40, ratio), "視点");
+}
+
+describe("視点をリセット", () => {
+  const small = [part("base", 1, 50)];
+  const large = [part("base", 1, 100)];
+
+  it.each([
+    { name: "同じ部品", next: undefined, ms: 0, scale: 1, size: [400, 400] },
+    { name: "縦長の画面", next: undefined, ms: 0, scale: 1, size: [200, 400] },
+    { name: "横長の画面", next: undefined, ms: 0, scale: 1, size: [400, 200] },
+    { name: "大きくなり始め", next: large, ms: 0, scale: 0.5, size: [400, 400] },
+    { name: "大きくなり終わり", next: large, ms: 300, scale: 1, size: [400, 400] },
+  ] as const)(
+    "$name でも、動かした視点を、いまの部品と画面に合う最初の向きに戻して描く",
+    async ({ next, ms, scale, size: [width, height] }) => {
+      fakeText();
+      const { wrapper } = setup(small);
+      Object.defineProperty(wrapper.element, "clientWidth", { value: width });
+      Object.defineProperty(wrapper.element, "clientHeight", { value: height });
+      must(gl.resize, "大きさの通知")();
+      if (next) {
+        await wrapper.setProps({ parts: next });
+        frames(ms);
+      }
+      const { target } = controls();
+      target.set(30, 20, 10);
+      camera().position.set(12, 34, 56);
+      controls().update();
+      // 最後に描いたときの大きさ
+      let drawn: unknown;
+      gl.render.mockImplementation(() => (drawn = scales()));
+      await wrapper.get("button").trigger("click");
+      const want = wantView(next ?? small, width / height);
+      expect(camera().position.distanceTo(want.position)).toBeCloseTo(0);
+      expect(target.distanceTo(want.target)).toBeCloseTo(0);
+      expect(scales()).toStrictEqual(both(scale));
+      expect(drawn).toStrictEqual(both(scale));
+      // 伸び縮みが終わっても、合わせた視点のまま
+      frames(300);
+      expect(scales()).toStrictEqual(both(1));
+      expect(camera().position.distanceTo(want.position)).toBeCloseTo(0);
+    },
+  );
+
+  it.each([
+    { name: "部品がない", parts: [], fail: false, lost: false, shown: false },
+    { name: "部品がある", parts: small, fail: false, lost: false, shown: true },
+    { name: "WebGL を使えない", parts: small, fail: true, lost: false, shown: false },
+    { name: "3D 表示が止まっている", parts: small, fail: false, lost: true, shown: false },
+  ])("$name とき、ボタンを出すのは $shown", async ({ parts, fail, lost, shown }) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    gl.fail = fail ? new Error("no context") : undefined;
+    const wrapper = mount(PlatePreview, {
+      props: { parts, stale: false, dark: false, colors: defaultColors },
+    });
+    if (lost) {
+      wrapper.get("canvas").element.dispatchEvent(new Event("webglcontextlost"));
+    }
+    await wrapper.vm.$nextTick();
+    expect(wrapper.findAll("button").map((b) => b.text())).toStrictEqual(
+      shown ? ["視点をリセット"] : [],
+    );
   });
 });
 

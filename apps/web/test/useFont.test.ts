@@ -4,13 +4,13 @@ import type { MockInstance } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 import type { EffectScope } from "vue";
 
-import { fetchFont } from "../src/composables/fontFile";
 import { useFont } from "../src/composables/useFont";
+import { fetchFont } from "../src/files/fontFile";
 import { fonts } from "../src/model/font";
 import type { FontId } from "../src/model/font";
 import { lines } from "./message-lines.ts";
 
-vi.mock(import("../src/composables/fontFile"), () => ({ fetchFont: vi.fn<typeof fetchFont>() }));
+vi.mock(import("../src/files/fontFile"), () => ({ fetchFont: vi.fn<typeof fetchFont>() }));
 
 const fetched = vi.mocked(fetchFont);
 let replies: PromiseWithResolvers<Uint8Array>[];

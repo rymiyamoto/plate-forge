@@ -1,0 +1,9 @@
+{
+  "versionGroups": [
+    {
+      "label": "1.2.3 の形で固定する",
+      "specifierTypes": ["!exact"],
+      "isBanned": true
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { exportFileName } from "../composables/saveFile";
+import { exportFileName } from "../files/saveFile";
 import type { Plate } from "../composables/usePlate";
 import type { ExportFormat } from "../model/plate";
 import { fitsPrimeTower } from "../model/plateSize";

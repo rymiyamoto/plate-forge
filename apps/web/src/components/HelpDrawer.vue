@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ElCollapse, ElCollapseItem, ElDrawer } from "element-plus";
-import { helpTopics } from "./helpTopics";
+import { helpTopics } from "../content/helpTopics";
 
 const { open } = defineProps<{
   open: boolean;
