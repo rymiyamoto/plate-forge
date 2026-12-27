@@ -12,6 +12,8 @@ const emit = defineEmits<{ close: [] }>();
 // 値は vite.config.ts の define が入れる
 declare const BUILD_STAMP: string;
 const stamp = BUILD_STAMP;
+// build は .github/ISSUE_TEMPLATE/bug_report.yml の欄の id
+const issueUrl = `https://github.com/rymiyamoto/plate-forge/issues/new/choose?build=${encodeURIComponent(stamp)}`;
 </script>
 
 <template>
@@ -46,11 +48,8 @@ const stamp = BUILD_STAMP;
       <ul>
         <li><a href="https://x.com/rymiyamoto129" rel="noopener noreferrer" target="_blank"
           >X（@rymiyamoto129）</a></li>
-        <li><a
-            href="https://github.com/rymiyamoto/plate-forge/issues/new/choose"
-            rel="noopener noreferrer"
-            target="_blank"
-          >不具合の報告・要望（GitHub）</a></li>
+        <!-- eslint-disable-next-line vue/no-unsafe-url -- 行き先は固定で、変わるのはエンコードした値だけ。この規則は固定の文字列でも指摘する -->
+        <li><a :href="issueUrl" rel="noopener noreferrer" target="_blank">不具合の報告・要望（GitHub）</a></li>
         <li><a
             href="https://github.com/rymiyamoto/plate-forge"
             rel="noopener noreferrer"

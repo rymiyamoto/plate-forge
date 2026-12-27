@@ -9,6 +9,7 @@ import HelpTip from "../src/components/HelpTip.vue";
 import { helpTopics } from "../src/components/helpTopics";
 import { fonts } from "../src/model/font";
 import { track, unmountAll } from "./mounted.ts";
+import { readRepoFile } from "./repo-root.ts";
 
 const topics = Object.values(helpTopics);
 
@@ -196,7 +197,7 @@ describe("ヘルプの引き出し", () => {
       [
         null,
         "不具合の報告・要望（GitHub）",
-        "https://github.com/rymiyamoto/plate-forge/issues/new/choose",
+        "https://github.com/rymiyamoto/plate-forge/issues/new/choose?build=2026-12-27%EF%BC%88e6c5879%EF%BC%89",
         "_blank",
       ],
       [null, "ソースコード（GitHub）", "https://github.com/rymiyamoto/plate-forge", "_blank"],
@@ -213,6 +214,16 @@ describe("ヘルプの引き出し", () => {
     const updated = contact?.nextElementSibling;
     expect(updated?.textContent).toBe("更新 2026-12-27（e6c5879）");
     expect(updated?.nextElementSibling).toBeNull();
+  });
+
+  it("不具合の報告のリンクが値を渡す欄は、どれも書式にある", async () => {
+    await openDrawer();
+    const link = document.querySelector<HTMLAnchorElement>('a[href*="/issues/new/"]');
+    const names = [...new URL(link?.href ?? "").searchParams.keys()];
+    const form = readRepoFile(".github/ISSUE_TEMPLATE/bug_report.yml");
+    const ids = [...form.matchAll(/^ {4}id: (?<id>\S+)$/gmu)].map((m) => m.groups?.["id"]);
+    expect(names).not.toStrictEqual([]);
+    expect(ids).toStrictEqual(expect.arrayContaining(names));
   });
 
   it("閉じるよう頼まれたら知らせる", async () => {

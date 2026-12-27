@@ -30,6 +30,14 @@ body:
       placeholder: Chrome 143、macOS 26
     validations:
       required: true
+  - type: input
+    id: build
+    attributes:
+      label: 画面の更新日
+      description: ヘルプの一番下に出ています。サイトのリンクから開くと自動で入ります。
+      placeholder: 2026-12-27（e6c5879）
+    validations:
+      required: false
   - type: upload
     id: logo
     attributes:
