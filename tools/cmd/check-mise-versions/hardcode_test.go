@@ -12,8 +12,8 @@ const (
 	reasonSHA      = "mise で入れる道具の近くに sha256 がある"
 	reasonURL      = "URL を直書きしている"
 	reasonInstall  = "mise-install.sh を通さない入れ方"
-	reasonGo       = "go-version は mise.toml から読んだ steps の出力か go-version-file で渡す"
-	reasonNode     = "node-version でなく node-version-file: mise.toml で渡す"
+	reasonGo       = "go-version でなく go-version-file で渡す"
+	reasonNode     = "node-version を渡さず、mise-install.sh で入れる"
 )
 
 func TestHardcodeReason(t *testing.T) {
@@ -118,12 +118,8 @@ func TestHardcodeReason(t *testing.T) {
 		{name: "Go では # をコメントにしない", line: "\tx := \"# tinygo 0.42.0\"", file: "tools/a.go", want: reasonVersion},
 		{name: "Go でない行の // はコメントにしない", line: "run: x // tinygo 0.42.0", want: reasonVersion},
 		{name: "go-version を直に渡す", line: "          go-version: '1.27'", want: reasonGo},
-		{name: "go-version を steps から渡す", line: "          go-version: ${{ steps.go.outputs.version }}", want: ""},
-		{name: "go-version を steps から渡す（空白なし）", line: "\tgo-version:${{steps.go-1.outputs.v_2}}", want: ""},
-		{name: "steps の後ろに足す", line: "          go-version: ${{ steps.go.outputs.version }}.1", want: reasonGo},
-		{name: "env から渡す", line: "          go-version: ${{ env.GO }}", want: reasonGo},
-		{name: "字下げなし", line: "go-version: ${{ steps.go.outputs.version }}", want: reasonGo},
-		{name: "CRLF は通さない", line: "          go-version: ${{ steps.go.outputs.version }}\r", want: reasonGo},
+		{name: "go-version を steps から渡す", line: "          go-version: ${{ steps.go.outputs.version }}", want: reasonGo},
+		{name: "コロンの前の空白", line: "          go-version : 1.27", want: reasonGo},
 		{name: "引用符で囲んだキー", line: "          \"go-version\": '1.27'", want: reasonGo},
 		{name: "go-version-file は通す", line: "          go-version-file: packages/core/go.mod", want: ""},
 		{name: "Makefile の go-version は見ない", line: "go-version: 1", file: "Makefile", want: ""},

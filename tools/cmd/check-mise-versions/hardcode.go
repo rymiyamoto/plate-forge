@@ -39,10 +39,7 @@ var (
 	shellLocalBefore = regexp.MustCompile(`(^|[ \t])$`)
 	shellLocalAfter  = regexp.MustCompile(`^([ \t]+[a-z]|[ \t]*\r?$)`)
 	goVersionKey     = regexp.MustCompile(`go-version["']?[ \t]*:`)
-	// setup-go は mise.toml から読んだ steps の出力か go-version-file だけを通す
-	goVersionFromStep = regexp.MustCompile(
-		`^[ \t]+go-version[:][ \t]*\$\{\{[ \t]*steps\.[a-z0-9_-]+\.outputs\.[a-z0-9_]+[ \t]*\}\}[ \t]*$`)
-	nodeVersionKey = regexp.MustCompile(`node-version["']?[ \t]*:`)
+	nodeVersionKey   = regexp.MustCompile(`node-version["']?[ \t]*:`)
 )
 
 const (
@@ -111,11 +108,11 @@ func pinReason(l string) string {
 
 func setupReason(l string) string {
 	reason := ""
-	if goVersionKey.MatchString(l) && !goVersionFromStep.MatchString(l) {
-		reason = "go-version は mise.toml から読んだ steps の出力か go-version-file で渡す"
+	if goVersionKey.MatchString(l) {
+		reason = "go-version でなく go-version-file で渡す"
 	}
 	if nodeVersionKey.MatchString(l) {
-		reason = "node-version でなく node-version-file: mise.toml で渡す"
+		reason = "node-version を渡さず、mise-install.sh で入れる"
 	}
 
 	return reason
