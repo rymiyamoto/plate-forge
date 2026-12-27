@@ -27,7 +27,7 @@ Renovate の PR では、CI のほかに次を見る。
 - 道具: 下の「上げ方」の 3 と「ほかに直すもの」。Go と Node.js の系列の PR は mise.lock が古いままなので `Verify mise pins` が落ちる。そのブランチで 2 から進める
 - npm: 新しい install スクリプトがあると CI の `make web-install` が止まる。[中身を見て承認する](development.md#npm-の-install-スクリプト)
 - Go の依存: go.mod の go 行が動いていないか
-- 脆弱性の修正: ロックの版が alert の修正版と同じか。待ちは版でなく名前で外れるので、package.json が `^` だと、もっと新しい若い版が入ることがある
+- 脆弱性の修正: ロックのバージョンが alert の修正バージョンと同じか。待ちはバージョンでなく名前で外れるので、範囲で決まる `overrides` と間接の依存には、公開から 7 日たっていない、もっと新しいバージョンが入ることがある
 
 GitHub の Dependabot alerts と security updates は有効のままにする。脆弱性の修正が Renovate と Dependabot の両方から来たら、片方を閉じる。
 
