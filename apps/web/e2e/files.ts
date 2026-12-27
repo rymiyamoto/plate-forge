@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, pick } from "./support";
+import { expect, pick, press } from "./support";
 
 // プレートの名前はロゴのファイルに追う
 const labels = {
@@ -30,7 +30,7 @@ export async function download(
     await pickPrinter(page, format);
   }
   const started = page.waitForEvent("download");
-  await button(page, format).click();
+  await press(button(page, format));
   const file = await started;
   const chunks: Buffer[] = [];
   for await (const chunk of await file.createReadStream()) {

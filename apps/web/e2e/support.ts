@@ -59,13 +59,22 @@ export const option = (page: Page, group: string, label: string): Locator =>
     .getByRole("radiogroup", { name: group, exact: true })
     .getByRole("radio", { name: new RegExp(`^${label}`, "u") });
 
+const isTouch = (page: Page): Promise<boolean> =>
+  page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+
+// スマホの画面では指で、ほかではマウスで押す
+export async function press(target: Locator): Promise<void> {
+  await ((await isTouch(target.page())) ? target.tap() : target.click());
+}
+
 // 並んだ選択肢から選ぶ。ラジオボタンは隠れていて押せないので、見えている文字を押す
 export async function pick(page: Page, group: string, label: string): Promise<void> {
-  await page
-    .getByRole("radiogroup", { name: group, exact: true })
-    .locator("label")
-    .filter({ hasText: new RegExp(`^\\s*${label}`, "u") })
-    .click();
+  await press(
+    page
+      .getByRole("radiogroup", { name: group, exact: true })
+      .locator("label")
+      .filter({ hasText: new RegExp(`^\\s*${label}`, "u") }),
+  );
   await expect(option(page, group, label)).toBeChecked();
 }
 
@@ -117,8 +126,8 @@ export const chooseButton = (page: Page): Locator =>
   page.getByRole("button", { name: /^(?:ファイルを選択|画像を変更)/u });
 export async function chooseLogo(page: Page, name: string, logo: string | Buffer): Promise<void> {
   const opened = page.waitForEvent("filechooser");
-  // キーボードだけでも選べる
-  await chooseButton(page).press("Enter");
+  // パソコンでは、キーボードだけでも選べる
+  await ((await isTouch(page)) ? chooseButton(page).tap() : chooseButton(page).press("Enter"));
   const chooser = await opened;
   await chooser.setFiles({
     name,
