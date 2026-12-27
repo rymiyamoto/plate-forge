@@ -14,26 +14,20 @@ on:
       - '.node-version'
       - '.github/workflows/web-e2e.yml'
       - '.github/workflows/actions.lock'
-  push:
-    branches: [main]
-    paths:
-      - 'apps/web/**'
-      - 'packages/core/**'
-      # make build は web-wasm から tools/cmd/wasmtool を通る
-      - 'tools/**'
-      - 'Makefile'
-      - 'mise.toml'
-      - 'mise.lock'
-      - '.github/scripts/tool-pin.sh'
-      - '.node-version'
-      - '.github/workflows/web-e2e.yml'
-      - '.github/workflows/actions.lock'
+  # main では Web deploy から呼ばれて流れる
+  workflow_call:
+    inputs:
+      ref:
+        description: 'checkout するコミット'
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  # 呼ばれたときの github.workflow は呼んだ側の名前なので、一緒に呼ばれる workflow と分かれるように固定の名前を付ける
+  group: web-e2e-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -54,6 +48,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          # 呼ばれたとき以外は空で、起動したコミットになる
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       # TinyGo が受け付ける Go の系列を、手元と同じく mise.toml から読む
       - name: Read Go version from mise.toml

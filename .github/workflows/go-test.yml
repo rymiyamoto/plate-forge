@@ -28,12 +28,19 @@ on:
       - 'lefthook.yml'
       - '.github/workflows/*.yml'
       - '.github/workflows/actions.lock'
+  workflow_call:
+    inputs:
+      ref:
+        description: 'checkout するコミット'
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  # 呼ばれたときの github.workflow は呼んだ側の名前なので、一緒に呼ばれる workflow と分かれるように固定の名前を付ける
+  group: go-test-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -44,6 +51,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          # 呼ばれたとき以外は空で、起動したコミットになる
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
@@ -60,6 +69,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          # 呼ばれたとき以外は空で、起動したコミットになる
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-go@v7.1.0
         with:
