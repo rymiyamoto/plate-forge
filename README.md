@@ -29,6 +29,7 @@ mise exec -- make dev    # http://localhost:5173/ で開く
 - [構成と依存の向き](docs/architecture.md): 層と各場所の役目、設計上の制約
 - [技術選定](docs/tech-selection.md): 決めたことと理由、TinyGo の制約、未決のこと
 - [道具の版](docs/tool-versions.md): 版の場所と上げ方
+- [公開](docs/deploy.md): Cloudflare の準備、公開の流し方、戻し方
 - [同梱しているフォント](docs/fonts.md): 出どころ、許諾、差し替え方
 
 ## ライセンス
