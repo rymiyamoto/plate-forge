@@ -22,7 +22,7 @@
 - 依存は一方向にする。層と向きは[構成と依存の向き](architecture.md)にあり、逆向きの import は lint でエラーになる
 - 検査用のツールは、Go なら `tools/cmd/<名前>`、web なら `apps/web/scripts` に TS で書く。Makefile は呼び出しの入口にとどめる
 - Go のツールは標準の `flag` で書き、cobra などは使わない
-- `.github/scripts/tool-pin.sh` は Go を入れる前に動くので、シェルのままにする
+- `.github/scripts/tool-pin.sh` と `.github/scripts/mise-install.sh` は Go を入れる前に動くので、シェルのままにする
 - `.github/scripts/naming.sh` もシェルにする。Go を入れない job で動かし、commit のたびに Go のビルドを待たずに済ませるため
 - workflow は対象ごとに分け、ファイル名は `<対象>-<すること>.yml`、`name:` は同じ語順の英語にする（`go-lint.yml` は `Go lint`）
 - WASM（`core.wasm` と `wasm_exec.js`）はビルドのたびに作り、コミットしない
@@ -57,7 +57,7 @@
 
 ## 道具と依存の版
 
-- 版は mise.toml と mise.lock（Node は `.node-version`）だけに書き、CI や Makefile に直書きしない。上げ方は[道具の版](tool-versions.md)
+- バージョンは mise.toml と mise.lock（Node は `.node-version`、CI で使う mise 本体は `.github/scripts/mise-install.sh`）だけに書き、ほかの CI のファイルや Makefile に直書きしない。上げ方は[道具の版](tool-versions.md)
 - リポジトリに書く版は、公開から 7 日たったものにする。脆弱性の修正で急ぐときは[待ち期間](tool-versions.md#待ち期間)
 - workflow の `uses:` は `@v7.0.1` のような版で書く。変えたら `gh actions-lock` で `.github/workflows/actions.lock` を作り直してコミットする
 - npm の依存の install スクリプトは承認制（[承認のし方](development.md#npm-の-install-スクリプト)）

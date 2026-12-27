@@ -61,6 +61,14 @@
       "depNameTemplate": "go",
       "datasourceTemplate": "golang-version",
       "versioningTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "CI で入れる mise 本体。sha256 はリリースの SHASUMS256.txt から同じ PR で書き換わる",
+      "managerFilePatterns": ["/^\\.github/scripts/mise-install\\.sh$/"],
+      "matchStrings": ["(?m)^version=(?<currentValue>\\S+)\\nsha256=(?<currentDigest>[0-9a-f]{64})$"],
+      "depNameTemplate": "jdx/mise",
+      "datasourceTemplate": "github-release-attachments"
     }
   ],
   "packageRules": [
