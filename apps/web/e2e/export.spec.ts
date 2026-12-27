@@ -255,7 +255,11 @@ test.describe("行のコピー", () => {
   }
 });
 
-test("書き出し中にコアが落ちても、プレビューを残して作り直し、また保存できる", async ({ page }) => {
+test("書き出し中にコアが落ちても、プレビューを残して作り直し、また保存できる", async ({
+  page,
+  expectedErrors,
+}) => {
+  expectedErrors.push(/e2e で起こした障害/u);
   let loads = 0;
   await page.route("**/wasm/wasm_exec.js", async (route) => {
     const res = await route.fetch();
@@ -266,10 +270,9 @@ test("書き出し中にコアが落ちても、プレビューを残して作�
   await expectReady(page);
   await button(page, "stl").click();
   const alert = page.getByRole("alert");
-  await expect(alert).toContainText(
-    "コアの内部でエラーが起きたため作り直しました: e2e で起こした障害",
+  await expect(alert).toHaveText(
+    "ファイルを書き出せませんでしたもう一度保存するか、入力を変えてください",
   );
-  await expect(alert).toContainText("もう一度保存するか、入力を変えてください");
   await expect(preview(page)).toHaveAccessibleName(previewName(defaultPlate));
   await expect(page.getByText(staleNote)).toHaveCount(0);
   const { data } = await download(page, "stl");

@@ -1,5 +1,6 @@
 import { flushPromises } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
+import type { MockInstance } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 import type { EffectScope } from "vue";
 
@@ -14,8 +15,10 @@ vi.mock(import("../src/composables/fontFile"), () => ({ fetchFont: vi.fn<typeof 
 const fetched = vi.mocked(fetchFont);
 let replies: PromiseWithResolvers<Uint8Array>[];
 let scope: EffectScope;
+let logged: MockInstance<typeof console.error>;
 
 beforeEach(() => {
+  logged = vi.spyOn(console, "error").mockImplementation(() => {});
   replies = [];
   fetched.mockReset().mockImplementation(() => {
     const pending = Promise.withResolvers<Uint8Array>();
@@ -26,6 +29,7 @@ beforeEach(() => {
 
 afterEach(() => {
   scope.stop();
+  logged.mockRestore();
 });
 
 function setup(first?: FontId) {
@@ -53,14 +57,14 @@ async function reply(i: number, result: Uint8Array | Error) {
 }
 
 const calls = () => fetched.mock.calls.map(([font, cache]) => [font, cache]);
-const failure = (label: string, cause: string) =>
+const causes = () => logged.mock.calls.map(([, cause]) => cause as unknown);
+const failure = (label: string) =>
   [
     `${label} を読み込めませんでした`,
     "読み込めるまで、文字は入らず、保存もできません",
     "通信を確かめて再試行してください",
     "続くときは、ページを再読み込みするか、別のフォントを選んでください",
     "文字を消すと、文字なしで保存できます",
-    `詳細: ${cause}`,
   ].join("\n");
 const { mplusRounded1c: mplus, zenMaruGothic: zen } = fonts;
 const [a, b] = [new Uint8Array([1]), new Uint8Array([2])];
@@ -103,7 +107,7 @@ describe("読み込み", () => {
     {
       name: "失敗",
       late: new Error("offline"),
-      back: [undefined, false, failure("M PLUS Rounded 1c", "offline")],
+      back: [undefined, false, failure("M PLUS Rounded 1c")],
     },
   ])("先に選んだフォントの$nameが後から届いても、今の選択に混ぜない", async ({ late, back }) => {
     const { state, choose } = setup("mplusRounded1c");
@@ -124,20 +128,17 @@ describe("読み込み", () => {
 });
 
 describe("失敗", () => {
-  it("理由を出し、再試行ではキャッシュを読まない", async () => {
+  it("理由はコンソールに残し、再試行ではキャッシュを読まない", async () => {
     const { loader, state } = setup("zenMaruGothic");
     await reply(0, new TypeError("Failed to fetch"));
-    expect(state()).toStrictEqual([
-      undefined,
-      false,
-      failure("Zen Maru Gothic", "Failed to fetch"),
-    ]);
+    expect(state()).toStrictEqual([undefined, false, failure("Zen Maru Gothic")]);
     loader.retry();
     expect(state()).toStrictEqual(waiting);
     // oxlint-disable-next-line eslint/prefer-promise-reject-errors -- Error でない失敗の扱いを確かめる
     replies[1]?.reject("offline");
     await flushPromises();
-    expect(state()[2]).toBe(failure("Zen Maru Gothic", "offline"));
+    expect(state()[2]).toBe(failure("Zen Maru Gothic"));
+    expect(causes()).toStrictEqual([new TypeError("Failed to fetch"), "offline"]);
     loader.retry();
     await reply(2, b);
     expect(state()).toStrictEqual([b, false, undefined]);
@@ -161,11 +162,12 @@ describe("失敗", () => {
     },
   );
 
-  it("止めたときは、投げられたものでなく止めた理由を出す", async () => {
+  it("止めたときは、投げられたものでなく止めた理由を残す", async () => {
     const { state } = setup("mplusRounded1c");
     fetched.mock.calls[0]?.[2].abort(new Error("15 秒"));
     await reply(0, new Error("AbortError"));
-    expect(state()[2]).toBe(failure("M PLUS Rounded 1c", "15 秒"));
+    expect(state()[2]).toBe(failure("M PLUS Rounded 1c"));
+    expect(causes()).toStrictEqual([new Error("15 秒")]);
   });
 });
 

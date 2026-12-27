@@ -296,7 +296,7 @@ describe("失敗と再試行", () => {
 
   it("SVG のエラーは直し方を添えて出す", async () => {
     const wrapper = await setup(true, {
-      error: ref(message("generate: invalid svg: line 1: <svg> is not closed")),
+      error: ref(message("SVG を読めませんでした")),
     });
     expect(alerts(wrapper)[0]).toMatch(/^SVG を読めませんでした/u);
   });
@@ -471,11 +471,16 @@ describe("文字", () => {
   });
 
   it("フォントを読めなければ、文字を消せば保存できることも出し、再試行で読む", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     fetched.mockResolvedValueOnce(new Response("", { status: 404 }));
     const wrapper = await setup(false);
     await write(wrapper, "あ");
     await loaded(wrapper);
-    expect(alerts(wrapper)[0]).toContain("文字を消すと、文字なしで保存できます詳細: HTTP 404");
+    expect(alerts(wrapper)[0]).toMatch(/文字を消すと、文字なしで保存できます ?再試行$/u);
+    expect(logged.mock.calls).toStrictEqual([
+      ["フォントを読み込めませんでした:", new Error("HTTP 404")],
+    ]);
+    logged.mockRestore();
     await wrapper.get("[role=alert] button").trigger("click");
     await loaded(wrapper);
     expect(alerts(wrapper)).toStrictEqual([]);
@@ -551,16 +556,9 @@ describe("書き出し", () => {
     expect(core.exportFile).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { name: "そのまま", error: "止めました", want: /^止めました$/u },
-    {
-      name: "SVG のエラーは直し方を添えて",
-      error: "generate: invalid svg: line 1: <svg> is not closed",
-      want: /^SVG を読めませんでした/u,
-    },
-  ])("失敗を$name出す", async ({ error, want }) => {
-    const wrapper = await setup(false, { exportError: ref(message(error)) });
-    expect(wrapper.get(".files [role=alert]").text()).toMatch(want);
+  it("失敗を出す", async () => {
+    const wrapper = await setup(false, { exportError: ref(message("停止しました")) });
+    expect(wrapper.get(".files [role=alert]").text()).toBe("停止しました");
   });
 
   it("書き出しているファイルの名前を出す", async () => {

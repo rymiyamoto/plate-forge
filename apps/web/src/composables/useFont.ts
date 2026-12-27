@@ -3,6 +3,7 @@ import type { ComputedRef } from "vue";
 
 import { fonts } from "../model/font";
 import type { FontId } from "../model/font";
+import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
 import { fetchFont } from "./fontFile";
 
@@ -35,6 +36,7 @@ export function useFont(wanted: () => FontId | undefined): FontLoader {
     } catch (error_) {
       // 止めたときに投げるものは、ブラウザによっては理由にならない
       const cause: unknown = abort.signal.aborted ? abort.signal.reason : error_;
+      logFailure("フォントを読み込めませんでした", cause);
       errors.set(id, {
         title: `${font.label} を読み込めませんでした`,
         details: [
@@ -42,7 +44,6 @@ export function useFont(wanted: () => FontId | undefined): FontLoader {
           "通信を確かめて再試行してください",
           "続くときは、ページを再読み込みするか、別のフォントを選んでください",
           "文字を消すと、文字なしで保存できます",
-          `詳細: ${cause instanceof Error ? cause.message : String(cause)}`,
         ],
       });
     } finally {

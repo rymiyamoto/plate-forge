@@ -3,6 +3,7 @@ import type { ComputedRef, Ref, ShallowRef } from "vue";
 
 import { createCoreClient, sameInput } from "../core/coreClient";
 import type { CoreInput } from "../core/protocol";
+import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
 import type { ExportFormat, GenerateResult, PlateParams } from "../model/plate";
 import { coreText } from "../model/text";
@@ -11,7 +12,6 @@ import { exportFileName, saveFile } from "./saveFile";
 export interface Core {
   version: Ref<string | undefined>;
   result: ShallowRef<GenerateResult | undefined>;
-  // コアが返した文は、直し方を付けずにそのまま title に入れる
   error: ComputedRef<Message | undefined>;
   fatal: ShallowRef<Message | undefined>;
   stale: ComputedRef<boolean>;
@@ -110,7 +110,7 @@ export function useCore(): Core {
     inputError(input, message) {
       busy.value = false;
       failedInput.value = input;
-      lastError.value = { title: message, details: [] };
+      lastError.value = message;
       crashed.value = false;
       retrying.value = false;
     },
@@ -120,9 +120,10 @@ export function useCore(): Core {
       try {
         saveFile(job.fileName, data);
       } catch (error_) {
+        logFailure("ファイルを保存できませんでした", error_);
         exportError.value = {
           title: "ファイルを保存できませんでした",
-          details: [`詳細: ${String(error_)}`],
+          details: ["もう一度保存してください"],
         };
       }
     },

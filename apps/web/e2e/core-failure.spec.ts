@@ -13,38 +13,41 @@ import {
   test,
 } from "./support";
 
-const loadHint = "開発中なら make web-wasm で apps/web/public/wasm を作ってから再試行してください";
+const loadFailed =
+  "準備に失敗しましたしばらく待ってから再試行するか、ページを再読み込みしてください再試行";
 
 const loadFailures = [
   {
     name: "core.wasm が 404",
     url: "**/wasm/core.wasm",
     response: { status: 404, contentType: "text/plain", body: "not found" },
-    message: "コアの読み込みに失敗しました: /wasm/core.wasm を取得できませんでした（HTTP 404）",
+    cause: /\/wasm\/core\.wasm を取得できませんでした（Error: HTTP 404）/u,
   },
   {
     // SPA のフォールバックで index.html が返るときと同じ形
     name: "core.wasm の代わりに HTML が返る",
     url: "**/wasm/core.wasm",
     response: { status: 200, contentType: "text/html", body: "<!doctype html><html></html>" },
-    message:
-      "コアの読み込みに失敗しました: /wasm/core.wasm が WASM ではありません（Content-Type: text/html）",
+    cause: /\/wasm\/core\.wasm が WASM ではありません（Content-Type: text\/html）/u,
   },
   {
     name: "wasm_exec.js が 404",
     url: "**/wasm/wasm_exec.js",
     response: { status: 404, contentType: "text/plain", body: "not found" },
-    message: "コアの読み込みに失敗しました: /wasm/wasm_exec.js を読み込めませんでした（",
+    cause: /\/wasm\/wasm_exec\.js を読み込めませんでした（/u,
   },
 ];
 
 for (const f of loadFailures) {
-  test(`コアの読み込みの失敗: ${f.name}を知らせ、再試行で戻る`, async ({ page }) => {
+  test(`コアの読み込みの失敗: ${f.name}を知らせ、再試行で戻る`, async ({
+    page,
+    expectedErrors,
+  }) => {
+    expectedErrors.push(f.cause);
     await page.route(f.url, (route) => route.fulfill(f.response));
     await page.goto("/");
     const alert = page.getByRole("alert");
-    await expect(alert).toContainText(f.message);
-    await expect(alert).toContainText(loadHint);
+    await expect(alert).toHaveText(loadFailed);
     await expect(preview(page)).toHaveAccessibleName("プレートのプレビュー（まだ形がありません）");
 
     await page.unroute(f.url);
@@ -140,7 +143,8 @@ const injectFault = `
 })();
 `;
 
-test("生成中にコアが落ちたら作り直し、入力を変えると戻る", async ({ page }) => {
+test("生成中にコアが落ちたら作り直し、入力を変えると戻る", async ({ page, expectedErrors }) => {
+  expectedErrors.push(/e2e で起こした障害/u);
   let loads = 0;
   await page.route("**/wasm/wasm_exec.js", async (route) => {
     loads++;
@@ -153,10 +157,8 @@ test("生成中にコアが落ちたら作り直し、入力を変えると戻�
 
   await enter(field(page, "widthMm"), "123");
   const alert = page.getByRole("alert");
-  await expect(alert).toContainText(
-    "コアの内部でエラーが起きたため作り直しました: e2e で起こした障害",
-  );
-  await expect(alert).toContainText("入力を変えるか、再試行してください");
+  const failed = "うまく処理できませんでした入力を変えるか、再試行してください再試行";
+  await expect(alert).toHaveText(failed);
   await expect(page.getByText(staleNote)).toBeVisible();
   await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate));
   // 作り直した Worker がもう一度 wasm_exec.js を読む
@@ -165,7 +167,7 @@ test("生成中にコアが落ちたら作り直し、入力を変えると戻�
   // 同じ入力の再試行はまた落ちて、もう一度作り直す
   await page.getByRole("button", { name: "再試行" }).click();
   await expect.poll(() => loads).toBe(3);
-  await expect(alert).toContainText("e2e で起こした障害");
+  await expect(alert).toHaveText(failed);
   await expect(page.getByRole("button", { name: "再試行" })).toBeVisible();
 
   await enter(field(page, "widthMm"), "124");

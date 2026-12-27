@@ -4,7 +4,6 @@ import { exportFileName } from "../composables/saveFile";
 import type { Plate } from "../composables/usePlate";
 import type { ExportFormat } from "../model/plate";
 import ColorChangeGuide from "./ColorChangeGuide.vue";
-import { coreErrorMessage } from "./coreErrorMessage";
 import FileList from "./FileList.vue";
 
 const { plate, ams, filled } = defineProps<{
@@ -18,8 +17,6 @@ const { plate, ams, filled } = defineProps<{
 const { result, stale, textOmitted, current, exportable, exporting, exportError, exportFile } =
   plate.core;
 const { logo } = plate.logo;
-
-const error = computed(() => exportError.value && coreErrorMessage(exportError.value));
 
 const listed = (logoName: string | undefined, format: ExportFormat, what: string) => ({
   format,
@@ -42,7 +39,7 @@ const thin = computed(() => shown.value?.warnings.includes("raise_below_layer") 
 <template>
   <section aria-label="できたもの">
     <FileList
-      :error="error"
+      :error="exportError"
       :exporting="exporting"
       :files="files"
       :ready="exportable"

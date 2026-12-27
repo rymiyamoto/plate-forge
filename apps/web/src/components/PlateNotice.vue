@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ElAlert, ElButton } from "element-plus";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
 import type { PlateParams } from "../model/plate";
-import { coreErrorMessage } from "./coreErrorMessage";
 import { quickFixes } from "./quickFixes";
-import { notRaised, notRaisedCode, warningMessages } from "./warningMessages";
+import { notRaised, notRaisedCode, unknownWarning, warningMessages } from "./warningMessages";
 
 interface Failure {
   message: Message;
@@ -23,27 +23,39 @@ const { failures, warnings, params, filled } = defineProps<{
 }>();
 const emit = defineEmits<{ fix: [change: Partial<PlateParams>] }>();
 
-const errors = computed(() =>
-  failures.map(({ message, retry }) => ({ message: coreErrorMessage(message), retry })),
-);
 const codes = computed(() => {
   if (!warnings) {
     return [];
   }
   return filled && params.raiseMm === 0 ? [...warnings, notRaisedCode] : warnings;
 });
-const messages = computed(() =>
-  codes.value.map((code) => ({
-    code,
-    message:
-      code === notRaisedCode ? notRaised : (warningMessages[code] ?? { title: code, details: [] }),
-  })),
+// 知らないコードがいくつあっても、同じ文は 1 つにする
+const messages = computed(() => [
+  ...new Set(
+    codes.value.map((code) =>
+      code === notRaisedCode ? notRaised : (warningMessages[code] ?? unknownWarning),
+    ),
+  ),
+]);
+// 生成のたびに同じ警告が届くので、同じコードは 1 度だけ残す
+const loggedCodes = new Set<string>();
+watch(
+  () => warnings,
+  () => {
+    for (const code of warnings ?? []) {
+      if (!warningMessages[code] && !loggedCodes.has(code)) {
+        loggedCodes.add(code);
+        logFailure("文言のない警告です", code);
+      }
+    }
+  },
+  { immediate: true },
 );
 const fixes = computed(() => quickFixes(codes.value, params));
 
 const root = useTemplateRef<HTMLElement>("root");
 const detailed = ref(false);
-const hasDetails = computed(() => messages.value.some(({ message }) => message.details.length > 0));
+const hasDetails = computed(() => messages.value.some(({ details }) => details.length > 0));
 const folded = ref(false);
 const contents = computed(() => codes.value.join(" "));
 let foldedContents = "";
@@ -72,7 +84,7 @@ function press(run: () => void) {
 <template>
   <div ref="root" class="notices" tabindex="-1">
     <ElAlert
-      v-for="{ message, retry } in errors"
+      v-for="{ message, retry } in failures"
       :key="message.title"
       class="failure"
       :closable="false"
@@ -100,7 +112,7 @@ function press(run: () => void) {
       <ElAlert v-else class="warning" :closable="false" role="status" show-icon type="warning">
         <template #title>
           <ul>
-            <li v-for="{ code, message } in messages" :key="code">
+            <li v-for="message in messages" :key="message.title">
               {{ message.title }}
               <template v-if="detailed">
                 <p v-for="line in message.details" :key="line">{{ line }}</p>

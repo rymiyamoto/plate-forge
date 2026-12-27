@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 
+import { logFailure } from "../model/logFailure";
 import type { PlatePart } from "../model/plate";
 import type { PlateColors } from "../model/plateColor";
 import { plateLabel } from "../preview/plateLabel";
@@ -14,7 +15,7 @@ const { parts, colors, stale } = defineProps<{
 }>();
 
 const container = ref<HTMLDivElement>();
-const webglError = ref<string>();
+const webglFailed = ref(false);
 const contextLost = ref(false);
 // 数秒で戻る想定の数倍待っても戻らなければ、再読み込みを勧める
 const contextLostHintMs = 10_000;
@@ -63,7 +64,8 @@ onMounted(() => {
   try {
     scene = createPlateScene(window.devicePixelRatio);
   } catch (error) {
-    webglError.value = `3D の表示（WebGL）を使えません: ${error instanceof Error ? error.message : String(error)}`;
+    logFailure("WebGL を使えません", error);
+    webglFailed.value = true;
     return;
   }
   scene.canvas.setAttribute("role", "img");
@@ -98,7 +100,7 @@ onBeforeUnmount(() => {
     <div class="overlay">
       <slot name="notice" />
       <div class="notes">
-        <p v-if="webglError" class="note error" role="alert">{{ webglError }}</p>
+        <p v-if="webglFailed" class="note error" role="alert">3D 表示を使えません<br>ブラウザを更新するか、別のブラウザで開いてください</p>
         <p v-else-if="contextLost" class="note stale-note">
           <template v-if="contextLostLong">3D の表示が使えなくなり、戻りません<br>ページを再読み込みしてください</template>
           <template v-else>3D の表示が一時的に使えなくなりました<br>戻るのを待っています</template>

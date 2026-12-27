@@ -147,6 +147,29 @@ export async function draw(page: Page, drawing: Drawing): Promise<Buffer> {
   return Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
 }
 
+// 写真の代わりの雑音。種を決め、いつも同じ絵にする
+export async function noise(page: Page): Promise<Buffer> {
+  const url = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1024;
+    canvas.height = 1024;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("no 2d context");
+    }
+    const image = context.createImageData(canvas.width, canvas.height);
+    let seed = 1;
+    for (let i = 0; i < image.data.length; i += 4) {
+      seed = (seed * 48_271) % 2_147_483_647;
+      image.data.fill(seed % 256, i, i + 3);
+      image.data[i + 3] = 255;
+    }
+    context.putImageData(image, 0, 0);
+    return canvas.toDataURL("image/png");
+  });
+  return Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
+}
+
 // 白い紙に黒い四角。辺を JPEG のブロック（16 画素）の境に置き、色のにじみで寸法が動かないようにする
 export const framed = {
   size: [480, 320],
@@ -157,10 +180,14 @@ export const framed = {
 } satisfies Omit<Drawing, "type">;
 
 // ブラウザへ出たエラー（Worker の console も page に届く）を、そのテストの失敗にする。
-// コアの失敗を試すテストでも、失敗は画面で知らせ、コンソールのエラーにはならない
-export const test = base.extend<{ browserErrors: string[] }>({
+// わざと失敗させるテストは、出るはずのものを expectedErrors に足す。足したのに出なければ、それも失敗にする
+export const test = base.extend<{ browserErrors: string[]; expectedErrors: RegExp[] }>({
+  // oxlint-disable-next-line eslint/no-empty-pattern -- Playwright は第 1 引数の分割代入から使う fixture を読む
+  expectedErrors: async ({}, use) => {
+    await use([]);
+  },
   browserErrors: [
-    async ({ page }, use) => {
+    async ({ page, expectedErrors }, use) => {
       const errors: string[] = [];
       page.on("console", (m) => {
         if (m.type() === "error") {
@@ -176,7 +203,8 @@ export const test = base.extend<{ browserErrors: string[] }>({
         });
       });
       await use(errors);
-      expect(errors).toStrictEqual([]);
+      expect(errors.filter((e) => !expectedErrors.some((re) => re.test(e)))).toStrictEqual([]);
+      expect(expectedErrors.filter((re) => !errors.some((e) => re.test(e)))).toStrictEqual([]);
     },
     { auto: true },
   ],

@@ -365,20 +365,25 @@ describe("描画", () => {
   });
 
   it.each([
-    { name: "Error", thrown: new Error("no context"), want: "no context" },
-    { name: "文字列", thrown: "denied", want: "denied" },
+    { name: "Error", thrown: new Error("no context") },
+    { name: "文字列", thrown: "denied" },
   ])(
-    "WebGL を使えない（$name）なら理由を出し、部品が届いても投げない",
-    async ({ thrown, want }) => {
+    "WebGL を使えない（$name）なら、理由はコンソールに残し、部品が届いても投げない",
+    async ({ thrown }) => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
       gl.fail = thrown;
       const wrapper = mount(PlatePreview, {
         props: { parts: [], stale: false, colors: defaultColors },
       });
       await wrapper.vm.$nextTick();
-      expect(wrapper.get("[role=alert]").text()).toBe(`3D の表示（WebGL）を使えません: ${want}`);
+      expect(wrapper.get("[role=alert]").text()).toBe(
+        "3D 表示を使えませんブラウザを更新するか、別のブラウザで開いてください",
+      );
       await wrapper.setProps({ parts: [part("base", 1)] });
       expect(gl.render).not.toHaveBeenCalled();
       expect(() => wrapper.unmount()).not.toThrow();
+      expect(logged.mock.calls).toStrictEqual([["WebGL を使えません:", thrown]]);
+      logged.mockRestore();
     },
   );
 });
@@ -600,7 +605,7 @@ describe("プレビューの読み上げ名", () => {
       parts: [partOf(3, [1, 1, 1], "tab")],
       stale: false,
       result: "最新の結果",
-      label: "プレートのプレビュー（tab・フィラメント 3: 1 × 1 × 1 mm）",
+      label: "プレートのプレビュー（部品・フィラメント 3: 1 × 1 × 1 mm）",
     },
   ])("形 $parts.length 個の$result は「$label」", async ({ parts, stale, label }) => {
     const { wrapper } = setup([partOf(1, [1, 1, 1])]);

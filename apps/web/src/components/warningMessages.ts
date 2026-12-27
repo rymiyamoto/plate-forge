@@ -1,6 +1,6 @@
 import type { Message } from "../model/message";
 
-// コアが返す警告のコードごとの文言。無いコードは、画面がそのまま出す
+// コアが返す警告のコードごとの文言
 export const warningMessages: Record<string, Message> = {
   exceeds_bed: {
     title: "プレートが A1 mini のベッド（180 mm）より大きいです",
@@ -130,6 +130,12 @@ export const warningMessages: Record<string, Message> = {
     title: "日本語の文字が 6 mm より小さいので、印刷でつぶれる見込みです",
     details: ["6 mm 以上になるよう、文字を大きくするか、減らすか、プレートを大きくしてください"],
   },
+};
+
+// warningMessages に無いコードのとき
+export const unknownWarning: Message = {
+  title: "思った形と違うところがあるかもしれません",
+  details: ["プレビューで確認してください"],
 };
 
 // 0 mm はコアが「盛り上げなし」として受け付けて警告も返さないので、画面が足す。

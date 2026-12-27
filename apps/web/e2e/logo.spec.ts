@@ -12,6 +12,7 @@ import {
   framed,
   goodSvg,
   logoSize,
+  noise,
   openFields,
   option,
   pick,
@@ -83,21 +84,20 @@ test("盛り上げが 0 mm なら、ロゴが出ないことを知らせる", as
   ).toBeVisible();
 });
 
-test("壊れた SVG は理由と場所を示し、同じ名前の直した SVG を選ぶと戻る", async ({ page }) => {
+test("壊れた SVG は直し方を示し、同じ名前の直した SVG を選ぶと戻る", async ({
+  page,
+  expectedErrors,
+}) => {
+  expectedErrors.push(/generate: invalid svg: line 4: <svg> is not closed/u, /not an SVG/u);
   await page.goto("/");
   await chooseLogo(page, "ring.svg", goodSvg);
   await expectReady(page, defaultPlate, logoSize);
 
   await chooseLogo(page, "ring.svg", goodSvg.replace("</svg>", ""));
   const alert = page.getByRole("alert");
-  for (const text of [
-    "SVG を読めませんでした",
-    "ファイルが壊れているか、途中で切れています",
-    "書き出し直してください",
-    "詳細: line 4: <svg> is not closed",
-  ]) {
-    await expect(alert).toContainText(text);
-  }
+  await expect(alert).toHaveText(
+    "SVG を読めませんでしたファイルが壊れているか、途中で切れています書き出し直してください",
+  );
   await expect(page.getByText(staleNote)).toBeVisible();
   await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate, logoSize));
 
@@ -251,7 +251,8 @@ test("JPG の向きを、ブラウザの表示にそろえる", async ({ page })
   await expectReady(page, defaultPlate, logoSize);
 });
 
-test("読めない画像は理由を示し、前のロゴを残す", async ({ page }) => {
+test("読めない画像は理由を示し、前のロゴを残す", async ({ page, expectedErrors }) => {
+  expectedErrors.push(/寸法を読めません/u);
   await page.goto("/");
   await chooseLogo(page, "a.png", await draw(page, { ...framed, type: "image/png" }));
   await expectReady(page, defaultPlate, logoSize);
@@ -278,6 +279,19 @@ test("ファイルは小さくても画素が多すぎる画像は、展開せ�
     "huge.png の画像は大きすぎます（8193 × 8192 画素）",
   );
   await expect(logoStatus(page)).toHaveText(noLogo);
+});
+
+test("写真のように細かい画像は、直し方だけを示し、内部の文を出さない", async ({
+  page,
+  expectedErrors,
+}) => {
+  expectedErrors.push(/image is too complex to trace/u);
+  await page.goto("/");
+  await expectReady(page);
+  await chooseLogo(page, "photo.png", await noise(page));
+  await expect(page.getByRole("alert")).toHaveText(
+    "画像を読めませんでした絵が細かすぎます写真や砂目のある絵ではなく、白と黒のはっきりした絵にするか、画像を縮めてください",
+  );
 });
 
 test("埋め込んだ PNG を模様にした図形は、黒い所だけでロゴを作る", async ({ page }) => {
@@ -333,7 +347,8 @@ for (const { width, height } of [
   { width: 640, height: 400 },
   { width: 641, height: 400 },
 ]) {
-  test(`幅 ${width} px で、横にはみ出さない`, async ({ page }) => {
+  test(`幅 ${width} px で、横にはみ出さない`, async ({ page, expectedErrors }) => {
+    expectedErrors.push(/<svg> is not closed/u);
     const overflow = () =>
       page.evaluate(() => {
         const { scrollWidth, clientWidth } = document.documentElement;

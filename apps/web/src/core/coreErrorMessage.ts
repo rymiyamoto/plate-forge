@@ -1,3 +1,4 @@
+import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
 
 const complexHints = ["形が複雑すぎます", "重なりを合体させるか、パスを単純化してください"];
@@ -83,23 +84,26 @@ const textParams: readonly (readonly [start: string, message: Message])[] = [
   ["textMm ", { title: "文字の大きさは、1〜1000 mm の数にしてください", details: [] }],
 ];
 
-// コアが返した英語の文を、直し方を添えた知らせに替える。画面の側で作った知らせや、決めていない文はそのまま返す
-export function coreErrorMessage(message: Message): Message {
-  const { title } = message;
-  const textParam = textParams.find(([start]) => title.startsWith(paramsPrefix + start));
+const unknownError: Message = {
+  title: "うまく処理できませんでした",
+  details: ["画像か文字、大きさを変更してください"],
+};
+
+// コアが返した英語の文を、直し方を添えた知らせに替える。英語の文はコンソールに残すので、失敗 1 回につき 1 度だけ呼ぶ
+export function coreErrorMessage(text: string): Message {
+  const textParam = textParams.find(([start]) => text.startsWith(paramsPrefix + start));
   if (textParam) {
     return textParam[1];
   }
-  const source = sources.find(({ prefix }) => title.startsWith(prefix));
+  // found の後ろは SVG の中の文字列なので、語を探さず、コンソールにも出さない
+  const [reason = ""] = text.split(", found ", 1);
+  logFailure("コアが入力を受け付けませんでした", reason);
+  const source = sources.find(({ prefix }) => reason.startsWith(prefix));
   if (!source) {
-    return message;
+    return unknownError;
   }
-  const detail = title.slice(source.prefix.length);
-  // found の後ろは SVG の中の文字列なので、語を探さない
-  const [reason = ""] = detail.split(", found ", 1);
-  const hints = source.hints.find(([word]) => reason.includes(word))?.[1] ?? source.other;
   return {
     title: `${source.name}を読めませんでした`,
-    details: [...hints, `詳細: ${detail}`],
+    details: source.hints.find(([word]) => reason.includes(word))?.[1] ?? source.other,
   };
 }

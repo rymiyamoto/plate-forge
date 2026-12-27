@@ -5,7 +5,7 @@ import type { DOMWrapper } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 import PlateNotice from "../src/components/PlateNotice.vue";
-import { notRaised, warningMessages } from "../src/components/warningMessages";
+import { notRaised, unknownWarning, warningMessages } from "../src/components/warningMessages";
 import type { Message } from "../src/model/message";
 import { defaultParams } from "../src/model/plate";
 import type { PlateParams } from "../src/model/plate";
@@ -50,7 +50,6 @@ describe("注意", () => {
       props: { warnings: ["base_too_thin", "svg_text"] },
       want: ["土台の厚さが推奨の 2.4〜3.0 mm より薄いです", "文字は省きました"],
     },
-    { name: "知らないコード", props: { warnings: ["unknown_code"] }, want: ["unknown_code"] },
     {
       name: "盛り上げが 0",
       props: { warnings: ["svg_text"], params: { raiseMm: 0 } },
@@ -88,9 +87,18 @@ describe("注意", () => {
   it.each([
     { code: "base_too_thin", want: ["土台を 2.6 mm にする", "注意を閉じる"], actions: true },
     { code: "svg_text", want: ["くわしく", "注意を閉じる"], actions: true },
-    { code: "unknown_code", want: ["注意を閉じる"], actions: false },
-  ])("$code の注意に出すボタン", ({ code, want, actions }) => {
-    const { wrapper, buttons } = setup({ warnings: [code] });
+    { code: "unknown_code", want: ["くわしく", "注意を閉じる"], actions: true },
+    {
+      // 層の境目にそろう厚さがないので、直すボタンも出ない
+      code: "base_too_thin",
+      params: { firstLayerMm: 0.08, layerMm: 0.6 },
+      want: ["注意を閉じる"],
+      actions: false,
+    },
+  ])("$code（$params）の注意に出すボタン", ({ code, params = {}, want, actions }) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { wrapper, buttons } = setup({ warnings: [code], params });
+    logged.mockRestore();
     expect(buttons()).toStrictEqual(want);
     expect(wrapper.find(".actions").exists()).toBe(actions);
     wrapper.unmount();
@@ -167,23 +175,64 @@ describe("たたむ", () => {
   });
 });
 
+describe("文言のない警告", () => {
+  it.each([
+    { name: "1 つ", steps: [["new_a"]], titles: [unknownWarning.title], logs: ["new_a"] },
+    {
+      name: "2 つ",
+      steps: [["new_a", "new_b"]],
+      titles: [unknownWarning.title],
+      logs: ["new_a", "new_b"],
+    },
+    {
+      name: "知っている警告と一緒",
+      steps: [["svg_text", "new_a"]],
+      titles: ["文字は省きました", unknownWarning.title],
+      logs: ["new_a"],
+    },
+    {
+      name: "生成のたびに同じもの",
+      steps: [["new_a"], ["new_a"], ["new_a", "new_b"]],
+      titles: [unknownWarning.title],
+      logs: ["new_a", "new_b"],
+    },
+    { name: "まだ結果がない", steps: [undefined], titles: [], logs: [] },
+  ])("$name なら、コードは画面に出さず、コンソールに 1 度だけ残す", async (c) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { wrapper, titles } = setup({ warnings: c.steps[0] });
+    for (const warnings of c.steps.slice(1)) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- 1 つずつ描き直させる
+      await wrapper.setProps({ warnings });
+    }
+    expect(titles()).toStrictEqual(c.titles);
+    expect(logged.mock.calls).toStrictEqual(c.logs.map((code) => ["文言のない警告です:", code]));
+    logged.mockRestore();
+    wrapper.unmount();
+  });
+});
+
 describe("失敗", () => {
   it("見出しと直し方を出し、たためない。試し直せるものだけに再試行を付ける", async () => {
     const retry = vi.fn<() => void>();
     const { wrapper, button, buttons } = setup({
       failures: [
-        { message: { title: "止まりました", details: ["待ってください", "詳細: x"] }, retry },
-        { message: { title: "generate: invalid svg: x", details: [] }, retry: undefined },
+        {
+          message: {
+            title: "止まりました",
+            details: ["待ってください", "続くときは再読み込みしてください"],
+          },
+          retry,
+        },
+        { message: { title: "読めませんでした", details: [] }, retry: undefined },
       ],
     });
     const alerts = wrapper.findAll("[role=alert]");
     expect(alerts.map((a) => a.findAll("p").map((p) => p.text()))).toStrictEqual([
-      ["待ってください", "詳細: x"],
-      ["読めないところがあります", "別の設定かツールで書き出し直してください", "詳細: x"],
+      ["待ってください", "続くときは再読み込みしてください"],
+      [],
     ]);
     expect(alerts[0]?.text()).toMatch(/^止まりました/u);
-    // コアの英語の文は、直し方に替える
-    expect(alerts[1]?.text()).toMatch(/^SVG を読めませんでした/u);
+    expect(alerts[1]?.text()).toBe("読めませんでした");
     expect(buttons()).toStrictEqual(["再試行"]);
     await button("再試行").trigger("click");
     expect(retry).toHaveBeenCalledTimes(1);

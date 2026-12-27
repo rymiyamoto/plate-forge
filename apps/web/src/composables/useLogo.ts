@@ -1,6 +1,7 @@
 import { ref, shallowRef } from "vue";
 import type { Ref, ShallowRef } from "vue";
 
+import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
 import { logoFormat } from "./logoFormat";
 import {
@@ -64,14 +65,14 @@ function loadSvg(name: string, raw: Uint8Array): Loaded {
   return error ? { error } : { bytes };
 }
 
-function unreadable(name: string, detail: string): Loaded {
+function unreadable(name: string, cause: unknown): Loaded {
+  logFailure("画像を読めませんでした", cause);
   return {
     error: {
       title: `${name} の画像を読めませんでした`,
       details: [
         "ファイルが壊れているか、画像が大きすぎます",
         "書き出し直すか、縮めてから選んでください",
-        `詳細: ${detail}`,
       ],
     },
   };
@@ -106,7 +107,7 @@ async function loadImage(
   try {
     return { bytes: await convertToPng(new Blob([raw], { type: `image/${format}` })) };
   } catch (error) {
-    return unreadable(name, String(error));
+    return unreadable(name, error);
   }
 }
 
@@ -146,14 +147,12 @@ export function useLogo(): Logo {
     try {
       raw = new Uint8Array(await file.arrayBuffer());
     } catch (error_) {
+      logFailure("ファイルを読み込めませんでした", error_);
       if (isLatest()) {
         finish(name, {
           error: {
             title: `${name} を読み込めませんでした`,
-            details: [
-              "移動や削除をしていないかを確かめて、選び直してください",
-              `詳細: ${String(error_)}`,
-            ],
+            details: ["移動や削除をしていないかを確かめて、選び直してください"],
           },
         });
       }

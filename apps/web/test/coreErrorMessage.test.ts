@@ -1,10 +1,23 @@
-import { describe, expect, it, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
+import type { MockInstance } from "vitest";
 
-import { coreErrorMessage } from "../src/components/coreErrorMessage";
+import { coreErrorMessage } from "../src/core/coreErrorMessage";
 import { lines } from "./message-lines.ts";
 import { findRepoFiles, readRepoFile } from "./repo-root.ts";
 
-const converted = (title: string) => lines(coreErrorMessage({ title, details: [] }));
+let logged: MockInstance<typeof console.error>;
+
+beforeEach(() => {
+  logged = vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  logged.mockRestore();
+});
+
+const converted = (text: string) => lines(coreErrorMessage(text));
+// コンソールに残した中身
+const causes = () => logged.mock.calls.map(([, cause]) => cause as unknown);
 
 const complex = "形が複雑すぎます\n重なりを合体させるか、パスを単純化してください";
 const broken = "ファイルが壊れているか、途中で切れています\n書き出し直してください";
@@ -105,9 +118,11 @@ describe("SVG のエラー", () => {
       hint: unknown,
     })),
   ])("$detail", ({ detail, word, hint }) => {
-    expect(converted(`generate: invalid svg: ${detail}`)).toBe(
-      `SVG を読めませんでした\n${hint}\n詳細: ${detail}`,
-    );
+    expect(converted(`generate: invalid svg: ${detail}`)).toBe(`SVG を読めませんでした\n${hint}`);
+    // SVG の中の文字列は残さない
+    expect(causes()).toStrictEqual([
+      `generate: invalid svg: ${detail.replace(/, found .*$/u, "")}`,
+    ]);
     expect(coreSource()).toContain(word);
   });
 });
@@ -144,9 +159,8 @@ describe("画像のエラー", () => {
       hint: broken,
     },
   ])("$detail", ({ detail, word, hint }) => {
-    expect(converted(`generate: invalid image: ${detail}`)).toBe(
-      `画像を読めませんでした\n${hint}\n詳細: ${detail}`,
-    );
+    expect(converted(`generate: invalid image: ${detail}`)).toBe(`画像を読めませんでした\n${hint}`);
+    expect(causes()).toStrictEqual([`generate: invalid image: ${detail}`]);
     expect(coreSource()).toContain(word);
   });
 });
@@ -159,17 +173,17 @@ describe("文字とフォントのエラー", () => {
     {
       message: "invalid font: no font is set",
       word: "no font is set",
-      want: "フォントを読めませんでした\n別のフォントを選んでください\n詳細: no font is set",
+      want: "フォントを読めませんでした\n別のフォントを選んでください",
     },
     {
       message: "invalid text: text is too complex: more than 60000 points",
       word: "text is too complex",
-      want: "文字の形を読めませんでした\n形が複雑すぎます\n文字を減らしてください\n詳細: text is too complex: more than 60000 points",
+      want: "文字の形を読めませんでした\n形が複雑すぎます\n文字を減らしてください",
     },
     {
       message: "invalid text: place text: outline does not settle on the grid",
       word: "place text",
-      want: "文字の形を読めませんでした\n別の文字か、別のフォントにしてください\n詳細: place text: outline does not settle on the grid",
+      want: "文字の形を読めませんでした\n別の文字か、別のフォントにしてください",
     },
     {
       message: "invalid params: text must be at most 200 characters: 201",
@@ -204,10 +218,14 @@ describe("文字とフォントのエラー", () => {
 });
 
 test.each([
-  "generate: invalid image",
-  "generate: invalid params: widthMm must be a number",
-  "コアが止まりました: generate: invalid svg: x",
-])("直し方の決まっていないエラーはそのまま出す: %s", (message) => {
-  const given = { title: message, details: ["直し方"] };
-  expect(coreErrorMessage(given)).toBe(given);
+  { text: "generate: invalid image", cause: "generate: invalid image" },
+  {
+    text: "generate: invalid params: widthMm must be a number",
+    cause: "generate: invalid params: widthMm must be a number",
+  },
+  { text: "bad: generate: invalid svg: x", cause: "bad: generate: invalid svg: x" },
+  { text: 'bad: offset 1: x, found "a, found b"', cause: "bad: offset 1: x" },
+])("直し方の決まっていない文は画面に出さず、コンソールに残す: $text", ({ text, cause }) => {
+  expect(converted(text)).toBe("うまく処理できませんでした\n画像か文字、大きさを変更してください");
+  expect(logged.mock.calls).toStrictEqual([["コアが入力を受け付けませんでした:", cause]]);
 });

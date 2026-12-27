@@ -20,10 +20,7 @@ const wasmExecUrl = "/wasm/wasm_exec.js";
 const wasmUrl = "/wasm/core.wasm";
 // 名前が固定なので、ファイルが無いのは make web-wasm を流していないときくらい（SPA のフォールバックで index.html が返る）。
 // wasm_exec.js と core.wasm の TinyGo の版が食い違うと、読み込みで落ちることがある（版は見ていない）
-const loadHints = [
-  "開発中なら make web-wasm で apps/web/public/wasm を作ってから再試行してください",
-  "公開版なら、しばらく待ってから再試行するか、ページを再読み込みしてください",
-];
+const wasmHint = "開発中なら make web-wasm で apps/web/public/wasm を作ってください";
 // packages/core/adapter/wasmapi の Recover と packages/core/cmd/wasm の generate・export・setFont が panic を error で返すときの接頭辞
 const internalErrorPrefix = "generate: internal error:";
 
@@ -31,33 +28,9 @@ function post(msg: WorkerResponse, transfer: Transferable[] = []) {
   self.postMessage(msg, transfer);
 }
 
-// 自分で投げる型の誤り。画面には英語の名前を付けず、日本語の文だけを出す
-class PlainTypeError extends TypeError {
-  override name = "PlainTypeError";
-}
-
-// 取りに行ったファイルが使えなかった。直し方（loadHints）を添える
-class LoadError extends Error {
-  override name = "LoadError";
-}
-
-function describe(e: unknown): string {
-  if (!(e instanceof Error)) {
-    return String(e);
-  }
-  if (e instanceof PlainTypeError || e instanceof LoadError) {
-    return e.message;
-  }
-  if (!e.message.trim()) {
-    return e.name === "Error" ? "" : e.name;
-  }
-  return e.name === "Error" ? e.message : `${e.name}: ${e.message}`;
-}
-
-// 文が空だと「: 」だけが残るので、見出しだけにする（panic や onerror と同じ）
-function withDetail(head: string, detail: string): string {
-  const d = detail.trim();
-  return d ? `${head}: ${d}` : head;
+// 取りに行ったファイルが使えなかった
+function loadError(message: string, options?: ErrorOptions): Error {
+  return new Error(`${message}。${wasmHint}`, options);
 }
 
 let go: Go | undefined;
@@ -147,7 +120,7 @@ async function fetchWasm(): Promise<ArrayBuffer> {
     }
     buf = await readWithProgress(res);
   } catch (error) {
-    throw new LoadError(`${wasmUrl} を取得できませんでした（${describe(error)}）`, {
+    throw loadError(`${wasmUrl} を取得できませんでした（${String(error)}）`, {
       cause: error,
     });
   }
@@ -155,7 +128,7 @@ async function fetchWasm(): Promise<ArrayBuffer> {
   // 4 バイトに足りない分は undefined になり、どのバイトとも一致しない
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
   if (head[0] !== 0x00 || head[1] !== 0x61 || head[2] !== 0x73 || head[3] !== 0x6d) {
-    throw new LoadError(`${wasmUrl} が WASM ではありません（Content-Type: ${type}）`);
+    throw loadError(`${wasmUrl} が WASM ではありません（Content-Type: ${type}）`);
   }
   return buf;
 }
@@ -164,12 +137,12 @@ async function load(): Promise<string> {
   try {
     self.importScripts(wasmExecUrl);
   } catch (error) {
-    throw new LoadError(`${wasmExecUrl} を読み込めませんでした（${describe(error)}）`, {
+    throw loadError(`${wasmExecUrl} を読み込めませんでした（${String(error)}）`, {
       cause: error,
     });
   }
   if (typeof Go !== "function") {
-    throw new PlainTypeError(`${wasmExecUrl} が Go を定義しませんでした`);
+    throw new TypeError(`${wasmExecUrl} が Go を定義しませんでした`);
   }
   const buf = await fetchWasm();
   go = new Go();
@@ -193,11 +166,7 @@ async function start() {
   try {
     post({ kind: "ready", version: await load() });
   } catch (error) {
-    post({
-      kind: "init-error",
-      message: withDetail("コアの読み込みに失敗しました", describe(error)),
-      hints: error instanceof LoadError ? loadHints : [],
-    });
+    post({ kind: "init-error", message: String(error) });
   }
 }
 
@@ -211,11 +180,11 @@ function toResult(raw: unknown): GenerateResult {
   // null のままだと parts を読むところで落ち、形が違うときと同じ文にならない
   const r = (raw ?? {}) as Partial<GenerateResult>;
   if (!Array.isArray(r.parts) || !Array.isArray(r.warnings)) {
-    throw new PlainTypeError("コアの戻り値の形が想定と違います");
+    throw new TypeError("コアの戻り値の形が想定と違います");
   }
   const parts: PlatePart[] = r.parts.map((p: PlatePart) => {
     if (!(p.positions instanceof Float32Array)) {
-      throw new PlainTypeError("positions が Float32Array ではありません");
+      throw new TypeError("positions が Float32Array ではありません");
     }
     // WebAssembly.Memory の buffer は転送できない（DataCloneError）
     const positions =
@@ -233,7 +202,7 @@ function toResult(raw: unknown): GenerateResult {
 function toFile(raw: unknown): Uint8Array<ArrayBuffer> {
   const { data } = (raw ?? {}) as { data?: unknown };
   if (!(data instanceof Uint8Array)) {
-    throw new PlainTypeError("書き出したファイルが Uint8Array ではありません");
+    throw new TypeError("書き出したファイルが Uint8Array ではありません");
   }
   // positions と同じく、WASM のメモリのままでは転送できない
   return data.buffer instanceof ArrayBuffer && data.buffer !== memory?.buffer
@@ -298,6 +267,6 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
       result.parts.map((p) => p.positions.buffer),
     );
   } catch (error) {
-    post({ kind: "panic", id, message: describe(error) });
+    post({ kind: "panic", id, message: String(error) });
   }
 };

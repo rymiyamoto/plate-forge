@@ -158,7 +158,7 @@ const failures = [
   {
     name: "途中で切れたもの",
     response: { status: 200, contentType: "font/ttf", body: Buffer.from([0, 1, 0, 0]) },
-    reason: "4 バイトで切れています",
+    reason: /4 バイトで切れています/u,
   },
   {
     // SPA のフォールバック。長いキャッシュが付いて残る
@@ -169,22 +169,25 @@ const failures = [
       headers: { "Cache-Control": "public, max-age=31536000, immutable" },
       body: "<!doctype html><html></html>",
     },
-    reason: "フォントではないものが返りました",
+    reason: /フォントではないものが返りました/u,
   },
 ];
 
 for (const { name, response, reason } of failures) {
   test(`フォントの取得の失敗: ${name}なら保存を止め、文字を消すか再試行すると戻る`, async ({
     page,
+    expectedErrors,
   }) => {
+    expectedErrors.push(reason);
     await page.route("**/fonts/*.ttf", (route) => route.fulfill(response));
     await page.goto("/");
     await chooseLogo(page, "ring.svg", goodSvg);
     await expect(line(page)).toBeVisible();
     await editor(page).fill(sample);
     const alert = page.getByRole("alert");
-    await expect(alert).toContainText("M PLUS Rounded 1c を読み込めませんでした");
-    await expect(alert).toContainText(reason);
+    const failed = "M PLUS Rounded 1c を読み込めませんでした";
+    await expect(alert).toContainText(failed);
+    await expect(alert).not.toContainText(reason);
     await expectBlocked(page);
 
     await editor(page).fill("");
@@ -193,7 +196,7 @@ for (const { name, response, reason } of failures) {
     await expect(line(page)).toBeVisible();
 
     await editor(page).fill(sample);
-    await expect(alert).toContainText(reason);
+    await expect(alert).toContainText(failed);
     await page.unroute("**/fonts/*.ttf");
     await page.getByRole("button", { name: "再試行" }).click();
     await expect(preview(page)).toHaveAccessibleName(withText);
@@ -219,7 +222,11 @@ test("フォントが届くまでは、読み込み中と出して保存を止�
   await expectSavable(page);
 });
 
-test("書き出し中にコアが落ちても、作り直したコアにフォントを渡し直す", async ({ page }) => {
+test("書き出し中にコアが落ちても、作り直したコアにフォントを渡し直す", async ({
+  page,
+  expectedErrors,
+}) => {
+  expectedErrors.push(/e2e で起こした障害/u);
   let loads = 0;
   await page.route("**/wasm/wasm_exec.js", async (route) => {
     const res = await route.fetch();
@@ -231,7 +238,7 @@ test("書き出し中にコアが落ちても、作り直したコアにフォ�
   await editor(page).fill(sample);
   await expect(preview(page)).toHaveAccessibleName(withText);
   await button(page, "stl").click();
-  await expect(page.getByRole("alert")).toContainText("e2e で起こした障害");
+  await expect(page.getByRole("alert")).toContainText("ファイルを書き出せませんでした");
   const { data } = await download(page, "stl");
   expect(readStl(data).facets).toBeGreaterThan(1000);
   expect(loads).toBe(2);
