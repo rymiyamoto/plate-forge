@@ -669,6 +669,24 @@ describe("明暗", () => {
   });
 
   it.each([
+    { name: "方眼", find: () => bedGrid() },
+    { name: "寸法線", find: () => dimensions()[0]?.children[0] as THREE.LineSegments },
+    { name: "輪郭線", find: () => must(baseEdges()[0], "輪郭線") },
+  ])("前の $name は、次の色で描いてから捨てる", async ({ find }) => {
+    applyStyle("dark");
+    fakeText();
+    const { wrapper } = setup([part("base", 1)]);
+    const drawnBefore: number[] = [];
+    (find().material as THREE.Material).addEventListener("dispose", () =>
+      drawnBefore.push(gl.render.mock.calls.length),
+    );
+    gl.render.mockClear();
+    applyStyle("light");
+    await wrapper.setProps({ dark: false });
+    expect(drawnBefore).toStrictEqual([1]);
+  });
+
+  it.each([
     { name: "土台", parts: [part("base", 1)], want: 1 },
     { name: "土台とロゴ", parts: [part("logo", 2, 200), part("base", 1)], want: 1 },
     { name: "ロゴだけ", parts: [part("logo", 2)], want: 0 },

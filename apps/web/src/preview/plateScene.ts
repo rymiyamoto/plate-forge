@@ -164,7 +164,7 @@ export function createPlateScene(pixelRatio: number, initialColors: SceneColors)
     sceneColors = next;
     scene.background = new THREE.Color(sceneColors.background);
     scene.remove(bed);
-    bed.dispose();
+    retired.push(bed);
     bed = createBed(sceneColors);
     scene.add(bed);
     undecorate();
