@@ -401,6 +401,7 @@
       "files": [
         "scripts/**",
         "test/build-stamp.test.ts",
+        "test/check-folders.test.ts",
         "test/check-tsconfig.test.ts",
         "test/child.ts",
         "test/dev-install.test.ts",
