@@ -4,6 +4,7 @@ import { effectScope } from "vue";
 
 import { useCore } from "../../src/composables/useCore";
 import type { WorkerRequest, WorkerResponse } from "../../src/core/protocol";
+import { loadInputs } from "../../src/files/savedInputs";
 import { saveFile } from "../../src/files/saveFile";
 import type { PlateParams } from "../../src/model/plate";
 import { lines } from "../support/message-lines.ts";
@@ -99,6 +100,7 @@ const inputError = () =>
     message: "generate: invalid params: widthMm is out of range",
     memoryBytes,
   });
+const succeed = () => last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
 const panicThenReady = () => {
   last().emit({ kind: "panic", id: lastSent().id, message: "x" });
   last().emit({ kind: "ready", version: "v" });
@@ -175,6 +177,66 @@ describe("終わらなかった生成の回数", () => {
     expect(count()).toBe("2");
     end(scope);
     expect(count()).toBeUndefined();
+  });
+
+  describe("文字を抜いた生成", () => {
+    const logo = new Uint8Array([1]);
+    const font = new Uint8Array([2]);
+    const ends = [
+      { name: "結果が届いた", end: succeed },
+      { name: "入力のエラー", end: inputError },
+      { name: "コアが落ちた", end: panicThenReady },
+    ];
+
+    // 画像と文字を戻し、フォントより先にコアの準備が終わったところ
+    function open() {
+      const { core } = setup();
+      core.generate(params(1, "あ"), logo);
+      last().emit({ kind: "ready", version: "v" });
+      return core;
+    }
+
+    beforeEach(() => {
+      stored.set("inputs", JSON.stringify({ logoName: "a.svg" }));
+      stored.set("logo", "\u0001");
+    });
+
+    it.each(ends)("$nameあと、文字を入れた生成の途中で開き直すと、画像を外す", ({ end }) => {
+      const core = open();
+      expect(count()).toBe("2");
+      end();
+      expect(count()).toBe("1");
+      core.generate(params(1, "あ"), logo, font);
+      expect(count()).toBe("2");
+      expect(loadInputs().logo).toStrictEqual({ name: "a.svg", lost: "halted" });
+    });
+
+    it("終わる前にフォントが届いても、同じように数える", () => {
+      const core = open();
+      core.generate(params(1, "あ"), logo, font);
+      succeed();
+      expect(lastSent()).toMatchObject({ id: 2, font });
+      expect(count()).toBe("2");
+    });
+
+    it.each(ends)("フォントが届かないまま何度$nameときも、外さない", ({ end }) => {
+      for (let i = 0; i < 3; i++) {
+        const core = open();
+        end();
+        core.generate(params(2, "あ"), logo);
+        end();
+        expect(count()).toBe("1");
+        expect(loadInputs().logo).toStrictEqual({ name: "a.svg", bytes: logo });
+      }
+    });
+
+    it("文字を入れた結果が届いたら消す", () => {
+      const core = open();
+      succeed();
+      core.generate(params(1, "あ"), logo, font);
+      succeed();
+      expect(count()).toBeUndefined();
+    });
   });
 
   it("送れずに止まったら消す", () => {

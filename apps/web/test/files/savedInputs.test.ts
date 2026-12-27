@@ -222,14 +222,21 @@ describe("終わらなかった生成", () => {
     expect(loadInputs()).toStrictEqual({ ...inputs, logo });
   });
 
-  it("始めるたびに数え、終わると 0 に戻す", () => {
-    beginGeneration();
+  it("始めるたびに数え、増やす前の回数を返す", () => {
+    expect(beginGeneration()).toBe(0);
     expect(loadInputs().logo).toStrictEqual(kept);
-    endGeneration();
-    beginGeneration();
-    expect(loadInputs().logo).toStrictEqual(kept);
-    beginGeneration();
+    expect(beginGeneration()).toBe(1);
     expect(loadInputs().logo).toStrictEqual(halted);
+  });
+
+  it.each([
+    { left: 0, want: undefined },
+    { left: 1, want: "1" },
+    { left: 2, want: "2" },
+  ])("終わりに $left 回を残すと、残るのは $want", ({ left, want }) => {
+    beginGeneration();
+    endGeneration(left);
+    expect(stored.get("unfinished")).toBe(want);
   });
 
   it("壊れた値からは、1 回目として数える", () => {
@@ -307,7 +314,8 @@ describe("書けないとき", () => {
       saveLogo(big);
       saveInputs(inputs, "a.svg");
       beginGeneration();
-      endGeneration();
+      endGeneration(0);
+      endGeneration(1);
     }).not.toThrow();
     expect(loadInputs()).toStrictEqual(defaults);
   });

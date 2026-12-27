@@ -105,13 +105,19 @@ function unfinished(): number {
   return /^\d+$/u.test(text) ? Number(text) : 0;
 }
 
-// コアに生成を頼む直前に呼ぶ
-export function beginGeneration(): void {
-  write(unfinishedKey, String(unfinished() + 1));
+// コアに生成を頼む直前に呼ぶ。増やす前の回数を返す
+export function beginGeneration(): number {
+  const before = unfinished();
+  write(unfinishedKey, String(before + 1));
+  return before;
 }
 
-export function endGeneration(): void {
-  remove(unfinishedKey);
+export function endGeneration(left: number): void {
+  if (left > 0) {
+    write(unfinishedKey, String(left));
+  } else {
+    remove(unfinishedKey);
+  }
 }
 
 function loadLogo(saved: Record<string, unknown>): SavedLogo | undefined {
@@ -129,7 +135,7 @@ function loadLogo(saved: Record<string, unknown>): SavedLogo | undefined {
   // タブごと落ちる画像だと、戻すたびに落ちて抜けられない
   remove(logoKey);
   write(inputsKey, JSON.stringify({ ...saved, logoName: undefined }));
-  endGeneration();
+  endGeneration(0);
   return { name, lost: "halted" };
 }
 
