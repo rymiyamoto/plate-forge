@@ -70,7 +70,8 @@ unexport CDPATH
 .PHONY: lint fmt vet golangci go-build test govulncheck ci-lint actionlint shellcheck sh-fmt-check sh-fmt zizmor lychee renovate-check scorecard wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff web-mutation-merge build web-preview \
 	deploy-check deploy deploy-upload \
-	web-e2e-install web-e2e web-clean mutation mutation-diff mutation-merge commit-msg-check push-ref-check
+	web-e2e-install web-e2e web-clean mutation mutation-diff mutation-merge commit-msg-check push-ref-check \
+	worktree-clean worktree-clean-check
 
 lint: fmt vet golangci
 
@@ -108,6 +109,7 @@ override run_tool = $(IN_ROOT) && \
 override GOCHECK = $(call run_tool,gocheck)
 override MUTATION_TOOL = $(call run_tool,mutation)
 override WASM_TOOL = $(call run_tool,wasmtool)
+override WORKTREES = $(call run_tool,worktrees)
 
 fmt:
 	$(call require,GO)
@@ -173,6 +175,13 @@ commit-msg-check:
 push-ref-check:
 	@$(IN_ROOT) && \
 	sh .github/scripts/naming.sh pre-push
+
+# マージ済みの PR の worktree とブランチを消す。消す条件は tools/cmd/worktrees にある
+worktree-clean:
+	@$(WORKTREES) clean
+
+worktree-clean-check:
+	@$(WORKTREES) check
 
 # install スクリプトは re2 だけ動かす。無いと JS の正規表現で確かめることになり、Renovate で使える (?m) が誤りになる
 renovate-check:
