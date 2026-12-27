@@ -5,18 +5,25 @@ import (
 	"os"
 	"reflect"
 	"runtime/debug"
-	"slices"
 	"strings"
 	"testing"
 )
 
-// 本体が設定を読むメジャーが分からない（1 つも無い・2 つ以上ある）ときも、黙って通さず落とす
-func sameYAMLMajor(deps []*debug.Module, checker string) bool {
-	yamls := slices.DeleteFunc(slices.Clone(deps), func(d *debug.Module) bool {
-		return !strings.HasPrefix(d.Path, "go.yaml.in/yaml/")
-	})
+// 見るのは実行ファイルに入っている go.yaml.in/yaml で、設定をどれで読むかまでは分からない。
+// 1 つに決まらない（無い・2 つ以上ある）ときも、黙って通さず落とす
+func sameYAMLMajor(bundled []string, checker string) bool {
+	return len(bundled) == 1 && strings.HasPrefix(bundled[0], checker+"@")
+}
 
-	return len(yamls) == 1 && yamls[0].Path == checker
+func bundledYAML(deps []*debug.Module) []string {
+	var found []string
+	for _, d := range deps {
+		if strings.HasPrefix(d.Path, "go.yaml.in/yaml/") {
+			found = append(found, d.Path+"@"+d.Version)
+		}
+	}
+
+	return found
 }
 
 func TestSameYAMLMajor(t *testing.T) {
@@ -37,7 +44,7 @@ func TestSameYAMLMajor(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := sameYAMLMajor(tt.deps, tt.checker); got != tt.want {
+			if got := sameYAMLMajor(bundledYAML(tt.deps), tt.checker); got != tt.want {
 				t.Errorf("sameYAMLMajor() = %t, want %t", got, tt.want)
 			}
 		})
@@ -65,8 +72,8 @@ func TestLefthookYAMLMajor(t *testing.T) {
 		t.Fatalf("lefthook %s の依存を読めない: %v", version, err)
 	}
 	checker := reflect.TypeOf(lefthookTopLevel).Out(0).Elem().PkgPath()
-	if !sameYAMLMajor(info.Deps, checker) {
-		t.Errorf("lefthook.go の import（%s）を、lefthook %s が設定を読む YAML に合わせる（go version -m %s で見る）",
-			checker, version, strings.TrimSpace(bin))
+	if found := bundledYAML(info.Deps); !sameYAMLMajor(found, checker) {
+		t.Errorf("lefthook.go の import は %s だが、lefthook %s に入っている go.yaml.in/yaml は %q。本体が設定を読むものに合わせる",
+			checker, version, found)
 	}
 }
