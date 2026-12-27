@@ -30,7 +30,7 @@ cp "$FAKE_DIR/archive" "$2"
 `
 	fakeMise = `#!/bin/sh
 echo "$*" >>"$FAKE_DIR/mise.log"
-echo "$MISE_OVERRIDE_CONFIG_FILENAMES MISE_ENV=${MISE_ENV-未設定} $MISE_NO_ENV $MISE_NO_HOOKS" >>"$FAKE_DIR/mise-env.log"
+echo "$MISE_NO_ENV $MISE_NO_HOOKS ${PWD%/*}" $(ls -A) $(cat mise.toml mise.lock) >>"$FAKE_DIR/mise-env.log"
 [ "$1" != "$FAKE_MISE_FAIL" ] || exit 1
 [ "$1" = bin-paths ] || exit 0
 shift
@@ -105,13 +105,27 @@ const pathBefore, envBefore = "/before\n", "BEFORE=1\n"
 
 // 記録と GITHUB_PATH・GITHUB_ENV は、dir の下の
 // curl.log・mise.log・mise-env.log・path・env に残る
-func runScript(t *testing.T, dir string, extra string, env, args []string) (int, string) {
+func runScript(t *testing.T, dir, extra, missing string, env, args []string) (int, string) {
 	t.Helper()
 	content := archive(t)
 	src := scriptFor(t, content)
 	bin := filepath.Join(dir, "bin")
 	if err := os.Mkdir(bin, 0o700); err != nil {
 		t.Fatal(err)
+	}
+	repo := filepath.Join(dir, "repo")
+	for _, d := range []string{filepath.Join(dir, "temp"), repo, filepath.Join(repo, ".mise")} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// mise.toml と mise.lock のほかは、mise に見せてはいけない設定
+	for _, f := range []string{
+		"mise.toml", "mise.lock", ".tool-versions", ".miserc.toml", "mise.ci.toml", ".mise/config.toml",
+	} {
+		if f != missing {
+			write(t, filepath.Join(repo, f), []byte("content:"+f+"\n"), 0o600)
+		}
 	}
 	write(t, filepath.Join(bin, "curl"), []byte(fakeCurl), 0o700)
 	write(t, filepath.Join(dir, "script.sh"), src, 0o600)
@@ -120,11 +134,13 @@ func runScript(t *testing.T, dir string, extra string, env, args []string) (int,
 	write(t, filepath.Join(dir, "env"), []byte(envBefore), 0o600)
 
 	cmd := exec.CommandContext(t.Context(), "sh", append([]string{filepath.Join(dir, "script.sh")}, args...)...)
+	cmd.Dir = repo
 	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"RUNNER_TEMP="+dir, "GITHUB_PATH="+filepath.Join(dir, "path"), "GITHUB_ENV="+filepath.Join(dir, "env"),
+		"RUNNER_TEMP="+filepath.Join(dir, "temp"),
+		"GITHUB_PATH="+filepath.Join(dir, "path"), "GITHUB_ENV="+filepath.Join(dir, "env"),
 		"FAKE_DIR="+dir, "FAKE_CURL_FAIL=", "FAKE_MISE_FAIL=", "FAKE_MISE_MISSING=",
 		// 呼ぶ側に別の値があっても、スクリプトの値が勝つことを見る
-		"MISE_OVERRIDE_CONFIG_FILENAMES=x.toml", "MISE_ENV=ci", "MISE_NO_ENV=0", "MISE_NO_HOOKS=0")
+		"MISE_NO_ENV=0", "MISE_NO_HOOKS=0")
 	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.CombinedOutput()
 	if exit := (*exec.ExitError)(nil); err != nil && !errors.As(err, &exit) {
@@ -140,7 +156,9 @@ func TestMiseInstall(t *testing.T) {
 		name string
 		args []string
 		// 取ってきたアーカイブの後ろに足す分。足すと sha256 が合わなくなる
-		extra    string
+		extra string
+		// リポジトリに置かないファイル
+		missing  string
 		env      []string
 		wantCode int
 		// 出力に含む文字
@@ -162,6 +180,8 @@ func TestMiseInstall(t *testing.T) {
 		},
 		{name: "ツールを渡さないと何も取りに行かない", wantCode: 2},
 		{name: "sha256 が合わなければ mise を動かさない", args: []string{"go"}, extra: "x", wantCode: 1, wantCurl: true},
+		{name: "mise.toml が無い", args: []string{"go"}, missing: "mise.toml", wantCode: anyFailure, wantCurl: true},
+		{name: "mise.lock が無い", args: []string{"go"}, missing: "mise.lock", wantCode: anyFailure, wantCurl: true},
 		{name: "curl の失敗", args: []string{"go"}, env: []string{"FAKE_CURL_FAIL=1"}, wantCode: 22, wantCurl: true},
 		{
 			name: "mise install の失敗", args: []string{"go"}, env: []string{"FAKE_MISE_FAIL=install"},
@@ -189,7 +209,7 @@ func TestMiseInstall(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			code, out := runScript(t, dir, tt.extra, tt.env, tt.args)
+			code, out := runScript(t, dir, tt.extra, tt.missing, tt.env, tt.args)
 			if code != tt.wantCode && (tt.wantCode != anyFailure || code == 0) {
 				t.Errorf("終了コード: got %d, want %d\n%s", code, tt.wantCode, out)
 			}
@@ -198,7 +218,7 @@ func TestMiseInstall(t *testing.T) {
 			}
 			wantCurl, wantEnv := "", envBefore
 			if tt.wantCurl {
-				wantCurl = "-fsSL --retry 3 -o " + dir + "/mise.tar.gz " +
+				wantCurl = "-fsSL --retry 3 -o " + dir + "/temp/mise.tar.gz " +
 					"https://github.com/jdx/mise/releases/download/v1.2.3/mise-v1.2.3-linux-x64.tar.gz\n"
 			}
 			if tt.wantCode == 0 {
@@ -207,8 +227,9 @@ func TestMiseInstall(t *testing.T) {
 			for _, f := range []struct{ name, want string }{
 				{"curl.log", wantCurl},
 				{"mise.log", tt.wantMise},
-				// 最上位の mise.toml だけを読ませ、[env]・[hooks] を動かさない指定が、mise のどの呼び出しにも渡る
-				{"mise-env.log", strings.Repeat("mise.toml MISE_ENV= 1 1\n", strings.Count(tt.wantMise, "\n"))},
+				// どの呼び出しも、RUNNER_TEMP の下の mise.toml と mise.lock だけがある場所で、[env]・[hooks] を止めて動く
+				{"mise-env.log", strings.Repeat("1 1 "+dir+"/temp mise.lock mise.toml content:mise.toml content:mise.lock\n",
+					strings.Count(tt.wantMise, "\n"))},
 				{"path", pathBefore + tt.wantPath},
 				{"env", wantEnv},
 			} {
