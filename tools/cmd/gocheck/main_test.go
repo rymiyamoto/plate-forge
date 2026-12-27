@@ -230,17 +230,25 @@ func TestVetBuildTest(t *testing.T) {
 			name: "test は -- の後ろを 1 つずつそのまま go test に渡す", args: []string{"test", "--", "-run", "A|B", "-count=1"},
 			wantCalls: []string{
 				goVersion,
-				"> packages/core: /p/go test -run A|B -count=1 ./...", "> tools: /p/go test -run A|B -count=1 ./...",
+				"> packages/core: /p/go test -run A|B -count=1 ./...",
+				"> tools: /p/go test -count=1 -run A|B -count=1 ./cmd/check-mise-versions",
+				"> tools: /p/go test -run A|B -count=1 ./...",
 			},
-			wantOut: "[1/2] OK go test（packages/core）\n[2/2] OK go test（tools）\nOK go test は通った\n",
+			wantOut: "[1/3] OK go test（packages/core）\n" +
+				"[2/3] OK go test（tools の check-mise-versions、キャッシュなし）\n[3/3] OK go test（tools）\n" +
+				"OK go test は通った\n",
 		},
 		{
 			name: "test は -- の後ろが空でも流す", args: []string{"test", "--"},
-			replies:   map[string]reply{"> packages/core: /p/go test ./...": {Err: commandtest.ErrExit}},
-			wantCalls: []string{goVersion, "> packages/core: /p/go test ./...", "> tools: /p/go test ./..."},
-			wantOut:   "[1/2] NG go test（packages/core）\n[2/2] OK go test（tools）\n",
-			wantErr:   "      exit status 1\nNG 1 個の検査で落ちた\n",
-			wantCode:  1,
+			replies: map[string]reply{"> packages/core: /p/go test ./...": {Err: commandtest.ErrExit}},
+			wantCalls: []string{
+				goVersion, "> packages/core: /p/go test ./...",
+				"> tools: /p/go test -count=1 ./cmd/check-mise-versions", "> tools: /p/go test ./...",
+			},
+			wantOut: "[1/3] NG go test（packages/core）\n" +
+				"[2/3] OK go test（tools の check-mise-versions、キャッシュなし）\n[3/3] OK go test（tools）\n",
+			wantErr:  "      exit status 1\nNG 1 個の検査で落ちた\n",
+			wantCode: 1,
 		},
 		{
 			name: "GO が go でない（GO=true）", args: []string{"test", "-go", "true"},
@@ -553,7 +561,7 @@ func TestCLI(t *testing.T) {
 		wantCode       int
 		want           string
 	}{
-		{name: "標準エラーだけが端末なら飾らない", args: []string{"prog", "test"}, want: "[1/2] OK go test（packages/core）\n"},
+		{name: "標準エラーだけが端末なら飾らない", args: []string{"prog", "test"}, want: "[1/3] OK go test（packages/core）\n"},
 		{name: "標準出力だけが端末なら飾らない", args: []string{"prog", "test", "-go", ""}, terminalStdout: true,
 			wantCode: 1, want: "NG GO: 空\n"},
 		{name: "最初の引数はプログラムの名前", args: []string{"prog", "-h"}, terminalStdout: true, wantCode: 2,
@@ -630,26 +638,28 @@ func TestCanceled(t *testing.T) {
 	const (
 		coreTest  = "> packages/core: /p/go test ./..."
 		toolsTest = "> tools: /p/go test ./..."
+		freshTest = "> tools: /p/go test -count=1 ./cmd/check-mise-versions"
 		coreFmt   = "packages/core: /goroot/bin/gofmt -l ."
 	)
 	runCases(t, []runCase{
 		{
 			name: "最初の手順で止められる", args: []string{"test"}, cancelAt: coreTest,
 			wantCalls: []string{goVersion, coreTest},
-			wantOut:   "[1/2] OK go test（packages/core）\n",
+			wantOut:   "[1/3] OK go test（packages/core）\n",
 			wantErr:   "NG 止められた\n", wantCode: 1,
 		},
 		{
 			name: "最後の手順で止められる", args: []string{"test"}, cancelAt: toolsTest,
-			wantCalls: []string{goVersion, coreTest, toolsTest},
-			wantOut:   "[1/2] OK go test（packages/core）\n[2/2] OK go test（tools）\n",
-			wantErr:   "NG 止められた\n", wantCode: 1,
+			wantCalls: []string{goVersion, coreTest, freshTest, toolsTest},
+			wantOut: "[1/3] OK go test（packages/core）\n" +
+				"[2/3] OK go test（tools の check-mise-versions、キャッシュなし）\n[3/3] OK go test（tools）\n",
+			wantErr: "NG 止められた\n", wantCode: 1,
 		},
 		{
 			name: "止められた手順が落ちても落ちた数は出さない", args: []string{"test"}, cancelAt: coreTest,
 			replies:   map[string]reply{coreTest: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goVersion, coreTest},
-			wantOut:   "[1/2] NG go test（packages/core）\n",
+			wantOut:   "[1/3] NG go test（packages/core）\n",
 			wantErr:   "      exit status 1\nNG 止められた\n", wantCode: 1,
 		},
 		{
