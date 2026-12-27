@@ -19,7 +19,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const drawer = () => h(HelpDrawer, { open: true, version: "v" });
+const drawer = () => h(HelpDrawer, { open: true });
 const number = () =>
   h(NumberField, {
     modelValue: 2.6,

@@ -93,6 +93,7 @@ curl -sSI "$url/fonts/NotoSansJP-Bold-2.004.otf"
 - どれにも `content-security-policy`・`x-content-type-options: nosniff`・`referrer-policy` が付く（中身は `apps/web/public/_headers`）
 - `core.wasm` の `content-type` が `application/wasm`
 - フォントの `cache-control` が `public, max-age=31536000, immutable`
+- ヘルプの一番下の「更新」のコミットが、公開したコミットと同じ
 - ブラウザでロゴを入れ、STL を保存できる
 - iPhone の実機で、画面が崩れず、ファイルを保存できる
 - Worker の「ドメイン」のタブの Worker URL で、`workers.dev` の本番とプレビューがどちらもオフになっている

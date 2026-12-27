@@ -208,13 +208,13 @@ test("ヘルプの吹き出しは、3D・外側・Esc のどれでも閉じる",
   }
 });
 
-test("右上のヘルプから、印刷の案内・コアの版・問い合わせ先を読める", async ({ page }) => {
+test("右上のヘルプから、印刷の案内・問い合わせ先・更新の日を読める", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
   await page.getByRole("button", { name: "ヘルプ", exact: true }).click();
   const help = page.getByRole("dialog", { name: "ヘルプ" });
-  await expect(help.getByText(/^バージョン：\d+\.\d+\.\d+/u)).toBeVisible();
   await expect(help.getByRole("heading", { name: "お問い合わせ" })).toBeVisible();
+  await expect(help.getByText(/^更新 \d{4}-\d{2}-\d{2}（[\da-f]{7,}(?:-dirty)?）$/u)).toBeVisible();
   for (const { title, line } of [
     { title: "プリンターの選び方", line: /A キー（全てをレイアウト）/u },
     { title: "スタンドの印刷方法", line: "使うときは、傾斜の短い側を手前にして置く" },

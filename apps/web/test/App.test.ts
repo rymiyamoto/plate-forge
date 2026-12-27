@@ -749,10 +749,10 @@ describe("明暗のスイッチ", () => {
 });
 
 describe("ヘルプ", () => {
-  it("右上のボタンで開いて版を渡し、閉じるよう頼まれたら閉じる", async () => {
+  it("右上のボタンで開き、閉じるよう頼まれたら閉じる", async () => {
     const wrapper = await setup(false);
     const drawer = part(wrapper, "HelpDrawer");
-    expect(drawer.props()).toStrictEqual({ open: false, version: "v" });
+    expect(drawer.props()).toStrictEqual({ open: false });
     await wrapper.get("header .help").trigger("click");
     expect(drawer.props("open")).toBe(true);
     drawer.vm.$emit("close");

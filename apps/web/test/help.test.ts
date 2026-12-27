@@ -9,6 +9,7 @@ import HelpTip from "../src/components/HelpTip.vue";
 import { helpTopics } from "../src/components/helpTopics";
 import { fonts } from "../src/model/font";
 import { track, unmountAll } from "./mounted.ts";
+import { readRepoFile } from "./repo-root.ts";
 
 const topics = Object.values(helpTopics);
 
@@ -139,17 +140,15 @@ describe("吹き出し", () => {
   });
 });
 
-async function openDrawer(version?: string) {
-  const wrapper = track(
-    mount(HelpDrawer, { props: { open: true, version }, attachTo: document.body }),
-  );
+async function openDrawer() {
+  const wrapper = track(mount(HelpDrawer, { props: { open: true }, attachTo: document.body }));
   await flushPromises();
   return { wrapper, sections: [...document.querySelectorAll("details")] };
 }
 
 describe("ヘルプの引き出し", () => {
   it("すべての項目を畳んで並べ、このツールについてだけを開いておく", async () => {
-    const { sections } = await openDrawer("1.2.3");
+    const { sections } = await openDrawer();
     expect(sections.map((d) => d.querySelector("summary")?.textContent)).toStrictEqual(
       topics.map(({ title }) => title),
     );
@@ -159,15 +158,6 @@ describe("ヘルプの引き出し", () => {
     expect(
       [...(sections[0]?.querySelectorAll("li") ?? [])].map((l) => l.textContent),
     ).toStrictEqual(helpTopics.gcode.lines);
-  });
-
-  it.each([
-    { version: "1.2.3", want: "バージョン：1.2.3" },
-    { version: undefined, want: "バージョン：読み込み中" },
-  ])("版が $version なら「$want」", async ({ version, want }) => {
-    const { sections } = await openDrawer(version);
-    expect(sections.filter((d) => d.textContent?.includes("バージョン"))).toHaveLength(1);
-    expect(sections.at(-1)?.textContent).toContain(want);
   });
 
   it("ライセンスは最後の項目の中、問い合わせ先は外に置き、どれも別のタブで開ける", async () => {
@@ -196,21 +186,33 @@ describe("ヘルプの引き出し", () => {
       [
         null,
         "不具合の報告・要望（GitHub）",
-        "https://github.com/rymiyamoto/plate-forge/issues/new/choose",
+        "https://github.com/rymiyamoto/plate-forge/issues/new/choose?build=2026-12-27%EF%BC%88e6c5879%EF%BC%89",
         "_blank",
       ],
       [null, "ソースコード（GitHub）", "https://github.com/rymiyamoto/plate-forge", "_blank"],
     ]);
   });
 
-  it("問い合わせ先は、見出しを付けて一番下に置く", async () => {
+  it("問い合わせ先は、見出しを付けて項目の下に、更新の日とコミットは一番下に置く", async () => {
     const { sections } = await openDrawer();
     const contact = sections.at(-1)?.nextElementSibling;
     expect(contact?.querySelector("h3")?.textContent).toBe("お問い合わせ");
     expect([...(contact?.querySelectorAll("a") ?? [])].map((a) => a.rel)).toStrictEqual(
       Array.from({ length: 3 }, () => "noopener noreferrer"),
     );
-    expect(contact?.nextElementSibling).toBeNull();
+    const updated = contact?.nextElementSibling;
+    expect(updated?.textContent).toBe("更新 2026-12-27（e6c5879）");
+    expect(updated?.nextElementSibling).toBeNull();
+  });
+
+  it("不具合の報告のリンクが値を渡す欄は、どれも書式にある", async () => {
+    await openDrawer();
+    const link = document.querySelector<HTMLAnchorElement>('a[href*="/issues/new/"]');
+    const names = [...new URL(link?.href ?? "").searchParams.keys()];
+    const form = readRepoFile(".github/ISSUE_TEMPLATE/bug_report.yml");
+    const ids = [...form.matchAll(/^ {4}id: (?<id>\S+)$/gmu)].map((m) => m.groups?.["id"]);
+    expect(names).not.toStrictEqual([]);
+    expect(ids).toStrictEqual(expect.arrayContaining(names));
   });
 
   it("閉じるよう頼まれたら知らせる", async () => {
