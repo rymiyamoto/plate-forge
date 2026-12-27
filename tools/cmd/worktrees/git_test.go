@@ -196,11 +196,16 @@ func (r *gitRepo) check(tt gitCase, number int, out, log string) {
 
 func needLsof(t *testing.T) {
 	t.Helper()
+	// CI で飛ばすと、本物の git を使うテストが流れていないことに気づけない
+	skip := t.Skip
+	if os.Getenv("CI") != "" {
+		skip = t.Fatal
+	}
 	if _, err := exec.LookPath("lsof"); err != nil {
-		t.Skipf("lsof が無いと何も消さない: %v", err)
+		skip("lsof が無いと何も消さない: ", err)
 	}
 	if os.Geteuid() == 0 {
-		t.Skip("root には読めないディレクトリが無い")
+		skip("root には読めないディレクトリが無い")
 	}
 }
 
@@ -240,7 +245,8 @@ func TestCleanWithGit(t *testing.T) {
 	}
 }
 
-// 書けないディレクトリがあると git worktree remove は途中で失敗する。残ったものを出し、次からは直し方を出す
+// 書けないディレクトリがあると git worktree remove は途中で失敗する。登録は先に消えて次からは一覧に出ないので、
+// 後始末は失敗したときに出す
 func TestCleanPartly(t *testing.T) {
 	t.Parallel()
 	needLsof(t)
@@ -249,12 +255,16 @@ func TestCleanPartly(t *testing.T) {
 	writeFile(t, filepath.Join(r.path("stuck"), "apps/web/node_modules/a"), "x", 0o600)
 	r.chmod("stuck/apps/web/node_modules", 0o500)
 	r.age("stuck", testNow().Add(-idle))
-	want := r.path("stuck") + "（feat/stuck）を消しきれなかった（残っているもの: ディレクトリ " + r.path("stuck") + "、ブランチ feat/stuck）: "
+	want := r.path("stuck") + "（feat/stuck）を消しきれなかった（残っているもの: ディレクトリ " + r.path("stuck") + "、ブランチ feat/stuck" +
+		"。後始末: ディレクトリを消して git worktree prune を実行する、git branch -D feat/stuck を実行する）: "
 	if got := r.run("clean"); got.code != 1 || !strings.Contains(got.errOut, want) {
 		t.Errorf("= %+v\nwant %q", got, want)
 	}
 	if got := r.branches(); !slices.Equal(got, []string{"feat/stuck", "main"}) {
 		t.Errorf("ブランチ = %q", got)
+	}
+	if got, want := r.run("clean"), (result{out: mainKept}); got != want {
+		t.Errorf("2 回目 = %+v\nwant %+v", got, want)
 	}
 }
 
@@ -268,7 +278,8 @@ func TestRemoveMovedBranch(t *testing.T) {
 		p: discard(),
 	}
 	w := worktree{path: r.path("moved"), head: otherSHA, branch: "feat/moved"}
-	want := w.String() + "を消しきれなかった（残っているもの: ブランチ feat/moved）: ブランチの指すコミットが変わった"
+	want := w.String() + "を消しきれなかった（残っているもの: ブランチ feat/moved" +
+		"。後始末: ブランチは新しいコミットが要らないと確かめてから消す）: ブランチの指すコミットが変わった"
 	if err := c.remove(t.Context(), w, "x"); err == nil || err.Error() != want {
 		t.Errorf("= %v\nwant %s", err, want)
 	}

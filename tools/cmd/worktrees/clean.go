@@ -140,24 +140,32 @@ func (c *cleaner) remove(ctx context.Context, w worktree, line string) error {
 		Dir: c.root, Name: shell, Args: []string{"-c", removeScript, shell, w.path, w.branch, w.head}, Detach: true,
 	})
 	if err != nil {
-		return fmt.Errorf("%sを消しきれなかった（残っているもの: %s）: %w", w, c.leftovers(ctx, w), err)
+		return fmt.Errorf("%sを消しきれなかった（%s）: %w", w, c.leftovers(ctx, w), err)
 	}
 	c.p.Succeed("消した: " + line)
 
 	return nil
 }
 
+// 失敗したときには登録が先に消えていて、次からは一覧に出ないことがあるので、後始末はここで伝える。
+// マージ済みなのは確かめてあるが、消す間にブランチが動いていれば、その先のコミットは確かめていない
 func (c *cleaner) leftovers(ctx context.Context, w worktree) string {
-	var left []string
+	var left, steps []string
 	if _, err := os.Lstat(w.path); !errors.Is(err, fs.ErrNotExist) {
 		left = append(left, "ディレクトリ "+w.path)
+		steps = append(steps, "ディレクトリを消して git worktree prune を実行する")
 	}
-	if _, err := c.git(ctx, c.root, "rev-parse", "--verify", "refs/heads/"+w.branch); err == nil {
+	if out, err := c.git(ctx, c.root, "rev-parse", "--verify", "refs/heads/"+w.branch); err == nil {
 		left = append(left, "ブランチ "+w.branch)
+		if command.TrimOutput(out) == w.head {
+			steps = append(steps, "git branch -D "+w.branch+" を実行する")
+		} else {
+			steps = append(steps, "ブランチは新しいコミットが要らないと確かめてから消す")
+		}
 	}
 	if left == nil {
-		return "無し"
+		return "残っているもの: 無し"
 	}
 
-	return strings.Join(left, "、")
+	return "残っているもの: " + strings.Join(left, "、") + "。後始末: " + strings.Join(steps, "、")
 }

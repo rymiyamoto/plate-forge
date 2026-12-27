@@ -57,7 +57,7 @@ func prunableReason(w worktree) string {
 	}
 	reason := ".git が無く、中身だけが残っている。要るものが無ければ " + w.path + " を消し、git worktree prune"
 	if w.branch != "" {
-		reason += " と git branch -D " + w.branch
+		return reason + " を実行する。ブランチ " + w.branch + " は、コミットがマージ済みか push 済みかを確かめてから消す"
 	}
 
 	return reason + " を実行する"

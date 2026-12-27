@@ -74,7 +74,7 @@ func TestPrunableReason(t *testing.T) {
 		want string
 	}{
 		{name: "無い", w: worktree{path: dir + "/x"}, want: "ディレクトリが無い（git worktree prune で一覧から消せる）"},
-		{name: "残っている", w: worktree{path: dir, branch: "a"}, want: left + " と git branch -D a を実行する"},
+		{name: "残っている", w: worktree{path: dir, branch: "a"}, want: left + " を実行する。ブランチ a は、コミットがマージ済みか push 済みかを確かめてから消す"},
 		{name: "detached が残っている", w: worktree{path: dir}, want: left + " を実行する"},
 	}
 	for _, tt := range tests {

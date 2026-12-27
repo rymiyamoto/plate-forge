@@ -151,9 +151,10 @@ func TestKeepUnreadableGitDir(t *testing.T) {
 func TestClean(t *testing.T) {
 	t.Parallel()
 	const (
-		noPulls = "NG PR を調べられない（gh が無い・ログインしていない・通信できないなど）: "
-		started = stamp + "消す: " + wtLine
-		partly  = "{root}/wt（feat/a）を消しきれなかった（残っているもの: "
+		noPulls    = "NG PR を調べられない（gh が無い・ログインしていない・通信できないなど）: "
+		started    = stamp + "消す: " + wtLine
+		partly     = "{root}/wt（feat/a）を消しきれなかった（残っているもの: "
+		onlyBranch = partly + "ブランチ feat/a。後始末: git branch -D feat/a を実行する）: exit status 1\n"
 	)
 	removed := []string{removeKey}
 	tests := []struct {
@@ -202,8 +203,8 @@ func TestClean(t *testing.T) {
 		{
 			name: "ブランチだけ残った", args: []string{"clean"},
 			replies: map[string]reply{removeKey: {Err: commandtest.ErrExit}, refKey: {Out: sha + "\n"}},
-			want:    result{code: 1, out: mainKept, errOut: "NG " + partly + "ブランチ feat/a）: exit status 1\n"},
-			log:     started + stamp + "失敗: " + partly + "ブランチ feat/a）: exit status 1\n", removals: removed,
+			want:    result{code: 1, out: mainKept, errOut: "NG " + onlyBranch},
+			log:     started + stamp + "失敗: " + onlyBranch, removals: removed,
 		},
 		{
 			name: "何も残っていない", args: []string{"clean"}, replies: map[string]reply{removeKey: {Err: commandtest.ErrExit}},
