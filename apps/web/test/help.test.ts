@@ -170,22 +170,47 @@ describe("ヘルプの引き出し", () => {
     expect(sections.at(-1)?.textContent).toContain(want);
   });
 
-  it("ソフトウェアとフォントのライセンスを、別のタブで開ける", async () => {
-    await openDrawer();
+  it("ライセンスは最後の項目の中、問い合わせ先は外に置き、どれも別のタブで開ける", async () => {
+    const { sections } = await openDrawer();
     expect(
       [...document.querySelectorAll("a")].map((a) => [
+        a.closest("details"),
         a.textContent?.trim(),
         a.getAttribute("href"),
         a.target,
       ]),
     ).toStrictEqual([
-      ["使用しているソフトウェアのライセンス", "/THIRD_PARTY_LICENSES.txt", "_blank"],
+      [
+        sections.at(-1),
+        "使用しているソフトウェアのライセンス",
+        "/THIRD_PARTY_LICENSES.txt",
+        "_blank",
+      ],
       ...Object.values(fonts).map(({ label, url }) => [
+        sections.at(-1),
         `${label} のライセンス`,
         url.replace(/\.\w+$/u, "-OFL.txt"),
         "_blank",
       ]),
+      [null, "X（@rymiyamoto129）", "https://x.com/rymiyamoto129", "_blank"],
+      [
+        null,
+        "不具合の報告・要望（GitHub）",
+        "https://github.com/rymiyamoto/plate-forge/issues/new/choose",
+        "_blank",
+      ],
+      [null, "ソースコード（GitHub）", "https://github.com/rymiyamoto/plate-forge", "_blank"],
     ]);
+  });
+
+  it("問い合わせ先は、見出しを付けて一番下に置く", async () => {
+    const { sections } = await openDrawer();
+    const contact = sections.at(-1)?.nextElementSibling;
+    expect(contact?.querySelector("h3")?.textContent).toBe("お問い合わせ");
+    expect([...(contact?.querySelectorAll("a") ?? [])].map((a) => a.rel)).toStrictEqual(
+      Array.from({ length: 3 }, () => "noopener noreferrer"),
+    );
+    expect(contact?.nextElementSibling).toBeNull();
   });
 
   it("閉じるよう頼まれたら知らせる", async () => {
