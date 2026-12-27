@@ -213,7 +213,6 @@ small {
 }
 
 button:focus-visible,
-summary:focus-visible,
 a:focus-visible,
 code:focus-visible,
 [role="listbox"]:focus-visible {
@@ -342,6 +341,47 @@ code:focus-visible,
 
 .help-drawer .el-drawer__body {
   padding: 0;
+}
+
+.help-drawer .el-collapse {
+  border: 0;
+}
+
+.help-drawer .el-collapse-item {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.help-drawer .el-collapse-item__header {
+  min-height: 0;
+  padding: 11px 20px;
+  border: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* 見出しが引き出しの幅いっぱいなので、外側に引くと切れる */
+.help-drawer .el-collapse-item__header:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* 見出しに指定すると、フォーカス中は Element Plus の青が勝つ */
+.help-drawer .el-collapse-item__title,
+.help-drawer .el-collapse-item__arrow {
+  color: var(--ink);
+}
+
+.help-drawer .el-collapse-item__wrap {
+  border: 0;
+}
+
+.help-drawer .el-collapse-item__content {
+  padding: 0 20px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 /* 値を変えながら 3D を見られるよう、シートの外を暗くしない */

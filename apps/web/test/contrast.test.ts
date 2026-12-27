@@ -291,6 +291,24 @@ describe.each(schemes)("$scheme の文字は 4.5:1 以上", ({ scheme }) => {
         back: "--el-collapse-header-bg-color",
         scope: collapse,
       },
+      {
+        what: "ヘルプの項目の見出し",
+        front: "--ink",
+        back: "--el-collapse-header-bg-color",
+        scope: collapse,
+      },
+      {
+        what: "ヘルプの項目の中身",
+        front: "--ink",
+        back: "--el-collapse-content-bg-color",
+        scope: collapse,
+      },
+      {
+        what: "ヘルプの項目の中のリンク",
+        front: "--accent",
+        back: "--el-collapse-content-bg-color",
+        scope: collapse,
+      },
     ]),
   )("$what", ({ front, back, scope }) => {
     expect(contrast(varsOf(scheme, scope), `var(${front})`, `var(${back})`)).toBeGreaterThanOrEqual(
@@ -314,6 +332,12 @@ describe.each(schemes)("$scheme の枠と記号は 3:1 以上", ({ scheme }) => 
       { what: "「?」の枠", front: "--line-strong", back: "--panel" },
       { what: "入力の誤りの枠", front: "--error-line", back: "--panel" },
       { what: "フォーカスの枠", front: "--accent", back: "--panel" },
+      {
+        what: "ヘルプの項目のフォーカスの枠",
+        front: "--accent",
+        back: "--el-collapse-header-bg-color",
+        scope: collapse,
+      },
       { what: "フォーカスの枠（3D の地）", front: "--accent", back: "--view" },
       { what: "色の選択の印", front: "--accent", back: "--panel" },
       { what: "色の丸の枠", front: "--swatch-line", back: "--panel" },
