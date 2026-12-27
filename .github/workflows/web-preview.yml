@@ -190,7 +190,20 @@ jobs:
           URL: ${{ needs.deploy.outputs.url }}
         run: |
           marker='<!-- web-preview -->'
-          body="$(printf '%s\n[プレビューを開く](%s)\n\n%s のもの' "$marker" "$URL" "$HEAD_SHA")"
+          now="$(date +%s)"
+          utc="$(date -u -d "@$now" +%Y-%m-%dT%H:%M:%SZ)"
+          # タイムゾーンのデータが無い環境でも効くよう、Asia/Tokyo ではなく UTC との差で書く
+          jst="$(TZ=JST-9 date -d "@$now" '+%Y-%m-%d %H:%M JST')"
+          # nowrap で折り返さないので、列を増やすとスマホで右がはみ出す
+          body="$(
+            printf '%s\n' "$marker" '**plate-forge のプレビュー**' '' '<table>'
+            printf '<tr>%s%s%s</tr>\n' \
+              '<th align="left" nowrap>状態</th>' \
+              '<th align="left" nowrap>プレビュー</th>' \
+              '<th align="left" nowrap>コミット</th>'
+            printf '<tr><td nowrap>✅ 公開済み</td><td nowrap><a href="%s">プレビューを開く</a></td><td nowrap>%.7s</td></tr>\n' "$URL" "$HEAD_SHA"
+            printf '</table>\n\n<sub>更新: <relative-time datetime="%s">%s</relative-time></sub>\n' "$utc" "$jst"
+          )"
           ids="$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id")"
           id="$(printf '%s\n' "$ids" | head -n 1)"

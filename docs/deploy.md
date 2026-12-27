@@ -70,7 +70,7 @@ URL は `https://pr-<番号>-plate-forge-preview.<サブドメイン>.workers.de
 - トークンを使う job では、PR のコードも依存も動かさない。cf と設定は main のものを使い、PR からはビルドしたファイルだけを受け取る。cf の版や `cloudflare.config.ts` の変更は、マージするまでプレビューに効かない
 - fork と Dependabot の PR には出ない（secret が渡らないため）
 - `All checks passed` は結果を見ないので、失敗してもマージできる。secret が無ければ、案内だけ出して成功で終わる
-- PR を閉じると `Web preview cleanup` が消す。main と衝突したまま閉じた PR では GitHub が workflow を動かさず、プレビューが残る。Cloudflare は 100 個（無料プラン）を超えると、最後の公開が古いものから消す
+- PR を閉じると `Web preview cleanup` が消し、コメントも削除済みに変える。main と衝突したまま閉じた PR では GitHub が workflow を動かさず、プレビューが残る。Cloudflare は 100 個（無料プラン）を超えると、最後の公開が古いものから消す
 
 ### プレビューの準備
 
