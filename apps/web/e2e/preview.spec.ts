@@ -284,6 +284,24 @@ test("ヘルプの吹き出しは、3D・外側・Esc のどれでも閉じる",
   }
 });
 
+test("ヘルプの項目は、キーボードだけで開閉でき、フォーカスの枠が見える", async ({ page }) => {
+  await page.goto("/");
+  await expectReady(page);
+  await page.getByRole("button", { name: "ヘルプ", exact: true }).press("Enter");
+  const help = page.getByRole("dialog", { name: "ヘルプ" });
+  await help.getByRole("button", { name: "閉じる" }).press("Tab");
+  const first = help.getByRole("button", { name: "単色のプリンターでの色替え" });
+  await expect(first).toBeFocused();
+  await expect(first).toHaveCSS("outline", "2px solid rgb(43, 108, 176)");
+  for (const { key, expanded } of [
+    { key: "Enter", expanded: "true" },
+    { key: "Space", expanded: "false" },
+  ]) {
+    await page.keyboard.press(key);
+    await expect(first).toHaveAttribute("aria-expanded", expanded);
+  }
+});
+
 test("右上のヘルプから、印刷の案内・問い合わせ先・更新の日を読める", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
