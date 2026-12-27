@@ -226,22 +226,23 @@ func TestVetBuildTest(t *testing.T) {
 			name: "test は -- の後ろを 1 つずつそのまま go test に渡す", args: []string{"test", "--", "-run", "A|B", "-count=1"},
 			wantCalls: []string{
 				goVersion,
-				"> packages/core: /p/go test -run A|B -count=1 ./...", "> tools: /p/go test -run A|B -count=1 ./...",
+				"> packages/core: /p/go test -run A|B -count=1 ./...",
 				"> tools: /p/go test -count=1 -run A|B -count=1 ./cmd/check-mise-versions",
+				"> tools: /p/go test -run A|B -count=1 ./...",
 			},
-			wantOut: "[1/3] OK go test（packages/core）\n[2/3] OK go test（tools）\n" +
-				"[3/3] OK go test（tools の check-mise-versions、キャッシュなし）\n" +
+			wantOut: "[1/3] OK go test（packages/core）\n" +
+				"[2/3] OK go test（tools の check-mise-versions、キャッシュなし）\n[3/3] OK go test（tools）\n" +
 				"OK go test は通った\n",
 		},
 		{
 			name: "test は -- の後ろが空でも流す", args: []string{"test", "--"},
 			replies: map[string]reply{"> packages/core: /p/go test ./...": {Err: commandtest.ErrExit}},
 			wantCalls: []string{
-				goVersion, "> packages/core: /p/go test ./...", "> tools: /p/go test ./...",
-				"> tools: /p/go test -count=1 ./cmd/check-mise-versions",
+				goVersion, "> packages/core: /p/go test ./...",
+				"> tools: /p/go test -count=1 ./cmd/check-mise-versions", "> tools: /p/go test ./...",
 			},
-			wantOut: "[1/3] NG go test（packages/core）\n[2/3] OK go test（tools）\n" +
-				"[3/3] OK go test（tools の check-mise-versions、キャッシュなし）\n",
+			wantOut: "[1/3] NG go test（packages/core）\n" +
+				"[2/3] OK go test（tools の check-mise-versions、キャッシュなし）\n[3/3] OK go test（tools）\n",
 			wantErr:  "      exit status 1\nNG 1 個の検査で落ちた\n",
 			wantCode: 1,
 		},
@@ -644,10 +645,10 @@ func TestCanceled(t *testing.T) {
 			wantErr:   "NG 止められた\n", wantCode: 1,
 		},
 		{
-			name: "最後の手順で止められる", args: []string{"test"}, cancelAt: freshTest,
-			wantCalls: []string{goVersion, coreTest, toolsTest, freshTest},
-			wantOut: "[1/3] OK go test（packages/core）\n[2/3] OK go test（tools）\n" +
-				"[3/3] OK go test（tools の check-mise-versions、キャッシュなし）\n",
+			name: "最後の手順で止められる", args: []string{"test"}, cancelAt: toolsTest,
+			wantCalls: []string{goVersion, coreTest, freshTest, toolsTest},
+			wantOut: "[1/3] OK go test（packages/core）\n" +
+				"[2/3] OK go test（tools の check-mise-versions、キャッシュなし）\n[3/3] OK go test（tools）\n",
 			wantErr: "NG 止められた\n", wantCode: 1,
 		},
 		{

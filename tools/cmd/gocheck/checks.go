@@ -78,13 +78,14 @@ func (c *checker) build(ctx context.Context, _ options) int {
 
 func (c *checker) test(ctx context.Context, o options) int {
 	args := append(append([]string{subTest}, o.testFlags...), allPackages)
-	// lefthook.yml や mise.toml は tools/ の外なのでテストのキャッシュの鍵に入らず、変えても前の結果が返る
+	// lefthook.yml や mise.toml は tools/ の外なのでテストのキャッシュの鍵に入らず、変えても前の結果が返る。
+	// -coverprofile などの出力は後の job が上書きするので、全体の分が残るよう全体より先に流す
 	fresh := append(append([]string{subTest, "-count=1"}, o.testFlags...), "./cmd/check-mise-versions")
 
 	return c.jobs(ctx, []job{
 		{title: "go test（packages/core）", dir: coreDir, name: c.goBin, args: args},
-		{title: "go test（tools）", dir: toolsDir, name: c.goBin, args: args},
 		{title: "go test（tools の check-mise-versions、キャッシュなし）", dir: toolsDir, name: c.goBin, args: fresh},
+		{title: "go test（tools）", dir: toolsDir, name: c.goBin, args: args},
 	}, "go test は通った")
 }
 
