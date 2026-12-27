@@ -71,9 +71,9 @@ func TestLefthookYAMLMajor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lefthook %s の依存を読めない: %v", version, err)
 	}
-	checker := reflect.TypeOf(lefthookTopLevel).Out(0).Elem().PkgPath()
+	checker := reflect.TypeOf(yamlTopLevel).Out(0).Elem().PkgPath()
 	if found := bundledYAML(info.Deps); !sameYAMLMajor(found, checker) {
-		t.Errorf("lefthook.go の import は %s だが、lefthook %s に入っている go.yaml.in/yaml は %q。本体が設定を読むものに合わせる",
+		t.Errorf("yaml.go の import は %s だが、lefthook %s に入っている go.yaml.in/yaml は %q。本体が設定を読むものに合わせる",
 			checker, version, found)
 	}
 }

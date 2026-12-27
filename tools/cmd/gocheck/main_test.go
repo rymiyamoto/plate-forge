@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"io"
 	"os"
@@ -34,6 +35,8 @@ type runCase struct {
 	wantCode  int
 	// この呼び出しの最中に止められたことにする（空なら止めない）
 	cancelAt string
+	// 空なら版のそろった pinnedTOML を置く
+	miseTOML string
 }
 
 func runCases(t *testing.T, tests []runCase) {
@@ -42,6 +45,7 @@ func runCases(t *testing.T, tests []runCase) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			root := repotest.NewRoot(t)
+			writeMiseTOML(t, root, cmp.Or(tt.miseTOML, pinnedTOML))
 			f := newFake(root, tt.replies)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()

@@ -3,15 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
-
-	// メジャーで読み方が変わる書き方を見逃さないよう、lefthook 本体と同じメジャーにする
-	"go.yaml.in/yaml/v3"
 )
 
 const lefthookConfig = "lefthook.yml"
@@ -76,7 +72,7 @@ func lefthookKeyProblem(name string) string {
 // 行で読んだ min_version を、YAML として読んだものとも突き合わせる（複数行の文字列やアンカーで
 // 行の見た目と中身がずれるのを通さない）
 func checkLefthookKeys(content string) []string {
-	top, err := lefthookTopLevel(content)
+	top, err := yamlTopLevel(content)
 	if err != nil {
 		return []string{"lefthook.yml を YAML として読めない: " + err.Error()}
 	}
@@ -84,11 +80,7 @@ func checkLefthookKeys(content string) []string {
 	var minVersions []string
 	for pair := range slices.Chunk(top.Content, keyValue) {
 		key, value := pair[0], pair[1]
-		name := key.Value
-		// キーを別名（*a）で書くと Value は別名のほうになるので、指す先の値で比べる
-		if key.Alias != nil {
-			name = key.Alias.Value
-		}
+		name := resolveAlias(key).Value
 		if reason := lefthookKeyProblem(name); reason != "" {
 			problems = append(problems, fmt.Sprintf("lefthook.yml の %d 行目: %s は%s", key.Line, name, reason))
 		}
@@ -103,28 +95,4 @@ func checkLefthookKeys(content string) []string {
 	}
 
 	return problems
-}
-
-// 写像はキーと値を交互に並べて持つので、2 つずつ読む
-const keyValue = 2
-
-var errNotMapping = errors.New("最上位が写像（キー: 値）でない")
-
-// 2 つ目の文書は lefthook が読まないかもしれないが、読む版があると検査をすり抜けるので、文書は 1 つだけにする
-func lefthookTopLevel(content string) (*yaml.Node, error) {
-	dec := yaml.NewDecoder(strings.NewReader(content))
-	var doc yaml.Node
-	if err := dec.Decode(&doc); err != nil {
-		return nil, fmt.Errorf("1 つ目の文書: %w", err)
-	}
-	var extra yaml.Node
-	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
-		return nil, errors.New("文書（---）が 2 つ以上ある")
-	}
-	// 成功した Decode の結果は必ず中身を 1 つ持つ文書なので、中身の種類だけを見る
-	if doc.Content[0].Kind != yaml.MappingNode {
-		return nil, errNotMapping
-	}
-
-	return doc.Content[0], nil
 }

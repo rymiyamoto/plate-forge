@@ -72,7 +72,7 @@ func checkedFiles(t *testing.T, src fs.FS) []string {
 
 	return slices.Concat([]string{
 		"mise.toml", "mise.lock", "Makefile", "lefthook.yml",
-		"packages/core/go.mod", "tools/go.mod", ".github/scripts/tool-pin.sh",
+		"packages/core/go.mod", "tools/go.mod",
 	}, workflows, goFiles)
 }
 
@@ -98,8 +98,7 @@ func writeFile(t *testing.T, dir *os.Root, name, content string) {
 	}
 }
 
-// git・tool-pin.sh を本物で流すのはここだけにする（tool-pin.sh は 1 回ごとに十数のプロセスを起こし、
-// ミューテーションテストでは変異ごとに流れる）。壊し方ごとの確かめは偽物を差し込んだテストに任せる。
+// git を本物で流すのはここだけにし、壊し方ごとの確かめは偽物を差し込んだテストに任せる。
 // linked worktree の hook は GIT_DIR などを渡してくるので、別のリポジトリを指させたまま流す
 func TestRunWithRealGit(t *testing.T) {
 	t.Parallel()
@@ -135,17 +134,19 @@ func TestRunWithRealGit(t *testing.T) {
 }
 
 // 検査をすべて通る最小のファイル
-func passingFiles() map[string]string {
+func passingFiles(t *testing.T) map[string]string {
+	t.Helper()
 	files := consistentFiles()
-	files["mise.toml"] = "[tools]\ngo = \"1.27\"\n" + validSettings
-	files["mise.lock"] = ""
-	files[".github/workflows/a.yml"] = "x\n"
+	maps.Copy(files, validPins(t))
+	files[".github/workflows/a.yml"] = "on: push\n"
 
 	return files
 }
 
+const goLockBackend = "backend = \"core:go\"\n"
+
 const passingOut = "[1/6] OK mise.toml の形\n" +
-	"[2/6] OK mise.lock の中身（tool-pin.sh）\n" +
+	"[2/6] OK mise.lock の中身\n" +
 	"[3/6] OK mise が読むほかの設定ファイル\n" +
 	"[4/6] OK workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方\n" +
 	"[5/6] OK mise.toml の版とほかのファイルの整合\n" +
@@ -161,35 +162,36 @@ func TestRun(t *testing.T) {
 		files map[string]string
 		// 一覧には載るが作業ツリーに書かないファイル
 		gone []string
-		// tool-pin.sh を落とす「platform 道具」と、そのときの理由
-		pinFail map[string]string
-		wantOut string
+		// mise.lock から消すもの
+		lockWithout string
+		wantOut     string
 		// {root} は一時ディレクトリに置き換える
 		wantErr  string
 		wantCode int
 	}{
 		{name: "通る", wantOut: passingOut},
 		{
-			name:    "2 つの検査で落ちる",
-			files:   map[string]string{"lefthook-local.yml": "min_version: 0.1.0\n"},
-			pinFail: map[string]string{"linux-arm64 go": "mise.lock の go の checksum"},
+			name:        "2 つの検査で落ちる",
+			files:       map[string]string{"lefthook-local.yml": "min_version: 0.1.0\n"},
+			lockWithout: goLockBackend,
 			wantOut: "[1/6] OK mise.toml の形\n" +
-				"[2/6] NG mise.lock の中身（tool-pin.sh）\n" +
+				"[2/6] NG mise.lock の中身\n" +
 				"[3/6] OK mise が読むほかの設定ファイル\n" +
 				"[4/6] OK workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方\n" +
 				"[5/6] OK mise.toml の版とほかのファイルの整合\n" +
 				"[6/6] NG lefthook の設定ファイル\n",
-			wantErr: "      mise.lock の go の checksum\n" +
+			wantErr: "      mise.lock の go の backend が core:go でない: <nil>\n      " + lockHint + "\n" +
 				"      lefthook.yml のほかに lefthook が読む設定ファイルがある:\n      lefthook-local.yml\n" +
 				"NG 2 個の検査で落ちた\n",
 			wantCode: 1,
 		},
 		{
-			name:    "1 つの検査で落ちる",
-			pinFail: map[string]string{"linux-arm64 go": "mise.lock の go の checksum"},
+			name:        "1 つの検査で落ちる",
+			lockWithout: goLockBackend,
 			wantOut: strings.Replace(strings.TrimSuffix(passingOut, "OK mise.toml・mise.lock と CI の道具の入れ方は揃っている\n"),
 				"[2/6] OK", "[2/6] NG", 1),
-			wantErr:  "      mise.lock の go の checksum\nNG 1 個の検査で落ちた\n",
+			wantErr: "      mise.lock の go の backend が core:go でない: <nil>\n      " + lockHint +
+				"\nNG 1 個の検査で落ちた\n",
 			wantCode: 1,
 		},
 		{name: "mise.toml が無い", gone: []string{"mise.toml"}, wantErr: missing, wantCode: 1},
@@ -198,22 +200,16 @@ func TestRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			files := passingFiles()
+			files := passingFiles(t)
 			maps.Copy(files, tt.files)
+			files["mise.lock"] = strings.Replace(files["mise.lock"], tt.lockWithout, "", 1)
 			names := slices.Sorted(maps.Keys(files))
 			for _, g := range tt.gone {
 				delete(files, g)
 			}
 			root := writeTree(t, files)
-			pin := func(args ...string) (string, error) {
-				if reason, ok := tt.pinFail[strings.Join(args, " ")]; ok {
-					return "", errors.New(reason)
-				}
-
-				return fakeSeries(consistentSeries())(args...)
-			}
 			var out, errOut bytes.Buffer
-			code := run(t.Context(), nil, dir, ui.New(&out, &errOut, false), &errOut, fakeCommander(dir, root, names, pin))
+			code := run(t.Context(), nil, dir, ui.New(&out, &errOut, false), &errOut, fakeCommander(dir, root, names))
 			wantErr := strings.ReplaceAll(tt.wantErr, "{root}", root)
 			if code != tt.wantCode || out.String() != tt.wantOut || errOut.String() != wantErr {
 				t.Errorf("run() = %d, 標準出力 %q, 標準エラー %q\nwant %d, %q, %q",
@@ -225,7 +221,7 @@ func TestRun(t *testing.T) {
 
 func TestRunUnreadableMiseTOML(t *testing.T) {
 	t.Parallel()
-	files := passingFiles()
+	files := passingFiles(t)
 	root := writeTree(t, files)
 	dir, err := os.OpenRoot(root)
 	if err != nil {
@@ -240,7 +236,7 @@ func TestRunUnreadableMiseTOML(t *testing.T) {
 	}
 	var out bytes.Buffer
 	code := run(t.Context(), nil, root, ui.New(&out, &out, false), &out,
-		fakeCommander(root, root, slices.Sorted(maps.Keys(files)), fakeSeries(consistentSeries())))
+		fakeCommander(root, root, slices.Sorted(maps.Keys(files))))
 	if code != 1 || !strings.HasPrefix(out.String(), "NG mise.toml を読めない: ") {
 		t.Errorf("run() = %d, %q, want 1 で読めないことを返す", code, out.String())
 	}
@@ -279,7 +275,7 @@ func TestRunArgs(t *testing.T) {
 // /dev/null は文字デバイスなので端末として扱われる。端末でないほうの一時ファイルに書かれたものを見る
 func TestCLI(t *testing.T) {
 	t.Parallel()
-	files := passingFiles()
+	files := passingFiles(t)
 	tests := []struct {
 		name           string
 		args           []string
@@ -314,7 +310,7 @@ func TestCLI(t *testing.T) {
 			if tt.terminalStdout {
 				stdout, stderr = terminal, plain
 			}
-			command := fakeCommander(tt.gitDir, root, slices.Sorted(maps.Keys(files)), fakeSeries(consistentSeries()))
+			command := fakeCommander(tt.gitDir, root, slices.Sorted(maps.Keys(files)))
 			code := cli(t.Context(), tt.args, stdout, stderr, func(string) string { return "" }, command)
 			if _, err = plain.Seek(0, io.SeekStart); err != nil {
 				t.Fatal(err)

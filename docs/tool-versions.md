@@ -12,12 +12,12 @@
 | npm の `overrides` | `apps/web/package.json` | 脆弱性の修正だけ Renovate。通常の更新は[出さない](#更新の-pr) |
 | GitHub Actions | workflow と actions.lock | Dependabot |
 
-CI も `.github/scripts/mise-install.sh` で mise 本体と job に要るツールを入れ、mise.lock のバージョンを使う。例外は次の 2 つ。
+CI も `.github/scripts/mise-install.sh` で mise 本体と job に要るツールを入れ、mise.lock のバージョンを使う。例外は次の job で、setup-go で `tools/go.mod` の go 行の系列の最新を入れる。
 
-- `Go test`、`Go lint` の go vet、`WASM build` の標準の Go の job: サポートする最古の Go での確認を兼ねるので、setup-go で `tools/go.mod` の go 行の系列の最新を入れる
-- `Web deploy`: まだ切り替えていない。TinyGo は `.github/scripts/tool-pin.sh` で mise.lock から読み、Go と Node.js は系列だけを mise.toml から読む
+- `Go test`、`Go lint` の go vet、`WASM build` の標準の Go: サポートする最古の Go での確認を兼ねる
+- `Verify mise pins`: 検査を動かす Go を、検査の前の mise.lock から入れないため
 
-`Verify mise pins` が、版の直書きや書き写した版のずれを落とす。手元では `go -C tools run ./cmd/check-mise-versions` で流せる。
+`Verify mise pins` は、mise.toml と mise.lock の形（決まった配布元の URL・sha256・4 つの platform・知らないキーが無いこと）、バージョンの直書き、書き写したバージョンのずれを確認する。`Web deploy` も公開の前に同じ検査を実行し、失敗したら公開しない。手元では `go -C tools run ./cmd/check-mise-versions` で流せる。
 
 ## 更新の PR
 
@@ -63,6 +63,14 @@ make web-install
 2. `mise lock` で mise.lock を作り直す。系列の中のパッチだけを上げるときは `mise lock --bump <道具>`
 3. mise.lock に linux-x64・linux-arm64・macos-x64・macos-arm64 の URL と sha256 がそろっているかを見て、`mise install` で入れる
 4. 下の「ほかに直すもの」を済ませ、検査を流す
+
+`mise lock` は、別の配布元の URL や、すべてのツールで欠けた platform を直さない。mise.lock の検査の失敗が残ったら、消して作り直す。`-p` を付けないと、使わない platform も書かれて失敗する。
+
+```sh
+rm mise.lock
+mise lock -p linux-x64,linux-arm64,macos-x64,macos-arm64
+git diff mise.lock   # ほかのツールも、系列の中のパッチが上がることがある
+```
 
 | 道具 | 流すもの |
 | --- | --- |
@@ -113,9 +121,11 @@ gh api repos/<持ち主>/<リポジトリ>/releases/tags/v<版> --jq '.assets[] 
 
 ## 道具を足す
 
-mise.toml に書いた道具は、CI で入れないものも含めて `Verify mise pins` が `tool-pin.sh` に通す。
-`tool-pin.sh` の case に backend と URL の形を足し、`tools/internal/toolpin` のテストの `tools()` にも足す。
-CI で入れる道具は、`tools/cmd/check-mise-versions` の `ciTools`（`pins.go`）と、版の直書きを見る正規表現（`hardcode.go`）にも足す。
+mise.toml に書いたツールは、CI で入れないものも含めて `Verify mise pins` が確認する。
+`tools/internal/misepin/lock.go` の `sources` に backend と URL の形を足し、テストが読む `testdata/valid.toml`・`testdata/valid.lock` にも足す。
+CI で入れるツールは、`tools/cmd/check-mise-versions` の `ciTools`（`pins.go`）と、バージョンの直書きを見る正規表現（`hardcode.go`）にも足す。
+
+mise を上げて `mise lock` が新しいキーや値を書くようになると、`Verify mise pins` が失敗する。mise がそれをどう使うかを確かめてから `lock.go` に足す。
 
 ## 必須のチェック
 

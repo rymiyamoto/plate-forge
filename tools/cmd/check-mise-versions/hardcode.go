@@ -3,15 +3,14 @@ package main
 import (
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 )
 
-// CI の道具（pins.go の ciTools）は mise の版から読むので、CI のファイル・
-// Makefile・tools/ の Go のコードに版・sha256・URL を直書きしたものや、別の入れ方（go install・action・
-// GOTOOLCHAIN）、setup-go・setup-node に版を直に渡すものを落とす。行ごとに見る網なので、変数に分けて
-// 書いたものや apt で入れるものまでは追えない。Go のコードの GOTOOLCHAIN だけは
-// 構文木で見る（gotoolchain.go）。tool-pin.sh は版と URL の形を持つので見ない
+// CI のツール（pins.go の ciTools）のバージョンは mise から読むので、CI のファイル・Makefile・
+// tools/ の Go のコードにバージョン・sha256・URL を直書きしたものと、別の入れ方（go install・action・
+// GOTOOLCHAIN）で失敗させる。行ごとに見る網なので、変数に分けて書いたものや apt で入れるものまでは
+// 追えない。Go のコードの GOTOOLCHAIN は構文木（gotoolchain.go）、setup-go・setup-node は YAML
+// （setupaction.go）で見る。misepin の lock.go は URL の形を持つので見ない
 var (
 	ciFile = regexp.MustCompile(
 		`(?s)^(\.github/((workflows|actions)/.*\.ya?ml|scripts/.*)|(GNUm|m|M)akefile|tools/.*\.go)$`)
@@ -38,25 +37,18 @@ var (
 	// 引用符なしで、前は行頭か空白、後ろは空白と英字で始まるコマンドか、空白だけで行末
 	shellLocalBefore = regexp.MustCompile(`(^|[ \t])$`)
 	shellLocalAfter  = regexp.MustCompile(`^([ \t]+[a-z]|[ \t]*\r?$)`)
-	goVersionKey     = regexp.MustCompile(`go-version["']?[ \t]*:`)
-	// setup-go は mise.toml から読んだ steps の出力か go-version-file だけを通す
-	goVersionFromStep = regexp.MustCompile(
-		`^[ \t]+go-version[:][ \t]*\$\{\{[ \t]*steps\.[a-z0-9_-]+\.outputs\.[a-z0-9_]+[ \t]*\}\}[ \t]*$`)
-	nodeVersionKey = regexp.MustCompile(`node-version["']?[ \t]*:`)
 )
 
 const (
 	sha256HexLen       = 64
-	reasonOtherInstall = "mise-install.sh か tool-pin.sh を通さない入れ方"
+	reasonOtherInstall = "mise-install.sh を通さない入れ方"
+	misepinSources     = "tools/internal/misepin/lock.go"
 )
-
-// GNU make が最上位で探す名前
-func makefiles() []string { return []string{"GNUmakefile", "makefile", "Makefile"} }
 
 func ciFiles(files []string) []string {
 	var out []string
 	for _, f := range files {
-		if ciFile.MatchString(f) && f != ".github/scripts/tool-pin.sh" && !strings.HasSuffix(f, "_test.go") {
+		if ciFile.MatchString(f) && f != misepinSources && !strings.HasSuffix(f, "_test.go") {
 			out = append(out, f)
 		}
 	}
@@ -79,12 +71,6 @@ func hardcodeReason(file, line string) string {
 	if otherInstall.MatchString(l) || !isGo && toolchainEnv.MatchString(withoutToolchainLocal(l)) {
 		reason = reasonOtherInstall
 	}
-	// Makefile では setup-go・setup-node を使わないので、そのキーは CI のファイルと Go のコードだけ見る
-	if !slices.Contains(makefiles(), file) {
-		if r := setupReason(l); r != "" {
-			reason = r
-		}
-	}
 
 	return reason
 }
@@ -103,18 +89,6 @@ func pinReason(l string) string {
 	}
 	if releaseURL.MatchString(l) {
 		reason = "URL を直書きしている"
-	}
-
-	return reason
-}
-
-func setupReason(l string) string {
-	reason := ""
-	if goVersionKey.MatchString(l) && !goVersionFromStep.MatchString(l) {
-		reason = "go-version は mise.toml から読んだ steps の出力か go-version-file で渡す"
-	}
-	if nodeVersionKey.MatchString(l) {
-		reason = "node-version でなく node-version-file: mise.toml で渡す"
 	}
 
 	return reason
@@ -158,11 +132,14 @@ func checkHardcoded(r *repo) []string {
 		}
 		for i, line := range strings.Split(content, "\n") {
 			if reason := hardcodeReason(f, line); reason != "" {
-				problems = append(problems, fmt.Sprintf("%s:%d: %s", f, i+1, reason))
+				problems = append(problems, problemAt(f, i+1, reason))
 			}
 		}
 		if strings.HasSuffix(f, ".go") {
 			problems = append(problems, goToolchainProblems(f, content)...)
+		}
+		if stepsFile.MatchString(f) {
+			problems = append(problems, checkSetupActions(f, content)...)
 		}
 	}
 

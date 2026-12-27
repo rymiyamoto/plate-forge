@@ -1,5 +1,4 @@
-// CI はツールのバージョンと sha256 を mise-install.sh と tool-pin.sh で
-// mise.toml・mise.lock から読むので、
+// CI はツールを mise-install.sh で mise.toml・mise.lock のとおりに入れるので、
 // ここでは mise.toml の形、mise.lock の中身、mise が読むほかの設定ファイル、
 // workflow・Makefile での版の直書き、mise.toml の版を書き写したファイルとの整合、
 // lefthook の設定ファイルを見る。git の作業ツリーの中で動かし、最上位は git に聞く
@@ -13,6 +12,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/rymiyamoto/plate-forge/tools/internal/misepin"
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
@@ -32,17 +32,19 @@ func cli(
 
 type step struct {
 	title string
-	check func(r *repo, miseTOML string) []string
+	check func(r *repo) []string
 }
 
-func steps() []step {
+func steps(miseTOML string) []step {
+	series, problems := misepin.ReadTOML(miseTOML)
+
 	return []step{
-		{"mise.toml の形", func(_ *repo, miseTOML string) []string { return checkMiseTOML(miseTOML) }},
-		{"mise.lock の中身（tool-pin.sh）", checkPins},
-		{"mise が読むほかの設定ファイル", func(r *repo, _ string) []string { return checkOtherMiseFiles(r) }},
-		{"workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方", func(r *repo, _ string) []string { return checkHardcoded(r) }},
-		{"mise.toml の版とほかのファイルの整合", func(r *repo, _ string) []string { return checkConsistency(r) }},
-		{"lefthook の設定ファイル", func(r *repo, _ string) []string { return checkLefthookFiles(r) }},
+		{"mise.toml の形", func(*repo) []string { return problems }},
+		{"mise.lock の中身", func(r *repo) []string { return checkPins(r, series) }},
+		{"mise が読むほかの設定ファイル", checkOtherMiseFiles},
+		{"workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方", checkHardcoded},
+		{"mise.toml の版とほかのファイルの整合", func(r *repo) []string { return checkConsistency(r, series) }},
+		{"lefthook の設定ファイル", checkLefthookFiles},
 	}
 }
 
@@ -98,11 +100,11 @@ func check(r *repo, p *ui.Printer) int {
 		return 1
 	}
 
-	all := steps()
+	all := steps(miseTOML)
 	progress := p.Steps(len(all))
 	failed := 0
 	for _, s := range all {
-		if !progress.Report(s.title, s.check(r, miseTOML)) {
+		if !progress.Report(s.title, s.check(r)) {
 			failed++
 		}
 	}

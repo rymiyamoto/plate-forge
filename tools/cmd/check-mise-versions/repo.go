@@ -13,12 +13,10 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 )
 
-// 検査が読むリポジトリ。tool-pin.sh を呼ぶところをテストで差し替えられるよう関数で持つ
 type repo struct {
 	root string
 	// git ls-files の一覧。コミットされないファイルで結果が変わらないよう、作業ツリーにだけあるものは数えない
 	files []string
-	pin   func(args ...string) (string, error)
 }
 
 func (r *repo) read(name string) (string, error) {
@@ -64,17 +62,10 @@ func openRepo(ctx context.Context, dir string, run commander) (*repo, error) {
 		}
 	}
 
-	return &repo{
-		root:  root,
-		files: files,
-		// URL の形の決まりを 1 か所に保つため、mise.lock の中身は CI が道具を入れるときと同じ tool-pin.sh で確かめる
-		pin: func(args ...string) (string, error) {
-			return run(ctx, root, "sh", append([]string{".github/scripts/tool-pin.sh"}, args...)...)
-		},
-	}, nil
+	return &repo{root: root, files: files}, nil
 }
 
-// tool-pin.sh は落ちた理由を標準エラーに書くので、それがあれば「exit status 1」より先にそれを見せる
+// git は失敗した理由を標準エラーに書くので、それがあれば「exit status 1」より先にそれを見せる
 type commandError struct {
 	stderr string
 	err    error
@@ -90,7 +81,7 @@ func (e *commandError) Error() string {
 
 func (e *commandError) Unwrap() error { return e.err }
 
-// git と tool-pin.sh を起こすところ。テストでは偽物に差し替えて、変異ごとに数百のプロセスを起こさないようにする
+// git を起こすところ。テストでは偽物に差し替える
 type commander func(ctx context.Context, dir, name string, args ...string) (string, error)
 
 // hook から渡る GIT_DIR などを引き継ぐと dir でなくそのリポジトリを読むので外す

@@ -1,5 +1,4 @@
-# CI は .github/scripts/mise-install.sh で入れる。まだ切り替えていない web-deploy.yml は、.github/scripts/tool-pin.sh で
-# ここと mise.lock からバージョン・URL・sha256 を読んで入れる
+# CI も .github/scripts/mise-install.sh で、ここと mise.lock のとおりに入れる
 # lockfile_version 5 の mise.lock を読めて、locked が checksum を求める最初の版
 min_version = "2026.11.15"
 

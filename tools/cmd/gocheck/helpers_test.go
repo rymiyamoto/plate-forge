@@ -4,9 +4,29 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"testing"
 
 	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
 )
+
+const pinnedTOML = `[tools]
+actionlint = "1.7.12"
+shellcheck = "0.12.0"
+shfmt = "3.15.0"
+zizmor = "1.33.1"
+lychee = "0.24.2"
+
+[settings]
+lockfile = true
+locked = true
+`
+
+func writeMiseTOML(t *testing.T, root, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(root, "mise.toml"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
 
 type reply = commandtest.Reply
 
