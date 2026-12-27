@@ -1,5 +1,5 @@
 // oxlint の組み込みの規則は、ファイルの置き場所を案内つきで止められず、.ts・.vue 以外も見ないので、ここで確かめる
-import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { readdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 const folders = [
@@ -19,32 +19,45 @@ const guide =
   "入力の扱いは src/input、ファイルの読み書きは src/files、どの層からも使う型と値は src/model に置く";
 
 const testGuide =
-  "テストは、対象の src/<フォルダ>/<名前> に合わせて test/<フォルダ>/<名前>.test.ts に置く。scripts のテストは test/scripts、" +
-  "テストの補助は test/support、対象が 1 つに決まらないものは test の直下に置く";
+  "テストは、対象の src/<フォルダ>/<名前> に合わせて test/<フォルダ>/<名前>.test.ts に置く。scripts のテストと、それだけが使う補助は test/scripts、" +
+  "ほかの補助は test/support、同じ名前の対象が無く、1 つに決まらないものは test の直下に置く";
 
-// scripts のテストには、入口をまとめて見るものなど、対象が 1 つでないものがある
-const unmatchedTests = /^(?:scripts|support)\//u;
+// 入口をまとめて見るものなど、同じ名前の対象が無いテストと、補助を置ける場所（test の直下と 2 つのフォルダ）
+const free = /^test\/(?:(?:scripts|support)\/|[^/]+$)/u;
+
+function filesIn(root: string, dir: string): string[] {
+  const files = readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true })
+    .filter((e) => !e.isDirectory() && e.name !== ignored)
+    .map((e) => path.relative(root, path.join(e.parentPath, e.name)));
+  files.sort();
+  return files;
+}
 
 function checkTests(root: string): string[] {
-  const dir = path.join(root, "test");
-  const orphans = readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => !e.isDirectory() && e.name !== ignored && e.parentPath !== dir)
-    .map((e) => path.relative(dir, path.join(e.parentPath, e.name)))
-    .filter((f) => !unmatchedTests.test(f))
-    .map((f) => ({ file: `test/${f}`, target: `src/${f.replace(/\.test\.ts$/u, "")}` }))
-    .filter(({ target }) => ![".ts", ".vue"].some((x) => existsSync(path.join(root, target + x))))
-    .map(({ file, target }) => `${file}: 対象の ${target}.ts か ${target}.vue が無い`);
-  orphans.sort();
-  return orphans.length > 0 ? [...orphans, testGuide] : [];
+  // 対象ごとの、テストを置く場所
+  const homes = [...filesIn(root, "src"), ...filesIn(root, "scripts")]
+    .filter((f) => /\.(?:ts|vue)$/u.test(f))
+    .map((f) => `test/${f.replace(/^src\//u, "").replace(/\.\w+$/u, "")}.test.ts`);
+  const errors = filesIn(root, "test").flatMap((f) => {
+    if (!f.endsWith(".test.ts")) {
+      return free.test(f) ? [] : [`${f}: ${path.dirname(f)} に置けるのは .test.ts だけ`];
+    }
+    if (homes.includes(f)) {
+      return [];
+    }
+    const right = homes.filter((h) => path.basename(h) === path.basename(f));
+    if (right.length > 0) {
+      return [`${f}: 対象に合わせて ${right.join(" か ")} に置く`];
+    }
+    return free.test(f) ? [] : [`${f}: 同じ名前の対象が src にも scripts にも無い`];
+  });
+  return errors.length > 0 ? [...errors, testGuide] : [];
 }
 
 // 問題をすべて返す。空なら通す
 export function checkFolders(root: string): string[] {
   const errors = folders.flatMap(({ dir, only, fits }) => {
-    const misplaced = readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true })
-      .filter((e) => !e.isDirectory() && e.name !== ignored && !fits.test(e.name))
-      .map((e) => path.relative(root, path.join(e.parentPath, e.name)));
-    misplaced.sort();
+    const misplaced = filesIn(root, dir).filter((f) => !fits.test(path.basename(f)));
     return misplaced.map((f) => `${f}: ${dir} に置けるのは${only}だけ`);
   });
   return [...(errors.length > 0 ? [...errors, guide] : []), ...checkTests(root)];
