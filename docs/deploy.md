@@ -113,6 +113,7 @@ Rollback だけでは、次のマージでまた main の内容が出る。main 
 
 - 本番（`production`、`plate-forge` を変えられる）: 下の手順
 - プレビュー（`preview`、`plate-forge-preview` だけを変えられる）: [プレビューのトークン](#プレビューのトークン)
+- どちらか分からないとき、または元が main の依存（cf など）のとき: 両方。どちらの公開も main の依存にトークンを渡すため。先に両方のトークンを失効させる
 
 1. ダッシュボードのアカウント API トークンの画面で、そのトークンを削除し、失効させる
 2. `production` の `CLOUDFLARE_API_TOKEN` を消す（`gh secret delete CLOUDFLARE_API_TOKEN --env production`）。入れ直すまで、公開の job は依存を入れる前に止まる（テストの job は流れるが、このトークンは渡らない）
@@ -124,14 +125,14 @@ Rollback だけでは、次のマージでまた main の内容が出る。main 
 
 ### プレビューのトークン
 
-本番には触れないので、本番の secret・公開・版はそのままにする。
+漏れたのがこのトークンだけと分かっているときは、本番の secret・公開・版はそのままにする。
 
 1. ダッシュボードのアカウント API トークンの画面で、`plate-forge-preview` のトークンを削除し、失効させる
 2. `gh secret delete CLOUDFLARE_API_TOKEN --env preview` で消す。`--env production` にすると、本番の公開が止まる。入れ直すまで、プレビューの公開と片付けは何もせずに成功で終わる
-3. 漏れた元を調べて除く
-4. [プレビューの準備](#プレビューの準備)の 3 のとおりに作り直し、`gh secret set CLOUDFLARE_API_TOKEN --env preview` で入れる。値は、聞かれてから貼る
-5. ダッシュボードの `plate-forge-preview` で、本体が変えられていないかを見る
-   - Deployments に、最初に作った見本のほかに覚えのない版があれば、Worker の本体の URL で公開されている。見本の版へ Rollback する
+3. ダッシュボードの `plate-forge-preview` を元に戻す
+   - Deployments に、最初に作った見本のほかに覚えのない版があれば、見本の版へ Rollback する（Worker の本体の URL で公開されているため）
    - 「ドメイン」のタブに覚えのない変更があれば、[プレビューの準備](#プレビューの準備)のとおりに戻す
-6. 身に覚えのないプレビューと、入れ直すまでの間に閉じた PR のプレビューを消す
-7. 開いている PR のプレビューも上書きされうるので、その PR の `Web preview` を Re-run all jobs で流し直す
+   - プレビューは、見分けずに全部消す。開いている PR のものも上書きされうるため
+4. 漏れた元を調べて除く。依存が元なら、本番と同じく、main から除くまで新しいトークンを入れない
+5. [プレビューの準備](#プレビューの準備)の 3 のとおりに作り直し、`gh secret set CLOUDFLARE_API_TOKEN --env preview` で入れる。値は、聞かれてから貼る
+6. プレビューが要る PR は、push するか、`Web preview` を Re-run all jobs で流し直す（Re-run は最初の実行から 30 日まで）
