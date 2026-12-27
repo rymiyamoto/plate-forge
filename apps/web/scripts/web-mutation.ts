@@ -1,5 +1,7 @@
 // make web-mutation・web-mutation-diff の中身。Stryker を流し、mutation-per-file.ts でファイルごとの点を確かめる。
 // 使い方: node apps/web/scripts/web-mutation.ts <all|diff> <npm のコマンド...>（リポジトリの最上位で流す）。
+// 環境変数 MUTATION_SHARD=1/4 を渡すと、分けた 1 台分だけを流す。MUTATION_OUT に台ごとの結果を書かせると、
+// merge（make web-mutation-merge）が突き合わせる。merge は CI で依存を入れずに流すので、npm のパッケージを読まない。
 // diff を渡すと、環境変数 MUTATION_BASE と HEAD の分かれ目から HEAD までのコミット済みの差分にある apps/web/src の
 // .ts・.vue だけを流す（MUTATION_BASE が進んでもその変更は入らず、コミットしていない変更は見ない）。
 // diff では、web 全体を流すときも static な変異を外す（理由は stryker.config.ts の ignoreStaticFrom）。
@@ -10,6 +12,16 @@ import path from "node:path";
 
 import { incrementalFile, mutateFrom } from "../stryker.config.ts";
 import { reusable } from "./mutation-incremental.ts";
+import { sourcesIn, wholeFlag } from "./mutation-per-file.ts";
+import {
+  assign,
+  checkShards,
+  parseShard,
+  readShards,
+  shardName,
+  writeShard,
+} from "./mutation-shard.ts";
+import type { Shard } from "./mutation-shard.ts";
 import { execIn, gitIn, linkProblem } from "./sys.ts";
 import type { Exec, Git, Run } from "./sys.ts";
 import { stdPrinter } from "./ui.ts";
@@ -39,6 +51,9 @@ export function unsafeName(name: string): boolean {
     return code < 0x20 || code === 0x7f || c === '"' || c === "\\";
   });
 }
+
+const unsafeNameProblem = (f: string): string =>
+  `改行や引用符を含むファイル名は扱えない: ${JSON.stringify(f)}`;
 
 export type Plan =
   | { kind: "all"; changed: string[] }
@@ -134,7 +149,7 @@ function changedFiles(base: string, git: Git, steps: Steps): string[] | undefine
   if (
     !steps.report(
       "差分のファイルを読む",
-      bad.map((f) => `改行や引用符を含むファイル名は扱えない: ${JSON.stringify(f)}`),
+      bad.map((f) => unsafeNameProblem(f)),
     )
   ) {
     return undefined;
@@ -188,16 +203,19 @@ function prepareResults(root: string, reuse: boolean): string[] {
 interface StrykerRun {
   npm: string[];
   // 渡したときはその一覧だけを、渡さなければ web 全体を流す
-  files?: string[];
+  files?: string[] | undefined;
+  // files が、web 全体を台に分けたうちの担当
+  whole?: boolean;
   // web 全体を流す差分版で変えた src。流す範囲は変えず、ファイルごとの検査だけに渡す
   changed?: string[];
+  passed: string;
   ignoreStatic: boolean;
   incremental: boolean;
   steps: Steps;
 }
 
 function runStryker(
-  { npm, files, changed = [], ignoreStatic, incremental, steps }: StrykerRun,
+  { npm, files, whole = false, changed = [], passed, ignoreStatic, incremental, steps }: StrykerRun,
   d: Deps,
 ): number {
   // 前のレポートが残っていると今回のものと取り違えるので、流す前に消す
@@ -231,17 +249,19 @@ function runStryker(
   }
   // 前の Makefile の $(NODE) と同じく、親に付けたフラグは選ばずに子にも付ける（デバッグのフラグなら子も止めたいとみなす）
   const perFile = d.exec(
-    [process.execPath, ...d.execArgv, "apps/web/scripts/mutation-per-file.ts", ...changed],
+    [
+      process.execPath,
+      ...d.execArgv,
+      "apps/web/scripts/mutation-per-file.ts",
+      ...(whole ? [wholeFlag] : []),
+      ...changed,
+    ],
     env,
   );
   if (!steps.report("ファイルごとの点を確かめる", perFile.ok ? [] : [perFile.why])) {
     return 1;
   }
-  d.printer.succeed(
-    files === undefined
-      ? "web 全体のミューテーションテストが通った"
-      : "差分のミューテーションテストが通った",
-  );
+  d.printer.succeed(passed);
   return 0;
 }
 
@@ -265,32 +285,161 @@ function isFileAt(p: string): boolean {
   }
 }
 
+// 台に分けて流すときの、この台の担当
+interface Division {
+  shard: Shard;
+  // 分ける前の対象のすべて
+  all: Set<string>;
+  mine: Set<string>;
+}
+
+// 差分だけを流すときも、いつも web の対象のすべてから割り当てる。同じファイルが毎回同じ台に入り、
+// 台ごとに残した前の結果が次の回でも効く
+function divide(shard: Shard, out: string, d: Deps): Division | { problems: string[] } {
+  try {
+    const web = path.join(d.root, "apps/web");
+    const names = sourcesIn(web);
+    const bad = names.filter((f) => unsafeName(f));
+    if (bad.length > 0) {
+      return { problems: bad.map((f) => unsafeNameProblem(f)) };
+    }
+    // 担当は glob でなく名前で渡すので、Stryker の設定が止める名前は、どの台でもここで止める
+    mutateFrom(names.join("\n"));
+    // 流す時間は変異の数にほぼ比例し、それに近いのが文字数。バイト数だと、日本語の多いファイルが重く出て偏る
+    const targets = Object.fromEntries(
+      names.map((f) => [f, readFileSync(path.join(web, f), "utf8").length]),
+    );
+    const parts = assign(targets, shard.total);
+    const mine = parts[shard.index - 1]?.files ?? [];
+    d.printer.say(
+      `対象は ${names.length} ファイル。台ごとの文字数: ${parts.map((p) => p.load).join("・")}`,
+    );
+    d.printer.say(`${shardName(shard)} 台目の担当は ${mine.length} ファイル`);
+    for (const f of mine) {
+      d.printer.say(`  ${f} (${targets[f]})`);
+    }
+    if (out !== "") {
+      writeShard(out, { ...shard, targets, mine });
+    }
+    return { shard, all: new Set(names), mine: new Set(mine) };
+  } catch (error) {
+    return { problems: [(error as Error).message] };
+  }
+}
+
+// 全台の結果から、対象のすべてをちょうど 1 台ずつが受け持ったかを確かめる。担当が通ったかは各台が決める
+function merge(out: string, { printer }: Deps): number {
+  if (out === "") {
+    printer.fail(
+      "MUTATION_OUT が空（make web-mutation-merge MUTATION_OUT=<台の結果を集めたディレクトリ>）",
+    );
+    return 1;
+  }
+  const steps = printer.steps(2);
+  const { shards, problems } = readShards(out);
+  const read = steps.report("台の結果を読む", problems);
+  const crossed = steps.report("台どうしの対象と担当を突き合わせる", checkShards(shards));
+  if (!read || !crossed) {
+    printer.fail("どの台も流していないファイルがありうる");
+    return 1;
+  }
+  const files = shards.flatMap((s) => s.mine).length;
+  printer.succeed(`${shards.length} 台の担当を合わせると、対象の ${files} ファイルになる`);
+  return 0;
+}
+
+interface Settings {
+  shard: Shard;
+  // 台ごとの結果を書き、merge が読むディレクトリ。空なら書かない
+  out: string;
+  incremental: boolean;
+}
+
+function settingsFrom(env: Env): Settings {
+  const incremental = env.MUTATION_INCREMENTAL ?? "";
+  if (incremental !== "" && incremental !== "true") {
+    throw new Error(
+      `MUTATION_INCREMENTAL は true だけを受け付ける: ${JSON.stringify(incremental)}`,
+    );
+  }
+  const out = env.MUTATION_OUT ?? "";
+  if (out !== "" && !path.isAbsolute(out)) {
+    throw new Error(`MUTATION_OUT は絶対パスで渡す（渡された値は ${JSON.stringify(out)}）`);
+  }
+  return {
+    shard: parseShard(env.MUTATION_SHARD ?? ""),
+    out,
+    incremental: incremental === "true",
+  };
+}
+
 // flag と同じく、使い方の誤りは 2 で終わる
 const exitUsage = 2;
 
 export function main(args: string[], d: Deps): number {
   const [mode, ...npm] = args;
-  if ((mode !== "all" && mode !== "diff") || npm.length === 0) {
-    d.printer.fail("使い方: node apps/web/scripts/web-mutation.ts <all|diff> <npm のコマンド...>");
+  const known = mode === "merge" ? npm.length === 0 : npm.length > 0;
+  if ((mode !== "all" && mode !== "diff" && mode !== "merge") || !known) {
+    d.printer.fail(
+      "使い方: node apps/web/scripts/web-mutation.ts <all|diff> <npm のコマンド...>、または merge",
+    );
     return exitUsage;
   }
-  const wanted = d.env.MUTATION_INCREMENTAL ?? "";
-  if (wanted !== "" && wanted !== "true") {
-    d.printer.fail(`MUTATION_INCREMENTAL は true だけを受け付ける: ${JSON.stringify(wanted)}`);
+  let settings: Settings;
+  try {
+    settings = settingsFrom(d.env);
+  } catch (error) {
+    d.printer.fail((error as Error).message);
     return 1;
   }
-  const incremental = wanted === "true";
-  const stryker = strykerSteps + (incremental ? 1 : 0);
-  if (mode === "all") {
-    const steps = d.printer.steps(stryker);
-    return runStryker({ npm, ignoreStatic: false, incremental, steps }, d);
+  const { shard, out, incremental } = settings;
+  if (mode === "merge") {
+    return merge(out, d);
+  }
+  const split = shard.total > 1;
+  if (out !== "" && !split) {
+    d.printer.fail("MUTATION_OUT は、MUTATION_SHARD で 2 台以上に分けたときだけ使える");
+    return 1;
   }
   const base = d.env.MUTATION_BASE ?? "";
-  if (base === "") {
+  if (mode === "diff" && base === "") {
     d.printer.fail("MUTATION_BASE が空");
     return 1;
   }
-  const steps = d.printer.steps(diffSteps + stryker);
+  const stryker = strykerSteps + (incremental ? 1 : 0);
+  const total = (split ? 1 : 0) + (mode === "diff" ? diffSteps : 0) + stryker;
+  const steps = d.printer.steps(total);
+  let division: Division | undefined;
+  if (split) {
+    const divided = divide(shard, out, d);
+    const problems = "problems" in divided ? divided.problems : [];
+    if (!steps.report("対象のファイルを台に分ける", problems) || "problems" in divided) {
+      return 1;
+    }
+    division = divided;
+  }
+  // 途中で落ちたように見えないよう、省いた手順を言う
+  const skip = (why: string): number => {
+    d.printer.succeed(
+      `${why}ので、残りの手順（${total - stryker + 1}〜${total}: Stryker）は流さない`,
+    );
+    return 0;
+  };
+  const run = (
+    r: Pick<StrykerRun, "files" | "whole" | "changed" | "ignoreStatic">,
+    what: string,
+  ): number => {
+    if (r.files?.length === 0) {
+      return skip(`${shardName(shard)} 台目の担当に流すファイルがない`);
+    }
+    const passed = `${what}${split ? `（${shardName(shard)} 台目の担当）` : ""}のミューテーションテストが通った`;
+    return runStryker({ npm, passed, incremental, steps, ...r }, d);
+  };
+  const runWhole = (r: Pick<StrykerRun, "changed" | "ignoreStatic">): number =>
+    run({ ...r, files: division && [...division.mine], whole: split }, "web 全体");
+  if (mode === "all") {
+    return runWhole({ ignoreStatic: false });
+  }
   const changed = changedFiles(base, d.git, steps);
   if (changed === undefined) {
     return 1;
@@ -312,20 +461,22 @@ export function main(args: string[], d: Deps): number {
         return 1;
       }
       d.printer.say("テスト・設定・流し方を変えたので web 全体を流す");
-      return runStryker({ npm, changed: p.changed, ignoreStatic: true, incremental, steps }, d);
+      return runWhole({ changed: p.changed, ignoreStatic: true });
     }
     case "none": {
-      // 途中で落ちたように見えないよう、省いた手順を言う
-      d.printer.succeed(
-        `差分に変異の対象の web のファイルがないので、残りの手順（${diffSteps + 1}〜${diffSteps + stryker}: Stryker）は流さない`,
-      );
-      return 0;
+      return skip("差分に変異の対象の web のファイルがない");
     }
     default: {
-      for (const f of p.files) {
+      const lost = division ? p.files.filter((f) => !division.all.has(f)) : [];
+      if (lost.length > 0) {
+        d.printer.fail(`差分のファイルが、台に分けた対象に無い: ${lost.join("・")}`);
+        return 1;
+      }
+      const files = division ? p.files.filter((f) => division.mine.has(f)) : p.files;
+      for (const f of files) {
         d.printer.say(`流す: ${f}`);
       }
-      return runStryker({ npm, files: p.files, ignoreStatic: true, incremental, steps }, d);
+      return run({ files, ignoreStatic: true }, "差分");
     }
   }
 }

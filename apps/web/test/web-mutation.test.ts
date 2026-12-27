@@ -212,6 +212,7 @@ describe(main, () => {
     { name: "引数なし", args: [] },
     { name: "npm が無い", args: ["diff"] },
     { name: "知らない流し方", args: ["some", "npm"] },
+    { name: "突き合わせに npm", args: ["merge", "npm"] },
   ])("$name なら使い方を出して 2 で終わる", ({ args }) => {
     const a = arrange({});
     expect(main(args, a.deps)).toBe(2);
@@ -656,5 +657,256 @@ describe("ファイルごとの検査の子", () => {
       "--no-warnings",
       "apps/web/scripts/mutation-per-file.ts",
     ]);
+  });
+});
+
+// 文字数の順に c・a・b・main なので、2 台なら [c, main] と [a, b]。a は c より文字は少なくバイトは多い
+const sizes: Record<string, string> = {
+  "src/a.ts": "あいう",
+  "src/b.ts": "bb",
+  "src/main.ts": "m",
+  "scripts/c.ts": "cccc",
+};
+const shardTargets = { "scripts/c.ts": 4, "src/a.ts": 3, "src/b.ts": 2, "src/main.ts": 1 };
+
+function arrangeShard(fake: Fake & { env: Env }, more: Record<string, string> = {}) {
+  const a = arrange(fake);
+  for (const [f, content] of Object.entries({ ...sizes, ...more })) {
+    const p = path.join(root, "apps/web", f);
+    mkdirSync(path.dirname(p), { recursive: true });
+    writeFileSync(p, content);
+  }
+  return a;
+}
+
+describe("台に分けて流す", () => {
+  it.each([
+    { shard: "1/2", mine: "scripts/c.ts\nsrc/main.ts" },
+    { shard: "2/2", mine: "src/a.ts\nsrc/b.ts" },
+    { shard: "1/4", mine: "scripts/c.ts" },
+    { shard: "4/4", mine: "src/main.ts" },
+  ])("全体の $shard は担当だけを渡し、全体の一部として確かめる", ({ shard, mine }) => {
+    const a = arrangeShard({ env: { MUTATION_SHARD: shard } });
+    expect(main(["all", "npm"], a.deps)).toBe(0);
+    const env = { MUTATION_SHARD: shard, STRYKER_MUTATE: mine };
+    expect(a.execCalls).toStrictEqual([
+      { argv: strykerArgv, env },
+      { argv: [...perFileArgv, "--whole"], env },
+    ]);
+  });
+
+  it("分け方と担当を出し、手順に数える", () => {
+    const a = arrangeShard({ env: { MUTATION_SHARD: "1/2" } });
+    expect(main(["all", "npm"], a.deps)).toBe(0);
+    expect(a.out).toStrictEqual([
+      "対象は 4 ファイル。台ごとの文字数: 5・5\n",
+      "1/2 台目の担当は 2 ファイル\n",
+      "  scripts/c.ts (4)\n",
+      "  src/main.ts (1)\n",
+      "[1/4] OK 対象のファイルを台に分ける\n",
+      "[2/4] OK 前のレポートを消す\n",
+      "[3/4] OK Stryker を流す\n",
+      "[4/4] OK ファイルごとの点を確かめる\n",
+      "OK web 全体（1/2 台目の担当）のミューテーションテストが通った\n",
+    ]);
+  });
+
+  it.each(["", "1/1"])("MUTATION_SHARD が %j なら分けない", (shard) => {
+    const a = arrange({ env: { MUTATION_SHARD: shard } });
+    expect(main(["all", "npm"], a.deps)).toBe(0);
+    expect(a.execCalls.map((c) => c.argv)).toStrictEqual([strykerArgv, perFileArgv]);
+    expect(a.execCalls.map((c) => c.env)).toStrictEqual([
+      { MUTATION_SHARD: shard },
+      { MUTATION_SHARD: shard },
+    ]);
+  });
+
+  it("テストを変えた差分は、担当だけを渡し、変えた src をすべて検査に渡す", () => {
+    const a = arrangeShard({
+      env: { MUTATION_BASE: "main", MUTATION_SHARD: "2/2" },
+      diff: ok("apps/web/src/b.ts\0apps/web/src/main.ts\0apps/web/test/a.test.ts\0"),
+    });
+    expect(main(["diff", "npm"], a.deps)).toBe(0);
+    expect(a.execCalls.map((c) => c.argv)).toStrictEqual([
+      strykerArgv,
+      [...perFileArgv, "--whole", "src/b.ts", "src/main.ts"],
+    ]);
+    expect(a.execCalls[0]?.env).toMatchObject({
+      STRYKER_MUTATE: "src/a.ts\nsrc/b.ts",
+      STRYKER_IGNORE_STATIC: "true",
+    });
+  });
+
+  it("差分だけの回は、対象のすべてから決めた担当のうち、変えたものだけを渡す", () => {
+    const a = arrangeShard({
+      env: { MUTATION_BASE: "main", MUTATION_SHARD: "2/2" },
+      diff: ok("apps/web/src/b.ts\0apps/web/src/main.ts\0"),
+    });
+    expect(main(["diff", "npm"], a.deps)).toBe(0);
+    expect(a.execCalls.map((c) => c.argv)).toStrictEqual([strykerArgv, perFileArgv]);
+    expect(a.execCalls[0]?.env.STRYKER_MUTATE).toBe("src/b.ts");
+    expect(a.out.filter((l) => l.startsWith("流す: "))).toStrictEqual(["流す: src/b.ts\n"]);
+    expect(a.out.at(-1)).toBe("OK 差分（2/2 台目の担当）のミューテーションテストが通った\n");
+  });
+
+  it.each([
+    {
+      name: "担当に変えたものが無い",
+      mode: "diff",
+      shard: "1/2",
+      diff: "apps/web/src/b.ts\0",
+      want: "OK 1/2 台目の担当に流すファイルがないので、残りの手順（5〜8: Stryker）は流さない\n",
+    },
+    {
+      name: "差分に対象が無い",
+      mode: "diff",
+      shard: "1/2",
+      diff: "",
+      want: "OK 差分に変異の対象の web のファイルがないので、残りの手順（5〜8: Stryker）は流さない\n",
+    },
+    {
+      name: "対象が台数より少なくて担当が無い",
+      mode: "all",
+      shard: "5/5",
+      diff: "",
+      want: "OK 5/5 台目の担当に流すファイルがないので、残りの手順（2〜5: Stryker）は流さない\n",
+    },
+  ])("$name なら流さず、前の結果に触らずに 0 で終わる", ({ mode, shard, diff, want }) => {
+    const out = path.join(root, "out");
+    const env = {
+      MUTATION_BASE: "main",
+      MUTATION_SHARD: shard,
+      MUTATION_INCREMENTAL: "true",
+      MUTATION_OUT: out,
+    };
+    const a = arrangeShard({ env, diff: ok(diff) }, { "reports/stryker-incremental.json": "x" });
+    expect(main([mode, "npm"], a.deps)).toBe(0);
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.out.at(-1)).toBe(want);
+    expect(readFileSync(path.join(root, resultsFile), "utf8")).toBe("x");
+    // 流さない台も、突き合わせのために結果を書く
+    expect(existsSync(path.join(out, `shard-${shard[0]}.json`))).toBe(true);
+  });
+
+  it("対象のすべてと担当を MUTATION_OUT に書く", () => {
+    const out = path.join(root, "deep/out");
+    const a = arrangeShard({ env: { MUTATION_SHARD: "2/2", MUTATION_OUT: out } });
+    expect(main(["all", "npm"], a.deps)).toBe(0);
+    expect(JSON.parse(readFileSync(path.join(out, "shard-2.json"), "utf8"))).toStrictEqual({
+      index: 2,
+      total: 2,
+      targets: shardTargets,
+      mine: ["src/a.ts", "src/b.ts"],
+    });
+  });
+
+  it.each([
+    { name: "形が違う", env: { MUTATION_SHARD: "5/4" }, want: "MUTATION_SHARD は <何台目>/<台数>" },
+    {
+      name: "MUTATION_OUT だけ",
+      env: { MUTATION_OUT: "/out" },
+      want: "MUTATION_OUT は、MUTATION_SHARD で 2 台以上に分けたときだけ使える",
+    },
+    {
+      name: "1/1 で MUTATION_OUT",
+      env: { MUTATION_SHARD: "1/1", MUTATION_OUT: "/out" },
+      want: "MUTATION_OUT は、MUTATION_SHARD で 2 台以上に分けたときだけ使える",
+    },
+    {
+      name: "MUTATION_OUT が相対パス",
+      env: { MUTATION_SHARD: "1/2", MUTATION_OUT: "out" },
+      want: 'MUTATION_OUT は絶対パスで渡す（渡された値は "out"）',
+    },
+  ])("$name なら流さずに止める", ({ env, want }) => {
+    const a = arrangeShard({ env });
+    expect(main(["all", "npm"], a.deps)).toBe(1);
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.out).toStrictEqual([]);
+    expect(a.err).toStrictEqual([expect.stringContaining(`NG ${want}`)]);
+  });
+
+  it.each([
+    { name: "改行", file: "src/x\ny.ts", want: "改行や引用符を含むファイル名は扱えない" },
+    { name: "glob の記号", file: "src/[id].ts", want: "glob の記号か . で始まる名前" },
+    { name: "頭の .", file: "src/.x.ts", want: "glob の記号か . で始まる名前" },
+  ])("対象の名前に$name があれば、担当でない台でも流さずに止める", ({ file, want }) => {
+    for (const shard of ["1/2", "2/2"]) {
+      const a = arrangeShard({ env: { MUTATION_SHARD: shard } }, { [file]: "" });
+      expect(main(["all", "npm"], a.deps)).toBe(1);
+      expect(a.execCalls).toStrictEqual([]);
+      expect(a.out).toStrictEqual(["[1/4] NG 対象のファイルを台に分ける\n"]);
+      expect(a.err).toStrictEqual([expect.stringContaining(want)]);
+    }
+  });
+
+  it("結果を書けなければ、流さずに止める", () => {
+    const out = path.join(root, "apps/web/src/a.ts");
+    const a = arrangeShard({ env: { MUTATION_SHARD: "1/2", MUTATION_OUT: out } });
+    expect(main(["all", "npm"], a.deps)).toBe(1);
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.err).toStrictEqual([expect.stringContaining("EEXIST")]);
+  });
+
+  it("差分のファイルが対象に無ければ、どの台も流さないので止める", () => {
+    // 在るが、対象をたどったときの名前と違う
+    const a = arrangeShard({
+      env: { MUTATION_BASE: "main", MUTATION_SHARD: "2/2" },
+      diff: ok("apps/web/src/b.ts\0apps/web/src/./a.ts\0"),
+    });
+    expect(main(["diff", "npm"], a.deps)).toBe(1);
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.err).toStrictEqual(["NG 差分のファイルが、台に分けた対象に無い: src/./a.ts\n"]);
+  });
+});
+
+// 実際に流して書かせた結果を突き合わせる
+function runShards(shards: string[]) {
+  const out = path.join(root, "out");
+  for (const shard of shards) {
+    const a = arrangeShard({ env: { MUTATION_SHARD: shard, MUTATION_OUT: out } });
+    expect(main(["all", "npm"], a.deps)).toBe(0);
+  }
+  return arrange({ env: { MUTATION_OUT: out } });
+}
+
+describe("台の結果の突き合わせ", () => {
+  it("全台がそろい、担当を合わせて全体になれば通る", () => {
+    const a = runShards(["1/2", "2/2"]);
+    expect(main(["merge"], a.deps)).toBe(0);
+    expect(a.execCalls).toStrictEqual([]);
+    expect(a.out).toStrictEqual([
+      "[1/2] OK 台の結果を読む\n",
+      "[2/2] OK 台どうしの対象と担当を突き合わせる\n",
+      "OK 2 台の担当を合わせると、対象の 4 ファイルになる\n",
+    ]);
+  });
+
+  it("台が足りなければ落とす", () => {
+    const a = runShards(["1/2"]);
+    expect(main(["merge"], a.deps)).toBe(1);
+    expect(a.err).toStrictEqual([
+      "      2/2 台目の結果が 0 個ある\n",
+      "NG どの台も流していないファイルがありうる\n",
+    ]);
+  });
+
+  it("読めない結果が混ざれば、残りがそろっていても落とす", () => {
+    const a = runShards(["1/2", "2/2"]);
+    writeFileSync(path.join(root, "out/shard-3.json"), "[]");
+    expect(main(["merge"], a.deps)).toBe(1);
+    expect(a.out).toStrictEqual([
+      "[1/2] NG 台の結果を読む\n",
+      "[2/2] OK 台どうしの対象と担当を突き合わせる\n",
+    ]);
+  });
+
+  it.each([
+    { name: "空", out: "", want: "NG MUTATION_OUT が空" },
+    { name: "相対パス", out: "out", want: "NG MUTATION_OUT は絶対パスで渡す" },
+  ])("MUTATION_OUT が$name なら止める", ({ out, want }) => {
+    const a = arrange({ env: { MUTATION_OUT: out } });
+    expect(main(["merge"], a.deps)).toBe(1);
+    expect(a.err).toStrictEqual([expect.stringContaining(want)]);
+    expect(a.out).toStrictEqual([]);
   });
 });

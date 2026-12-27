@@ -449,6 +449,110 @@ describe("門に掛かるはずのファイル", () => {
   });
 });
 
+describe("web 全体を台に分けたうちの担当", () => {
+  const one = file(1, 0);
+  const off = file(0, 0, ["Ignored"]);
+  const types = "src/types.ts";
+  const sources = ["src/a.ts", "src/b.ts", "src/other.ts", types];
+  const none = "変異が 0 件。mutate や除外の設定と、置き場所のパスの glob の記号を確かめる";
+
+  it.each([
+    {
+      name: "ほかの台のファイルは、レポートに無くてよい",
+      files: { "src/a.ts": one, "src/b.ts": one },
+    },
+    {
+      name: "担当がレポートに無ければ落とす",
+      files: { "src/a.ts": one },
+      errors: [missing("src/b.ts")],
+    },
+    {
+      name: "担当が break を下回れば落とす",
+      files: { "src/a.ts": one, "src/b.ts": file(84, 16) },
+      errors: ["src/b.ts: 84.00（84/100）が break の 85 を下回る"],
+    },
+    {
+      name: "担当でないファイルの前の結果は数えない",
+      files: { "src/a.ts": one, "src/b.ts": one, "src/other.ts": file(0, 9) },
+      mode: { reused: true },
+    },
+    {
+      name: "変えていないファイルの変異がすべて無効なら、知らせるだけ",
+      files: { "src/a.ts": one, "src/b.ts": off },
+      mode: { changed: ["src/a.ts"] },
+      notes: ["src/b.ts: 変異が 0 件（すべて無効）"],
+    },
+    {
+      name: "変えたファイルの変異がすべて無効なら落とす",
+      files: { "src/a.ts": one, "src/b.ts": off },
+      mode: { changed: ["src/b.ts"] },
+      errors: [allInvalid("src/b.ts")],
+    },
+    {
+      name: "変異が無くてよいファイルは、変えていなければ知らせない",
+      listed: ["src/a.ts", types],
+      files: { "src/a.ts": one },
+    },
+    {
+      name: "変異が無くてよいファイルを変えたら知らせる",
+      listed: ["src/a.ts", types],
+      files: { "src/a.ts": one },
+      mode: { changed: [types] },
+      notes: [`${types}: 変異が 0 件`],
+    },
+    {
+      name: "変異が無くてよいファイルを変えても、担当でなければ知らせない",
+      listed: ["src/a.ts"],
+      files: { "src/a.ts": one },
+      mode: { changed: [types] },
+    },
+    {
+      name: "変異が無くてよいファイルに変異があれば落とす",
+      listed: ["src/a.ts", types],
+      files: { "src/a.ts": one, [types]: one },
+      errors: [hasSome(types)],
+    },
+    {
+      name: "一覧のファイルが無ければ、どの台でも落とす",
+      files: { "src/a.ts": one, "src/b.ts": one },
+      mode: { exempt: [types, "src/gone.ts"] },
+      errors: [notFound("src/gone.ts")],
+    },
+    {
+      name: "canary が無ければ、前の結果を使っていなくても落とす",
+      files: { [canary]: undefined, "src/a.ts": one, "src/b.ts": one },
+      errors: [expect.stringMatching(/^src\/main\.ts がレポートに無い/u)],
+    },
+    {
+      name: "canary も担当もすべて無効なら落とす",
+      files: { [canary]: off, "src/a.ts": off, "src/b.ts": off },
+      errors: [none],
+      notes: [canary, "src/a.ts", "src/b.ts"].map((f) => `${f}: 変異が 0 件（すべて無効）`),
+    },
+  ] as {
+    name: string;
+    listed?: string[];
+    files: Record<string, Report["files"][string] | undefined>;
+    mode?: Mode;
+    errors?: unknown[];
+    notes?: string[];
+  }[])(
+    "$name",
+    ({ listed = ["src/a.ts", "src/b.ts"], files, mode = {}, errors = [], notes = [] }) => {
+      const all = Object.entries({ [canary]: one, ...files }).filter(([, f]) => f !== undefined);
+      expect(
+        check(report(Object.fromEntries(all) as Report["files"]), 85, {
+          files: listed,
+          whole: true,
+          sources,
+          exempt: [types],
+          ...mode,
+        }),
+      ).toStrictEqual({ errors, notes });
+    },
+  );
+});
+
 describe(sourcesIn, () => {
   let web: string;
 

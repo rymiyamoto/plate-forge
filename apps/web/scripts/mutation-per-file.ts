@@ -37,6 +37,9 @@ export const noMutants = [
   "src/components/TextEditor.vue",
 ];
 
+// 引数の先頭に渡すと、STRYKER_MUTATE の一覧を、web 全体を台に分けたうちの担当とみなす
+export const wholeFlag = "--whole";
+
 // 門に掛かるはずのファイル（web からの相対パス）。mutate の glob の書き間違いや、Stryker が . で始まる名前を
 // 拾わないことで抜けたのに気づけるよう、どちらも使わずに自分でたどる
 export function sourcesIn(web: string): string[] {
@@ -78,6 +81,8 @@ function floor2(detected: number, valid: number): string {
 export interface Mode {
   // 差分版で流したファイルの一覧。全体を流したときは渡さない
   files?: string[] | undefined;
+  // files は web 全体を台に分けたうちの担当。無効化した変異や一覧の扱いは、全体を流したときと同じにする
+  whole?: boolean;
   // web 全体を流した差分版で変えた src。変異をすべて外したら files と同じく落とす
   changed?: string[];
   // 門に掛かるはずのファイル（sourcesIn）。全体を流したときに、レポートに無いものを探す
@@ -125,6 +130,7 @@ export function check(
   min: number,
   {
     files,
+    whole = files === undefined,
     changed = [],
     sources = [],
     exempt = [],
@@ -175,7 +181,7 @@ export function check(
       // 無効化のコメントなどで外したファイル。前は有効だったかは分からないので、差分版で流したものだけ落とす。
       // 無効化の書式そのものをコメントの頭に書くと、Stryker が効かせてこのファイルの変異が外れる
       const invalid = `${file}: 変異が 0 件（すべて無効）`;
-      if (files === undefined && !changed.includes(file)) {
+      if (whole && !changed.includes(file)) {
         notes.push(invalid);
       } else if (file === canary) {
         errors.push(
@@ -200,20 +206,23 @@ export function check(
       `合計: ${floor2(totalDetected, total)}（${totalDetected}/${total}）が break の ${min} を下回る`,
     );
   }
-  if (files === undefined) {
+  const scope = files ?? sources;
+  const exemptInScope = exempt.filter((f) => scope.includes(f));
+  if (whole) {
     const unmatched: string[] = [];
     // 知らない状態で飛ばしたファイルがあれば、0 件はそのせいなので設定の案内は出さない
     if (total === 0 && !skipped) {
       unmatched.push("変異が 0 件。mutate や除外の設定と、置き場所のパスの glob の記号を確かめる");
     }
-    // どのファイルにも当たらなくても前の結果が載って 0 件にならないので、必ず流し直す canary で見分ける
-    if (reused) {
+    // 前の結果を使うと、どのファイルにも当たらなくてもそれが載って 0 件にならないので、必ず流し直す canary で見分ける。
+    // 担当を渡して流したときは、差分版と同じく canary を足している
+    if (reused || files !== undefined) {
       unmatched.push(...missingCanary(report));
     }
     errors.push(...unmatched);
     // どのファイルにも当たっていなければ、すべての名前を並べても原因は分からない
     if (unmatched.length === 0) {
-      errors.push(...checkScope(report, sources, exempt));
+      errors.push(...checkScope(report, scope, exemptInScope));
     }
     errors.push(
       ...exempt
@@ -223,7 +232,7 @@ export function check(
     notes.push(
       ...withoutMutants(
         report,
-        changed.filter((f) => exempt.includes(f)),
+        changed.filter((f) => exemptInScope.includes(f)),
       ),
     );
     return { errors, notes };
@@ -234,21 +243,22 @@ export function check(
     errors.push(...missing);
     return { errors, notes };
   }
-  const exemptFiles = files.filter((f) => exempt.includes(f));
-  errors.push(...checkScope(report, files, exemptFiles));
-  notes.push(...withoutMutants(report, exemptFiles));
+  errors.push(...checkScope(report, scope, exemptInScope));
+  notes.push(...withoutMutants(report, exemptInScope));
   return { errors, notes };
 }
 
 // シンボリックリンク越しに呼ばれても入口と分かるよう、実体のパスで比べる
-const [, entry, ...changed] = process.argv;
+const [, entry, ...args] = process.argv;
 if (entry && realpathSync(entry) === realpathSync(import.meta.filename)) {
   const report = JSON.parse(
     readFileSync(new URL("../reports/mutation/mutation.json", import.meta.url), "utf8"),
   ) as Report;
   const { errors, notes } = check(report, minScore, {
     files: listed,
-    changed,
+    whole: args[0] === wholeFlag || listed === undefined,
+    // wholeFlag が混ざっても、どのファイルの名前とも合わない
+    changed: args,
     sources: sourcesIn(path.join(import.meta.dirname, "..")),
     exempt: noMutants,
     ignoreStatic,

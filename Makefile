@@ -29,9 +29,9 @@ $(error GO・GO_TEST_FLAGS・GOLANGCI_LINT・TINYGO・NODE・NPM・MUTATION_BASE
 endif
 # 差分版で比べるコミット。値をレシピに展開せず、環境変数として道具（tools/cmd/mutation）に渡す
 export MUTATION_BASE
-# 複数台で分けて流すときの「何台目/台数」。MUTATION_BASE と同じく環境変数として渡す
+# 複数台で分けて流すときの「何台目/台数」（web-mutation・web-mutation-diff も）。MUTATION_BASE と同じく環境変数として渡す
 export MUTATION_SHARD
-# 分けて流した台ごとの結果を書き、mutation-merge が読むディレクトリ（絶対パス）。これも環境変数として渡す
+# 分けて流した台ごとの結果を書き、mutation-merge・web-mutation-merge が読むディレクトリ（絶対パス）。これも環境変数として渡す
 export MUTATION_OUT
 # 分けて流すときに読む、前の回の記録のファイル（絶対パス）。渡さなければ前の結果は使わない。
 # mutation-merge に渡すと、台ごとの結果の記録をここにまとめる
@@ -65,7 +65,7 @@ unexport CDPATH
 .NOTPARALLEL:
 
 .PHONY: lint fmt vet golangci go-build test govulncheck ci-lint actionlint shellcheck sh-fmt-check sh-fmt zizmor lychee renovate-check scorecard wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
-	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff build web-preview \
+	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff web-mutation-merge build web-preview \
 	web-e2e-install web-e2e web-clean mutation mutation-diff mutation-merge
 
 lint: fmt vet golangci
@@ -333,6 +333,14 @@ web-mutation-diff:
 	$(call have,$(NODE)) && \
 	$(need_installed) && \
 	$(NODE) apps/web/scripts/web-mutation.ts diff $(NPM)
+
+# 全台の結果を MUTATION_OUT に集めてから流し、どの台も流していないファイルが無いかを確かめる
+web-mutation-merge:
+	$(call require,NODE)
+	$(call require,MUTATION_OUT)
+	$(IN_ROOT) && \
+	$(call have,$(NODE)) && \
+	$(NODE) apps/web/scripts/web-mutation.ts merge
 
 # 型検査は web-typecheck で別に流す
 build: web-wasm

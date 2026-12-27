@@ -254,6 +254,7 @@
         "test/child.ts",
         "test/dev-install.test.ts",
         "test/mutation-per-file.test.ts",
+        "test/mutation-shard.test.ts",
         "test/repo-root.ts",
         "test/script-entry.test.ts",
         "test/sys.test.ts",
