@@ -1,6 +1,20 @@
 name: Web deploy
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'packages/core/**'
+      # make deploy-check は web-wasm から tools/cmd/wasmtool を通る
+      - 'tools/**'
+      - 'Makefile'
+      - 'mise.toml'
+      - 'mise.lock'
+      - '.github/scripts/tool-pin.sh'
+      - '.node-version'
+      - '.github/workflows/web-deploy.yml'
+      - '.github/workflows/actions.lock'
   workflow_dispatch:
     inputs:
       force:
@@ -12,7 +26,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}
+  # 待っている run は同じ group の新しい run に取り消される。main 以外で手で流した run に取り消されないよう、ref で分ける
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -23,7 +38,7 @@ jobs:
     timeout-minutes: 15
     environment: production
     steps:
-      # Re-run は元の実行のコミットと入力を使うので、古い内容が公開される
+      # Re-run は元の実行の force と workflow の定義を引き継ぐので、確かめずに上書きしうる
       - name: Reject re-runs
         env:
           RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -47,6 +62,8 @@ jobs:
           fi
       - uses: actions/checkout@v7.0.1
         with:
+          # run の順番は保証されないので、起動したコミットではなく、流れた時点の main の先端を公開する
+          ref: main
           persist-credentials: false
       # TinyGo が受け付ける Go の系列を、手元と同じく mise.toml から読む
       - name: Read Go version from mise.toml

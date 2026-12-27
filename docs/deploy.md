@@ -1,24 +1,26 @@
 # 公開
 
 Cloudflare Workers の静的アセットとして <https://plate-forge.pandam.dev/> に出す。
-マージしただけでは公開されない。GitHub Actions の `Web deploy` を手で流したときだけ、main の内容が出る。
+main にマージすると、GitHub Actions の `Web deploy` が自動で公開する。
 
 ## 初回の準備
 
-順に 1 回だけする。`production` を作る前に `Web deploy` を流さない（GitHub が、ブランチの制限の無い `production` を作ってしまう）。
+順に 1 回だけする。`production` を作る前に `Web deploy` が流れると、GitHub がブランチの制限の無い `production` を作ってしまう。手で流さず、main へのマージも準備のあとにする。
 
 1. 空の Worker を作る。下のトークンでは、Worker を新しく作れないため
    1. [Cloudflare のダッシュボード](https://dash.cloudflare.com/)の Workers & Pages で、Create application を選ぶ
-   2. Start with Hello World! の Get started を選び、名前を `plate-forge` にして Deploy を選ぶ
-2. 独自ドメインを付ける。作った Worker の Settings > Domains & Routes > Add > Custom Domain で、`plate-forge.pandam.dev` を入れて Add Custom Domain を選ぶ
+   2. Start with Hello World! の Get started を選び、「Deploy Hello World」の画面で Worker name を `plate-forge` にして「デプロイ」を押す。「Cloudflare Accessで保護」はオフのままにする
+2. 独自ドメインを付ける。作った Worker の「ドメイン」のタブ >「ドメインを追加」で、サブドメインの欄に `plate-forge` を入れ（後ろに `.pandam.dev` が付く）、有効化対象を「本番」にして追加する
    - DNS のレコードと証明書は Cloudflare が作る。同じ名前の CNAME のレコードがあると付けられない
    - 最初の公開までは、見本の画面がこの URL と `workers.dev` の URL で誰にでも見える
 3. アカウント ID を控える。Workers & Pages の Account Details にある Account ID の、コピーのボタンを押す
 4. この Worker だけを変えられるトークンを作る
-   1. Manage account > Account API tokens で、Create token を選ぶ（[直接開く](https://dash.cloudflare.com/?to=/:account/settings/api-tokens)）
-   2. Permission policies で Start from scratch を選び、スコープを Specified Workers、Worker を `plate-forge`、権限を Editor にする。ほかの権限は足さない
-   3. Token expiration で期限を選ぶ。期限が来たら、作り直して 5 の secret を入れ替える
-   4. Review token、Create token の順に選び、値をコピーする。値は一度しか出ない
+   1. [アカウント API トークンの画面](https://dash.cloudflare.com/?to=/:account/settings/api-tokens)を開き、トークンの作成に進む。Cloudflare のアカウントが複数あると、先にアカウントを選ぶ画面が出る
+   2. 権限ポリシーで「最初から作成」を選ぶ。「Edit Cloudflare Workers」の雛形は、ほかの Worker も変えられるので使わない
+   3. 範囲を「指定された Workers」にして `plate-forge` を選び、Developer Platform の Individual Workers で「Editor」だけにチェックを入れる
+   4. 「トークンの有効期限」で期限を選ぶ。期限が来たら、作り直して 5 の secret を入れ替える
+   5. クライアント IP アドレス フィルタリングは空のままにする（GitHub Actions の IP は変わるため）
+   6. 「トークンを確認」、「トークンを作成」の順に押し、値をコピーする。値は一度しか出ない
 5. GitHub の Settings > Environments で、New environment から `production` を作る
    1. Deployment branches で Selected branches and tags を選び、Add deployment branch or tag rule で、Branch の `main` だけを足す
    2. Environment secrets の Add environment secret で、`CLOUDFLARE_API_TOKEN`（4 のトークン）と `CLOUDFLARE_ACCOUNT_ID`（3 の ID）を入れる。リポジトリの secret には入れない（PR の CI からも読めるようになるため）
@@ -28,12 +30,15 @@ Cloudflare Workers の静的アセットとして <https://plate-forge.pandam.de
 
 ## 公開する
 
-main の CI が通っていることを見てから流す。
+main へのマージで、公開するものが変わりうるときだけ自動で流れる（対象のパスは `web-deploy.yml` の `paths`）。main の CI は待たずに公開する。続けてマージした組み合わせは PR のチェックでは確かめていないので、main の CI が落ちたら、直すか[戻す](#前の版に戻す)。
+マージが続くと、途中の公開は最後まで流れ、待っている古い run は取り消されて、次の run が流れる。どの run も、流れた時点の main の先端を公開する。
+
+初回、失敗したとき、`force` を付けるときは、手で流す。
 
 - 画面: Actions > Web deploy > Run workflow で、ブランチを main のままにして Run workflow を押す。main 以外を選ぶと、何もせずに終わる
 - コマンド: `gh workflow run web-deploy.yml`
 
-やり直すときも、Run workflow で新しく流す。Re-run は、前と同じコミットを公開してしまうので使えない。
+やり直すときも、Run workflow で新しく流す。Re-run は、前の `force` と workflow の定義を引き継ぐので使えない。
 `Deploy` が失敗しても、公開は済んでいることがある（最後の `workers.dev` の設定だけ失敗したときなど）。Worker の Deployments で確かめる。
 
 次のときは、上書きの前に `Deploy` が止まる。ログを見て、上書きしてよければ、`force` を入れて新しく流す（`gh workflow run web-deploy.yml -f force=true`）。ふだんは付けない。
@@ -61,16 +66,22 @@ curl -sSI "$url/fonts/NotoSansJP-Bold-2.004.otf"
 - フォントの `cache-control` が `public, max-age=31536000, immutable`
 - ブラウザでロゴを入れ、STL を保存できる
 - iPhone の実機で、画面が崩れず、ファイルを保存できる
-- Worker の Settings > Domains & Routes で、`workers.dev` が無効になっている
+- Worker の「ドメイン」のタブの Worker URL で、`workers.dev` の本番とプレビューがどちらもオフになっている
 
 ## 前の版に戻す
 
-Workers & Pages で `plate-forge` を選び、Deployments で、戻したい版の右の三点のメニューから Rollback を選ぶ。
-そのままだと次の公開でまた main の内容が出るので、main も直す。
+Rollback だけでは、次のマージでまた main の内容が出る。main も戻す。
+
+1. 急ぐときは、先に Rollback で戻す。その前に、流れている `Web deploy` は終わるのを待ち、待っているものは取り消す（あとから上書きされるため）。Workers & Pages で `plate-forge` を選び、Deployments で、戻したい版の右の三点のメニューから Rollback を選ぶ
+2. 原因の変更を revert する PR を出してマージする。マージすると、戻した内容が自動で公開される。それまでは、ほかの PR をマージしない
+3. `Deploy` が上書きの前に止まったら、[公開する](#公開する)のとおり `force` を入れて流す
 
 ## トークンが漏れたとき
 
-1. ダッシュボードの Account API tokens で、そのトークンの三点のメニューから Delete を選び、失効させる
-2. [初回の準備](#初回の準備)の 4 のとおりに作り直し、`production` の `CLOUDFLARE_API_TOKEN` を入れ替える
+1. ダッシュボードのアカウント API トークンの画面で、そのトークンを削除し、失効させる
+2. `production` の `CLOUDFLARE_API_TOKEN` を消す（`gh secret delete CLOUDFLARE_API_TOKEN --env production`）。入れ直すまで、`Web deploy` は依存を入れる前に止まる
+3. Worker の Deployments を、漏れたころまでさかのぼって見る（あとのマージで上書きされ、最新には出ないことがある）。今出ている版が、覚えのない公開か疑わしい依存でビルドした公開なら、該当する最初の公開より前の版へ Rollback する（このトークンは要らない）
+4. 漏れた元を調べて除く。依存が元なら、main から除くまで新しいトークンを入れない（次の公開でまた漏れるため）。今出ている版がその依存でビルドしたものなら、3 のとおりに戻す
+5. [初回の準備](#初回の準備)の 4 のとおりに作り直し、`production` に入れる
    - コマンドなら `gh secret set CLOUDFLARE_API_TOKEN --env production`。値は、聞かれてから貼る（引数に書くと、シェルの履歴に残る）
-3. Worker の Deployments に、覚えのない公開が無いかを見る。あれば `Web deploy` を Run workflow で新しく流し、main の内容に戻す。止まったら `force` を入れて、もう一度新しく流す
+6. Rollback したか、入れ直す前のマージで `Web deploy` が落ちていたら、Run workflow で新しく流し、main の内容にする。上書きの前に止まったら `force` を入れて、もう一度新しく流す
