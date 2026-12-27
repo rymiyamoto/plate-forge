@@ -87,8 +87,9 @@ describe("注意", () => {
 
   it.each([
     { code: "base_too_thin", want: ["土台を 2.6 mm にする", "注意を閉じる"], actions: true },
+    { code: "svg_text", want: ["くわしく", "注意を閉じる"], actions: true },
     { code: "unknown_code", want: ["注意を閉じる"], actions: false },
-  ])("説明のない注意（$code）だけなら、くわしくを出さない", ({ code, want, actions }) => {
+  ])("$code の注意に出すボタン", ({ code, want, actions }) => {
     const { wrapper, buttons } = setup({ warnings: [code] });
     expect(buttons()).toStrictEqual(want);
     expect(wrapper.find(".actions").exists()).toBe(actions);
