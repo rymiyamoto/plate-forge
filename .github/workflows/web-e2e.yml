@@ -16,11 +16,6 @@ on:
       - '.github/workflows/actions.lock'
   # main では Web deploy から呼ばれて流れる
   workflow_call:
-    inputs:
-      ref:
-        description: 'checkout するコミット'
-        type: string
-        required: true
 
 permissions:
   contents: read
@@ -48,8 +43,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          # 呼ばれたとき以外は空で、起動したコミットになる
-          ref: ${{ inputs.ref }}
           persist-credentials: false
       # TinyGo が受け付ける Go の系列を、手元と同じく mise.toml から読む
       - name: Read Go version from mise.toml
