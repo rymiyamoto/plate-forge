@@ -17,6 +17,7 @@ on:
       - '.github/workflows/web-test.yml'
       - '.github/workflows/web-e2e.yml'
       - '.github/workflows/go-test.yml'
+      - '.github/workflows/pins-verify.yml'
       - '.github/workflows/actions.lock'
   workflow_dispatch:
     inputs:
@@ -73,10 +74,16 @@ jobs:
     needs: run-order
     uses: ./.github/workflows/go-test.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
 
+  # 公開の job は mise.toml・mise.lock のとおりに入れたツールに secret を渡すので、その 2 つの検査を待つ
+  pins-verify:
+    name: Pins verify
+    needs: run-order
+    uses: ./.github/workflows/pins-verify.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
   web-deploy:
     name: Web deploy
-    # if に always() などを書くと、テストが落ちても公開される
-    needs: [run-order, web-test, web-e2e, go-test]
+    # if に always() などを書くと、テストや検査が失敗しても公開される
+    needs: [run-order, web-test, web-e2e, go-test, pins-verify]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
