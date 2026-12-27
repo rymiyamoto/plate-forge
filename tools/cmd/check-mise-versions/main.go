@@ -39,7 +39,7 @@ func steps() []step {
 	return []step{
 		{"mise.toml の形", func(_ *repo, miseTOML string) []string { return checkMiseTOML(miseTOML) }},
 		{"mise.lock の中身（tool-pin.sh）", checkPins},
-		{"mise が読むほかの設定ファイル", func(r *repo, _ string) []string { return checkOtherMiseFiles(r.files) }},
+		{"mise が読むほかの設定ファイル", func(r *repo, _ string) []string { return checkOtherMiseFiles(r) }},
 		{"workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方", func(r *repo, _ string) []string { return checkHardcoded(r) }},
 		{"mise.toml の版とほかのファイルの整合", func(r *repo, _ string) []string { return checkConsistency(r) }},
 		{"lefthook の設定ファイル", func(r *repo, _ string) []string { return checkLefthookFiles(r) }},

@@ -36,6 +36,12 @@ func (r *repo) exists(name string) bool {
 	return err == nil && st.Mode().IsRegular()
 }
 
+func (r *repo) isSymlink(name string) bool {
+	st, err := os.Lstat(filepath.Join(r.root, filepath.FromSlash(name)))
+
+	return err == nil && st.Mode()&os.ModeSymlink != 0
+}
+
 var errNotWorkTree = errors.New("git の作業ツリーの中で動かす")
 
 // go -C tools run で呼ぶと tools/ で動くので、最上位は git に聞く

@@ -30,6 +30,7 @@ cp "$FAKE_DIR/archive" "$2"
 `
 	fakeMise = `#!/bin/sh
 echo "$*" >>"$FAKE_DIR/mise.log"
+echo "$MISE_OVERRIDE_CONFIG_FILENAMES $MISE_NO_ENV $MISE_NO_HOOKS" >>"$FAKE_DIR/mise-env.log"
 [ "$1" != "$FAKE_MISE_FAIL" ] || exit 1
 [ "$1" = bin-paths ] || exit 0
 shift
@@ -102,7 +103,8 @@ const anyFailure = -1
 
 const pathBefore, envBefore = "/before\n", "BEFORE=1\n"
 
-// 記録と GITHUB_PATH・GITHUB_ENV は dir の下の curl.log・mise.log・path・env に残る
+// 記録と GITHUB_PATH・GITHUB_ENV は、dir の下の
+// curl.log・mise.log・mise-env.log・path・env に残る
 func runScript(t *testing.T, dir string, extra string, env, args []string) (int, string) {
 	t.Helper()
 	content := archive(t)
@@ -120,7 +122,9 @@ func runScript(t *testing.T, dir string, extra string, env, args []string) (int,
 	cmd := exec.CommandContext(t.Context(), "sh", append([]string{filepath.Join(dir, "script.sh")}, args...)...)
 	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"RUNNER_TEMP="+dir, "GITHUB_PATH="+filepath.Join(dir, "path"), "GITHUB_ENV="+filepath.Join(dir, "env"),
-		"FAKE_DIR="+dir, "FAKE_CURL_FAIL=", "FAKE_MISE_FAIL=", "FAKE_MISE_MISSING=")
+		"FAKE_DIR="+dir, "FAKE_CURL_FAIL=", "FAKE_MISE_FAIL=", "FAKE_MISE_MISSING=",
+		// 呼ぶ側に別の値があっても、スクリプトの値が勝つことを見る
+		"MISE_OVERRIDE_CONFIG_FILENAMES=x.toml", "MISE_NO_ENV=0", "MISE_NO_HOOKS=0")
 	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.CombinedOutput()
 	if exit := (*exec.ExitError)(nil); err != nil && !errors.As(err, &exit) {
@@ -203,6 +207,8 @@ func TestMiseInstall(t *testing.T) {
 			for _, f := range []struct{ name, want string }{
 				{"curl.log", wantCurl},
 				{"mise.log", tt.wantMise},
+				// 設定の [env]・[hooks] を動かさない指定が、mise のどの呼び出しにも渡る
+				{"mise-env.log", strings.Repeat("mise.toml 1 1\n", strings.Count(tt.wantMise, "\n"))},
 				{"path", pathBefore + tt.wantPath},
 				{"env", wantEnv},
 			} {

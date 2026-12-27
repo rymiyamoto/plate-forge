@@ -12,20 +12,28 @@ import (
 var (
 	miseConfigName = regexp.MustCompile(`(?s)^\.?mise(rc)?(\..*)?\.(toml|lock)$|^\.?rtx(\..*)?\.toml$`)
 	miseConfigDir  = regexp.MustCompile(`(^|/)\.config/mise|(^|/)\.?mise(-tasks)?/`)
+	// git はディレクトリへのシンボリックリンクを 1 つのファイルとして並べ、リンク先の設定の名前は一覧に出ない
+	miseLinkName = regexp.MustCompile(`(^|/)(\.config|\.?mise(-tasks)?)$`)
 )
 
-func checkOtherMiseFiles(files []string) []string {
+func checkOtherMiseFiles(r *repo) []string {
 	var found []string
-	for _, f := range files {
-		if readByMise(f) {
+	for _, f := range r.files {
+		if readByMise(f) || miseLinkName.MatchString(strings.ToLower(f)) && r.isSymlink(f) {
 			found = append(found, f)
 		}
 	}
-	if len(found) == 0 {
-		return nil
+	var problems []string
+	if len(found) > 0 {
+		problems = append(problems, "mise.toml・mise.lock のほかに mise が読むファイルがある:\n"+strings.Join(found, "\n"))
+	}
+	for _, f := range []string{miseTOMLFile, miseLockFile} {
+		if r.isSymlink(f) {
+			problems = append(problems, f+" がシンボリックリンクになっている")
+		}
 	}
 
-	return []string{"mise.toml・mise.lock のほかに mise が読むファイルがある:\n" + strings.Join(found, "\n")}
+	return problems
 }
 
 // 大小文字を区別しないファイルシステムでも mise が読むので、小文字で比べる
