@@ -248,33 +248,33 @@ url = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_darwi
 url_api = "https://api.github.com/repos/mvdan/sh/releases/assets/817762089"
 
 [[tools.tinygo]]
-version = "0.42.0"
+version = "0.45.0"
 backend = "aqua:tinygo-org/tinygo"
-specifiers = ["0.42.0"]
+specifiers = ["0.45.0"]
 
 [tools.tinygo."platforms.linux-arm64"]
-checksum = "sha256:f2f3f863e63728b87772e7306bd6030df6e6c89773a7082eb0122113cf9e453d"
+checksum = "sha256:20884c786bd891a6dc7f195d9fd71ddf2a9554039a039d9d5b986667cfb81576"
 checksum_source = "mise-versions"
-url = "https://github.com/tinygo-org/tinygo/releases/download/v0.42.0/tinygo0.42.0.linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/tinygo-org/tinygo/releases/assets/539147845"
+url = "https://github.com/tinygo-org/tinygo/releases/download/v0.45.0/tinygo0.45.0.linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/tinygo-org/tinygo/releases/assets/819226606"
 
 [tools.tinygo."platforms.linux-x64"]
-checksum = "sha256:b87688fa2e19cee7d813cad7fd7dadb71dff3198e47125aba66ba4af5e490438"
+checksum = "sha256:a8557e525b8b125b02ca52b6ece5ec3bd9bda8e6d9a04321a3b3a9c5c82bc8a8"
 checksum_source = "mise-versions"
-url = "https://github.com/tinygo-org/tinygo/releases/download/v0.42.0/tinygo0.42.0.linux-amd64.tar.gz"
-url_api = "https://api.github.com/repos/tinygo-org/tinygo/releases/assets/539147842"
+url = "https://github.com/tinygo-org/tinygo/releases/download/v0.45.0/tinygo0.45.0.linux-amd64.tar.gz"
+url_api = "https://api.github.com/repos/tinygo-org/tinygo/releases/assets/819226610"
 
 [tools.tinygo."platforms.macos-arm64"]
-checksum = "sha256:493da3585e66c5da677a4be39402faf2041b4e45a61eb456e4547eca753a544e"
+checksum = "sha256:3feb25a3f5c0a9f95351724bd587611ff80fba29a6e26100d777ff8fe5c513a7"
 checksum_source = "mise-versions"
-url = "https://github.com/tinygo-org/tinygo/releases/download/v0.42.0/tinygo0.42.0.darwin-arm64.tar.gz"
-url_api = "https://api.github.com/repos/tinygo-org/tinygo/releases/assets/539147844"
+url = "https://github.com/tinygo-org/tinygo/releases/download/v0.45.0/tinygo0.45.0.darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/tinygo-org/tinygo/releases/assets/819226609"
 
 [tools.tinygo."platforms.macos-x64"]
-checksum = "sha256:ef7b96cf59de5714a7493a696e9db141a85a99459620b00c42cb3bad14be2af2"
+checksum = "sha256:75b73c69374a6a71b2e21dedd5d244bb3a8c2fd680c3df2fa5c2576319501979"
 checksum_source = "mise-versions"
-url = "https://github.com/tinygo-org/tinygo/releases/download/v0.42.0/tinygo0.42.0.darwin-amd64.tar.gz"
-url_api = "https://api.github.com/repos/tinygo-org/tinygo/releases/assets/539147846"
+url = "https://github.com/tinygo-org/tinygo/releases/download/v0.45.0/tinygo0.45.0.darwin-amd64.tar.gz"
+url_api = "https://api.github.com/repos/tinygo-org/tinygo/releases/assets/819226608"
 
 [[tools.zizmor]]
 version = "1.33.1"
