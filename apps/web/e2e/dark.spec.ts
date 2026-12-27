@@ -114,3 +114,121 @@ test.describe("暗い方のヘルプ", () => {
     );
   });
 });
+
+const schemeButton = (page: Page, to: keyof typeof looks) =>
+  page.getByRole("button", {
+    name: to === "dark" ? "ダークモードに切り替え" : "ライトモードに切り替え",
+  });
+const saved = (page: Page) => page.evaluate(() => localStorage.getItem("color-scheme"));
+
+for (const { device, other } of [
+  { device: "light", other: "dark" },
+  { device: "dark", other: "light" },
+] as const) {
+  test.describe(`端末の設定が ${device} のときの切り替えボタン`, () => {
+    test.use({ colorScheme: device });
+
+    test(`押すと ${other} になって開き直しても残り、もう一度押すと端末に従う`, async ({ page }) => {
+      await page.goto("/");
+      await expectReady(page);
+      await expectLook(page, looks[device]);
+
+      await schemeButton(page, other).click();
+      await expectLook(page, looks[other]);
+      await expect(page.locator("html")).toHaveCSS("color-scheme", other);
+      expect(await saved(page)).toBe(other);
+
+      await page.reload();
+      await expectReady(page);
+      await expectLook(page, looks[other]);
+
+      await schemeButton(page, device).click();
+      await expectLook(page, looks[device]);
+      await expect(page.locator("html")).toHaveCSS("color-scheme", device);
+      expect(await saved(page)).toBeNull();
+      await page.emulateMedia({ colorScheme: other });
+      await expectLook(page, looks[other]);
+    });
+
+    test(`${other} を覚えていれば、画面のスクリプトが届く前から ${other} の色になる`, async ({
+      page,
+    }) => {
+      await page.addInitScript((to) => localStorage.setItem("color-scheme", to), other);
+      const arrived = Promise.withResolvers();
+      await page.route(/\/assets\/[^/]+\.js$/u, async (route) => {
+        await arrived.promise;
+        await route.continue();
+      });
+      await page.goto("/", { waitUntil: "commit" });
+      const html = page.locator("html");
+      await expect(html).toHaveCSS("background-color", looks[other].page);
+      await expect(html).toHaveCSS("color-scheme", other);
+      await expect(page.locator("head script").first()).toHaveAttribute("src", "/color-scheme.js");
+      // CSS より前にあるので、CSS が当たるときには class が決まっている
+      await expect(
+        page.locator('script[src="/color-scheme.js"] ~ link[rel=stylesheet]'),
+      ).toHaveCount(1);
+      await expect(page.getByRole("banner")).toHaveCount(0);
+
+      arrived.resolve(true);
+      await expectReady(page);
+      await expectLook(page, looks[other]);
+    });
+  });
+}
+
+test.describe("最初の明暗を決める script の不調", () => {
+  test.use({ colorScheme: "dark" });
+
+  test("取れなくても、画面が明暗を決める", async ({ page, expectedErrors }) => {
+    expectedErrors.push(/Failed to load resource.*\/color-scheme\.js$/u);
+    await page.route("**/color-scheme.js", (route) => route.fulfill({ status: 404 }));
+    await page.goto("/");
+    await expectReady(page);
+    await expectLook(page, looks.dark);
+    await schemeButton(page, "light").click();
+    await expectLook(page, looks.light);
+  });
+
+  test("遅れても、届けば違う色を挟まずに開く", async ({ page }) => {
+    const arrived = Promise.withResolvers();
+    await page.route("**/color-scheme.js", async (route) => {
+      await arrived.promise;
+      await route.continue();
+    });
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.locator("meta[name=color-scheme]")).toHaveAttribute("content", "light dark");
+    // 待っているあいだは body も画面も無い
+    await expect(page.locator("body")).toHaveCount(0);
+    arrived.resolve(true);
+    await expectReady(page);
+    await expectLook(page, looks.dark);
+  });
+});
+
+async function size(page: Page, name: RegExp) {
+  const box = await page.getByRole("banner").getByRole("button", { name }).boundingBox();
+  return { width: box?.width, height: box?.height };
+}
+
+test.describe("切り替えボタンの大きさ", () => {
+  test("パソコンでは、ヘルプのボタンと同じ高さで左に並ぶ", async ({ page }) => {
+    await page.goto("/");
+    const scheme = await size(page, /モードに切り替え$/u);
+    const help = await size(page, /^ヘルプ$/u);
+    expect(scheme.height).toBeGreaterThan(0);
+    expect(scheme.height).toBe(help.height);
+    await expect(page.getByRole("banner").getByRole("button").first()).toHaveAccessibleName(
+      "ダークモードに切り替え",
+    );
+  });
+
+  test.describe("タッチ端末", () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test("44px 四方にする", async ({ page }) => {
+      await page.goto("/");
+      expect(await size(page, /モードに切り替え$/u)).toStrictEqual({ width: 44, height: 44 });
+    });
+  });
+});

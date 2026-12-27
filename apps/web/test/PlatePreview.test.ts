@@ -10,7 +10,7 @@ import { defaultColors } from "../src/model/plateColor";
 import { createDimensions } from "../src/preview/dimensions";
 import { aspect, framing, partColor } from "../src/preview/plateView";
 import { fakeText } from "./fake-text";
-import { applyStyle, fakeScheme } from "./scene-style.ts";
+import { applyStyle } from "./scene-style.ts";
 
 const gl = vi.hoisted(() => ({
   // 投げる値。undefined なら作れる
@@ -118,7 +118,8 @@ function part(name: string, filament: number, size = 10): PlatePart {
 }
 
 function setup(parts: PlatePart[] = [], stale = false) {
-  const wrapper = mount(PlatePreview, { props: { parts, stale, colors: defaultColors } });
+  const dark = document.documentElement.classList.contains("dark");
+  const wrapper = mount(PlatePreview, { props: { parts, stale, dark, colors: defaultColors } });
   const canvas = wrapper.find("canvas").element;
   return { wrapper, canvas };
 }
@@ -302,7 +303,7 @@ describe("描画", () => {
 
   it("注意と状態を、3D に重ねる", () => {
     const wrapper = mount(PlatePreview, {
-      props: { parts: [], stale: false, colors: defaultColors },
+      props: { parts: [], stale: false, dark: false, colors: defaultColors },
       slots: { notice: "注意", status: "生成中" },
     });
     expect(wrapper.get(".overlay").text()).toMatch(/^注意\s*生成中$/u);
@@ -375,7 +376,7 @@ describe("描画", () => {
       const logged = vi.spyOn(console, "error").mockImplementation(() => {});
       gl.fail = thrown;
       const wrapper = mount(PlatePreview, {
-        props: { parts: [], stale: false, colors: defaultColors },
+        props: { parts: [], stale: false, dark: false, colors: defaultColors },
       });
       await wrapper.vm.$nextTick();
       expect(wrapper.get("[role=alert]").text()).toBe(
@@ -511,26 +512,24 @@ function look(drawn: ReturnType<typeof fakeText>): typeof lightLook {
   };
 }
 
-describe("明暗の設定", () => {
+describe("明暗", () => {
   it.each([
     { from: "light", to: "dark", before: lightLook, after: darkLook },
     { from: "dark", to: "light", before: darkLook, after: lightLook },
-    { from: "light", to: "light", before: lightLook, after: lightLook },
-    { from: "dark", to: "dark", before: darkLook, after: darkLook },
   ] as const)(
     "$from で開いて $to に変わったら、形と視点はそのままで 3D の色だけを替える",
-    ({ from, to, before, after }) => {
+    async ({ from, to, before, after }) => {
       applyStyle(from);
-      const { change } = fakeScheme();
       const drawn = fakeText();
-      setup([part("base", 1, 100), part("logo", 2, 50)]);
+      const { wrapper } = setup([part("base", 1, 100), part("logo", 2, 50)]);
       expect(look(drawn)).toStrictEqual(before);
 
       camera().position.set(1, 2, 3);
       const shapes = [...meshes()];
       const size = dimensions()[0]?.children.length;
       gl.render.mockClear();
-      change(to);
+      applyStyle(to);
+      await wrapper.setProps({ dark: to === "dark" });
       expect(look(drawn)).toStrictEqual(after);
       expect(gl.render).toHaveBeenCalledTimes(1);
       expect(camera().position.toArray()).toStrictEqual([1, 2, 3]);
@@ -545,11 +544,10 @@ describe("明暗の設定", () => {
   );
 
   it.each([
-    { how: "設定が変わったら", act: (_: () => void, change: () => void) => change() },
-    { how: "外したら", act: (unmount: () => void) => unmount() },
-  ])("$how、前の方眼・寸法・輪郭線を捨てる", ({ act }) => {
+    { how: "明るい方に変わったら", unmounts: false },
+    { how: "外したら", unmounts: true },
+  ])("$how、前の方眼・寸法・輪郭線を捨てる", async ({ unmounts }) => {
     applyStyle("dark");
-    const { change } = fakeScheme();
     fakeText();
     const { wrapper } = setup([part("base", 1)]);
     const disposed: string[] = [];
@@ -568,10 +566,12 @@ describe("明暗の設定", () => {
       watch("数字の絵", material.map);
       watch("数字の材質", material);
     }
-    act(
-      () => wrapper.unmount(),
-      () => change("light"),
-    );
+    if (unmounts) {
+      wrapper.unmount();
+    } else {
+      applyStyle("light");
+      await wrapper.setProps({ dark: false });
+    }
     expect(disposed).toHaveLength(10);
     expect(new Set(disposed)).toStrictEqual(
       new Set([
@@ -630,14 +630,6 @@ describe("明暗の設定", () => {
       return at;
     });
     expect(positions[1]).toStrictEqual(positions[0]);
-  });
-
-  it("外したら、設定の変化を聞かない", () => {
-    const { listeners } = fakeScheme();
-    const { wrapper } = setup([part("base", 1)]);
-    expect(listeners.size).toBe(1);
-    wrapper.unmount();
-    expect(listeners.size).toBe(0);
   });
 });
 

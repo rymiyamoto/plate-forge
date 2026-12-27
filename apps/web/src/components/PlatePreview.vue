@@ -9,10 +9,11 @@ import { createPlateScene } from "../preview/plateScene";
 import type { PlateScene } from "../preview/plateScene";
 import { readSceneColors } from "../preview/sceneColors";
 
-const { parts, colors, stale } = defineProps<{
+const { parts, colors, stale, dark } = defineProps<{
   parts: PlatePart[];
   colors: PlateColors;
   stale: boolean;
+  dark: boolean;
 }>();
 
 const container = ref<HTMLDivElement>();
@@ -25,7 +26,6 @@ let contextLostTimer: ReturnType<typeof setTimeout> | undefined;
 
 let scene: PlateScene | undefined;
 let observer: ResizeObserver | undefined;
-let darkScheme: MediaQueryList | undefined;
 
 function show() {
   scene?.show(parts, colors);
@@ -48,10 +48,6 @@ function onContextRestored() {
   contextLostLong.value = false;
   clearTimeout(contextLostTimer);
   scene?.render();
-}
-
-function recolor() {
-  scene?.recolor(readSceneColors());
 }
 
 function resize() {
@@ -78,8 +74,6 @@ onMounted(() => {
   el.append(scene.canvas);
   scene.canvas.addEventListener("webglcontextlost", onContextLost);
   scene.canvas.addEventListener("webglcontextrestored", onContextRestored);
-  darkScheme = matchMedia("(prefers-color-scheme: dark)");
-  darkScheme.addEventListener("change", recolor);
   observer = new ResizeObserver(resize);
   observer.observe(el);
   resize();
@@ -92,10 +86,13 @@ watch(
   () => scene?.paint(colors),
 );
 watch(() => stale, label);
+watch(
+  () => dark,
+  () => scene?.recolor(readSceneColors()),
+);
 
 onBeforeUnmount(() => {
   observer?.disconnect();
-  darkScheme?.removeEventListener("change", recolor);
   clearTimeout(contextLostTimer);
   scene?.canvas.removeEventListener("webglcontextlost", onContextLost);
   scene?.canvas.removeEventListener("webglcontextrestored", onContextRestored);

@@ -6,9 +6,11 @@ import OutputDock from "./components/OutputDock.vue";
 import PlateNotice from "./components/PlateNotice.vue";
 import PlatePreview from "./components/PlatePreview.vue";
 import SettingsPanel from "./components/SettingsPanel.vue";
+import { useColorScheme } from "./composables/useColorScheme";
 import { usePlate } from "./composables/usePlate";
 import { defaultColors } from "./model/plateColor";
 
+const { dark, toggle: toggleDark } = useColorScheme();
 const plate = usePlate();
 const { params, core, font } = plate;
 const { version, result, error, fatal, stale, busy, retryable, retrying, loadedBytes } = core;
@@ -48,11 +50,29 @@ const progress = computed(() => {
     <div class="app">
       <header class="top">
         <h1>plate-forge</h1>
-        <button type="button" class="help" @click="helpOpen = true">ヘルプ</button>
+        <div class="actions">
+          <button
+            type="button"
+            class="scheme"
+            :aria-label="dark ? 'ライトモードに切り替え' : 'ダークモードに切り替え'"
+            @click="toggleDark"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <template v-if="dark">
+                <circle cx="12" cy="12" r="4" />
+                <path
+                  d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"
+                />
+              </template>
+              <path v-else d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" />
+            </svg>
+          </button>
+          <button type="button" class="help" @click="helpOpen = true">ヘルプ</button>
+        </div>
       </header>
       <SettingsPanel v-model:ams="ams" v-model:colors="colors" class="side" :plate="plate" />
       <main class="view">
-        <PlatePreview :colors="colors" :parts="result?.parts ?? []" :stale="stale">
+        <PlatePreview :colors="colors" :dark="dark" :parts="result?.parts ?? []" :stale="stale">
           <template #notice>
             <PlateNotice
               :failures="failures"
@@ -91,14 +111,35 @@ const progress = computed(() => {
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
-.help {
-  padding: 4px 14px;
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.actions button {
+  padding: 4px;
   border: 1px solid var(--control-line);
   border-radius: 8px;
   background: var(--panel);
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+.actions .help {
+  padding: 4px 14px;
+}
+.scheme {
+  display: grid;
+  place-items: center;
+}
+/* ヘルプの文字の行（14px の 1.5 倍）と同じ高さ */
+.scheme svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .side {
   grid-row: 2 / 4;
@@ -137,7 +178,8 @@ const progress = computed(() => {
   border-left: 1px solid var(--line);
 }
 @media (pointer: coarse) {
-  .help {
+  .actions button {
+    min-width: 44px;
     min-height: 44px;
   }
 }

@@ -9,12 +9,8 @@ interface Rule {
   vars: [name: string, value: string][];
 }
 
-const darkMedia = "@media (prefers-color-scheme: dark) {";
 const styleCss = readRepoFile("apps/web/src/style.css").replaceAll(/\/\*[\s\S]*?\*\//gu, "");
-const start = styleCss.indexOf(darkMedia);
-const end = styleCss.indexOf("\n}\n", start);
-const lightCss = styleCss.slice(0, start) + styleCss.slice(end + 3);
-const darkCss = styleCss.slice(start + darkMedia.length, end);
+
 function rulesOf(css: string): Rule[] {
   return [...css.matchAll(/(?<selector>[^{};]+)\{(?<body>[^{}]*)\}/gu)].map(({ groups }) => ({
     selectors: (groups?.["selector"] ?? "").split(",").map((s) => s.trim()),
@@ -28,32 +24,27 @@ function rulesOf(css: string): Rule[] {
 type Scheme = "light" | "dark";
 
 // Element Plus も、画面と同じく style.css の @import の行のとおりに読む。
-// media の条件は、暗い方だけのもの以外を使ったら落とす
+// 明暗は html.dark だけで決めるので、@import に条件を付けたら落とす
 const sheets = [...styleCss.matchAll(/@import "(?<path>[^"]+)"(?<media>[^;]*);/gu)].map(
   ({ groups }) => {
     const media = (groups?.["media"] ?? "").trim();
-    if (media !== "" && media !== "(prefers-color-scheme: dark)") {
-      throw new Error(`知らない media の条件: ${media}`);
+    if (media !== "") {
+      throw new Error(`@import に条件がある: ${media}`);
     }
-    return {
-      darkOnly: media !== "",
-      rules: rulesOf(readRepoFile(`apps/web/node_modules/${groups?.["path"] ?? ""}`)),
-    };
+    return rulesOf(readRepoFile(`apps/web/node_modules/${groups?.["path"] ?? ""}`));
   },
 );
 
 // 読み込む順に並べる。同じ強さの選択子なら、後のものが勝つ
-const rules: Record<Scheme, Rule[]> = {
-  light: [...sheets.filter((s) => !s.darkOnly).flatMap((s) => s.rules), ...rulesOf(lightCss)],
-  dark: [...sheets.flatMap((s) => s.rules), ...rulesOf(lightCss), ...rulesOf(darkCss)],
-};
+const ownRules = rulesOf(styleCss);
+const rules = [...sheets.flat(), ...ownRules];
 
-// 弱い選択子から順に当てる。html の class="dark" は明るい方でも付いている
+// 弱い選択子から順に当てる。明るい方の html には class="dark" が無い
 function varsOf(scheme: Scheme, selectors: string[] = []): Map<string, string> {
   return new Map(
-    [":root", "html.dark", ...selectors].flatMap((s) =>
-      rules[scheme].filter((r) => r.selectors.includes(s)).flatMap((r) => r.vars),
-    ),
+    [":root", "html.dark", ...selectors]
+      .filter((s) => scheme === "dark" || !s.startsWith("html.dark"))
+      .flatMap((s) => rules.filter((r) => r.selectors.includes(s)).flatMap((r) => r.vars)),
   );
 }
 
@@ -385,10 +376,10 @@ describe("暗い方の枠と記号は 3:1 以上", () => {
   });
 });
 
-const rootNames = (css: string) =>
+const ownNames = (selector: string) =>
   new Set(
-    rulesOf(css)
-      .filter((r) => r.selectors.includes(":root"))
+    ownRules
+      .filter((r) => r.selectors.includes(selector))
       .flatMap((r) => r.vars.map(([name]) => name)),
   );
 
@@ -404,15 +395,19 @@ describe("明暗の組", () => {
     expect(varsOf("dark").get(name)).toBe(dark);
   });
 
-  it("スクロールバーなどブラウザの部品も、端末の設定に合わせる", () => {
-    expect(lightCss).toMatch(/:root \{\s*color-scheme: light dark;/u);
-    expect(readRepoFile("apps/web/index.html")).toContain(
-      '<meta name="color-scheme" content="light dark" />',
-    );
+  it.each([
+    { selector: ":root", scheme: "light" },
+    { selector: "html.dark", scheme: "dark" },
+  ])("スクロールバーなどブラウザの部品も、$selector では $scheme", ({ selector, scheme }) => {
+    expect(styleCss).toContain(`\n${selector} {\n  color-scheme: ${scheme};\n`);
+  });
+
+  it("端末の設定を、CSS では見ない", () => {
+    expect(styleCss).not.toContain("prefers-color-scheme");
   });
 
   it("明るい方の色は、すべて暗い方にもある", () => {
-    const [light, dark] = [rootNames(lightCss), rootNames(darkCss)];
+    const [light, dark] = [ownNames(":root"), ownNames("html.dark")];
     expect(light.size).toBeGreaterThan(0);
     expect([...light].filter((name) => !dark.has(name))).toStrictEqual([]);
   });

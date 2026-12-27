@@ -30,7 +30,7 @@ afterEach(() => {
 // 3D は描かず、重ねるものだけを出す
 const PlatePreview = defineComponent({
   name: "PlatePreview",
-  props: ["parts", "colors", "stale"],
+  props: ["parts", "colors", "stale", "dark"],
   setup:
     (_, { slots }) =>
     () =>
@@ -605,12 +605,38 @@ describe("色替えの案内", () => {
   });
 });
 
+describe("明暗のボタン", () => {
+  afterEach(() => {
+    localStorage.clear();
+    document.documentElement.className = "";
+  });
+
+  it("押すたびに、画面と 3D の明暗とボタンの名前が替わる", async () => {
+    const wrapper = await setup(false);
+    const button = wrapper.get("header .scheme");
+    const look = () => [
+      button.attributes("aria-label"),
+      document.documentElement.classList.contains("dark"),
+      part(wrapper, "PlatePreview").props("dark") as unknown,
+      // 太陽だけが丸を持つ
+      button.find("circle").exists(),
+    ];
+    const light = ["ダークモードに切り替え", false, false, false];
+    expect(look()).toStrictEqual(light);
+    await button.trigger("click");
+    expect(look()).toStrictEqual(["ライトモードに切り替え", true, true, true]);
+    await button.trigger("click");
+    expect(look()).toStrictEqual(light);
+    expect(button.text()).toBe("");
+  });
+});
+
 describe("ヘルプ", () => {
   it("右上のボタンで開いて版を渡し、閉じるよう頼まれたら閉じる", async () => {
     const wrapper = await setup(false);
     const drawer = part(wrapper, "HelpDrawer");
     expect(drawer.props()).toStrictEqual({ open: false, version: "v" });
-    await wrapper.get("header button").trigger("click");
+    await wrapper.get("header .help").trigger("click");
     expect(drawer.props("open")).toBe(true);
     drawer.vm.$emit("close");
     await nextTick();
