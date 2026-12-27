@@ -74,7 +74,7 @@ URL は `https://pr-<番号>-plate-forge-preview.<サブドメイン>.workers.de
 - PR を閉じると、`Web preview cleanup` がすぐにプレビューを消し、コメントも削除済みに変える
 - main と衝突したまま閉じた PR では GitHub が workflow を動かさないので、1 日 1 回の定期実行で消す。すぐ消すなら、Actions > Web preview cleanup > Run workflow で実行する
 - リポジトリに 60 日動きがないと、GitHub が `Web preview cleanup` 全体を止める（PR を閉じたときの削除と Run workflow も止まる）。Actions の画面で有効に戻す
-- プレビューが 100 個（無料プラン）を超えると、Cloudflare が最後の公開が古いものから消す
+- プレビューが 100 個（無料プラン）を超えると、最後の公開が古いものから Cloudflare に消される
 
 ### プレビューの準備
 
