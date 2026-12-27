@@ -78,3 +78,25 @@ test("残せない大きさの画像は、再読み込みのあとに選び直�
   await expect(alert).toHaveCount(0);
   await expectReady(page, { ...defaultPlate, widthMm: 100, heightMm: 100 }, "80 × 40 × 1.6");
 });
+
+test("処理の途中で 2 回止まった画像は外し、選び直せる", async ({ page }) => {
+  await page.goto("/");
+  await chooseLogo(page, "ring.svg", goodSvg);
+  await pick(page, "サイズ", "小");
+  const small = { ...defaultPlate, widthMm: 100, heightMm: 100 };
+  const smallLogo = "80 × 40 × 1.6";
+  await expectReady(page, small, smallLogo);
+
+  await page.evaluate(() => sessionStorage.setItem("unfinished", "2"));
+  await page.reload();
+  await expect(preview(page)).toHaveAccessibleName(previewName(small));
+  const alert = page.getByRole("complementary").getByRole("alert");
+  await expect(alert).toHaveText(
+    "ring.svg の処理が途中で停止したため、画像を外しました 画像が複雑すぎるか、大きすぎる可能性があります別の画像に変更するか、もう一度選択してください",
+  );
+
+  await chooseLogo(page, "ring.svg", goodSvg);
+  await expectReady(page, small, smallLogo);
+  await page.reload();
+  await expectReady(page, small, smallLogo);
+});

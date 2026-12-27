@@ -120,6 +120,91 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("終わらなかった生成の回数", () => {
+  let stored: Map<string, string>;
+
+  beforeEach(() => {
+    // 前に開いたときに 1 回残っている
+    stored = new Map([["unfinished", "1"]]);
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+      removeItem: (key: string) => stored.delete(key),
+    });
+  });
+
+  const count = () => stored.get("unfinished");
+
+  it("準備中は数えず、送るときに数える", () => {
+    const { core } = setup();
+    core.generate(params(1));
+    last().emit({ kind: "progress", loaded: 1 });
+    expect(count()).toBe("1");
+    last().emit({ kind: "ready", version: "v" });
+    expect(count()).toBe("2");
+    started();
+    // 待たせているだけの分は数えない
+    core.generate(params(2));
+    expect(count()).toBe("2");
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
+    expect(lastSent().id).toBe(2);
+    expect(count()).toBe("1");
+  });
+
+  it.each<{ name: string; end: (scope: ReturnType<typeof setup>["scope"]) => void }>([
+    {
+      name: "結果が届いた",
+      end: () => last().emit({ kind: "result", id: lastSent().id, result, memoryBytes }),
+    },
+    { name: "入力のエラー", end: inputError },
+    { name: "panic", end: () => last().emit({ kind: "panic", id: lastSent().id, message: "x" }) },
+    { name: "Worker が落ちた", end: () => last().onerror?.({ message: "x", preventDefault() {} }) },
+    { name: "始まらずに時間切れ", end: () => vi.advanceTimersByTime(5000) },
+    {
+      name: "終わらずに時間切れ",
+      end: () => {
+        started();
+        vi.advanceTimersByTime(10_000);
+      },
+    },
+    { name: "画面を閉じた", end: (scope) => scope.stop() },
+  ])("$nameら消す", ({ end }) => {
+    const { core, scope } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    expect(count()).toBe("2");
+    end(scope);
+    expect(count()).toBeUndefined();
+  });
+
+  it("送れずに止まったら消す", () => {
+    const { core } = setup();
+    vi.spyOn(last(), "postMessage").mockImplementation(() => {
+      throw new Error("memory");
+    });
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    expect(count()).toBeUndefined();
+  });
+
+  it("準備に失敗して止まったら消す", () => {
+    const { core } = setup();
+    last().emit({ kind: "init-error", message: "x" });
+    expect(core.fatal.value).toBeDefined();
+    expect(count()).toBeUndefined();
+  });
+
+  it("書き出しは数えない", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
+    core.exportFile("stl");
+    expect(lastSent().kind).toBe("export");
+    expect(count()).toBeUndefined();
+  });
+});
+
 describe("要求の送り方", () => {
   it("ready の前は送らず、同時に 1 件だけ送り、未着手は最新の 1 件だけ送る", () => {
     const { core } = setup();

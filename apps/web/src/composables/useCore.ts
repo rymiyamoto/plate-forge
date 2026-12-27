@@ -3,6 +3,7 @@ import type { ComputedRef, Ref, ShallowRef } from "vue";
 
 import { createCoreClient, sameInput } from "../core/coreClient";
 import type { CoreInput } from "../core/protocol";
+import { beginGeneration, endGeneration } from "../files/savedInputs";
 import { exportFileName, saveFile } from "../files/saveFile";
 import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
@@ -92,6 +93,7 @@ export function useCore(): Core {
       version.value = v;
     },
     sent() {
+      beginGeneration();
       busy.value = true;
     },
     waiting() {
@@ -101,6 +103,7 @@ export function useCore(): Core {
       busy.value = false;
     },
     result(input, r) {
+      endGeneration();
       busy.value = false;
       lastError.value = undefined;
       retrying.value = false;
@@ -108,6 +111,7 @@ export function useCore(): Core {
       resultInput.value = input;
     },
     inputError(input, message) {
+      endGeneration();
       busy.value = false;
       failedInput.value = input;
       lastError.value = message;
@@ -141,7 +145,9 @@ export function useCore(): Core {
       retrying.value = false;
       fatal.value = message;
     },
+    // 途中で落ちたときも時間切れも、ここを通る
     stopped() {
+      endGeneration();
       busy.value = false;
       loadedBytes.value = undefined;
     },

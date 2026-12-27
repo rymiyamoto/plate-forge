@@ -67,12 +67,19 @@ describe("再読み込みの前のロゴ", () => {
       error: undefined,
     },
     {
-      name: "名前だけが残っている",
-      saved: { name: "a.svg", bytes: undefined },
+      name: "大きくて残せなかった",
+      saved: { name: "a.svg", lost: "large" },
       logo: undefined,
       error: "a.svg は大きいため、再読み込みで外れました\nもう一度選択してください",
     },
-  ])("$nameなら、エラーは $error", ({ saved, logo, error }) => {
+    {
+      name: "処理の途中で止まって外した",
+      saved: { name: "a.svg", lost: "halted" },
+      logo: undefined,
+      error:
+        "a.svg の処理が途中で停止したため、画像を外しました\n画像が複雑すぎるか、大きすぎる可能性があります\n別の画像に変更するか、もう一度選択してください",
+    },
+  ] as const)("$nameなら、エラーは $error", ({ saved, logo, error }) => {
     const picker = useLogo(saved);
     expect(picker.logo.value).toStrictEqual(logo);
     expect(lines(picker.error.value)).toBe(error);

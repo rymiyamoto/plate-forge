@@ -16,15 +16,17 @@ export interface Inputs {
   colors: PlateColors;
 }
 
-export interface SavedLogo {
-  name: string;
-  // 残せなかったら undefined
-  bytes: Uint8Array | undefined;
-}
+// large は大きくて残せなかった、halted は処理の途中でタブごと止まったとみて外した
+export type LostReason = "large" | "halted";
+export type SavedLogo = { name: string } & ({ bytes: Uint8Array } | { lost: LostReason });
 
 const inputsKey = "inputs";
 // 数 MB になるので、入力のたびに書かないよう分ける
 const logoKey = "logo";
+// 生成を始めたまま、終わりが届かなかった回数
+const unfinishedKey = "unfinished";
+// 生成のあいだに再読み込みしただけでも 1 回は残る
+const maxUnfinished = 1;
 
 // 無ければ空
 function read(key: string): string {
@@ -98,6 +100,39 @@ function numberOf(params: Record<string, unknown>, key: NumberKey): number {
   return ok ? value : defaultParams[key];
 }
 
+function unfinished(): number {
+  const text = read(unfinishedKey);
+  return /^\d+$/u.test(text) ? Number(text) : 0;
+}
+
+// コアに生成を頼む直前に呼ぶ
+export function beginGeneration(): void {
+  write(unfinishedKey, String(unfinished() + 1));
+}
+
+export function endGeneration(): void {
+  remove(unfinishedKey);
+}
+
+function loadLogo(saved: Record<string, unknown>): SavedLogo | undefined {
+  const { logoName: name } = saved;
+  if (typeof name !== "string") {
+    return undefined;
+  }
+  const text = read(logoKey);
+  if (text === "") {
+    return { name, lost: "large" };
+  }
+  if (unfinished() <= maxUnfinished) {
+    return { name, bytes: toBytes(text) };
+  }
+  // タブごと落ちる画像だと、戻すたびに落ちて抜けられない
+  remove(logoKey);
+  write(inputsKey, JSON.stringify({ ...saved, logoName: undefined }));
+  endGeneration();
+  return { name, lost: "halted" };
+}
+
 // 書き換えられたものや前の版のものもありうるので、項目ごとに確かめ、使えないものだけを既定値にする
 export function loadInputs(): Inputs & { logo: SavedLogo | undefined } {
   const saved = parse(read(inputsKey));
@@ -105,8 +140,6 @@ export function loadInputs(): Inputs & { logo: SavedLogo | undefined } {
   const colors = fields(saved["colors"]);
   const hexes = colorChoices.map(({ hex }) => hex as string);
   const { text } = params;
-  const { logoName } = saved;
-  const logoText = read(logoKey);
   return {
     params: {
       widthMm: numberOf(params, "widthMm"),
@@ -127,10 +160,7 @@ export function loadInputs(): Inputs & { logo: SavedLogo | undefined } {
       base: oneOf(hexes, colors["base"], defaultColors.base),
       raised: oneOf(hexes, colors["raised"], defaultColors.raised),
     },
-    logo:
-      typeof logoName === "string"
-        ? { name: logoName, bytes: logoText ? toBytes(logoText) : undefined }
-        : undefined,
+    logo: loadLogo(saved),
   };
 }
 

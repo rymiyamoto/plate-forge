@@ -11,7 +11,7 @@ import {
   pixels,
   pngSize,
 } from "../files/logoImage";
-import type { SavedLogo } from "../files/savedInputs";
+import type { LostReason, SavedLogo } from "../files/savedInputs";
 import { svgToUtf8 } from "../files/svgEncoding";
 import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
@@ -118,20 +118,29 @@ async function loadImage(
   }
 }
 
-const lostError = (name: string): Message => ({
-  title: `${name} は大きいため、再読み込みで外れました`,
-  details: ["もう一度選択してください"],
-});
+const lostErrors: Record<LostReason, (name: string) => Message> = {
+  large: (name) => ({
+    title: `${name} は大きいため、再読み込みで外れました`,
+    details: ["もう一度選択してください"],
+  }),
+  halted: (name) => ({
+    title: `${name} の処理が途中で停止したため、画像を外しました`,
+    details: [
+      "画像が複雑すぎるか、大きすぎる可能性があります",
+      "別の画像に変更するか、もう一度選択してください",
+    ],
+  }),
+};
 
-// saved は再読み込みの前に選んでいたロゴ。読めなかったときは、前に選んだロゴをそのまま使う
+// 再読み込みの前に選んでいたロゴ（saved）があれば、それから始める
 export function useLogo(saved?: SavedLogo): Logo {
   const logo = shallowRef<LogoFile>();
   const reading = ref<string>();
   const error = shallowRef<Message>();
-  if (saved?.bytes) {
-    logo.value = { name: saved.name, bytes: saved.bytes };
+  if (saved && "bytes" in saved) {
+    logo.value = saved;
   } else if (saved) {
-    error.value = lostError(saved.name);
+    error.value = lostErrors[saved.lost](saved.name);
   }
   let lastAction = 0;
 
@@ -152,6 +161,7 @@ export function useLogo(saved?: SavedLogo): Logo {
     }
   }
 
+  // 読めなかったときは、前に選んだロゴをそのまま使う
   async function select(file: File) {
     const { name } = file;
     const isLatest = begin();

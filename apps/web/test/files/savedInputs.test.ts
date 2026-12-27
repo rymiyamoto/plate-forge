@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loadInputs, saveInputs, saveLogo } from "../../src/files/savedInputs";
+import {
+  beginGeneration,
+  endGeneration,
+  loadInputs,
+  saveInputs,
+  saveLogo,
+} from "../../src/files/savedInputs";
 import type { Inputs } from "../../src/files/savedInputs";
 import { defaultFont } from "../../src/model/font";
 import { defaultParams } from "../../src/model/plate";
@@ -94,7 +100,7 @@ describe("残して戻す", () => {
     if (text !== undefined) {
       stored.set("logo", text);
     }
-    expect(loadInputs().logo).toStrictEqual({ name: "a.svg", bytes: undefined });
+    expect(loadInputs().logo).toStrictEqual({ name: "a.svg", lost: "large" });
   });
 });
 
@@ -185,21 +191,94 @@ describe("壊れた値", () => {
   });
 });
 
+describe("終わらなかった生成", () => {
+  const bytes = new Uint8Array([1, 200]);
+  const kept = { name: "a.svg", bytes };
+  const halted = { name: "a.svg", lost: "halted" };
+
+  beforeEach(() => {
+    saveLogo(bytes);
+    saveInputs(inputs, "a.svg");
+  });
+
+  it.each([
+    { count: undefined, logo: kept },
+    { count: "0", logo: kept },
+    { count: "1", logo: kept },
+    { count: "2", logo: halted },
+    { count: "3", logo: halted },
+    // 壊れた値は 0 とみなす
+    { count: "", logo: kept },
+    { count: "a", logo: kept },
+    { count: "-2", logo: kept },
+    { count: "2.5", logo: kept },
+    { count: "2a", logo: kept },
+    { count: "a2", logo: kept },
+    { count: "Infinity", logo: kept },
+  ])("回数が $count なら、画像は $logo で、ほかの入力は戻す", ({ count, logo }) => {
+    if (count !== undefined) {
+      stored.set("unfinished", count);
+    }
+    expect(loadInputs()).toStrictEqual({ ...inputs, logo });
+  });
+
+  it("始めるたびに数え、終わると 0 に戻す", () => {
+    beginGeneration();
+    expect(loadInputs().logo).toStrictEqual(kept);
+    endGeneration();
+    beginGeneration();
+    expect(loadInputs().logo).toStrictEqual(kept);
+    beginGeneration();
+    expect(loadInputs().logo).toStrictEqual(halted);
+  });
+
+  it("壊れた値からは、1 回目として数える", () => {
+    stored.set("unfinished", "a");
+    beginGeneration();
+    expect(stored.get("unfinished")).toBe("1");
+  });
+
+  it("外したら画像も回数も残さず、同じ画像を選び直せる", () => {
+    stored.set("unfinished", "2");
+    loadInputs();
+    expect([...stored.keys()]).toStrictEqual(["inputs"]);
+    expect(loadInputs()).toStrictEqual({ ...inputs, logo: undefined });
+    saveLogo(bytes);
+    saveInputs(inputs, "a.svg");
+    beginGeneration();
+    expect(loadInputs().logo).toStrictEqual(kept);
+  });
+
+  it("画像がなければ、入力をそのまま戻す", () => {
+    store(inputs);
+    stored.set("unfinished", "2");
+    expect(loadInputs()).toStrictEqual({ ...inputs, logo: undefined });
+  });
+});
+
 describe("書けないとき", () => {
   const size = JSON.stringify({ ...inputs, logoName: "b.svg" }).length;
   const changed = { ...inputs, params: { ...inputs.params, text: `${inputs.params.text}!` } };
   const big = new Uint8Array(100).fill(1);
 
   it.each([
-    { name: "ちょうど入る", room: 100, bytes: big },
-    { name: "1 文字ぶん足りない", room: 99, bytes: undefined },
-  ])("画像が$nameなら、前の画像は残さず、入力は残す", ({ room, bytes }) => {
+    { name: "ちょうど入る", room: 100, kept: { bytes: big } },
+    { name: "1 文字ぶん足りない", room: 99, kept: { lost: "large" } },
+  ])("画像が$nameなら、前の画像は残さず、入力は残す", ({ room, kept }) => {
     quota = size + room;
     saveLogo(new Uint8Array([9]));
     saveInputs(inputs, "a.svg");
     saveLogo(big);
     saveInputs(inputs, "b.svg");
-    expect(loadInputs()).toStrictEqual({ ...inputs, logo: { name: "b.svg", bytes } });
+    expect(loadInputs()).toStrictEqual({ ...inputs, logo: { name: "b.svg", ...kept } });
+  });
+
+  it("回数を書けなくても、入力と画像は残す", () => {
+    quota = size + 100;
+    saveLogo(big);
+    saveInputs(inputs, "b.svg");
+    expect(beginGeneration).not.toThrow();
+    expect(loadInputs()).toStrictEqual({ ...inputs, logo: { name: "b.svg", bytes: big } });
   });
 
   it("文字を足して入らなくなったら、画像をあきらめて入力を残す", () => {
@@ -207,7 +286,7 @@ describe("書けないとき", () => {
     saveLogo(big);
     saveInputs(inputs, "b.svg");
     saveInputs(changed, "b.svg");
-    expect(loadInputs()).toStrictEqual({ ...changed, logo: { name: "b.svg", bytes: undefined } });
+    expect(loadInputs()).toStrictEqual({ ...changed, logo: { name: "b.svg", lost: "large" } });
   });
 
   it.each([
@@ -227,6 +306,8 @@ describe("書けないとき", () => {
     expect(() => {
       saveLogo(big);
       saveInputs(inputs, "a.svg");
+      beginGeneration();
+      endGeneration();
     }).not.toThrow();
     expect(loadInputs()).toStrictEqual(defaults);
   });
