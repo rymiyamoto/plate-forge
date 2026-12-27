@@ -31,16 +31,16 @@ import type { Env, Printer, Steps } from "./ui.ts";
 export const diffPaths = [
   "apps/web",
   "Makefile",
-  ".node-version",
+  "mise.lock",
   ".github/workflows/web-mutation.yml",
   ".github/workflows/actions.lock",
 ];
 
 // テスト・Vitest と Stryker の設定・流し方（このスクリプトと、ファイルごとの検査などの scripts）・package の json・
-// Makefile・.node-version・web-mutation.yml・actions.lock を変えた差分は、弱めたテストや流し方の変更が
+// Makefile・mise.lock（Node の版が決まる）・web-mutation.yml・actions.lock を変えた差分は、弱めたテストや流し方の変更が
 // 通ってしまわないよう web 全体を流す
 export const fullRun =
-  /^apps\/web\/(?:test\/|scripts\/|vitest\.config\.ts$|stryker\.config\.ts$|package(?:-lock)?\.json$)|^(?:Makefile|\.node-version|\.github\/workflows\/(?:web-mutation\.yml|actions\.lock))$/u;
+  /^apps\/web\/(?:test\/|scripts\/|vitest\.config\.ts$|stryker\.config\.ts$|package(?:-lock)?\.json$)|^(?:Makefile|mise\.lock|\.github\/workflows\/(?:web-mutation\.yml|actions\.lock))$/u;
 const target = /^apps\/web\/src\/.*\.(?:ts|vue)$/u;
 
 // Stryker には 1 行 1 ファイルで渡すので改行を含む名前は渡せない。git が引用するほかの文字（制御文字・DEL・

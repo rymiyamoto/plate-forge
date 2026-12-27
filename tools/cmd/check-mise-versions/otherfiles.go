@@ -25,17 +25,17 @@ func checkOtherMiseFiles(files []string) []string {
 		return nil
 	}
 
-	return []string{"mise.toml・mise.lock・.node-version のほかに mise が読むファイルがある:\n" + strings.Join(found, "\n")}
+	return []string{"mise.toml・mise.lock のほかに mise が読むファイルがある:\n" + strings.Join(found, "\n")}
 }
 
 // 大小文字を区別しないファイルシステムでも mise が読むので、小文字で比べる
 func readByMise(f string) bool {
 	p := strings.ToLower(f)
-	if p == miseTOMLFile || p == "mise.lock" || p == nodeVersionFile {
+	if p == miseTOMLFile || p == miseLockFile {
 		return false
 	}
 	n := path.Base(p)
 
-	return miseConfigName.MatchString(n) || n == ".tool-versions" || n == nodeVersionFile || n == ".nvmrc" ||
+	return miseConfigName.MatchString(n) || n == ".tool-versions" || n == ".node-version" || n == ".nvmrc" ||
 		miseConfigDir.MatchString(p)
 }

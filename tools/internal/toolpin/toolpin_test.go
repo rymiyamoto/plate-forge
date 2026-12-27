@@ -20,9 +20,8 @@ import (
 const script = "testdata/tool-pin.sh"
 
 const (
-	miseTOMLFile    = "mise.toml"
-	miseLockFile    = "mise.lock"
-	nodeVersionFile = ".node-version"
+	miseTOMLFile = "mise.toml"
+	miseLockFile = "mise.lock"
 )
 
 const (
@@ -46,6 +45,7 @@ const miseTOML = `min_version = "2026.11.15"
 
 [tools]
 go = "1.27"
+node = "26"
 tinygo = "0.42.0"
 golangci-lint = "2.16.0"
 lefthook = "2.3.3"
@@ -180,7 +180,7 @@ func miseLock(changed ...tool) string {
 }
 
 func validFiles(changed ...tool) map[string]string {
-	return map[string]string{miseTOMLFile: miseTOML, miseLockFile: miseLock(changed...), nodeVersionFile: "26\n"}
+	return map[string]string{miseTOMLFile: miseTOML, miseLockFile: miseLock(changed...)}
 }
 
 type result struct {
@@ -240,7 +240,7 @@ func checkToolPin(t *testing.T, want result, files map[string]string, args ...st
 func TestArguments(t *testing.T) {
 	t.Parallel()
 	usage := failure("使い方: tool-pin.sh series|<platform> <道具>")
-	const unreadable = "mise.toml（node は .node-version）の %s の版を 1 つの数字の版として読めない: "
+	const unreadable = "mise.toml の %s の版を 1 つの数字の版として読めない: "
 	tests := []struct {
 		name string
 		args []string
@@ -303,6 +303,7 @@ func TestSeries(t *testing.T) {
 		bad string
 	}{
 		{name: "go", toml: miseTOML, want: "1.27"},
+		{name: "node", toml: miseTOML, tool: "node", want: "26"},
 		{name: "tinygo", toml: miseTOML, tool: "tinygo", want: "0.42.0"},
 		{name: "golangci-lint", toml: miseTOML, tool: "golangci-lint", want: "2.16.0"},
 		{name: "lefthook", toml: miseTOML, tool: "lefthook", want: "2.3.3"},
@@ -361,50 +362,15 @@ func TestSeries(t *testing.T) {
 			}
 			want := result{stdout: tt.want + "\n"}
 			if tt.want == "" {
-				want = failure("mise.toml（node は .node-version）の " + name + " の版を 1 つの数字の版として読めない: " + tt.bad)
+				want = failure("mise.toml の " + name + " の版を 1 つの数字の版として読めない: " + tt.bad)
 			}
-			// mise.lock と .node-version は置かず、読まないことも確かめる
+			// mise.lock は置かず、読まないことも確かめる
 			checkToolPin(t, want, map[string]string{miseTOMLFile: tt.toml}, "series", name)
 		})
 	}
 }
 
-func TestNodeSeries(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name, content, want, bad string
-	}{
-		{name: "系列", content: "26\n", want: "26"},
-		{name: "3 つの数", content: "26.4.1\n", want: "26.4.1"},
-		{name: "改行が無い", content: "26", want: "26"},
-		{name: "CRLF", content: "26\r\n", want: "26"},
-		{name: "1 行目だけを読む", content: "26\n24\n", want: "26"},
-		{name: "空のファイル"},
-		{name: "1 行目が空", content: "\n26\n"},
-		{name: "先頭が v", content: "v26\n", bad: "v26"},
-		{name: "名前の版", content: "lts/*\n", bad: "lts/*"},
-		{name: "末尾が .", content: "26.\n", bad: "26."},
-		{name: "末尾の空白", content: "26 \n", bad: "26 "},
-		{name: "途中の CR", content: "2\r6\n", bad: "2 6"},
-		{name: "行末の CR が 2 つ", content: "26\r\r\n", bad: "26 "},
-		{name: "コメント", content: "26 # x\n", bad: "26 # x"},
-		{name: "文字どおりの \\n", content: "26" + injected + "\n", bad: "26" + injected},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			want := result{stdout: tt.want + "\n"}
-			if tt.want == "" {
-				want = failure("mise.toml（node は .node-version）の node の版を 1 つの数字の版として読めない: " + tt.bad)
-			}
-			// mise.toml の node は見ない
-			files := map[string]string{nodeVersionFile: tt.content, miseTOMLFile: "[tools]\nnode = \"20\"\n"}
-			checkToolPin(t, want, files, "series", "node")
-		})
-	}
-}
-
-// 理由は awk・sed が書くので OS で違う。終了コードも決まっていないので、落ちて何も返さないことだけを見る
+// 理由は awk が書くので OS で違う。終了コードも決まっていないので、落ちて何も返さないことだけを見る
 func TestMissingFiles(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -412,7 +378,6 @@ func TestMissingFiles(t *testing.T) {
 		args    []string
 	}{
 		{missing: miseTOMLFile, args: []string{"series", "go"}},
-		{missing: nodeVersionFile, args: []string{"series", "node"}},
 		{missing: miseLockFile, args: []string{"linux-x64", "go"}},
 	}
 	for _, tt := range tests {
@@ -541,7 +506,7 @@ func TestLockVersion(t *testing.T) {
 	}
 	tests := []struct {
 		tool, version string
-		// mise.toml（node は .node-version）の版。空なら上の defaults
+		// mise.toml の版。空なら上の defaults
 		series string
 		want   int
 	}{
@@ -615,7 +580,6 @@ func TestLockVersion(t *testing.T) {
 			}
 			files := validFiles(tl)
 			files[miseTOMLFile] = "[tools]\n" + tt.tool + " = \"" + pin + "\"\n"
-			files[nodeVersionFile] = pin + "\n"
 			checkToolPin(t, want, files, "linux-x64", tt.tool)
 		})
 	}

@@ -132,7 +132,7 @@ jobs:
       - run: tinygo version
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version-file: .node-version
+          node-version-file: mise.toml
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: node --version

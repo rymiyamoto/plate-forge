@@ -14,7 +14,7 @@ func TestCheckOtherMiseFiles(t *testing.T) {
 		want []string
 	}{
 		{name: "一覧が空", files: nil},
-		{name: "最上位の 3 つは通す", files: []string{"mise.toml", "mise.lock", ".node-version", "Makefile"}},
+		{name: "最上位の 2 つは通す", files: []string{"mise.toml", "mise.lock", "Makefile"}},
 		{name: "大文字の最上位のものも通す", files: []string{"MISE.TOML", "Mise.Lock"}},
 		{name: "下の階層の mise.toml", files: []string{"apps/web/mise.toml"}, want: []string{"apps/web/mise.toml"}},
 		{
@@ -30,8 +30,8 @@ func TestCheckOtherMiseFiles(t *testing.T) {
 		},
 		{
 			name:  "版のファイル",
-			files: []string{".tool-versions", "apps/web/.node-version", "apps/web/.nvmrc"},
-			want:  []string{".tool-versions", "apps/web/.node-version", "apps/web/.nvmrc"},
+			files: []string{".tool-versions", ".node-version", "apps/web/.node-version", "apps/web/.nvmrc"},
+			want:  []string{".tool-versions", ".node-version", "apps/web/.node-version", "apps/web/.nvmrc"},
 		},
 		{
 			name: "設定とタスクのディレクトリ",
@@ -63,7 +63,7 @@ func TestCheckOtherMiseFiles(t *testing.T) {
 
 				return
 			}
-			want := "mise.toml・mise.lock・.node-version のほかに mise が読むファイルがある:\n" + strings.Join(tt.want, "\n")
+			want := "mise.toml・mise.lock のほかに mise が読むファイルがある:\n" + strings.Join(tt.want, "\n")
 			if len(got) != 1 || got[0] != want {
 				t.Errorf("checkOtherMiseFiles() = %q, want %q", got, want)
 			}

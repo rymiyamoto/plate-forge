@@ -49,7 +49,7 @@ describe("web 全体を流す差分", () => {
     ["apps/web/package.json", true],
     ["apps/web/package-lock.json", true],
     ["Makefile", true],
-    [".node-version", true],
+    ["mise.lock", true],
     [".github/workflows/web-mutation.yml", true],
     [".github/workflows/actions.lock", true],
     ["apps/web/src/a.ts", false],
@@ -61,6 +61,8 @@ describe("web 全体を流す差分", () => {
     ["sub/apps/web/test/a.test.ts", false],
     ["apps/web/stryker.config.ts.bak", false],
     ["Makefile.local", false],
+    ["mise.toml", false],
+    ["mise.lock.bak", false],
     [".github/workflows/web-lint.yml", false],
     ["apps/web/vite.config.ts", false],
   ])("%s なら %s", (f, want) => {
@@ -70,7 +72,7 @@ describe("web 全体を流す差分", () => {
   it("全体を流す条件のファイルは、差分を見る範囲に入っている", () => {
     const outside = [
       "Makefile",
-      ".node-version",
+      "mise.lock",
       ".github/workflows/web-mutation.yml",
       ".github/workflows/actions.lock",
     ];

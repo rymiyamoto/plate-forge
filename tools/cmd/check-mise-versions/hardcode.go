@@ -47,7 +47,7 @@ var (
 
 const (
 	sha256HexLen       = 64
-	reasonOtherInstall = "tool-pin.sh を通さない入れ方"
+	reasonOtherInstall = "mise-install.sh か tool-pin.sh を通さない入れ方"
 )
 
 // GNU make が最上位で探す名前
@@ -114,7 +114,7 @@ func setupReason(l string) string {
 		reason = "go-version は mise.toml から読んだ steps の出力か go-version-file で渡す"
 	}
 	if nodeVersionKey.MatchString(l) {
-		reason = "node-version でなく node-version-file: .node-version で渡す"
+		reason = "node-version でなく node-version-file: mise.toml で渡す"
 	}
 
 	return reason

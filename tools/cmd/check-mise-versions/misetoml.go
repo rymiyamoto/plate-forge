@@ -9,7 +9,7 @@ import (
 // TOML のライブラリで読むと、照合を緩める書き方（backend 付き・表の形・版の範囲など）も同じ値として読めてしまうので、
 // 行の形で縛る。値は数字の版だけなので、# から後ろをコメントとして落としても値は削らない
 var (
-	toolLine     = regexp.MustCompile(`^([a-z0-9][a-z0-9-]*)[ \t]*=[ \t]*"[0-9.]+"$`)
+	toolLine     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*[ \t]*=[ \t]*"[0-9.]+"$`)
 	toolName     = regexp.MustCompile(`^([a-z0-9][a-z0-9-]*)[ \t]*=`)
 	trailComment = regexp.MustCompile(`[ \t]*#.*$`)
 )
@@ -21,9 +21,9 @@ const (
 	topMinVersion = `min_version="2026.11.15"`
 )
 
-// [settings] は照合を緩めたり、node 以外の版のファイルを読ませたりしないよう値まで決める
+// [settings] は照合を緩めたり、.node-version などのファイルからもバージョンを読ませたりしないよう値まで決める
 func wantSettings() []string {
-	return []string{`idiomatic_version_file_enable_tools=["node"]`, "locked=true", "lockfile=true"}
+	return []string{"locked=true", "lockfile=true"}
 }
 
 type miseLine struct {
@@ -61,7 +61,7 @@ func checkMiseTOML(content string) []string {
 			if slices.Contains(wantSettings(), squeezed) {
 				seen[squeezed]++
 			} else {
-				problems = append(problems, "mise.toml の [settings] は決めた 3 つだけ: "+l.text)
+				problems = append(problems, "mise.toml の [settings] は決めた 2 つだけ: "+l.text)
 				other = true
 			}
 
@@ -93,8 +93,8 @@ func miseLineProblem(l miseLine, squeezed string) string {
 			return `mise.toml の節の前は min_version = "2026.11.15" だけ: ` + l.text
 		}
 	case l.section == sectionTools:
-		if m := toolLine.FindStringSubmatch(l.text); m == nil || m[1] == "node" {
-			return `mise.toml の [tools] は 名前 = "数字の版" で書く（node は .node-version）: ` + l.text
+		if !toolLine.MatchString(l.text) {
+			return `mise.toml の [tools] は 名前 = "数字の版" で書く: ` + l.text
 		}
 	default:
 		// 知らない節の中の行は、節の見出しで落としている

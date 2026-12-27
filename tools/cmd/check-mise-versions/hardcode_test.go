@@ -11,9 +11,9 @@ const (
 	reasonVersion  = "mise で入れる道具の近くに版がある"
 	reasonSHA      = "mise で入れる道具の近くに sha256 がある"
 	reasonURL      = "URL を直書きしている"
-	reasonInstall  = "tool-pin.sh を通さない入れ方"
+	reasonInstall  = "mise-install.sh か tool-pin.sh を通さない入れ方"
 	reasonGo       = "go-version は mise.toml から読んだ steps の出力か go-version-file で渡す"
-	reasonNode     = "node-version でなく node-version-file: .node-version で渡す"
+	reasonNode     = "node-version でなく node-version-file: mise.toml で渡す"
 )
 
 func TestHardcodeReason(t *testing.T) {
@@ -63,6 +63,7 @@ func TestHardcodeReason(t *testing.T) {
 		{name: "action（zizmor）", line: "uses: zizmorcore/zizmor-action@v0", want: reasonInstall},
 		{name: "action（lychee）", line: "uses: lycheeverse/lychee-action@v2", want: reasonInstall},
 		{name: "tool-pin.sh で読むのは通す", line: "pin=\"$(sh .github/scripts/tool-pin.sh linux-x64 zizmor)\"", want: ""},
+		{name: "mise-install.sh で入れるのは通す", line: "- run: sh .github/scripts/mise-install.sh go zizmor", want: ""},
 		{name: "GOTOOLCHAIN", line: "  GOTOOLCHAIN: go1.27.0", want: reasonInstall},
 		{
 			name: "Makefile の GOTOOLCHAIN=auto は落とす", line: "\tGOTOOLCHAIN=auto $(TINYGO) build", file: "Makefile",
@@ -128,7 +129,7 @@ func TestHardcodeReason(t *testing.T) {
 		{name: "go-version-file は通す", line: "          go-version-file: packages/core/go.mod", want: ""},
 		{name: "Makefile の go-version は見ない", line: "go-version: 1", file: "Makefile", want: ""},
 		{name: "node-version", line: "          node-version: 24", want: reasonNode},
-		{name: "node-version-file は通す", line: "          node-version-file: .node-version", want: ""},
+		{name: "node-version-file は通す", line: "          node-version-file: mise.toml", want: ""},
 		{name: "行の先頭のコメント", line: "  # tinygo 0.42.0", want: ""},
 		{name: "行末のコメント", line: "run: make # tinygo 0.42.0", want: ""},
 		{name: "空白の無い # はコメントにしない", line: "x#tinygo 0.42.0", want: reasonVersion},
