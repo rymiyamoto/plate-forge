@@ -69,6 +69,7 @@ make clean web-clean                 # WASM の成果物と、web の成果物�
 
 - commit の前: 変わった側（Go か web）の整形の確かめと、web の lint。`.github` かシェルを変えたら `make ci-lint`、`.md` を変えたら `make lychee`
 - push の前: Go の vet・lint・テストと、`make ci-lint`・`make lychee`、web の型検査・テストを毎回すべて流す
+- コミットの 1 行目と push 先のブランチ名が[決まり](conventions.md#pr-の形)に合うかも、commit と push のたびに確かめる
 - commit に入れていない変更も含めて、作業ツリー全体を見る
 - ミューテーション・e2e・WASM は CI だけで流す
 

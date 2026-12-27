@@ -39,6 +39,11 @@ pre-commit:
         - "**/*.md"
       run: make -s -f Makefile lychee
 
+commit-msg:
+  jobs:
+    - name: 📝 コミットの 1 行目
+      run: COMMIT_MSG_FILE='{1}' make -s -f Makefile commit-msg-check
+
 # 絞らずに毎回すべて流す。lefthook の絞りは HEAD と @{push} の差で決まり、消したファイルも数えないので、
 # 消すだけの push や別のブランチを名前で push したときに検査が飛ぶ。
 # lefthook 2.3.3 は glob が無くても push するファイルが無いジョブを飛ばし、run が {files} を含むときだけ飛ばさない。
@@ -47,6 +52,9 @@ pre-push:
   parallel: true
   files: echo lefthook.yml
   jobs:
+    - name: 🌿 push 先のブランチ名
+      use_stdin: true
+      run: ": {files} && make -s -f Makefile push-ref-check"
     - name: 🔬 Go の vet
       run: ": {files} && make -s -f Makefile vet"
     - name: 🔍 Go の lint
