@@ -293,8 +293,8 @@ interface Division {
   mine: Set<string>;
 }
 
-// 差分だけを流すときも、いつも web の対象のすべてから割り当てる。同じファイルが毎回同じ台に入り、
-// 台ごとに残した前の結果が次の回でも効く
+// 差分だけを流すときも、いつも web の対象のすべてから割り当てる。対象の大きさが変わらなければ同じ台に入り、
+// 台ごとに残した前の結果が効く。大きさが変わって別の台に移ったファイルは流し直す
 function divide(shard: Shard, out: string, d: Deps): Division | { problems: string[] } {
   try {
     const web = path.join(d.root, "apps/web");

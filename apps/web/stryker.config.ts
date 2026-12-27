@@ -5,11 +5,11 @@ import type { PartialStrykerOptions } from "@stryker-mutator/api/core";
 const unsafeName = /[\\*?[\]{}()!+@]|(?:^|\/)\./u;
 
 // 置き場所のパスに glob の記号があると、Stryker はどのファイルにも当たらず黙って通る。
-// 差分版でもこれを足して流し、レポートにあれば当たる場所で流れたと分かる。
-// そのうえで差分のファイルがレポートに無ければ、変異が 0 件のファイルだと分かる
+// 一覧を渡して流すときもこれを足し、レポートにあれば当たる場所で流れたと分かる。
+// そのうえで一覧のファイルがレポートに無ければ、変異が 0 件のファイルだと分かる
 export const canary = "src/main.ts";
 
-// 差分版は make web-mutation-diff が 1 行 1 ファイルで渡す。渡されなければ全体を流す
+// 差分版と、台に分けたときは、web-mutation.ts が 1 行 1 ファイルで渡す。渡されなければ全体を流す
 export function mutateFrom(raw: string | undefined): string[] | undefined {
   if (raw === undefined) {
     return undefined;
