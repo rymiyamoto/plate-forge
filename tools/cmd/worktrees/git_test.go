@@ -284,3 +284,60 @@ func TestRemoveMovedBranch(t *testing.T) {
 		t.Errorf("= %v\nwant %s", err, want)
 	}
 }
+
+// name の worktree の files・登録・ブランチがすべて残っている
+func (r *gitRepo) intact(name string, files []string) {
+	r.t.Helper()
+	for _, f := range files {
+		if _, err := os.Stat(filepath.Join(r.path(name), f)); err != nil {
+			r.t.Errorf("中身が消えた: %v", err)
+		}
+	}
+	if !strings.Contains(r.git("", "worktree", "list", "--porcelain"), "worktree "+r.path(name)+"\n") {
+		r.t.Error("登録が消えた")
+	}
+	if branches := r.branches(); !slices.Contains(branches, "feat/"+name) {
+		r.t.Errorf("ブランチが消えた: %q", branches)
+	}
+}
+
+// 最後に確かめたあとで変わると、git が何も消さずに断る。守られたものを消す手順は出さない
+func TestRemoveRefused(t *testing.T) {
+	t.Parallel()
+	needLsof(t)
+	tests := []struct {
+		name   string
+		change func(r *gitRepo)
+		// 残っているはずのファイル
+		files []string
+	}{
+		{name: "追跡していないファイルができた", files: []string{"a.txt", "new.txt"}, change: func(r *gitRepo) {
+			writeFile(r.t, filepath.Join(r.path("used"), "new.txt"), "x", 0o600)
+		}},
+		{name: "lock された", files: []string{"a.txt"}, change: func(r *gitRepo) {
+			r.git("", "worktree", "lock", r.path("used"))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newGitRepo(t)
+			r.add("used")
+			r.age("used", testNow().Add(-idle))
+			cmd := func(ctx context.Context, c command.Call) (string, error) {
+				if c.Detach {
+					tt.change(r)
+				}
+
+				return r.command(ctx, c)
+			}
+			got := (&fixture{root: r.root()}).run(t, cmd, "clean")
+			want := "NG " + r.path("used") + "（feat/used）を消していない（登録は残っている。次の実行で調べ直す）: fatal: "
+			if got.code != 1 || !strings.HasPrefix(got.errOut, want) ||
+				strings.Contains(got.errOut, "prune") || strings.Contains(got.errOut, "branch -D") {
+				t.Errorf("= %+v\nwant %q", got, want)
+			}
+			r.intact("used", tt.files)
+		})
+	}
+}

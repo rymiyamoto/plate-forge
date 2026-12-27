@@ -140,11 +140,27 @@ func (c *cleaner) remove(ctx context.Context, w worktree, line string) error {
 		Dir: c.root, Name: shell, Args: []string{"-c", removeScript, shell, w.path, w.branch, w.head}, Detach: true,
 	})
 	if err != nil {
-		return fmt.Errorf("%sを消しきれなかった（%s）: %w", w, c.leftovers(ctx, w), err)
+		return fmt.Errorf("%s%s: %w", w, c.failure(ctx, w), err)
 	}
 	c.p.Succeed("消した: " + line)
 
 	return nil
+}
+
+// 登録が残っていれば、git が書きかけのファイルや lock を見つけて断ったのかもしれないので、消す手順は出さない
+func (c *cleaner) failure(ctx context.Context, w worktree) string {
+	list, err := c.list(ctx)
+	if err != nil {
+		return "を消せなかった（残っているものは確かめられない。" + err.Error() + "）"
+	}
+	if !slices.ContainsFunc(list, func(l worktree) bool { return l.path == w.path }) {
+		return "を消しきれなかった（" + c.leftovers(ctx, w) + "）"
+	}
+	if _, err := os.Lstat(filepath.Join(w.path, ".git")); errors.Is(err, fs.ErrNotExist) {
+		return "を消す途中で止まった（.git が無い。次の実行で直し方を出す）"
+	}
+
+	return "を消していない（登録は残っている。次の実行で調べ直す）"
 }
 
 // 失敗したときには登録が先に消えていて、次からは一覧に出ないことがあるので、後始末はここで伝える。

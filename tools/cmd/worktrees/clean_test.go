@@ -155,12 +155,17 @@ func TestClean(t *testing.T) {
 		started    = stamp + "消す: " + wtLine
 		partly     = "{root}/wt（feat/a）を消しきれなかった（残っているもの: "
 		onlyBranch = partly + "ブランチ feat/a。後始末: git branch -D feat/a を実行する）: exit status 1\n"
+		unknown    = "{root}/wt（feat/a）を消せなかった（残っているものは確かめられない。" +
+			"worktree の一覧を読めない: exit status 1）: exit status 1\n"
+		stopped = "{root}/wt（feat/a）を消す途中で止まった（.git が無い。次の実行で直し方を出す）: exit status 1\n"
 	)
 	removed := []string{removeKey}
 	tests := []struct {
-		name     string
-		args     []string
-		replies  map[string]reply
+		name    string
+		args    []string
+		replies map[string]reply
+		// 消そうとしたあとの一覧
+		after    reply
 		want     result
 		log      string
 		removals []string
@@ -203,20 +208,44 @@ func TestClean(t *testing.T) {
 		{
 			name: "ブランチだけ残った", args: []string{"clean"},
 			replies: map[string]reply{removeKey: {Err: commandtest.ErrExit}, refKey: {Out: sha + "\n"}},
+			after:   reply{Out: mainItem},
 			want:    result{code: 1, out: mainKept, errOut: "NG " + onlyBranch},
 			log:     started + stamp + "失敗: " + onlyBranch, removals: removed,
 		},
 		{
 			name: "何も残っていない", args: []string{"clean"}, replies: map[string]reply{removeKey: {Err: commandtest.ErrExit}},
-			want: result{code: 1, out: mainKept, errOut: "NG " + partly + "無し）: exit status 1\n"},
-			log:  started + stamp + "失敗: " + partly + "無し）: exit status 1\n", removals: removed,
+			after: reply{Out: mainItem},
+			want:  result{code: 1, out: mainKept, errOut: "NG " + partly + "無し）: exit status 1\n"},
+			log:   started + stamp + "失敗: " + partly + "無し）: exit status 1\n", removals: removed,
+		},
+		{
+			name: "一覧を読み直せない", args: []string{"clean"},
+			replies: map[string]reply{removeKey: {Err: commandtest.ErrExit}, refKey: {Out: sha + "\n"}},
+			after:   reply{Err: commandtest.ErrExit},
+			want:    result{code: 1, out: mainKept, errOut: "NG " + unknown},
+			log:     started + stamp + "失敗: " + unknown, removals: removed,
+		},
+		{
+			name: "登録は残っているが .git が無い", args: []string{"clean"},
+			replies: map[string]reply{removeKey: {Err: commandtest.ErrExit}, refKey: {Out: sha + "\n"}},
+			after:   reply{Out: mainItem + "worktree {root}/wt\x00HEAD " + sha + "\x00prunable x\x00\x00"},
+			want:    result{code: 1, out: mainKept, errOut: "NG " + stopped},
+			log:     started + stamp + "失敗: " + stopped, removals: removed,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, tt.replies)
-			if got := f.run(t, f.fake.Command, tt.args...); got != tt.want {
+			cmd := func(ctx context.Context, c command.Call) (string, error) {
+				if c.Detach {
+					tt.after.Out = strings.ReplaceAll(tt.after.Out, "{root}", f.root)
+					defer func() { f.fake.Replies[listKey] = tt.after }()
+				}
+
+				return f.fake.Command(ctx, c)
+			}
+			if got := f.run(t, cmd, tt.args...); got != tt.want {
 				t.Errorf("= %+v\nwant %+v", got, tt.want)
 			}
 			if got := removals(f.fake.Calls()); !slices.Equal(got, tt.removals) {
