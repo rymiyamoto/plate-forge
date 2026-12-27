@@ -12,8 +12,8 @@ const (
 	reasonSHA      = "mise で入れる道具の近くに sha256 がある"
 	reasonURL      = "URL を直書きしている"
 	reasonInstall  = "mise-install.sh を通さない入れ方"
-	reasonGo       = "go-version でなく go-version-file で渡す"
-	reasonNode     = "node-version を渡さず、mise-install.sh で入れる"
+	reasonGo       = "Go のバージョンは go-version-file で tools/go.mod を渡す"
+	reasonNode     = "Node.js は mise-install.sh で入れる"
 )
 
 func TestHardcodeReason(t *testing.T) {
@@ -121,10 +121,20 @@ func TestHardcodeReason(t *testing.T) {
 		{name: "go-version を steps から渡す", line: "          go-version: ${{ steps.go.outputs.version }}", want: reasonGo},
 		{name: "コロンの前の空白", line: "          go-version : 1.27", want: reasonGo},
 		{name: "引用符で囲んだキー", line: "          \"go-version\": '1.27'", want: reasonGo},
-		{name: "go-version-file は通す", line: "          go-version-file: packages/core/go.mod", want: ""},
+		{name: "go-version-file は tools/go.mod なら通す", line: "          go-version-file: tools/go.mod", want: ""},
+		{name: "go-version-file の行末が CRLF", line: "\tgo-version-file: tools/go.mod\r", want: ""},
+		{name: "go-version-file が別の go.mod", line: "          go-version-file: packages/core/go.mod", want: reasonGo},
+		{name: "go-version-file が mise.toml", line: "          go-version-file: mise.toml", want: reasonGo},
+		{name: "go-version-file の後ろに続く", line: "          go-version-file: tools/go.mod.x", want: reasonGo},
+		{name: "go-version-file の前に続く", line: "          go-version-file: x/tools/go.mod", want: reasonGo},
+		{name: "go-version-file を { } に書く", line: "        with: { go-version-file: tools/go.mod }", want: reasonGo},
+		{name: "setup-go は通す", line: "      - uses: actions/setup-go@v7.1.0", want: ""},
 		{name: "Makefile の go-version は見ない", line: "go-version: 1", file: "Makefile", want: ""},
 		{name: "node-version", line: "          node-version: 24", want: reasonNode},
-		{name: "node-version-file は通す", line: "          node-version-file: mise.toml", want: ""},
+		{name: "node-version-file", line: "          node-version-file: mise.toml", want: reasonNode},
+		{name: "setup-node", line: "      - uses: actions/setup-node@v7.2.0", want: reasonNode},
+		{name: "引用符で囲んだ setup-node", line: "      - uses: \"actions/setup-node@v7.2.0\"", want: reasonNode},
+		{name: "名前の似た別のもの", line: "      - run: ./setup-nodes", want: ""},
 		{name: "行の先頭のコメント", line: "  # tinygo 0.42.0", want: ""},
 		{name: "行末のコメント", line: "run: make # tinygo 0.42.0", want: ""},
 		{name: "空白の無い # はコメントにしない", line: "x#tinygo 0.42.0", want: reasonVersion},
@@ -192,6 +202,14 @@ func TestCheckHardcoded(t *testing.T) {
 			},
 		},
 		{
+			name: "setup-go に go-version-file が無い",
+			files: map[string]string{
+				".github/workflows/a.yml": "- uses: actions/setup-go@v7.1.0\n",
+				"packages/core/go.mod":    "go 1.26\n", "tools/go.mod": "go 1.26\n",
+			},
+			want: []string{".github/workflows/a.yml: Go を入れる action が 1 個で、tools/go.mod を渡す go-version-file が 0 個"},
+		},
+		{
 			name: "Go のコードの GOTOOLCHAIN は構文木で見る",
 			files: map[string]string{
 				".github/workflows/a.yml": "x\n", "tools/a.go": "package p\n\nvar e = \"GOTOOLCHAIN=auto\"\n",
@@ -225,6 +243,34 @@ func TestCheckHardcoded(t *testing.T) {
 				if !strings.HasPrefix(got[i], w) {
 					t.Errorf("checkHardcoded()[%d] = %q, want %q で始まる", i, got[i], w)
 				}
+			}
+		})
+	}
+}
+
+func TestSetupGoProblems(t *testing.T) {
+	t.Parallel()
+	const uses = "      - uses: actions/setup-go@v7.1.0\n"
+	const file = "          go-version-file: tools/go.mod\n"
+	tests := []struct {
+		name, content string
+		ok            bool
+	}{
+		{name: "使わない", content: "x\n", ok: true},
+		{name: "1 つ", content: uses + file, ok: true},
+		{name: "2 つ", content: uses + file + uses + file, ok: true},
+		{name: "CRLF と行末のコメント", content: strings.ReplaceAll(uses+file, "\n", " # c\r\n"), ok: true},
+		{name: "コメントにした行は数えない", content: "  # setup-go\n" + uses + file, ok: true},
+		{name: "go-version-file が無い", content: uses},
+		{name: "go-version-file がコメント", content: uses + "          # go-version-file: tools/go.mod\n"},
+		{name: "2 つのうち 1 つに無い", content: uses + file + uses},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := setupGoProblems("a.yml", tt.content)
+			if (len(got) == 0) != tt.ok || !tt.ok && !strings.HasPrefix(got[0], "a.yml: Go を入れる action が") {
+				t.Errorf("setupGoProblems() = %q, want 通るか = %v", got, tt.ok)
 			}
 		})
 	}

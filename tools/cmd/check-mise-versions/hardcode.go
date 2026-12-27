@@ -39,7 +39,11 @@ var (
 	shellLocalBefore = regexp.MustCompile(`(^|[ \t])$`)
 	shellLocalAfter  = regexp.MustCompile(`^([ \t]+[a-z]|[ \t]*\r?$)`)
 	goVersionKey     = regexp.MustCompile(`go-version["']?[ \t]*:`)
-	nodeVersionKey   = regexp.MustCompile(`node-version["']?[ \t]*:`)
+	// setup-go は、サポートする最古の Go で動かす job だけが使う
+	setupGo          = regexp.MustCompile(`setup-g[o]\b`)
+	goVersionFileKey = regexp.MustCompile(`go-version-file["']?[ \t]*:`)
+	goVersionFile    = regexp.MustCompile(`^[ \t]+go-version-file[:][ \t]+tools/go\.mod[ \t]*\r?$`)
+	setupNode        = regexp.MustCompile(`setup-nod[e]\b|node-version(-file)?["']?[ \t]*:`)
 )
 
 const (
@@ -108,14 +112,37 @@ func pinReason(l string) string {
 
 func setupReason(l string) string {
 	reason := ""
-	if goVersionKey.MatchString(l) {
-		reason = "go-version でなく go-version-file で渡す"
+	if goVersionKey.MatchString(l) || goVersionFileKey.MatchString(l) && !goVersionFile.MatchString(l) {
+		reason = "Go のバージョンは go-version-file で tools/go.mod を渡す"
 	}
-	if nodeVersionKey.MatchString(l) {
-		reason = "node-version を渡さず、mise-install.sh で入れる"
+	if setupNode.MatchString(l) {
+		reason = "Node.js は mise-install.sh で入れる"
 	}
 
 	return reason
+}
+
+// go-version-file を書き忘れると、runner に元からある Go で進む
+func setupGoProblems(file, content string) []string {
+	uses, versions := 0, 0
+	for l := range strings.SplitSeq(content, "\n") {
+		if commentLine.MatchString(l) {
+			continue
+		}
+		l = inlineComment.ReplaceAllString(l, "")
+		if setupGo.MatchString(l) {
+			uses++
+		}
+		if goVersionFile.MatchString(l) {
+			versions++
+		}
+	}
+	if uses != versions {
+		return []string{fmt.Sprintf("%s: Go を入れる action が %d 個で、tools/go.mod を渡す go-version-file が %d 個",
+			file, uses, versions)}
+	}
+
+	return nil
 }
 
 func withoutToolchainLocal(l string) string {
@@ -161,6 +188,8 @@ func checkHardcoded(r *repo) []string {
 		}
 		if strings.HasSuffix(f, ".go") {
 			problems = append(problems, goToolchainProblems(f, content)...)
+		} else {
+			problems = append(problems, setupGoProblems(f, content)...)
 		}
 	}
 
