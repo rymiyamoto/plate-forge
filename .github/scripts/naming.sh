@@ -1,5 +1,5 @@
 #!/bin/sh
-# ブランチ名・コミットの 1 行目・PR のタイトルが決まり（docs/conventions.md の「PR の形」）に合うかを終了コードで返す。
+# ブランチ名・コミットの 1 行目・PR のタイトルが決まり（docs/development/conventions.md の「PR の形」）に合うかを終了コードで返す。
 # 0 は合う、1 は合わない、2 は使い方の誤り
 #   naming.sh title <タイトル>       合えば type を出す
 #   naming.sh branch <ブランチ名>

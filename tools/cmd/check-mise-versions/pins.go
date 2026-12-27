@@ -27,7 +27,7 @@ func noSeries(tool string) string {
 }
 
 // mise lock だけでは直らない場合があるので、手順のある所を示す
-const lockHint = "mise.lock の直し方は docs/tool-versions.md の「上げ方」にある"
+const lockHint = "mise.lock の直し方は docs/development/tool-versions.md の「上げ方」にある"
 
 func checkPins(r *repo, series map[string]string) []string {
 	lock, err := r.read(miseLockFile)

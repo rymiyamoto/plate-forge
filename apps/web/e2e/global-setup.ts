@@ -27,7 +27,7 @@ export default async function globalSetup({ projects }: FullConfig): Promise<voi
       throw new Error(
         missing
           ? `${label} が入っていない。make web-e2e-install で入れる: ${why}`
-          : `${label} を起動できない（理由: ${why}）。Linux で OS のライブラリが足りないときは docs/development.md の手順で入れる`,
+          : `${label} を起動できない（理由: ${why}）。Linux で OS のライブラリが足りないときは docs/development/setup.md の手順で入れる`,
         { cause: error },
       );
     }

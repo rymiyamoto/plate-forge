@@ -19,13 +19,13 @@
 ## 置き場所
 
 - 公開するものは `apps/`、そこから使うものは `packages/`、手元と CI で実行する Go のツールは `tools/` に置く
-- 依存は一方向にする。層と向きは[構成と依存の向き](design/architecture.md)にあり、逆向きの import は lint でエラーになる
+- 依存は一方向にする。層と向きは[構成と依存の向き](../design/architecture.md)にあり、逆向きの import は lint でエラーになる
 - 検査用のツールは、Go なら `tools/cmd/<名前>`、web なら `apps/web/scripts` に TS で書く。Makefile は呼び出しの入口にとどめる
 - Go のツールは標準の `flag` で書き、cobra などは使わない
 - `.github/scripts/mise-install.sh` は Go を入れる前に動くので、シェルのままにする
 - `.github/scripts/naming.sh` もシェルにする。Go を入れない job で動かし、commit のたびに Go のビルドを待たずに済ませるため
 - workflow は対象ごとに分け、ファイル名は `<対象>-<すること>.yml`、`name:` は同じ語順の英語にする（`go-lint.yml` は `Go lint`）
-- PR で実行する検査は `pr-check.yml` から呼び出す（[検査を足す](development.md#検査を足す)）
+- PR で実行する検査は `pr-check.yml` から呼び出す（[検査を足す](setup.md#検査を足す)）
 - WASM（`core.wasm` と `wasm_exec.js`）はビルドのたびに作り、コミットしない
 
 ## コメントとドキュメント
@@ -46,23 +46,23 @@
 - テーブル駆動で書く（Go は `[]struct` と `t.Run`、web は `it.each`・`test.each`）
 - ミューテーションテストのしきい値は 85%。実行した分の合計とファイルごとの両方に適用する
 - 変異のあるファイルを `.gomuignore` か生成コードの目印で対象から外すには、`tools/cmd/mutation/scope.go` の `noMutantFiles` に理由を付けて足す。さらに、メンテナーがレビューで承認し、PR に `mutation-ignore-reviewed` のラベルを付ける
-- 型や定数だけで変異の無いファイルは、理由を付けて Go は `noMutantFiles`、web は `apps/web/scripts/mutation-per-file.ts` の `noMutants` に足す
+- 型や定数だけで変異のないファイルは、理由を付けて Go は `noMutantFiles`、web は `apps/web/scripts/mutation-per-file.ts` の `noMutants` に足す
 
 ## lint
 
 - Go の linter はすべて有効にし、合わないものだけ `.golangci.yml` で理由を付けて外す
 - workflow は actionlint と zizmor、シェルは shellcheck と shfmt（インデントはタブ）でチェックする
 - ドキュメントのリンクは lychee でチェックする。対象はリポジトリ内のファイルと見出しだけで、外部の URL は見ない
-- zizmor の `unpinned-uses` で落ちたら、SHA に書き換えず、バージョン表記のまま `gh actions-lock` を実行する（[版の書き方](#道具と依存の版)）
+- zizmor の `unpinned-uses` で落ちたら、SHA に書き換えず、バージョン表記のまま `gh actions-lock` を実行する（[バージョンの書き方](#ツールと依存のバージョン)）
 - 指摘は除外せず、まずコードで直す。`//nolint`・`oxlint-disable`・`shellcheck disable`・`zizmor: ignore` には対象の規則と理由を書く
 
-## 道具と依存の版
+## ツールと依存のバージョン
 
-- バージョンは mise.toml と mise.lock（CI で使う mise 本体は `.github/scripts/mise-install.sh`）だけに書き、ほかの CI のファイルや Makefile に直書きしない。上げ方は[道具の版](tool-versions.md)
+- バージョンは mise.toml と mise.lock（CI で使う mise 本体は `.github/scripts/mise-install.sh`）だけに書き、ほかの CI のファイルや Makefile に直書きしない。上げ方は[ツールのバージョン](tool-versions.md)
 - npm の依存は `apps/web/package.json` に `^` を付けずバージョンを固定して書く（`make web-lint` と CI の `Web lint` で確認する）。`overrides` だけは、間接の依存の脆弱性を避ける下限なので範囲で書く
-- リポジトリに書く版は、公開から 7 日たったものにする。脆弱性の修正で急ぐときは[待ち期間](tool-versions.md#待ち期間)
-- workflow の `uses:` は `@v7.0.1` のような版で書く。変えたら `gh actions-lock` で `.github/workflows/actions.lock` を作り直してコミットする
-- npm の依存の install スクリプトは承認制（[承認のし方](development.md#npm-の-install-スクリプト)）
+- リポジトリに書くバージョンは、公開から 7 日たったものにする。脆弱性の修正で急ぐときは[待ち期間](tool-versions.md#待ち期間)
+- workflow の `uses:` は `@v7.0.1` のようなバージョンで書く。変えたら `gh actions-lock` で `.github/workflows/actions.lock` を作り直してコミットする
+- npm の依存の install スクリプトは承認制（[承認のしかた](setup.md#npm-の-install-スクリプト)）
 - コアには、リフレクションを多用するライブラリを入れない
 
 ## WASM の大きさ
@@ -77,4 +77,4 @@
 - 第三者のコードを増やすときと TinyGo を上げるときに見直す。CI がチェックするのは package.json の `dependencies` の分だけ
 - LLVM の compiler-rt も入るが、Apache-2.0 の LLVM 例外があるので表示は不要
 - MIT と両立しないもの（GPL など）は取り込まない
-- フォントのライセンスは[同梱しているフォント](design/fonts.md)
+- フォントのライセンスは[同梱しているフォント](../design/fonts.md)
