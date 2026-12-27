@@ -204,6 +204,7 @@ describe("ヘルプの中身", () => {
     },
     { topic: "gcode", words: ["積層ピッチと1層目の高さは、Bambu Studio の設定と同じ"] },
     { topic: "stand", words: ["別に印刷する", "短い側を手前", "印刷の前に削除する"] },
+    { topic: "printer", words: ["AMS での実際の印刷は、まだ確認していない"] },
     { topic: "printer", words: ["サイズを変えていなければ中になる"] },
     { topic: "printer", words: ["A キー（全てをレイアウト）", "プライムタワー"] },
     { topic: "printer", words: ["「その他」タブ", "「有効化」をオフ", "中か小", "仕上がりが少し"] },
