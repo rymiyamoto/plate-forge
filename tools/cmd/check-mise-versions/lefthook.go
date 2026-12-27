@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	// メジャーで読み方が変わる書き方を見逃さないよう、lefthook 本体と同じメジャーにする
 	"go.yaml.in/yaml/v3"
 )
 
