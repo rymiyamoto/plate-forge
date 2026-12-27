@@ -2,9 +2,14 @@
 
 ## PR の形
 
-- ブランチ名は `type/snake_case`（例 `feat/strict_csp`）
+- ブランチ名は `type/snake_case`（例 `feat/strict_csp`）。`/` の後は小文字の英数字の語を `_` で 2〜4 語つなぐ。例外は `main`・`renovate/…`・`dependabot/…` だけ
+- `claude/…` は中身が分からないので使わない。クラウドのスレッドが自動で付けた名前は、決まりに合う名前へ変えてから push する
 - コミットと PR のタイトルは「type: 日本語の要約」。`feat(web)!: …` のように scope と `!` も書ける
 - type は `feat`・`fix`・`refactor`・`perf`・`test`・`docs`・`ci`・`chore`・`revert`。小文字で書き、コロンの後に半角の空白を置く
+- git が作る `Merge …`・`Revert "…"`・`Reapply "…"` は、コミットの 1 行目ではそのままでよい。PR のタイトルでは使えない
+- `fixup!`・`squash!`・`amend!` のコミットは手元では作れるが、CI で落ちるので、PR を出す前に元のコミットにまとめる
+- GitHub の Revert ボタンが作るブランチ名とタイトルは決まりに合わない。手元で `revert/…` のブランチを切って戻す
+- ブランチ名・コミットの 1 行目・タイトルの形は、手元のフックと CI（`PR lint`）が `.github/scripts/naming.sh` で確かめる。要約が日本語かは見ない
 - コミットは 1 つの意味ごとに分ける
 - PR の本文は「## 概要」と「## 補足」に分ける
 - squash でマージする
@@ -17,6 +22,7 @@
 - 検査の道具は、Go のものを `tools/cmd/<名前>`、web のものを `apps/web/scripts` の TS に書く。Makefile は入口だけにする
 - Go の道具は標準の `flag` で書き、cobra などは使わない
 - `.github/scripts/tool-pin.sh` は Go を入れる前に動くので、シェルのままにする
+- `.github/scripts/naming.sh` もシェルにする。Go を入れない job で動かし、commit のたびに Go のビルドを待たせないため
 - workflow は対象ごとに分け、ファイル名は `<対象>-<すること>.yml`、`name:` は同じ並びの英語にする（`go-lint.yml` は `Go lint`）
 - WASM（`core.wasm` と `wasm_exec.js`）はビルドのたびに作り、コミットしない
 

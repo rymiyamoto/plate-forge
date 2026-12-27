@@ -4,8 +4,8 @@ name: PR gate
 # 必須にするのはこの job だけにして、同じコミットで動いたものがすべて通ったかをここで見る
 on:
   pull_request:
-    # Go mutation はラベルの付け外しでも流れ直すので、その結果も待ち直す
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    # Go mutation はラベルの付け外しでも、PR lint はタイトルを直したときも流れ直すので、その結果も待ち直す
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 permissions:
   contents: read

@@ -66,7 +66,7 @@ unexport CDPATH
 
 .PHONY: lint fmt vet golangci go-build test govulncheck ci-lint actionlint shellcheck sh-fmt-check sh-fmt zizmor lychee renovate-check scorecard wasm wasm-std wasm-gc smoke smoke-std check-gc wasm-size clean \
 	web-install web-wasm web-dev dev web-typecheck web-lint web-fmt web-fmt-check web-test web-mutation web-mutation-diff web-mutation-merge build web-preview \
-	web-e2e-install web-e2e web-clean mutation mutation-diff mutation-merge
+	web-e2e-install web-e2e web-clean mutation mutation-diff mutation-merge commit-msg-check push-ref-check
 
 lint: fmt vet golangci
 
@@ -159,6 +159,16 @@ zizmor:
 lychee:
 	$(call require,GO)
 	@$(GOCHECK) lychee -go $(call sq,$(GO))
+
+# lefthook の commit-msg・pre-push から呼ぶ。ファイルの場所は $ を含みうるので、make で展開せずシェルに読ませる
+commit-msg-check:
+	@$(IN_ROOT) && \
+	sh .github/scripts/naming.sh commit-msg "$$COMMIT_MSG_FILE"
+
+# git が pre-push の hook に渡す標準入力を、そのまま読ませる
+push-ref-check:
+	@$(IN_ROOT) && \
+	sh .github/scripts/naming.sh pre-push
 
 # install スクリプトは re2 だけ動かす。無いと JS の正規表現で確かめることになり、Renovate で使える (?m) が誤りになる
 renovate-check:

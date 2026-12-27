@@ -3,6 +3,7 @@ name: Shell test
 on:
   pull_request:
     paths:
+      - '.github/scripts/naming*.sh'
       - '.github/scripts/pr-gate*.sh'
       - '.github/scripts/pr-type-label*.sh'
       - '.github/workflows/shell-test.yml'
@@ -10,6 +11,7 @@ on:
   push:
     branches: [main]
     paths:
+      - '.github/scripts/naming*.sh'
       - '.github/scripts/pr-gate*.sh'
       - '.github/scripts/pr-type-label*.sh'
       - '.github/workflows/shell-test.yml'
@@ -23,6 +25,17 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  naming:
+    name: Test naming.sh
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - run: sh .github/scripts/naming_test.sh
+
   pr-gate:
     name: Test pr-gate.sh
     runs-on: ubuntu-slim
