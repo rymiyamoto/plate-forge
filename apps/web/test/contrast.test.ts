@@ -303,6 +303,8 @@ describe.each(schemes)("$scheme の枠と記号は 3:1 以上", ({ scheme }) => 
   it.each(
     seenIn(scheme, [
       { what: "ヘルプのボタンの枠", front: "--control-line", back: "--panel" },
+      { what: "視点をリセットするボタンの枠", front: "--sub", back: "--panel" },
+      { what: "視点をリセットするボタンの枠（3D の地）", front: "--sub", back: "--view" },
       { what: "明暗のスイッチの枠", front: "--control-line", back: "--panel" },
       { what: "明暗のスイッチの記号（切）", front: "--ink", back: "--panel" },
       {

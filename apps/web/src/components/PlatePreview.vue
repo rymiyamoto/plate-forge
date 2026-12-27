@@ -105,15 +105,25 @@ onBeforeUnmount(() => {
     <!-- 上に知らせ、下に状態を置き、低い画面でも重ねずに知らせのほうをスクロールさせる -->
     <div class="overlay">
       <slot name="notice" />
-      <div class="notes">
-        <p v-if="webglFailed" class="note error" role="alert">3D 表示を利用できません<br>ブラウザを更新するか、別のブラウザで開いてください</p>
-        <p v-else-if="contextLost" class="note stale-note">
-          <template v-if="contextLostLong">3D 表示が停止しました<br>ページを再読み込みしてください</template>
-          <template v-else>3D 表示が一時的に停止しました<br>復帰を待っています</template>
-        </p>
-        <p v-else-if="stale && parts.length > 0" class="note stale-note"
-        >変更前の内容を表示しています</p>
-        <slot name="status" />
+      <div class="bottom">
+        <div class="notes">
+          <p v-if="webglFailed" class="note error" role="alert">3D 表示を利用できません<br>ブラウザを更新するか、別のブラウザで開いてください</p>
+          <p v-else-if="contextLost" class="note stale-note">
+            <template v-if="contextLostLong">3D 表示が停止しました<br>ページを再読み込みしてください</template>
+            <template v-else>3D 表示が一時的に停止しました<br>復帰を待っています</template>
+          </p>
+          <p v-else-if="stale && parts.length > 0" class="note stale-note"
+          >変更前の内容を表示しています</p>
+          <slot name="status" />
+        </div>
+        <button
+          v-if="parts.length > 0 && !webglFailed && !contextLost"
+          type="button"
+          class="reset"
+          @click="scene?.resetView()"
+        >
+          視点をリセット
+        </button>
       </div>
     </div>
   </div>
@@ -145,13 +155,20 @@ onBeforeUnmount(() => {
   gap: 8px;
   pointer-events: none;
 }
-.notes {
+.bottom {
   display: flex;
   flex: none;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: auto;
+}
+.notes {
+  display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  margin-top: auto;
+  min-width: 0;
 }
 .notes :deep(.note) {
   animation: appear 0.2s ease-out;
@@ -169,5 +186,45 @@ onBeforeUnmount(() => {
 .notes .error {
   background: var(--error-bg);
   color: var(--error-ink);
+}
+.reset {
+  flex: none;
+  padding: 4px 12px;
+  border: 1px solid var(--sub);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  pointer-events: auto;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .reset {
+    min-height: 44px;
+  }
+}
+/* App.vue の低い画面と同じ条件。開いた直後は 3D の下が画面からはみ出すので、ボタンだけを画面の下に留める。
+   動いても知らせと状態に重ならないよう、ボタンだけの列にする */
+@media (min-width: 641px) and (max-height: 520px) {
+  .preview {
+    /* hidden では、sticky がページでなくこの枠を基準にする */
+    overflow: clip;
+  }
+  .overlay {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+  }
+  .bottom {
+    display: contents;
+  }
+  .notes {
+    grid-area: 2 / 1;
+  }
+  .reset {
+    position: sticky;
+    bottom: 12px;
+    grid-area: 1 / 2 / 3;
+    align-self: end;
+  }
 }
 </style>

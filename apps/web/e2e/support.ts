@@ -112,16 +112,18 @@ export async function expectStill(page: Page): Promise<void> {
 // 動きが終わってからの 3D の絵。3D の伸び縮みは requestAnimationFrame で描き、getAnimations に出ないので、
 // 1 コマあけて撮った 2 枚が同じになるまで待つ
 export async function stillPreview(page: Page): Promise<Buffer> {
+  // 重なるボタンの角は、明暗を替えて戻すだけでも色がわずかに変わる。style で隠すと CSP 違反になるので塗りつぶす
+  const hidden = { mask: [page.getByRole("button", { name: "視点をリセット" })] };
   let shot: Buffer = Buffer.alloc(0);
   await expect(async () => {
     await expectStill(page);
-    const before = await preview(page).screenshot();
+    const before = await preview(page).screenshot(hidden);
     await page.evaluate(async () => {
       const next = Promise.withResolvers();
       requestAnimationFrame(next.resolve);
       await next.promise;
     });
-    shot = await preview(page).screenshot();
+    shot = await preview(page).screenshot(hidden);
     expect(shot.equals(before)).toBe(true);
   }).toPass({ timeout: 10_000 });
   return shot;
