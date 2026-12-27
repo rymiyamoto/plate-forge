@@ -37,7 +37,10 @@ async function copy() {
       line.value.focus();
       getSelection()?.selectAllChildren(line.value);
     }
-    text = ["コピーできませんでした", "選んである行を、キーボードか右クリックでコピーしてください"];
+    text = [
+      "コピーできませんでした",
+      "選択されている行を、キーボードか右クリックでコピーしてください",
+    ];
   }
   // 待つあいだに行が変わっていたら、写したのは古い行
   if (gcode === change?.gcode) {
@@ -49,7 +52,7 @@ async function copy() {
 <template>
   <div class="gcode">
     <h2>色替えの G-code<HelpTip label="色替え" topic="gcode" /></h2>
-    <p v-if="!needed" class="hint">多色で刷るときは要りません</p>
+    <p v-if="!needed" class="hint">多色で印刷するときは不要です</p>
     <template v-else-if="change">
       <div class="output">
         <code ref="line" tabindex="-1">{{ change.gcode }}</code>
@@ -57,12 +60,17 @@ async function copy() {
         >コピー</ElButton>
       </div>
       <p v-if="thin" class="hint">
-        盛り上げが積層ピッチより薄いので、1 層も刷られず、この行でも止まらないことがあります
+        ロゴ・文字の厚さが積層ピッチより薄く、1 層も印刷されず、この行でも一時停止しないことがあります
       </p>
-      <p class="hint">高さ {{ change.heightMm }} mm の層の前で止まり、フィラメントを替えられます</p>
+      <p class="hint"
+      >高さ {{ change.heightMm }} mm の層の前で一時停止し、フィラメントを交換できます</p>
     </template>
     <p v-else class="hint">
-      {{ filled ? "色を替える高さが決まると、ここに出ます" : "画像か文字を入れると、ここに出ます" }}
+      {{
+        filled
+          ? "色替えの高さが決まると、ここに表示されます"
+          : "画像か文字を追加すると、ここに表示されます"
+      }}
     </p>
     <div aria-live="polite" class="hint">
       <p v-for="text in message" :key="text">{{ text }}</p>

@@ -55,10 +55,10 @@ test("SVG を選ぶとロゴが 2 つ目の部品になり、寸法を変えて�
   await enter(field(page, "widthMm"), "160");
   await expectReady(page, defaultPlate, logoSize);
 
-  await page.getByRole("button", { name: "画像を外す" }).click();
+  await page.getByRole("button", { name: "画像を削除" }).click();
   await expectReady(page);
   await expect(logoStatus(page)).toHaveText(noLogo);
-  await expect(page.getByRole("button", { name: "画像を外す" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "画像を削除" })).toHaveCount(0);
   await expect(chooseButton(page)).toBeFocused();
   // 視点を戻していないので、選ぶ前と同じ絵になる
   expect(await preview(page).screenshot()).toStrictEqual(plain);
@@ -79,7 +79,7 @@ test("盛り上げが 0 mm なら、ロゴが出ないことを知らせる", as
   await expect(warnings(page)).toHaveText([warningTexts.raiseBelowLayer]);
   await expect(
     page.getByText(
-      "盛り上げが積層ピッチより薄いので、1 層も刷られず、この行でも止まらないことがあります",
+      "ロゴ・文字の厚さが積層ピッチより薄く、1 層も印刷されず、この行でも一時停止しないことがあります",
     ),
   ).toBeVisible();
 });
@@ -96,7 +96,7 @@ test("壊れた SVG は直し方を示し、同じ名前の直した SVG を選�
   await chooseLogo(page, "ring.svg", goodSvg.replace("</svg>", ""));
   const alert = page.getByRole("alert");
   await expect(alert).toHaveText(
-    "SVG を読めませんでしたファイルが壊れているか、途中で切れています書き出し直してください",
+    "SVG を読み込めませんでした ファイルが破損している可能性がありますもう一度書き出してから選択してください",
   );
   await expect(page.getByText(staleNote)).toBeVisible();
   await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate, logoSize));
@@ -106,8 +106,8 @@ test("壊れた SVG は直し方を示し、同じ名前の直した SVG を選�
   await expect(page.getByText(staleNote)).toHaveCount(0);
 
   await chooseLogo(page, "photo.svg", "\u0089PNG");
-  await expect(alert).toContainText("SVG ではないファイルのようです");
-  await page.getByRole("button", { name: "画像を外す" }).click();
+  await expect(alert).toContainText("SVG 形式のファイルではないようです");
+  await page.getByRole("button", { name: "画像を削除" }).click();
   await expectReady(page);
 });
 
@@ -257,8 +257,12 @@ test("読めない画像は理由を示し、前のロゴを残す", async ({ pa
   await chooseLogo(page, "a.png", await draw(page, { ...framed, type: "image/png" }));
   await expectReady(page, defaultPlate, logoSize);
   for (const { file, logo, error } of [
-    { file: "b.jpg", logo: "\u00FF\u00D8\u00FF\u00E0", error: "b.jpg の画像を読めませんでした" },
-    { file: "c.png", logo: "GIF89a", error: "c.png は読めない形式です" },
+    {
+      file: "b.jpg",
+      logo: "\u00FF\u00D8\u00FF\u00E0",
+      error: "b.jpg の画像を読み込めませんでした",
+    },
+    { file: "c.png", logo: "GIF89a", error: "c.png は対応していない形式です" },
   ]) {
     await chooseLogo(page, file, Buffer.from(logo, "latin1"));
     await expect(page.getByRole("alert")).toContainText(error);
@@ -276,7 +280,7 @@ test("ファイルは小さくても画素が多すぎる画像は、展開せ�
   png.writeUInt32BE(8192, 20);
   await chooseLogo(page, "huge.png", png);
   await expect(page.getByRole("alert")).toContainText(
-    "huge.png の画像は大きすぎます（8193 × 8192 画素）",
+    "huge.png の画像は大きすぎます（8193 × 8192 ピクセル）",
   );
   await expect(logoStatus(page)).toHaveText(noLogo);
 });
@@ -290,7 +294,7 @@ test("写真のように細かい画像は、直し方だけを示し、内部�
   await expectReady(page);
   await chooseLogo(page, "photo.png", await noise(page));
   await expect(page.getByRole("alert")).toHaveText(
-    "画像を読めませんでした絵が細かすぎます写真や砂目のある絵ではなく、白と黒のはっきりした絵にするか、画像を縮めてください",
+    "画像を読み込めませんでした 画像が細かすぎます写真ではなく、白黒のはっきりした画像を選択するか、画像を縮小してください",
   );
 });
 
@@ -376,7 +380,7 @@ test("画面とコアに入るソフトウェアの著作権表示を開ける",
   await page.goto("/");
   const opened = page.waitForEvent("popup");
   await page.getByRole("button", { name: "ヘルプ", exact: true }).click();
-  await page.getByRole("link", { name: "使っているソフトウェアのライセンス" }).click();
+  await page.getByRole("link", { name: "使用しているソフトウェアのライセンス" }).click();
   const licenses = await opened;
   for (const text of [
     "Yuxi (Evan) You",

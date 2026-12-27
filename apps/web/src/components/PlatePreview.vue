@@ -100,13 +100,13 @@ onBeforeUnmount(() => {
     <div class="overlay">
       <slot name="notice" />
       <div class="notes">
-        <p v-if="webglFailed" class="note error" role="alert">3D 表示を使えません<br>ブラウザを更新するか、別のブラウザで開いてください</p>
+        <p v-if="webglFailed" class="note error" role="alert">3D 表示を利用できません<br>ブラウザを更新するか、別のブラウザで開いてください</p>
         <p v-else-if="contextLost" class="note stale-note">
-          <template v-if="contextLostLong">3D の表示が使えなくなり、戻りません<br>ページを再読み込みしてください</template>
-          <template v-else>3D の表示が一時的に使えなくなりました<br>戻るのを待っています</template>
+          <template v-if="contextLostLong">3D 表示が停止しました<br>ページを再読み込みしてください</template>
+          <template v-else>3D 表示が一時的に停止しました<br>復帰を待っています</template>
         </p>
         <p v-else-if="stale && parts.length > 0" class="note stale-note"
-        >前の入力の結果を表示しています</p>
+        >変更前の内容を表示しています</p>
         <slot name="status" />
       </div>
     </div>

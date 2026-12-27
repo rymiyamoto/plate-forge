@@ -102,11 +102,11 @@ describe("パソコンの欄", () => {
   });
 
   it.each([
-    { typed: "0.9", want: "1〜6 mm で入れてください" },
-    { typed: "6.1", want: "1〜6 mm で入れてください" },
-    { typed: "2.65", want: "小数は 1 桁までです" },
-    { typed: "", want: "数字を入れてください" },
-    { typed: "abc", want: "数字だけで入れてください" },
+    { typed: "0.9", want: "1〜6 mm で入力してください" },
+    { typed: "6.1", want: "1〜6 mm で入力してください" },
+    { typed: "2.65", want: "小数点以下は 1 桁までです" },
+    { typed: "", want: "数字を入力してください" },
+    { typed: "abc", want: "数字だけを入力してください" },
   ])("「$typed」は理由を出して知らせず、離れると元の値に戻す", async ({ typed, want }) => {
     const { wrapper, input, changes, problem, type, commit, leave } = setup(2.6);
     await type(typed);
@@ -228,7 +228,7 @@ describe("パソコンの欄", () => {
     expect(input.element.value).toBe("180");
     expect(changes()).toStrictEqual([]);
     await type("175");
-    expect(problem()).toBe("20〜170 mm で入れてください");
+    expect(problem()).toBe("20〜170 mm で入力してください");
     await type("170");
     await commit();
     expect(changes()).toStrictEqual([170]);

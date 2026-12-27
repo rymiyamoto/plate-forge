@@ -27,7 +27,7 @@ const emit = defineEmits<{
       aria-label="文字"
       :model-value="text"
       name="text"
-      placeholder="入れたい文字（改行できます）"
+      placeholder="文字を入力（改行できます）"
       :rows="2"
       type="textarea"
       @update:model-value="(value) => emit('update:text', String(value))"

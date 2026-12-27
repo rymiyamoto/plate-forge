@@ -12,10 +12,10 @@ export function halfWidth(text: string): string {
 export function readNumber(text: string, range: NumberRange, current: number): NumberInput {
   const typed = halfWidth(text);
   if (typed === "") {
-    return { problem: "数字を入れてください" };
+    return { problem: "数字を入力してください" };
   }
   if (!/^-?(?:\d+\.?\d*|\.\d+)$/u.test(typed)) {
-    return { problem: "数字だけで入れてください" };
+    return { problem: "数字だけを入力してください" };
   }
   const value = Number(typed);
   if (value === current) {
@@ -23,10 +23,10 @@ export function readNumber(text: string, range: NumberRange, current: number): N
   }
   const { min, max, digits } = range;
   if (value < min || value > max) {
-    return { problem: `${min}〜${max} mm で入れてください` };
+    return { problem: `${min}〜${max} mm で入力してください` };
   }
   if (Number(value.toFixed(digits)) !== value) {
-    return { problem: digits ? `小数は ${digits} 桁までです` : "整数で入れてください" };
+    return { problem: digits ? `小数点以下は ${digits} 桁までです` : "整数で入力してください" };
   }
   return { value };
 }

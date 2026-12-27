@@ -34,7 +34,7 @@ test("開くとコアが読み込まれ、既定の寸法の土台を描く", as
     await expect(field(page, key)).toHaveValue(value);
   }
   await expect(warnings(page)).toHaveCount(0);
-  await expect(page.getByText("読み込んでいます")).toHaveCount(0);
+  await expect(page.getByText("準備しています")).toHaveCount(0);
 });
 
 test("寸法を変えると描き直す", async ({ page }) => {
@@ -80,7 +80,7 @@ test("3D の色を選んでも、形と視点は変わらない", async ({ page 
   await chooseLogo(page, "ring.svg", goodSvg);
   await expectReady(page, defaultPlate, logoSize);
   const before = await preview(page).screenshot();
-  const raised = page.getByRole("radiogroup", { name: "盛り上げの色" });
+  const raised = page.getByRole("radiogroup", { name: "ロゴ・文字の色" });
   await raised.getByRole("radio", { name: "赤" }).press("Space");
   await expect(async () => {
     const after = await preview(page).screenshot();
@@ -117,9 +117,9 @@ for (const { key, under, min, max, over, range } of rows) {
       await enter(input, good);
       await expectReady(page, want);
       for (const { typed, problem } of [
-        { typed: bad, problem: `${range} mm で入れてください` },
-        { typed: "", problem: "数字を入れてください" },
-        { typed: "abc", problem: "数字だけで入れてください" },
+        { typed: bad, problem: `${range} mm で入力してください` },
+        { typed: "", problem: "数字を入力してください" },
+        { typed: "abc", problem: "数字だけを入力してください" },
       ]) {
         await input.fill(typed);
         await expect(input).toHaveAccessibleDescription(problem);
@@ -138,9 +138,9 @@ test("1 文字ずつ打っても、途中の桁を値にしない", async ({ pag
   await expectReady(page);
   await openFields(page);
   for (const { key, typed, problem, kept } of [
-    { key: "widthMm", typed: "200", problem: "20〜180 mm で入れてください", kept: "160" },
-    { key: "baseMm", typed: "65", problem: "1〜6 mm で入れてください", kept: "2.6" },
-    { key: "baseMm", typed: "3.05", problem: "小数は 1 桁までです", kept: "2.6" },
+    { key: "widthMm", typed: "200", problem: "20〜180 mm で入力してください", kept: "160" },
+    { key: "baseMm", typed: "65", problem: "1〜6 mm で入力してください", kept: "2.6" },
+    { key: "baseMm", typed: "3.05", problem: "小数点以下は 1 桁までです", kept: "2.6" },
   ] as const) {
     const input = field(page, key);
     await input.click();
@@ -215,11 +215,11 @@ test("右上のヘルプから、印刷の案内とコアの版を読める", as
   await expectReady(page);
   await page.getByRole("button", { name: "ヘルプ", exact: true }).click();
   const help = page.getByRole("dialog", { name: "ヘルプ" });
-  await expect(help.getByText(/^コアの版：\d+\.\d+\.\d+/u)).toBeVisible();
+  await expect(help.getByText(/^バージョン：\d+\.\d+\.\d+/u)).toBeVisible();
   for (const { title, line } of [
     { title: "プリンターの選び方", line: /プライムタワーが近すぎる/u },
-    { title: "台座の刷り方", line: "すその短い側が手前" },
-    { title: "単色のプリンターでの色替え", line: /^刷り終わったら、足した行だけを消す/u },
+    { title: "スタンドの印刷方法", line: "傾斜の短い側を手前にして置く" },
+    { title: "単色のプリンターでの色替え", line: /^印刷が終わったら、追加した行だけを削除する/u },
   ]) {
     await help.getByText(title, { exact: true }).click();
     await expect(help.getByText(line)).toBeVisible();

@@ -14,7 +14,7 @@ import {
 } from "./support";
 
 const loadFailed =
-  "準備に失敗しましたしばらく待ってから再試行するか、ページを再読み込みしてください再試行";
+  "準備に失敗しました しばらく待ってから再試行するか、ページを再読み込みしてください再試行";
 
 const loadFailures = [
   {
@@ -157,7 +157,7 @@ test("生成中にコアが落ちたら作り直し、入力を変えると戻�
 
   await enter(field(page, "widthMm"), "123");
   const alert = page.getByRole("alert");
-  const failed = "うまく処理できませんでした入力を変えるか、再試行してください再試行";
+  const failed = "うまく処理できませんでした 入力内容を変更するか、再試行してください再試行";
   await expect(alert).toHaveText(failed);
   await expect(page.getByText(staleNote)).toBeVisible();
   await expect(preview(page)).toHaveAccessibleName(stalePreviewName(defaultPlate));

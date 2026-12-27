@@ -11,12 +11,12 @@ const emit = defineEmits<{
 }>();
 
 const printers = [
-  { value: "single", label: "単色（手で色替え）" },
+  { value: "single", label: "単色（手動で色替え）" },
   { value: "ams", label: "多色（AMS）" },
 ];
 const fields = [
   { key: "layerMm", label: "積層ピッチ", tip: "おすすめ 0.2", controls: false },
-  { key: "firstLayerMm", label: "初層の高さ", tip: "おすすめ 0.2", controls: false },
+  { key: "firstLayerMm", label: "1層目の高さ", tip: "おすすめ 0.2", controls: false },
 ] as const;
 </script>
 

@@ -48,7 +48,7 @@ test("土台だけを、STL と 3MF で保存する", async ({ page }) => {
   // ロゴがなければ、色替えの行は出ない
   await pickPrinter(page, "stl");
   await expect(line(page)).toHaveCount(0);
-  await expect(page.getByText("画像か文字を入れると、ここに出ます")).toBeVisible();
+  await expect(page.getByText("画像か文字を追加すると、ここに表示されます")).toBeVisible();
   // タブを付けなければ、台座は要らない
   await expect(button(page, "stand")).toHaveCount(0);
 });
@@ -147,7 +147,7 @@ test("タブが台座に合わない寸法を知らせ、すぐ直せる", async
     await enter(field(page, key), value);
     await expect(warnings(page)).toHaveText([...want]);
   }
-  await page.getByRole("button", { name: "土台を 2.6 mm にする" }).click();
+  await page.getByRole("button", { name: "土台を 2.6 mm に変更" }).click();
   await expect(warnings(page)).toHaveCount(0);
   await expect(field(page, "baseMm")).toHaveValue("2.6");
 });
@@ -166,17 +166,21 @@ test("タブの分だけ縦の上限を下げ、後から付けて超えたら�
   // 入れてあった値は、黙って変えない
   await expect(height).toHaveValue("180");
   await height.fill("171");
-  await expect(page.getByText("20〜170 mm で入れてください")).toBeVisible();
+  await expect(page.getByText("20〜170 mm で入力してください")).toBeVisible();
   await height.blur();
   await expect(height).toHaveValue("180");
 
-  await page.getByRole("button", { name: "縦を 170 mm にする" }).click();
+  await page.getByRole("button", { name: "縦を 170 mm に変更" }).click();
   await expect(height).toHaveValue("170");
   await expect(warnings(page)).toHaveCount(0);
   await expectReady(page, { ...defaultPlate, heightMm: 180 });
 });
 
-test("今の入力の結果でないあいだは保存できず、直すと保存できる", async ({ page }) => {
+test("今の入力の結果でないあいだは保存できず、直すと保存できる", async ({
+  page,
+  expectedErrors,
+}) => {
+  expectedErrors.push(/<svg> is not closed/u);
   await page.goto("/");
   await expectReady(page);
   let downloads = 0;
@@ -196,13 +200,13 @@ test("今の入力の結果でないあいだは保存できず、直すと保�
   expect(downloads).toBe(1);
 });
 
-test("色替えの行は、土台・積層ピッチ・初層の高さに追う", async ({ page }) => {
+test("色替えの行は、土台・積層ピッチ・1層目の高さに追う", async ({ page }) => {
   await page.goto("/");
   await chooseLogo(page, "ring.svg", goodSvg);
   await expectReady(page, defaultPlate, logoSize);
   await openFields(page);
   await expect(line(page)).toHaveText(gcode("2.7", "2.9"));
-  await expect(page.getByText("高さ 2.8 mm の層の前で止まり")).toBeVisible();
+  await expect(page.getByText("高さ 2.8 mm の層の前で一時停止し")).toBeVisible();
   await expect(warnings(page)).toHaveCount(0);
 
   for (const { key, value, want, shown } of [
@@ -225,7 +229,7 @@ test("色替えの行は、土台・積層ピッチ・初層の高さに追う",
 
   // 受け付けない値では、行を変えない
   await enter(field(page, "firstLayerMm"), "0");
-  await expect(page.getByText("0.08〜0.6 mm で入れてください")).toBeVisible();
+  await expect(page.getByText("0.08〜0.6 mm で入力してください")).toBeVisible();
   await expect(line(page)).toHaveText(gcode("2.5", "2.6"));
 });
 
@@ -271,7 +275,7 @@ test("書き出し中にコアが落ちても、プレビューを残して作�
   await button(page, "stl").click();
   const alert = page.getByRole("alert");
   await expect(alert).toHaveText(
-    "ファイルを書き出せませんでしたもう一度保存するか、入力を変えてください",
+    "ファイルを書き出せませんでした もう一度保存するか、入力内容を変更してください",
   );
   await expect(preview(page)).toHaveAccessibleName(previewName(defaultPlate));
   await expect(page.getByText(staleNote)).toHaveCount(0);

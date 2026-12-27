@@ -68,7 +68,7 @@ export function startWorkerSession(events: WorkerSessionEvents): WorkerSession {
   armIdleTimer();
   const totalTimer = setDeadline(initTotalTimeoutMs, () =>
     events.startFailed({
-      title: `準備が ${initTotalTimeoutMs / 60_000} 分で終わらなかったため停止しました`,
+      title: `準備が ${initTotalTimeoutMs / 60_000} 分以内に終わらなかったため、停止しました`,
       details: slowStartHints,
     }),
   );
@@ -82,7 +82,7 @@ export function startWorkerSession(events: WorkerSessionEvents): WorkerSession {
     idleTimer?.cancel();
     idleTimer = setDeadline(initIdleTimeoutMs, () =>
       events.startFailed({
-        title: `準備が ${initIdleTimeoutMs / 1000} 秒進まなかったため停止しました`,
+        title: `準備が ${initIdleTimeoutMs / 1000} 秒間進まなかったため、停止しました`,
         details: slowStartHints,
       }),
     );

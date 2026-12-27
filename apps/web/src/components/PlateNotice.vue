@@ -133,7 +133,7 @@ function press(run: () => void) {
               :aria-expanded="detailed"
               @click="detailed = !detailed"
             >
-              {{ detailed ? "説明を閉じる" : "くわしく" }}
+              {{ detailed ? "詳細を閉じる" : "詳細を表示" }}
             </ElButton>
           </div>
           <button

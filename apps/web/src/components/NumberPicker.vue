@@ -175,7 +175,7 @@ async function swap() {
       type="button"
       aria-haspopup="dialog"
       class="picker-button"
-      :aria-label="`${label} ${modelValue} mm を変える`"
+      :aria-label="`${label} ${modelValue} mm を変更`"
       @click="show"
     >
       {{ modelValue.toFixed(range.digits) }}
@@ -241,7 +241,7 @@ async function swap() {
         <span aria-hidden="true" class="unit">mm</span>
       </div>
       <ElButton link type="primary" @click="swap">
-        {{ typing ? "一覧から選ぶ" : "数字を打って入れる" }}
+        {{ typing ? "一覧から選択" : "キーボードで入力" }}
       </ElButton>
     </ElDrawer>
   </div>

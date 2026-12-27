@@ -54,7 +54,7 @@ function onClear() {
     <input
       ref="input"
       accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg"
-      aria-label="画像のファイル"
+      aria-label="画像ファイル"
       hidden
       name="logo"
       type="file"
@@ -64,15 +64,15 @@ function onClear() {
       <span class="name" role="status">{{ status }}</span>
       <!-- 選ぶ前と後で同じボタンのままにし、選んだあともキーボードの位置を失わせない -->
       <ElButton
-        :aria-label="chosen ? '画像を変える' : undefined"
+        :aria-label="chosen ? '画像を変更' : undefined"
         :link="chosen"
         :type="chosen ? 'primary' : 'default'"
         @click="input?.click()"
       >
-        {{ chosen ? "変える" : "ファイルを選ぶ（SVG・PNG・JPG）" }}
+        {{ chosen ? "変更" : "ファイルを選択（SVG・PNG・JPG）" }}
       </ElButton>
-      <ElButton v-if="chosen" aria-label="画像を外す" link type="primary" @click="onClear"
-      >外す</ElButton>
+      <ElButton v-if="chosen" aria-label="画像を削除" link type="primary" @click="onClear"
+      >削除</ElButton>
     </div>
     <ElAlert v-if="error" :closable="false" show-icon type="error">
       <template #title>

@@ -10,7 +10,7 @@ const emit = defineEmits<{ "update:colors": [colors: PlateColors] }>();
 const id = useId();
 const rows: { key: keyof PlateColors; label: string }[] = [
   { key: "base", label: "土台" },
-  { key: "raised", label: "盛り上げ" },
+  { key: "raised", label: "ロゴ・文字" },
 ];
 </script>
 
@@ -79,9 +79,6 @@ const rows: { key: keyof PlateColors; label: string }[] = [
   .colors {
     justify-content: space-between;
     gap: 3px;
-  }
-  .label {
-    width: 54px;
   }
   .colors label {
     padding: 8px 0;

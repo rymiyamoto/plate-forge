@@ -14,9 +14,9 @@ export const fieldLabels = {
   widthMm: "横 (mm)",
   heightMm: "縦 (mm)",
   baseMm: "土台の厚さ (mm)",
-  raiseMm: "盛り上げ (mm)",
+  raiseMm: "ロゴ・文字の厚さ (mm)",
   layerMm: "積層ピッチ (mm)",
-  firstLayerMm: "初層の高さ (mm)",
+  firstLayerMm: "1層目の高さ (mm)",
 } as const;
 
 // 知らせの見出し。直し方は「くわしく」を押すまで出ない
@@ -24,16 +24,17 @@ export const warningTexts = {
   exceedsBed: "プレートが A1 mini のベッド（180 mm）より大きいです",
   baseTooThin: "土台の厚さが推奨の 2.4〜3.0 mm より薄いです",
   baseTooThick: "土台の厚さが推奨の 2.4〜3.0 mm より厚いです",
-  notRaised: "盛り上げが 0 mm なので、ロゴや文字は出ません",
-  baseOffLayers: "土台の厚さが層の境目にそろわないので、色の境目がずれます",
-  raiseBelowLayer: "盛り上げが積層ピッチより薄いので、ロゴや文字が 1 層も刷られないことがあります",
-  tabTooThick: "スタンド用のタブが厚く、台座のスロット（3.4 mm）に入らない見込みです",
-  tabTooLoose: "スタンド用のタブが薄く、台座のスロット（3.4 mm）に差してもぐらつく見込みです",
+  notRaised: "ロゴ・文字の厚さが 0 mm のため、ロゴや文字は表示されません",
+  baseOffLayers: "土台の厚さが層の境目と合わないため、色の境目がずれます",
+  raiseBelowLayer: "ロゴ・文字の厚さが積層ピッチより薄いため、1 層も印刷されないことがあります",
+  tabTooThick: "プレートのタブが厚く、スタンドの差し込み口（3.4 mm）に入らない可能性があります",
+  tabTooLoose:
+    "プレートのタブが薄く、スタンドの差し込み口（3.4 mm）に差してもぐらつく可能性があります",
   imageTones: "2 色以上か濃淡のある画像です",
-  strokeOnly: "線だけの図形と、白い塗りに付いた線は省きました",
+  strokeOnly: "線だけの図形と、白い塗りに付いた線は除外しました",
 } as const;
 
-export const staleNote = "前の入力の結果を表示しています";
+export const staleNote = "変更前の内容を表示しています";
 
 // ロゴの大きさ（mm）。例 "128 × 64 × 1.6"
 export function previewName(p: Plate, logo?: string): string {
@@ -42,7 +43,7 @@ export function previewName(p: Plate, logo?: string): string {
 }
 
 export function stalePreviewName(p: Plate, logo?: string): string {
-  return `${previewName(p, logo)}（前の入力の結果）`;
+  return `${previewName(p, logo)}（変更前の内容）`;
 }
 
 export function field(page: Page, key: keyof typeof fieldLabels): Locator {
@@ -84,7 +85,7 @@ export const warnings = (page: Page): Locator =>
   page.getByRole("main").locator(".warning").getByRole("listitem");
 
 export const tabSwitch = (page: Page): Locator =>
-  page.getByRole("switch", { name: "スタンドに立てる" });
+  page.getByRole("switch", { name: "スタンドを付ける" });
 
 export function preview(page: Page): Locator {
   return page.getByRole("img", { name: /^プレートのプレビュー/u });
@@ -108,7 +109,7 @@ export const wrap = (body: string): string =>
 export const goodSvg = wrap(shape);
 export const logoSize = "128 × 64 × 1.6";
 export const chooseButton = (page: Page): Locator =>
-  page.getByRole("button", { name: /^(?:ファイルを選ぶ|画像を変える)/u });
+  page.getByRole("button", { name: /^(?:ファイルを選択|画像を変更)/u });
 export async function chooseLogo(page: Page, name: string, logo: string | Buffer): Promise<void> {
   const opened = page.waitForEvent("filechooser");
   // キーボードだけでも選べる

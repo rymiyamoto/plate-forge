@@ -18,7 +18,7 @@ const exportTimeoutMs = 20_000;
 // メモリは倍々に増えるので、作り直すのは 1 GiB になったとき。TinyGo 0.42.0 で測ると、点が 20,000 個の SVG は 200 回でも
 // 512 MiB に収まって作り直さず、59,000 個だと 5 回目で 1 GiB になり、放っておくと 78 回目に 4 GiB で落ちた
 const maxMemoryBytes = 512 * 1024 * 1024;
-const crashHints = ["入力を変えるか、再試行してください"];
+const crashHints = ["入力内容を変更するか、再試行してください"];
 const stoppedMessage: Message = {
   title: "ファイルを書き出せませんでした",
   details: ["再試行してから、もう一度保存してください"],
@@ -28,11 +28,11 @@ const haltedMessage: Message = {
   title: "処理が停止しました",
   details: ["再試行するか、ページを再読み込みしてください"],
 };
-const exportHints = ["もう一度保存するか、入力を変えてください"];
+const exportHints = ["もう一度保存するか、入力内容を変更してください"];
 // 土台と文字だけなら、上限の 200 文字でも 0.5 秒ほどで終わるので、ロゴがあるときの時間切れはロゴのせいとみてよい
 const slowLogoHints = [
-  "ロゴが複雑すぎるかもしれません",
-  "形を減らすか単純にして選び直すか、ロゴを外してください",
+  "ロゴが複雑すぎる可能性があります",
+  "単純な形のロゴに変更するか、画像を削除してください",
 ];
 
 export interface ExportJob {
@@ -203,7 +203,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
         const limitMs = running.file ? exportTimeoutMs : generateTimeoutMs;
         running.timer?.cancel();
         running.timer = setDeadline(limitMs, () =>
-          crash(`${work}が ${limitMs / 1000} 秒で終わらなかったため停止しました`, hints),
+          crash(`${work}が ${limitMs / 1000} 秒以内に終わらなかったため、停止しました`, hints),
         );
         return;
       }
@@ -306,7 +306,7 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     }
     const work = workName(running);
     running.timer = setDeadline(startTimeoutMs, () =>
-      crash(`${work}が ${startTimeoutMs / 1000} 秒たっても始まらなかったため停止しました`),
+      crash(`${work}が ${startTimeoutMs / 1000} 秒たっても始まらなかったため、停止しました`),
     );
   }
 

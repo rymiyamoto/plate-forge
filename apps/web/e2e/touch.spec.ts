@@ -19,7 +19,7 @@ const done = (page: Page) => sheet(page).getByRole("button", { name: "完了" })
 const typed = (page: Page) => sheet(page).getByRole("textbox");
 
 async function openSheet(page: Page, label: string) {
-  await page.getByRole("button", { name: new RegExp(`^${label} .* を変える$`, "u") }).tap();
+  await page.getByRole("button", { name: new RegExp(`^${label} .* を変更$`, "u") }).tap();
   await expect(list(page)).toBeVisible();
   // 開く動きの途中は、押す位置が動く
   await expect(sheet(page)).toBeInViewport({ ratio: 1 });
@@ -40,14 +40,14 @@ test("数字は下からのシートで選び、3D は上に残る", async ({ pa
   await expectReady(page, { ...defaultPlate, baseMm: 3 });
   await done(page).tap();
   await expect(sheet(page)).toBeHidden();
-  await expect(page.getByRole("button", { name: "土台の厚さ 3 mm を変える" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "土台の厚さ 3 mm を変更" })).toBeVisible();
 });
 
 test("シートが開ききる前や、送っている途中に押しても、押した値になる", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
   await page.getByRole("button", { name: "厚み (mm)" }).tap();
-  const opener = page.getByRole("button", { name: /^土台の厚さ .* を変える$/u });
+  const opener = page.getByRole("button", { name: /^土台の厚さ .* を変更$/u });
   await opener.tap();
   // 動く的を狙わず、開く途中の出来事だけを起こす
   await list(page).getByRole("option", { name: "3.0", exact: true }).dispatchEvent("click");
@@ -60,7 +60,7 @@ test("シートが開ききる前や、送っている途中に押しても、�
   await list(page).getByRole("option", { name: "6.0", exact: true }).dispatchEvent("click");
   await done(page).dispatchEvent("click");
   await expect(sheet(page)).toBeHidden();
-  await expect(opener).toHaveAccessibleName("土台の厚さ 6 mm を変える");
+  await expect(opener).toHaveAccessibleName("土台の厚さ 6 mm を変更");
   await expectReady(page, { ...defaultPlate, baseMm: 6 });
 });
 
@@ -70,7 +70,7 @@ for (const ms of [250, 270, 285, 300, 320]) {
     await page.goto("/");
     await expectReady(page);
     await page.getByRole("button", { name: "厚み (mm)" }).tap();
-    const opener = page.getByRole("button", { name: /^土台の厚さ .* を変える$/u });
+    const opener = page.getByRole("button", { name: /^土台の厚さ .* を変更$/u });
     // 待ち時間がテストとの往復でぶれないよう、ページの中で押す
     await opener.evaluate((button: HTMLElement, wait) => {
       button.click();
@@ -82,7 +82,7 @@ for (const ms of [250, 270, 285, 300, 320]) {
     await expectReady(page, { ...defaultPlate, baseMm: 3 });
     // ずれて止まれば、このあいだに値が変わる
     await page.waitForTimeout(1000);
-    await expect(opener).toHaveAccessibleName("土台の厚さ 3 mm を変える");
+    await expect(opener).toHaveAccessibleName("土台の厚さ 3 mm を変更");
     const offset = await list(page).evaluate((e) => {
       const row = e.querySelector("[aria-selected=true]")?.getBoundingClientRect();
       const box = e.getBoundingClientRect();
@@ -136,12 +136,12 @@ for (const { name, point } of closers) {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await page.waitForTimeout(50);
     await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
-    const opener = page.getByRole("button", { name: /^土台の厚さ .* を変える$/u });
+    const opener = page.getByRole("button", { name: /^土台の厚さ .* を変更$/u });
     await expect(sheet(page)).toBeHidden();
     const closed = await opener.getAttribute("aria-label");
     // 送れていなければ、このテストは何も確かめていない
-    expect(closed).not.toBe("土台の厚さ 2.6 mm を変える");
-    expect(closed).not.toBe("土台の厚さ 1 mm を変える");
+    expect(closed).not.toBe("土台の厚さ 2.6 mm を変更");
+    expect(closed).not.toBe("土台の厚さ 1 mm を変更");
     await page.waitForTimeout(1000);
     await expect(opener).toHaveAccessibleName(closed ?? "");
   });
@@ -153,19 +153,19 @@ test("シートでも打ち込め、範囲の外は断り、外を押して閉�
   await tabSwitch(page).press("Space");
   await pick(page, "サイズ", "自由");
   await openSheet(page, "縦");
-  await sheet(page).getByRole("button", { name: "数字を打って入れる" }).tap();
+  await sheet(page).getByRole("button", { name: "キーボードで入力" }).tap();
   await typed(page).fill("171");
-  await expect(sheet(page).getByText("20〜170 mm で入れてください")).toBeVisible();
+  await expect(sheet(page).getByText("20〜170 mm で入力してください")).toBeVisible();
   await done(page).tap();
   await expect(sheet(page)).toBeVisible();
 
   await typed(page).fill("150");
   await page.touchscreen.tap(195, 100);
   await expect(sheet(page)).toBeHidden();
-  await expect(page.getByRole("button", { name: "縦 160 mm を変える" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "縦 160 mm を変更" })).toBeVisible();
 
   await openSheet(page, "縦");
-  await sheet(page).getByRole("button", { name: "数字を打って入れる" }).tap();
+  await sheet(page).getByRole("button", { name: "キーボードで入力" }).tap();
   await typed(page).fill("170");
   await done(page).tap();
   await expect(sheet(page)).toBeHidden();
@@ -177,6 +177,6 @@ test("シートでも打ち込め、範囲の外は断り、外を押して閉�
 test("3D は、下まで送っても上に残る", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
-  await page.getByRole("region", { name: "できたもの" }).scrollIntoViewIfNeeded();
+  await page.getByRole("region", { name: "出力" }).scrollIntoViewIfNeeded();
   await expect(preview(page)).toBeInViewport({ ratio: 0.99 });
 });

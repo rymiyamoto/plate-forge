@@ -35,13 +35,16 @@ export interface Logo {
 function sizeError(name: string, size: number): Message | undefined {
   // コアは空のバイト列を「ロゴなし」として扱うので、選んだのに何も出ないままになる
   if (size === 0) {
-    return { title: `${name} は空のファイルです`, details: ["書き出し直してから選んでください"] };
+    return {
+      title: `${name} は空のファイルです`,
+      details: ["もう一度書き出してから選択してください"],
+    };
   }
   if (size > maxFileBytes) {
     return {
       title: `${name} は大きすぎます（上限は ${maxFileBytes / 1024 / 1024} MiB）`,
       details: [
-        "画像（SVG に埋め込んだものも）を縮めるか、編集用のデータを除いて書き出してください",
+        "画像（SVG に埋め込んだ画像を含む）を縮小するか、編集用のデータを除いて書き出してください",
       ],
     };
   }
@@ -55,8 +58,11 @@ function loadSvg(name: string, raw: Uint8Array): Loaded {
   if (!bytes) {
     return {
       error: {
-        title: `${name} の文字（UTF-16）を読めません`,
-        details: ["ファイルが壊れているか、途中で切れています", "書き出し直してから選んでください"],
+        title: `${name} の文字コード（UTF-16）を読み込めません`,
+        details: [
+          "ファイルが破損している可能性があります",
+          "もう一度書き出してから選択してください",
+        ],
       },
     };
   }
@@ -66,13 +72,13 @@ function loadSvg(name: string, raw: Uint8Array): Loaded {
 }
 
 function unreadable(name: string, cause: unknown): Loaded {
-  logFailure("画像を読めませんでした", cause);
+  logFailure("画像を読み込めませんでした", cause);
   return {
     error: {
-      title: `${name} の画像を読めませんでした`,
+      title: `${name} の画像を読み込めませんでした`,
       details: [
-        "ファイルが壊れているか、画像が大きすぎます",
-        "書き出し直すか、縮めてから選んでください",
+        "ファイルが破損しているか、画像が大きすぎます",
+        "もう一度書き出すか、縮小してから選択してください",
       ],
     },
   };
@@ -96,10 +102,10 @@ async function loadImage(
   if (pixels(size) > maxDecodePixels) {
     return {
       error: {
-        title: `${name} の画像は大きすぎます（${size.width} × ${size.height} 画素）`,
+        title: `${name} の画像は大きすぎます（${size.width} × ${size.height} ピクセル）`,
         details: [
-          `上限は、${maxDecodeSide} × ${maxDecodeSide} 画素に相当する画素数です`,
-          "縮めてから選んでください",
+          `上限は ${maxDecodeSide} × ${maxDecodeSide} ピクセル相当です`,
+          "縮小してから選択してください",
         ],
       },
     };
@@ -152,7 +158,7 @@ export function useLogo(): Logo {
         finish(name, {
           error: {
             title: `${name} を読み込めませんでした`,
-            details: ["移動や削除をしていないかを確かめて、選び直してください"],
+            details: ["ファイルが移動・削除されていないか確認して、もう一度選択してください"],
           },
         });
       }
@@ -165,8 +171,8 @@ export function useLogo(): Logo {
     if (format === undefined) {
       finish(name, {
         error: {
-          title: `${name} は読めない形式です`,
-          details: ["SVG・PNG・JPG のどれかで書き出したファイルを選んでください"],
+          title: `${name} は対応していない形式です`,
+          details: ["SVG・PNG・JPG のいずれかのファイルを選択してください"],
         },
       });
     } else if (format === "svg") {

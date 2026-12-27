@@ -106,7 +106,7 @@ describe("一覧", () => {
   it("押すといまの値を真ん中にして開き、おすすめを目立たせる", async () => {
     const { opener, changes } = await setup(2.6);
     expect(opener.text()).toBe("2.6");
-    expect(opener.attributes("aria-label")).toBe("土台の厚さ 2.6 mm を変える");
+    expect(opener.attributes("aria-label")).toBe("土台の厚さ 2.6 mm を変更");
     expect(wheel().getAttribute("aria-label")).toBe("土台の厚さ (mm)");
     expect(options()).toHaveLength(26);
     expect(selected()).toStrictEqual(["2.6"]);
@@ -258,7 +258,7 @@ describe("一覧", () => {
     expect(wheel().scrollTop).toBe(8 * rowPx);
   });
 
-  it.each(["完了", "数字を打って入れる"])(
+  it.each(["完了", "キーボードで入力"])(
     "押した行へ送っている途中に「%s」を押しても、押した値のまま",
     async (text) => {
       const { changes, settleOpen, drawer } = await setup(2.6);
@@ -373,7 +373,7 @@ describe("打ち込み", () => {
     { of: "widthMm" as const, value: 160, mode: "numeric", range: "20〜180 mm" },
   ])("$of はいまの値から始め、範囲を出す", async ({ of, value, mode, range }) => {
     await setup(value, of);
-    await click("数字を打って入れる");
+    await click("キーボードで入力");
     expect(input().value).toBe(String(value));
     expect(input().inputMode).toBe(mode);
     expect(input().getAttribute("aria-label")).toBe("土台の厚さ (mm)");
@@ -383,7 +383,7 @@ describe("打ち込み", () => {
 
   it("完了で決め、それまでは知らせない", async () => {
     const { changes, isOpen, opener } = await setup(2.6);
-    await click("数字を打って入れる");
+    await click("キーボードで入力");
     await type("３．１");
     expect(changes()).toStrictEqual([]);
     await click("完了");
@@ -394,7 +394,7 @@ describe("打ち込み", () => {
 
   it("Enter でも決める", async () => {
     const { changes, isOpen } = await setup(2.6);
-    await click("数字を打って入れる");
+    await click("キーボードで入力");
     await type("4");
     input().dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
     await flushPromises();
@@ -404,10 +404,10 @@ describe("打ち込み", () => {
 
   it("受け付けない値なら理由を出し、完了では閉じず、外を押して閉じたら元の値のまま", async () => {
     const { changes, isOpen, drawer, opener } = await setup(2.6);
-    await click("数字を打って入れる");
+    await click("キーボードで入力");
     await type("9");
     const problem = get(".typing p");
-    expect(problem.textContent?.trim()).toBe("1〜6 mm で入れてください");
+    expect(problem.textContent?.trim()).toBe("1〜6 mm で入力してください");
     expect(problem.classList.contains("bad")).toBe(true);
     expect(input().getAttribute("aria-invalid")).toBe("true");
     expect(input().getAttribute("aria-describedby")).toBe(problem.id);
@@ -428,9 +428,9 @@ describe("打ち込み", () => {
     { typed: "99", changed: [], shown: "2.6" },
   ])("$typed と打って一覧に戻ると $shown を選んでいる", async ({ typed, changed, shown }) => {
     const { changes } = await setup(2.6);
-    await click("数字を打って入れる");
+    await click("キーボードで入力");
     await type(typed);
-    await click("一覧から選ぶ");
+    await click("一覧から選択");
     expect(changes()).toStrictEqual(changed);
     expect(selected()).toStrictEqual([shown]);
     expect(wheel().scrollTop).toBe(
@@ -442,7 +442,7 @@ describe("打ち込み", () => {
     const { changes, settleOpen } = await setup(2.6);
     await settleOpen();
     swipe(1);
-    await click("数字を打って入れる");
+    await click("キーボードで入力");
     expect(changes()).toStrictEqual([1.2]);
     expect(input().value).toBe("1.2");
   });

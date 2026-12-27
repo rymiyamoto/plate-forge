@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ColorChangeGuide from "../src/components/ColorChangeGuide.vue";
 
 const gcode = "{if layer_z > 2.7 and layer_z < 2.9}M400 U1{endif}";
-const failed = "コピーできませんでした選んである行を、キーボードか右クリックでコピーしてください";
+const failed =
+  "コピーできませんでした選択されている行を、キーボードか右クリックでコピーしてください";
 const writeText = vi.fn<(text: string) => Promise<void>>();
 const change = { heightMm: 2.8, gcode };
 
@@ -42,16 +43,16 @@ describe("案内", () => {
     expect(wrapper.get("h2").text()).toContain("色替えの G-code");
     expect(wrapper.get("code").text()).toBe(gcode);
     expect(wrapper.get("p").text()).toBe(
-      "高さ 2.8 mm の層の前で止まり、フィラメントを替えられます",
+      "高さ 2.8 mm の層の前で一時停止し、フィラメントを交換できます",
     );
     wrapper.unmount();
   });
 
   it.each([
-    { props: { needed: false }, want: "多色で刷るときは要りません" },
-    { props: { needed: false, none: true }, want: "多色で刷るときは要りません" },
-    { props: { none: true }, want: "色を替える高さが決まると、ここに出ます" },
-    { props: { none: true, filled: false }, want: "画像か文字を入れると、ここに出ます" },
+    { props: { needed: false }, want: "多色で印刷するときは不要です" },
+    { props: { needed: false, none: true }, want: "多色で印刷するときは不要です" },
+    { props: { none: true }, want: "色替えの高さが決まると、ここに表示されます" },
+    { props: { none: true, filled: false }, want: "画像か文字を追加すると、ここに表示されます" },
   ])("$props なら、行の代わりに「$want」", ({ props, want }) => {
     const wrapper = setup(props);
     expect(wrapper.find("code").exists()).toBe(false);
@@ -62,7 +63,7 @@ describe("案内", () => {
 
   it.each([true, false])("止まらないことがあると知らせるのは、薄い（%s）とき", (thin) => {
     const wrapper = setup({ thin });
-    expect(wrapper.text().includes("この行でも止まらないことがあります")).toBe(thin);
+    expect(wrapper.text().includes("この行でも一時停止しないことがあります")).toBe(thin);
     wrapper.unmount();
   });
 });

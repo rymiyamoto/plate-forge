@@ -25,9 +25,9 @@ const emit = defineEmits<{ close: [] }>();
       <ul>
         <li v-for="line in topic.lines" :key="line">{{ line }}</li>
         <template v-if="id === 'about'">
-          <li>コアの版：{{ version ?? "読み込み中" }}</li>
+          <li>バージョン：{{ version ?? "読み込み中" }}</li>
           <li><a href="/THIRD_PARTY_LICENSES.txt" target="_blank"
-            >使っているソフトウェアのライセンス</a></li>
+            >使用しているソフトウェアのライセンス</a></li>
           <li><a href="/fonts/MPLUSRounded1c-Bold-1.060-OFL.txt" target="_blank"
             >M PLUS Rounded 1c のライセンス</a></li>
           <li><a href="/fonts/ZenMaruGothic-Bold-1.001-OFL.txt" target="_blank"

@@ -48,12 +48,12 @@ describe("注意", () => {
     {
       name: "コアの警告",
       props: { warnings: ["base_too_thin", "svg_text"] },
-      want: ["土台の厚さが推奨の 2.4〜3.0 mm より薄いです", "文字は省きました"],
+      want: ["土台の厚さが推奨の 2.4〜3.0 mm より薄いです", "SVG の中の文字は除外しました"],
     },
     {
       name: "盛り上げが 0",
       props: { warnings: ["svg_text"], params: { raiseMm: 0 } },
-      want: ["文字は省きました", notRaised.title],
+      want: ["SVG の中の文字は除外しました", notRaised.title],
     },
     { name: "盛り上げが 0 のすぐ上", props: { warnings: [], params: { raiseMm: 0.1 } }, want: [] },
     {
@@ -70,24 +70,24 @@ describe("注意", () => {
     wrapper.unmount();
   });
 
-  it("くわしくで直し方を 1 行ずつ出し、閉じられる", async () => {
+  it("詳細を表示すると直し方を 1 行ずつ出し、閉じられる", async () => {
     const { wrapper, button, buttons } = setup({ warnings: ["base_too_thin", "base_off_layers"] });
     const details = () => wrapper.findAll("li p").map((p) => p.text());
     expect(details()).toStrictEqual([]);
-    expect(button("くわしく").attributes("aria-expanded")).toBe("false");
-    await button("くわしく").trigger("click");
+    expect(button("詳細を表示").attributes("aria-expanded")).toBe("false");
+    await button("詳細を表示").trigger("click");
     expect(details()).toStrictEqual(warningMessages["base_off_layers"]?.details);
-    expect(button("説明を閉じる").attributes("aria-expanded")).toBe("true");
-    await button("説明を閉じる").trigger("click");
+    expect(button("詳細を閉じる").attributes("aria-expanded")).toBe("true");
+    await button("詳細を閉じる").trigger("click");
     expect(details()).toStrictEqual([]);
-    expect(buttons()).toContain("くわしく");
+    expect(buttons()).toContain("詳細を表示");
     wrapper.unmount();
   });
 
   it.each([
-    { code: "base_too_thin", want: ["土台を 2.6 mm にする", "注意を閉じる"], actions: true },
-    { code: "svg_text", want: ["くわしく", "注意を閉じる"], actions: true },
-    { code: "unknown_code", want: ["くわしく", "注意を閉じる"], actions: true },
+    { code: "base_too_thin", want: ["土台を 2.6 mm に変更", "注意を閉じる"], actions: true },
+    { code: "svg_text", want: ["詳細を表示", "注意を閉じる"], actions: true },
+    { code: "unknown_code", want: ["詳細を表示", "注意を閉じる"], actions: true },
     {
       // 層の境目にそろう厚さがないので、直すボタンも出ない
       code: "base_too_thin",
@@ -106,8 +106,8 @@ describe("注意", () => {
 
   it("すぐ直すを押すと変える値を知らせ、消えるボタンから入れ物へ位置を移す", async () => {
     const { wrapper, button } = setup({ warnings: ["base_too_thin"] });
-    button("土台を 2.6 mm にする").element.focus();
-    await button("土台を 2.6 mm にする").trigger("click");
+    button("土台を 2.6 mm に変更").element.focus();
+    await button("土台を 2.6 mm に変更").trigger("click");
     expect(wrapper.emitted("fix")).toStrictEqual([[{ baseMm: 2.6 }]]);
     expect(document.activeElement).toBe(wrapper.element);
     wrapper.unmount();
@@ -187,7 +187,7 @@ describe("文言のない警告", () => {
     {
       name: "知っている警告と一緒",
       steps: [["svg_text", "new_a"]],
-      titles: ["文字は省きました", unknownWarning.title],
+      titles: ["SVG の中の文字は除外しました", unknownWarning.title],
       logs: ["new_a"],
     },
     {

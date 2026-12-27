@@ -19,9 +19,10 @@ const converted = (text: string) => lines(coreErrorMessage(text));
 // コンソールに残した中身
 const causes = () => logged.mock.calls.map(([, cause]) => cause as unknown);
 
-const complex = "形が複雑すぎます\n重なりを合体させるか、パスを単純化してください";
-const broken = "ファイルが壊れているか、途中で切れています\n書き出し直してください";
-const unknown = "読めないところがあります\n別の設定かツールで書き出し直してください";
+const complex = "形が複雑すぎます\n図形を結合するか、パスを単純にしてください";
+const broken = "ファイルが破損している可能性があります\nもう一度書き出してから選択してください";
+const unknown =
+  "対応していない内容が含まれています\n書き出しの設定を変更するか、別のアプリで書き出してください";
 
 const coreSource = () =>
   findRepoFiles("packages/core/**/*.go")
@@ -35,7 +36,7 @@ describe("SVG のエラー", () => {
     {
       detail: "line 2: <html>: not an SVG: the root element is <html>",
       word: "not an SVG",
-      hint: "SVG ではないファイルのようです\nSVG・PNG・JPG のどれかで書き出したファイルを選んでください",
+      hint: "SVG 形式のファイルではないようです\nSVG・PNG・JPG のいずれかのファイルを選択してください",
     },
     {
       detail: "line 1: <path>: d: offset 9: svg is too complex: more than 200000 points",
@@ -55,17 +56,17 @@ describe("SVG のエラー", () => {
     {
       detail: "line 1: <polygon>: points: coordinate out of range",
       word: "coordinate out of range",
-      hint: "座標が大きすぎます\n図形を小さくして、原点の近くに置いてください",
+      hint: "図形が大きすぎるか、離れすぎた位置にあります\n図形を小さくして、原点の近くに配置してください",
     },
     {
       detail: "line 1: <circle>: r: % needs a viewBox",
       word: "% needs a viewBox",
-      hint: "% の寸法が決まりません\nviewBox を付けて書き出してください",
+      hint: "% で指定された寸法を計算できません\nviewBox を設定して書き出してください",
     },
     {
       detail: 'line 1: <rect>: width: offset 1: unsupported unit, found "em"',
       word: "unsupported unit",
-      hint: "読めない単位があります\n寸法を px か mm にして書き出してください",
+      hint: "対応していない単位が使われています\n寸法を px か mm にして書き出してください",
     },
     { detail: "line 2: <svg> is not closed", word: "is not closed", hint: broken },
     { detail: "line 1: unexpected </svg>", word: "unexpected <", hint: broken },
@@ -118,7 +119,9 @@ describe("SVG のエラー", () => {
       hint: unknown,
     })),
   ])("$detail", ({ detail, word, hint }) => {
-    expect(converted(`generate: invalid svg: ${detail}`)).toBe(`SVG を読めませんでした\n${hint}`);
+    expect(converted(`generate: invalid svg: ${detail}`)).toBe(
+      `SVG を読み込めませんでした\n${hint}`,
+    );
     // SVG の中の文字列は残さない
     expect(causes()).toStrictEqual([
       `generate: invalid svg: ${detail.replace(/, found .*$/u, "")}`,
@@ -129,13 +132,13 @@ describe("SVG のエラー", () => {
 
 describe("画像のエラー", () => {
   const fine =
-    "絵が細かすぎます\n写真や砂目のある絵ではなく、白と黒のはっきりした絵にするか、画像を縮めてください";
+    "画像が細かすぎます\n写真ではなく、白黒のはっきりした画像を選択するか、画像を縮小してください";
 
   it.each([
     {
       detail: "image is too large: 65537×1",
       word: "image is too large",
-      hint: "画像が大きすぎます\n縮めてから選んでください",
+      hint: "画像が大きすぎます\n縮小してから選択してください",
     },
     {
       detail: "trace: image is too complex to trace",
@@ -159,31 +162,33 @@ describe("画像のエラー", () => {
       hint: broken,
     },
   ])("$detail", ({ detail, word, hint }) => {
-    expect(converted(`generate: invalid image: ${detail}`)).toBe(`画像を読めませんでした\n${hint}`);
+    expect(converted(`generate: invalid image: ${detail}`)).toBe(
+      `画像を読み込めませんでした\n${hint}`,
+    );
     expect(causes()).toStrictEqual([`generate: invalid image: ${detail}`]);
     expect(coreSource()).toContain(word);
   });
 });
 
 describe("文字とフォントのエラー", () => {
-  const longText = "文字が長すぎます\n空白と改行も数えて、200 文字までにしてください";
-  const badSize = "文字の大きさは、1〜1000 mm の数にしてください";
+  const longText = "文字が長すぎます\n空白と改行を含めて 200 文字以内で入力してください";
+  const badSize = "文字の大きさは、1〜1000 mm の数値で入力してください";
 
   it.each([
     {
       message: "invalid font: no font is set",
       word: "no font is set",
-      want: "フォントを読めませんでした\n別のフォントを選んでください",
+      want: "フォントを読み込めませんでした\n別のフォントを選択してください",
     },
     {
       message: "invalid text: text is too complex: more than 60000 points",
       word: "text is too complex",
-      want: "文字の形を読めませんでした\n形が複雑すぎます\n文字を減らしてください",
+      want: "文字を処理できませんでした\n形が複雑すぎます\n文字を減らしてください",
     },
     {
       message: "invalid text: place text: outline does not settle on the grid",
       word: "place text",
-      want: "文字の形を読めませんでした\n別の文字か、別のフォントにしてください",
+      want: "文字を処理できませんでした\n別の文字か、別のフォントに変更してください",
     },
     {
       message: "invalid params: text must be at most 200 characters: 201",
@@ -226,6 +231,8 @@ test.each([
   { text: "bad: generate: invalid svg: x", cause: "bad: generate: invalid svg: x" },
   { text: 'bad: offset 1: x, found "a, found b"', cause: "bad: offset 1: x" },
 ])("直し方の決まっていない文は画面に出さず、コンソールに残す: $text", ({ text, cause }) => {
-  expect(converted(text)).toBe("うまく処理できませんでした\n画像か文字、大きさを変更してください");
+  expect(converted(text)).toBe(
+    "うまく処理できませんでした\n画像・文字・サイズのいずれかを変更してください",
+  );
   expect(logged.mock.calls).toStrictEqual([["コアが入力を受け付けませんでした:", cause]]);
 });

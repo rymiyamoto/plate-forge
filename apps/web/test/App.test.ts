@@ -120,7 +120,7 @@ const notices = (wrapper: Wrapper) => wrapper.findAll(".notices li").map((li) =>
 
 describe("注意", () => {
   const bed = "プレートが A1 mini のベッド（180 mm）より大きいです";
-  const notRaised = "盛り上げが 0 mm なので、ロゴや文字は出ません";
+  const notRaised = "ロゴ・文字の厚さが 0 mm のため、ロゴや文字は表示されません";
 
   it.each([
     { name: "最新の結果なら出す", stale: false, extra: {}, want: [bed] },
@@ -163,7 +163,7 @@ describe("入力欄", () => {
     vi.stubGlobal("fetch", () => Promise.withResolvers<never>().promise);
     const wrapper = await setup(false);
     expect(wrapper.findAll("aside h2").map((h2) => h2.text().replace(/\s*\?$/u, ""))).toStrictEqual(
-      ["画像", "文字", "色", "サイズ", "スタンドに立てる", "プリンター"],
+      ["画像", "文字", "色", "サイズ", "スタンドを付ける", "プリンター"],
     );
     expect(wrapper.findAll(".el-collapse-item__header").map((b) => b.text())).toStrictEqual([
       "厚み (mm)",
@@ -180,9 +180,9 @@ describe("入力欄", () => {
     ).toStrictEqual([
       ["文字の大きさ", 10, "6 mm 以上がおすすめ", true],
       ["土台の厚さ", 2.6, "おすすめ 2.4〜3.0", true],
-      ["盛り上げ", 1.6, "おすすめ 1.6", true],
+      ["ロゴ・文字の厚さ", 1.6, "おすすめ 1.6", true],
       ["積層ピッチ", 0.2, "おすすめ 0.2", false],
-      ["初層の高さ", 0.2, "おすすめ 0.2", false],
+      ["1層目の高さ", 0.2, "おすすめ 0.2", false],
     ]);
   });
 
@@ -242,13 +242,13 @@ describe("3D", () => {
     {
       name: "読み込みの始め",
       extra: { version: ref<string>() },
-      status: "コアを読み込んでいます…",
+      status: "準備しています…",
       busy: false,
     },
     {
       name: "読み込みの途中で、入力が待っている",
       extra: { version: ref<string>(), loadedBytes: ref(1024 * 300 + 600), busy: ref(true) },
-      status: "コアを読み込んでいます…（301 KiB）",
+      status: "準備しています…（301 KiB）",
       busy: false,
     },
     {
@@ -296,9 +296,9 @@ describe("失敗と再試行", () => {
 
   it("SVG のエラーは直し方を添えて出す", async () => {
     const wrapper = await setup(true, {
-      error: ref(message("SVG を読めませんでした")),
+      error: ref(message("SVG を読み込めませんでした")),
     });
-    expect(alerts(wrapper)[0]).toMatch(/^SVG を読めませんでした/u);
+    expect(alerts(wrapper)[0]).toMatch(/^SVG を読み込めませんでした/u);
   });
 });
 
@@ -476,7 +476,7 @@ describe("文字", () => {
     const wrapper = await setup(false);
     await write(wrapper, "あ");
     await loaded(wrapper);
-    expect(alerts(wrapper)[0]).toMatch(/文字を消すと、文字なしで保存できます ?再試行$/u);
+    expect(alerts(wrapper)[0]).toMatch(/文字を削除すると、文字なしで保存できます ?再試行$/u);
     expect(logged.mock.calls).toStrictEqual([
       ["フォントを読み込めませんでした:", new Error("HTTP 404")],
     ]);
@@ -521,21 +521,21 @@ describe("書き出し", () => {
         .findAll<HTMLInputElement>("[aria-label=プリンター] input")
         .map((r) => r.element.checked);
     expect(wrapper.findAll("[aria-label=プリンター] label").map((l) => l.text())).toStrictEqual([
-      "単色（手で色替え）",
+      "単色（手動で色替え）",
       "多色（AMS）",
     ]);
     expect(checked()).toStrictEqual([true, false]);
     await pickPrinter(wrapper, true);
     expect(checked()).toStrictEqual([false, true]);
-    expect(wrapper.text()).toContain("多色で刷るときは要りません");
+    expect(wrapper.text()).toContain("多色で印刷するときは不要です");
     await pickPrinter(wrapper, false);
     expect(saves(wrapper)).toStrictEqual(["plate.stl を保存"]);
   });
 
-  it("スタンドに立てるなら、タブを付けて生成し、台座も保存できるようにする", async () => {
+  it("スタンドを付けるなら、タブを付けて生成し、台座も保存できるようにする", async () => {
     const wrapper = await setup(false);
     const toggle = wrapper.get("[role=switch]");
-    expect(toggle.attributes("aria-label")).toBe("スタンドに立てる");
+    expect(toggle.attributes("aria-label")).toBe("スタンドを付ける");
     expect(toggle.attributes("aria-checked")).toBe("false");
     await toggle.trigger("change");
     part(wrapper, "ElSwitch").vm.$emit("update:modelValue", true);

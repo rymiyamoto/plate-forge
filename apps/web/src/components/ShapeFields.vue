@@ -9,7 +9,7 @@ const emit = defineEmits<{ change: [change: Partial<PlateParams>] }>();
 
 const fields = [
   { key: "baseMm", label: "土台の厚さ", tip: "おすすめ 2.4〜3.0", controls: true },
-  { key: "raiseMm", label: "盛り上げ", tip: "おすすめ 1.6", controls: true },
+  { key: "raiseMm", label: "ロゴ・文字の厚さ", tip: "おすすめ 1.6", controls: true },
 ] as const;
 </script>
 
@@ -17,9 +17,9 @@ const fields = [
   <div class="shape">
     <SizePicker :params="params" @change="(values) => emit('change', values)" />
     <section class="section stand">
-      <h2>スタンドに立てる</h2>
+      <h2>スタンドを付ける</h2>
       <ElSwitch
-        aria-label="スタンドに立てる"
+        aria-label="スタンドを付ける"
         :model-value="params.tab"
         @update:model-value="(tab) => emit('change', { tab: Boolean(tab) })"
       />

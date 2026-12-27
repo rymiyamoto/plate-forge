@@ -162,11 +162,11 @@ describe("ヘルプの引き出し", () => {
   });
 
   it.each([
-    { version: "1.2.3", want: "コアの版：1.2.3" },
-    { version: undefined, want: "コアの版：読み込み中" },
+    { version: "1.2.3", want: "バージョン：1.2.3" },
+    { version: undefined, want: "バージョン：読み込み中" },
   ])("版が $version なら「$want」", async ({ version, want }) => {
     const { sections } = await openDrawer(version);
-    expect(sections.filter((d) => d.textContent?.includes("コアの版"))).toHaveLength(1);
+    expect(sections.filter((d) => d.textContent?.includes("バージョン"))).toHaveLength(1);
     expect(sections.at(-1)?.textContent).toContain(want);
   });
 
@@ -179,7 +179,7 @@ describe("ヘルプの引き出し", () => {
         a.target,
       ]),
     ).toStrictEqual([
-      ["使っているソフトウェアのライセンス", "/THIRD_PARTY_LICENSES.txt", "_blank"],
+      ["使用しているソフトウェアのライセンス", "/THIRD_PARTY_LICENSES.txt", "_blank"],
       ...Object.values(fonts).map(({ label, url }) => [
         `${label} のライセンス`,
         url.replace(/\.\w+$/u, "-OFL.txt"),
@@ -198,12 +198,15 @@ describe("ヘルプの引き出し", () => {
 describe("ヘルプの中身", () => {
   // 前の画面にあった案内を落とさない
   it.each([
-    { topic: "gcode", words: ["Layer change G-code", "末尾", "消さずに", "足した行だけを消す"] },
-    { topic: "gcode", words: ["積層ピッチと初層の高さは、Bambu Studio の設定と同じ"] },
-    { topic: "stand", words: ["別に刷る", "短い側が手前", "先にその行を消す"] },
+    {
+      topic: "gcode",
+      words: ["積層変更時のG-code", "末尾", "削除せずに", "追加した行だけを削除する"],
+    },
+    { topic: "gcode", words: ["積層ピッチと1層目の高さは、Bambu Studio の設定と同じ"] },
+    { topic: "stand", words: ["別に印刷する", "短い側を手前", "印刷の前に削除する"] },
     { topic: "printer", words: ["プライムタワー", "A キー", "中か小", "大は空きが足りない"] },
-    { topic: "size", words: ["A1 mini 向けの最大級", "180 mm 四方", "170 mm"] },
-    { topic: "color", words: ["STL・3MF）には入らない"] },
+    { topic: "size", words: ["A1 mini で印刷できるほぼ最大のサイズ", "180 mm 四方", "170 mm"] },
+    { topic: "color", words: ["STL・3MF）には含まれない"] },
     { topic: "area", words: ["自動", "濃い部分", "背景以外"] },
   ] as const)("$topic に $words がある", ({ topic, words }) => {
     for (const word of words) {

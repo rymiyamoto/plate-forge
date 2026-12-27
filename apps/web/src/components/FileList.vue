@@ -31,7 +31,7 @@ function save(format: ExportFormat) {
     <h2>
       生成ファイル<HelpTip
         v-if="files.some((f) => f.format === 'stand')"
-        label="台座"
+        label="スタンド"
         topic="stand"
       />
     </h2>

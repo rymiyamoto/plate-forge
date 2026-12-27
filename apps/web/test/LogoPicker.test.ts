@@ -20,17 +20,17 @@ function setup({ name, reading, error, area }: Props = {}) {
 
 describe("表示", () => {
   it.each([
-    { props: {}, status: "", buttons: ["ファイルを選ぶ（SVG・PNG・JPG）"] },
-    { props: { name: "a.svg" }, status: "a.svg", buttons: ["変える", "外す"] },
+    { props: {}, status: "", buttons: ["ファイルを選択（SVG・PNG・JPG）"] },
+    { props: { name: "a.svg" }, status: "a.svg", buttons: ["変更", "削除"] },
     {
       props: { reading: "b.svg" },
       status: "b.svg を読み込んでいます…",
-      buttons: ["変える", "外す"],
+      buttons: ["変更", "削除"],
     },
     {
       props: { name: "a.svg", reading: "b.svg" },
       status: "b.svg を読み込んでいます…",
-      buttons: ["変える", "外す"],
+      buttons: ["変更", "削除"],
     },
   ])("$props なら「$status」と $buttons", ({ props, status, buttons }) => {
     const wrapper = setup(props);
@@ -38,7 +38,7 @@ describe("表示", () => {
     expect(wrapper.get("[role=status]").text()).toBe(status);
     expect(wrapper.findAll("button").map((b) => b.text())).toStrictEqual(buttons);
     expect(wrapper.findAll("button").map((b) => b.attributes("aria-label"))).toStrictEqual(
-      buttons.length === 2 ? ["画像を変える", "画像を外す"] : [undefined],
+      buttons.length === 2 ? ["画像を変更", "画像を削除"] : [undefined],
     );
     expect(wrapper.find("[role=alert]").exists()).toBe(false);
     wrapper.unmount();

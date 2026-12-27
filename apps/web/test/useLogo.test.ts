@@ -64,14 +64,14 @@ describe("大きさの検査", () => {
   });
 
   it.each([
-    { size: 0, error: "a.svg は空のファイルです\n書き出し直してから選んでください" },
+    { size: 0, error: "a.svg は空のファイルです\nもう一度書き出してから選択してください" },
     { size: 1, error: undefined },
     { size: 5 * 1024 * 1024, error: undefined },
     { size: 10 * 1024 * 1024, error: undefined },
     {
       size: 10 * 1024 * 1024 + 1,
       error:
-        "a.svg は大きすぎます（上限は 10 MiB）\n画像（SVG に埋め込んだものも）を縮めるか、編集用のデータを除いて書き出してください",
+        "a.svg は大きすぎます（上限は 10 MiB）\n画像（SVG に埋め込んだ画像を含む）を縮小するか、編集用のデータを除いて書き出してください",
     },
   ])("$size バイトなら、エラーは $error", async ({ size, error }) => {
     const { select, logo, error: shown, reading } = useLogo();
@@ -115,8 +115,8 @@ describe("文字コード", () => {
   });
 
   const broken =
-    "a.svg の文字（UTF-16）を読めません\nファイルが壊れているか、途中で切れています\n書き出し直してから選んでください";
-  const empty = "a.svg は空のファイルです\n書き出し直してから選んでください";
+    "a.svg の文字コード（UTF-16）を読み込めません\nファイルが破損している可能性があります\nもう一度書き出してから選択してください";
+  const empty = "a.svg は空のファイルです\nもう一度書き出してから選択してください";
 
   it.each([
     { name: "LE で奇数バイト", bytes: le(`\uFEFF${svg}`).slice(0, -1), want: broken },
@@ -150,7 +150,7 @@ const jpeg = jpegOf(frame(300, 200));
 const decoded = (calls: unknown[][]) => calls.filter(([name]) => name === "decode");
 
 const tooLarge = (size: string) =>
-  `a.svg の画像は大きすぎます（${size} 画素）\n上限は、8192 × 8192 画素に相当する画素数です\n縮めてから選んでください`;
+  `a.svg の画像は大きすぎます（${size} ピクセル）\n上限は 8192 × 8192 ピクセル相当です\n縮小してから選択してください`;
 
 describe("画像", () => {
   const converted = new Uint8Array([5, 6]);
@@ -180,7 +180,7 @@ describe("画像", () => {
   });
 
   const noSize =
-    "a.svg の画像を読めませんでした\nファイルが壊れているか、画像が大きすぎます\n書き出し直すか、縮めてから選んでください";
+    "a.svg の画像を読み込めませんでした\nファイルが破損しているか、画像が大きすぎます\nもう一度書き出すか、縮小してから選択してください";
 
   it.each([
     {
@@ -203,7 +203,7 @@ describe("画像", () => {
     expect(lines(error.value)).toBe(want);
     // 画面に出さなかった理由だけを残す
     expect(logged.mock.calls).toStrictEqual(
-      want === noSize ? [["画像を読めませんでした:", "寸法を読めません"]] : [],
+      want === noSize ? [["画像を読み込めませんでした:", "寸法を読めません"]] : [],
     );
     expect(reading.value).toBeUndefined();
     expect(logo.value?.name).toBe("old.svg");
@@ -222,10 +222,10 @@ describe("画像", () => {
     fakeCanvas({ width: 30, height: 20, fail: "decode" });
     const { logo, error, reading } = await selectOverOld(jpeg);
     expect(logged.mock.calls.map(([what, cause]) => [what, String(cause)])).toStrictEqual([
-      ["画像を読めませんでした:", "InvalidStateError: 壊れている"],
+      ["画像を読み込めませんでした:", "InvalidStateError: 壊れている"],
     ]);
     expect(lines(error.value)).toBe(
-      "a.svg の画像を読めませんでした\nファイルが壊れているか、画像が大きすぎます\n書き出し直すか、縮めてから選んでください",
+      "a.svg の画像を読み込めませんでした\nファイルが破損しているか、画像が大きすぎます\nもう一度書き出すか、縮小してから選択してください",
     );
     expect(reading.value).toBeUndefined();
     expect(logo.value?.name).toBe("old.svg");
@@ -234,7 +234,7 @@ describe("画像", () => {
   it("読めない形式なら対応する形式を示し、前のロゴを残す", async () => {
     const { logo, error, reading } = await selectOverOld(utf8("GIF89a"));
     expect(lines(error.value)).toBe(
-      "a.svg は読めない形式です\nSVG・PNG・JPG のどれかで書き出したファイルを選んでください",
+      "a.svg は対応していない形式です\nSVG・PNG・JPG のいずれかのファイルを選択してください",
     );
     expect(reading.value).toBeUndefined();
     expect(logo.value?.name).toBe("old.svg");
@@ -353,7 +353,7 @@ describe("読み込み", () => {
     gone.fail(cause);
     await select(gone.file);
     expect(lines(error.value)).toBe(
-      "gone.svg を読み込めませんでした\n移動や削除をしていないかを確かめて、選び直してください",
+      "gone.svg を読み込めませんでした\nファイルが移動・削除されていないか確認して、もう一度選択してください",
     );
     // ファイル名は残さない
     expect(logged.mock.calls).toStrictEqual([["ファイルを読み込めませんでした:", cause]]);

@@ -137,7 +137,7 @@ watch(problem, (text) => {
 }
 .row :deep(.el-input-number) {
   flex: none;
-  width: 156px;
+  width: 136px;
 }
 .bad :deep(.el-input__wrapper) {
   box-shadow: 0 0 0 1px var(--error-line) inset;

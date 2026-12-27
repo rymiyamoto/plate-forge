@@ -27,7 +27,7 @@ const files = computed(() => {
   const name = logo.value?.name;
   return [
     listed(name, ams ? "3mf" : "stl", "プレート"),
-    ...(plate.params.tab ? [listed(name, "stand", "台座（別に刷る）")] : []),
+    ...(plate.params.tab ? [listed(name, "stand", "スタンド（別印刷）")] : []),
   ];
 });
 
@@ -37,7 +37,7 @@ const thin = computed(() => shown.value?.warnings.includes("raise_below_layer") 
 </script>
 
 <template>
-  <section aria-label="できたもの">
+  <section aria-label="出力">
     <FileList
       :error="exportError"
       :exporting="exporting"

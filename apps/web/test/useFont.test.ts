@@ -61,10 +61,10 @@ const causes = () => logged.mock.calls.map(([, cause]) => cause as unknown);
 const failure = (label: string) =>
   [
     `${label} を読み込めませんでした`,
-    "読み込めるまで、文字は入らず、保存もできません",
-    "通信を確かめて再試行してください",
-    "続くときは、ページを再読み込みするか、別のフォントを選んでください",
-    "文字を消すと、文字なしで保存できます",
+    "読み込みが完了するまで、文字は表示されず、保存もできません",
+    "通信を確認して再試行してください",
+    "解決しない場合は、ページを再読み込みするか、別のフォントを選択してください",
+    "文字を削除すると、文字なしで保存できます",
   ].join("\n");
 const { mplusRounded1c: mplus, zenMaruGothic: zen } = fonts;
 const [a, b] = [new Uint8Array([1]), new Uint8Array([2])];

@@ -26,7 +26,7 @@ function setup() {
 describe("色", () => {
   it.each([
     { index: 0, label: "土台の色", now: "白", key: "base" },
-    { index: 1, label: "盛り上げの色", now: "青", key: "raised" },
+    { index: 1, label: "ロゴ・文字の色", now: "青", key: "raised" },
   ])("$label は $now から始まり、選ぶとその色だけを変える", async ({ index, label, now, key }) => {
     const { wrapper, row, checked } = setup();
     expect(row(index).attributes("aria-label")).toBe(label);

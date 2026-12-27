@@ -4,9 +4,9 @@ import { quickFixes } from "../src/components/quickFixes";
 import { defaultParams } from "../src/model/plate";
 import type { PlateParams } from "../src/model/plate";
 
-const base = (mm: number) => ({ label: `土台を ${mm} mm にする`, change: { baseMm: mm } });
-const raise = { label: "盛り上げを 1.6 mm にする", change: { raiseMm: 1.6 } };
-const height = (mm: number) => ({ label: `縦を ${mm} mm にする`, change: { heightMm: mm } });
+const base = (mm: number) => ({ label: `土台を ${mm} mm に変更`, change: { baseMm: mm } });
+const raise = { label: "ロゴ・文字の厚さを 1.6 mm に変更", change: { raiseMm: 1.6 } };
+const height = (mm: number) => ({ label: `縦を ${mm} mm に変更`, change: { heightMm: mm } });
 
 describe(quickFixes, () => {
   it.each<{ codes: string[]; params?: Partial<PlateParams>; want: unknown[] }>([

@@ -4,8 +4,8 @@ import { halfWidth, readNumber } from "../src/components/readNumber";
 import { rangeOf } from "../src/model/plateRange";
 import type { NumberKey } from "../src/model/plateRange";
 
-const empty = "数字を入れてください";
-const letters = "数字だけで入れてください";
+const empty = "数字を入力してください";
+const letters = "数字だけを入力してください";
 
 interface Case {
   key: NumberKey;
@@ -20,8 +20,8 @@ interface Case {
 const cases: Case[] = [
   {
     key: "widthMm",
-    range: "20〜180 mm で入れてください",
-    fine: "整数で入れてください",
+    range: "20〜180 mm で入力してください",
+    fine: "整数で入力してください",
     bad: ["19", "181", "100.5"],
     good: [
       ["20", 20],
@@ -32,8 +32,8 @@ const cases: Case[] = [
   },
   {
     key: "heightMm",
-    range: "20〜180 mm で入れてください",
-    fine: "整数で入れてください",
+    range: "20〜180 mm で入力してください",
+    fine: "整数で入力してください",
     bad: ["19", "181", "20.1"],
     good: [
       ["20", 20],
@@ -43,15 +43,15 @@ const cases: Case[] = [
   {
     key: "heightMm",
     tab: true,
-    range: "20〜170 mm で入れてください",
-    fine: "整数で入れてください",
+    range: "20〜170 mm で入力してください",
+    fine: "整数で入力してください",
     bad: ["19", "171", "169.9"],
     good: [["170", 170]],
   },
   {
     key: "baseMm",
-    range: "1〜6 mm で入れてください",
-    fine: "小数は 1 桁までです",
+    range: "1〜6 mm で入力してください",
+    fine: "小数点以下は 1 桁までです",
     bad: ["0.9", "6.1", "2.65"],
     good: [
       ["1", 1],
@@ -62,8 +62,8 @@ const cases: Case[] = [
   },
   {
     key: "raiseMm",
-    range: "0〜5 mm で入れてください",
-    fine: "小数は 1 桁までです",
+    range: "0〜5 mm で入力してください",
+    fine: "小数点以下は 1 桁までです",
     bad: ["-0.1", "5.1", "1.65"],
     good: [
       ["0", 0],
@@ -73,8 +73,8 @@ const cases: Case[] = [
   },
   ...(["layerMm", "firstLayerMm"] as const).map((key): Case => ({
     key,
-    range: "0.08〜0.6 mm で入れてください",
-    fine: "小数は 2 桁までです",
+    range: "0.08〜0.6 mm で入力してください",
+    fine: "小数点以下は 2 桁までです",
     bad: ["0.07", "0.61", "0.205"],
     good: [
       ["0.08", 0.08],
@@ -85,8 +85,8 @@ const cases: Case[] = [
   })),
   {
     key: "textMm",
-    range: "6〜60 mm で入れてください",
-    fine: "整数で入れてください",
+    range: "6〜60 mm で入力してください",
+    fine: "整数で入力してください",
     bad: ["5", "61", "10.5"],
     good: [
       ["6", 6],
@@ -124,7 +124,7 @@ describe(readNumber, () => {
 
   it.each([
     { text: "180", want: { value: 180 } },
-    { text: "179", want: { problem: "20〜170 mm で入れてください" } },
+    { text: "179", want: { problem: "20〜170 mm で入力してください" } },
   ])("上限を超えたいまの値 180 に「$text」と打つと $want", ({ text, want }) => {
     expect(readNumber(text, rangeOf("heightMm", true), 180)).toStrictEqual(want);
   });

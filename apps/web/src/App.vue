@@ -35,7 +35,7 @@ const progress = computed(() => {
   if (version.value === undefined && !fatal.value) {
     const loaded = loadedBytes.value;
     const size = loaded === undefined ? "" : `（${Math.round(loaded / 1024)} KiB）`;
-    return `コアを読み込んでいます…${size}`;
+    return `準備しています…${size}`;
   }
   if (retrying.value) {
     return "再試行しています…";

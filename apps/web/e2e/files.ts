@@ -13,7 +13,7 @@ type Format = keyof typeof labels;
 export const button = (page: Page, format: Format): Locator =>
   page.getByRole("button", { name: labels[format] });
 export const line = (page: Page): Locator =>
-  page.getByRole("region", { name: "できたもの" }).locator("code");
+  page.getByRole("region", { name: "出力" }).locator("code");
 export const gcode = (above: string, below: string): string =>
   `{if layer_z > ${above} and layer_z < ${below}}M400 U1{endif}`;
 

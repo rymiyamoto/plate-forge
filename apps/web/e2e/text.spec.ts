@@ -261,7 +261,7 @@ test("異体字の指定は、普通の字形で盛り上げて知らせる", as
 test("刷れない文字と大きさ、長すぎる文字を知らせる", async ({ page }) => {
   await page.goto("/");
   await editor(page).fill("漢字😀");
-  await expect(warnings(page)).toHaveText([/^選んだフォントにない文字は省きました/u]);
+  await expect(warnings(page)).toHaveText([/^選択したフォントにない文字は除外しました/u]);
   await editor(page).fill("漢字");
   await expect(warnings(page)).toHaveCount(0);
   // コアは縮めた後の大きさで見るので、画面の下限の 6 mm でも、入りきらなければ警告が出る
@@ -274,17 +274,17 @@ test("刷れない文字と大きさ、長すぎる文字を知らせる", async
   }
   for (const mm of ["5", "61"]) {
     await size(page).fill(mm);
-    await expect(page.getByText("6〜60 mm で入れてください")).toBeVisible();
+    await expect(page.getByText("6〜60 mm で入力してください")).toBeVisible();
   }
   await enter(size(page), "60");
   await editor(page).fill("漢字漢字");
-  await expect(warnings(page)).toHaveText([/文字を縮めました/u]);
+  await expect(warnings(page)).toHaveText([/文字を縮小しました/u]);
   await openFields(page);
   await enter(field(page, "raiseMm"), "0");
-  await expect(warnings(page)).toHaveText([/文字を縮めました/u, warningTexts.notRaised]);
+  await expect(warnings(page)).toHaveText([/文字を縮小しました/u, warningTexts.notRaised]);
 
   await editor(page).fill("字".repeat(201));
-  await expect(page.getByRole("alert")).toHaveText(/200 文字まで/u);
+  await expect(page.getByRole("alert")).toHaveText(/200 文字以内/u);
   await editor(page).fill("字".repeat(200));
   await expect(page.getByRole("alert")).toHaveCount(0);
 });

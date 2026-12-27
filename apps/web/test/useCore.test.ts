@@ -88,8 +88,8 @@ function retryBeforeReady() {
 }
 
 // コアの文が、直し方を決めていないものだったとき
-const undecided = "うまく処理できませんでした\n画像か文字、大きさを変更してください";
-const broken = "うまく処理できませんでした\n入力を変えるか、再試行してください";
+const undecided = "うまく処理できませんでした\n画像・文字・サイズのいずれかを変更してください";
+const broken = "うまく処理できませんでした\n入力内容を変更するか、再試行してください";
 const halted = "処理が停止しました\n再試行するか、ページを再読み込みしてください";
 
 const inputError = () =>
@@ -301,7 +301,8 @@ describe.each([
     },
     advance: (ms: number) => vi.advanceTimersByTime(ms),
     expired: (core: ReturnType<typeof useCore>) =>
-      workers().length === 2 && Boolean(lines(core.error.value)?.includes("10 秒で終わらなかった")),
+      workers().length === 2 &&
+      Boolean(lines(core.error.value)?.includes("10 秒以内に終わらなかった")),
   },
   {
     name: "書き出しの 20 秒",
@@ -317,7 +318,7 @@ describe.each([
     advance: (ms: number) => vi.advanceTimersByTime(ms),
     expired: (core: ReturnType<typeof useCore>) =>
       workers().length === 2 &&
-      Boolean(lines(core.exportError.value)?.includes("書き出しが 20 秒で終わらなかった")),
+      Boolean(lines(core.exportError.value)?.includes("書き出しが 20 秒以内に終わらなかった")),
   },
   {
     name: "初期化の無通信の 15 秒",
@@ -325,7 +326,7 @@ describe.each([
     arrange: () => {},
     advance: (ms: number) => vi.advanceTimersByTime(ms),
     expired: (core: ReturnType<typeof useCore>) =>
-      Boolean(lines(core.fatal.value)?.includes("15 秒進まなかった")) && last().terminated,
+      Boolean(lines(core.fatal.value)?.includes("15 秒間進まなかった")) && last().terminated,
   },
   {
     name: "初期化の全体の 5 分",
@@ -357,33 +358,33 @@ describe.each([
 });
 
 describe("時間切れの文", () => {
-  const crashHint = "入力を変えるか、再試行してください";
+  const crashHint = "入力内容を変更するか、再試行してください";
 
   it.each([
     {
       name: "ロゴがない生成",
       logo: undefined,
       arrange: started,
-      want: `生成が 10 秒で終わらなかったため停止しました\n${crashHint}`,
+      want: `生成が 10 秒以内に終わらなかったため、停止しました\n${crashHint}`,
     },
     {
       name: "ロゴがある生成",
       logo: new Uint8Array([1]),
       arrange: started,
-      want: "生成が 10 秒で終わらなかったため停止しました\nロゴが複雑すぎるかもしれません\n形を減らすか単純にして選び直すか、ロゴを外してください",
+      want: "生成が 10 秒以内に終わらなかったため、停止しました\nロゴが複雑すぎる可能性があります\n単純な形のロゴに変更するか、画像を削除してください",
     },
     {
       name: "ロゴがあっても、生成が始まらないとき",
       logo: new Uint8Array([1]),
       arrange: () => {},
-      want: `生成が 5 秒たっても始まらなかったため停止しました\n${crashHint}`,
+      want: `生成が 5 秒たっても始まらなかったため、停止しました\n${crashHint}`,
     },
     {
       name: "文字だけの生成",
       logo: undefined,
       font: new Uint8Array([2]),
       arrange: started,
-      want: `生成が 10 秒で終わらなかったため停止しました\n${crashHint}`,
+      want: `生成が 10 秒以内に終わらなかったため、停止しました\n${crashHint}`,
     },
   ])("$name", ({ logo, font, arrange, want }) => {
     const { core } = setup();
@@ -460,7 +461,7 @@ describe("初期化", () => {
     vi.advanceTimersByTime(14_000);
     expect(core.fatal.value).toBeUndefined();
     vi.advanceTimersByTime(1000);
-    expect(lines(core.fatal.value)).toContain("15 秒進まなかった");
+    expect(lines(core.fatal.value)).toContain("15 秒間進まなかった");
     expect(last().terminated).toBe(true);
   });
 
@@ -700,7 +701,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     const json = lastSent().paramsJSON;
     last().emit({ kind: "started", id: lastSent().id });
     last().emit({ kind: "panic", id: lastSent().id, message: "x" });
-    expect(lines(core.error.value)).toMatch(/入力を変えるか、再試行してください$/u);
+    expect(lines(core.error.value)).toMatch(/入力内容を変更するか、再試行してください$/u);
     last().emit({ kind: "ready", version: "v" });
     expect(last().posted).toHaveLength(0);
     expect(core.retryable.value).toBe(true);
@@ -717,7 +718,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     core.generate(params(1));
     last().emit({ kind: "started", id: lastSent().id });
     vi.advanceTimersByTime(10_000);
-    expect(lines(core.error.value)).toContain("10 秒で終わらなかった");
+    expect(lines(core.error.value)).toContain("10 秒以内に終わらなかった");
     expect(core.retryable.value).toBe(true);
     core.retry();
     expect(last().posted).toHaveLength(0);
@@ -735,7 +736,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
   it("再試行のあと作り直しの初期化が止まったら、再試行中を下ろし、fatal と前の失敗の文を出す", () => {
     const { core } = retryBeforeReady();
     vi.advanceTimersByTime(15_000);
-    expect(lines(core.fatal.value)).toContain("15 秒進まなかった");
+    expect(lines(core.fatal.value)).toContain("15 秒間進まなかった");
     expect(core.retrying.value).toBe(false);
     expect(lines(core.error.value)).toBe(broken);
   });
@@ -1218,7 +1219,7 @@ describe("メモリを空けるための作り直し", () => {
     {
       name: "15 秒の無通信",
       fail: () => vi.advanceTimersByTime(15_000),
-      want: "15 秒進まなかった",
+      want: "15 秒間進まなかった",
     },
   ];
 
@@ -1295,7 +1296,7 @@ describe("書き出し", () => {
   const ring = new Uint8Array([1]);
   const data = new Uint8Array([7, 8, 9]);
   const limit = 512 * 1024 * 1024;
-  const exportHint = "もう一度保存するか、入力を変えてください";
+  const exportHint = "もう一度保存するか、入力内容を変更してください";
   const exported = (bytes = memoryBytes) =>
     last().emit({ kind: "exported", id: lastSent().id, data, memoryBytes: bytes });
 
@@ -1444,7 +1445,7 @@ describe("書き出し", () => {
       name: "始まらない",
       logo: ring,
       fail: () => vi.advanceTimersByTime(5000),
-      want: `書き出しが 5 秒たっても始まらなかったため停止しました\n${exportHint}`,
+      want: `書き出しが 5 秒たっても始まらなかったため、停止しました\n${exportHint}`,
     },
     {
       name: "ロゴがなくて終わらない",
@@ -1453,7 +1454,7 @@ describe("書き出し", () => {
         started();
         vi.advanceTimersByTime(20_000);
       },
-      want: `書き出しが 20 秒で終わらなかったため停止しました\n${exportHint}`,
+      want: `書き出しが 20 秒以内に終わらなかったため、停止しました\n${exportHint}`,
     },
     {
       name: "ロゴがあって終わらない",
@@ -1462,7 +1463,7 @@ describe("書き出し", () => {
         started();
         vi.advanceTimersByTime(20_000);
       },
-      want: "書き出しが 20 秒で終わらなかったため停止しました\nロゴが複雑すぎるかもしれません\n形を減らすか単純にして選び直すか、ロゴを外してください",
+      want: "書き出しが 20 秒以内に終わらなかったため、停止しました\nロゴが複雑すぎる可能性があります\n単純な形のロゴに変更するか、画像を削除してください",
     },
     {
       name: "Worker のエラー",
@@ -1619,7 +1620,7 @@ describe("書き出し", () => {
     last().emit({ kind: "panic", id: lastSent().id, message: "x" });
     core.exportFile("stl");
     vi.advanceTimersByTime(15_000);
-    expect(lines(core.fatal.value)).toContain("15 秒進まなかった");
+    expect(lines(core.fatal.value)).toContain("15 秒間進まなかった");
     expect(core.exporting.value).toBeUndefined();
     expect(lines(core.exportError.value)).toBe(
       "ファイルを書き出せませんでした\n再試行してから、もう一度保存してください",

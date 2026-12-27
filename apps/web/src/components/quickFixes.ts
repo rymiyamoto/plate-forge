@@ -33,14 +33,14 @@ export function quickFixes(codes: readonly string[], params: PlateParams): Quick
   const fixes: QuickFix[] = [];
   const baseMm = alignedBase(params);
   if (baseMm !== undefined && baseCodes.some((code) => codes.includes(code))) {
-    fixes.push({ label: `土台を ${baseMm} mm にする`, change: { baseMm } });
+    fixes.push({ label: `土台を ${baseMm} mm に変更`, change: { baseMm } });
   }
   if (codes.includes("raise_below_layer") || codes.includes(notRaisedCode)) {
-    fixes.push({ label: `盛り上げを ${raiseMm} mm にする`, change: { raiseMm } });
+    fixes.push({ label: `ロゴ・文字の厚さを ${raiseMm} mm に変更`, change: { raiseMm } });
   }
   const { max } = rangeOf("heightMm", params.tab);
   if (codes.includes("exceeds_bed") && params.heightMm > max) {
-    fixes.push({ label: `縦を ${max} mm にする`, change: { heightMm: max } });
+    fixes.push({ label: `縦を ${max} mm に変更`, change: { heightMm: max } });
   }
   return fixes;
 }

@@ -377,7 +377,7 @@ describe("描画", () => {
       });
       await wrapper.vm.$nextTick();
       expect(wrapper.get("[role=alert]").text()).toBe(
-        "3D 表示を使えませんブラウザを更新するか、別のブラウザで開いてください",
+        "3D 表示を利用できませんブラウザを更新するか、別のブラウザで開いてください",
       );
       await wrapper.setProps({ parts: [part("base", 1)] });
       expect(gl.render).not.toHaveBeenCalled();
@@ -468,7 +468,7 @@ describe("前の入力の表示", () => {
     { stale: true, n: 1, shown: true },
   ])("stale が $stale で部品が $n 個なら案内を出すのは $shown", ({ stale, n, shown }) => {
     const { wrapper } = setup(n ? [part("base", 1)] : [], stale);
-    expect(wrapper.text().includes("前の入力の結果を表示しています")).toBe(shown);
+    expect(wrapper.text().includes("変更前の内容を表示しています")).toBe(shown);
     expect(wrapper.classes().includes("stale")).toBe(shown);
   });
 });
@@ -479,7 +479,7 @@ describe("WebGL のコンテキスト", () => {
     expect(wrapper.find(".stale-note").exists()).toBe(false);
     canvas.dispatchEvent(new Event("webglcontextlost"));
     await wrapper.vm.$nextTick();
-    expect(wrapper.text()).toContain("戻るのを待っています");
+    expect(wrapper.text()).toContain("復帰を待っています");
   });
 
   it.each([
@@ -525,7 +525,7 @@ describe("WebGL のコンテキスト", () => {
     vi.advanceTimersByTime(60_000);
     canvas.dispatchEvent(new Event("webglcontextlost"));
     await wrapper.vm.$nextTick();
-    expect(wrapper.text()).toContain("戻るのを待っています");
+    expect(wrapper.text()).toContain("復帰を待っています");
   });
 
   it("戻らない案内を出したあとに戻り、また失われたら待つ案内から出す", async () => {
@@ -533,11 +533,11 @@ describe("WebGL のコンテキスト", () => {
     canvas.dispatchEvent(new Event("webglcontextlost"));
     vi.advanceTimersByTime(10_000);
     await wrapper.vm.$nextTick();
-    expect(wrapper.text()).toContain("戻りません");
+    expect(wrapper.text()).toContain("3D 表示が停止しました");
     canvas.dispatchEvent(new Event("webglcontextrestored"));
     canvas.dispatchEvent(new Event("webglcontextlost"));
     await wrapper.vm.$nextTick();
-    expect(wrapper.text()).toContain("戻るのを待っています");
+    expect(wrapper.text()).toContain("復帰を待っています");
   });
 
   it("外したあとはタイマーが残らない", () => {
@@ -585,7 +585,7 @@ describe("プレビューの読み上げ名", () => {
       parts: [partOf(1, [170, 100, 2.6])],
       stale: true,
       result: "古い結果",
-      label: `プレートのプレビュー（${plate}）（前の入力の結果）`,
+      label: `プレートのプレビュー（${plate}）（変更前の内容）`,
     },
     {
       // コアが受け付ける寸法の下限と上限。float32 の 0.1 は 0.10000000149 になる
@@ -619,7 +619,7 @@ describe("プレビューの読み上げ名", () => {
     const { wrapper } = setup([partOf(1, [170, 100, 2.6])]);
     const canvas = () => wrapper.find("canvas").attributes("aria-label");
     await wrapper.setProps({ stale: true });
-    expect(canvas()).toBe(`プレートのプレビュー（${plate}）（前の入力の結果）`);
+    expect(canvas()).toBe(`プレートのプレビュー（${plate}）（変更前の内容）`);
     await wrapper.setProps({ stale: false });
     expect(canvas()).toBe(`プレートのプレビュー（${plate}）`);
   });
