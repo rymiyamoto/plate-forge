@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  # 呼ばれたときの github.workflow は呼んだ側の名前なので、固定の名前で分ける
+  # 呼ばれたときの github.workflow は呼んだ側の名前なので、一緒に呼ばれる workflow と分かれるように固定の名前を付ける
   # ほかのラベルの付け外しの回が、走っている回を取り消さないよう、run_id で group を分ける
   # （その回は diff を skip して skipped として残る。このチェックを必須にするなら、
   # ラベルの処理を別の workflow に分ける）

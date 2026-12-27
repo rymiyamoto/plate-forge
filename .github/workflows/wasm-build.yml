@@ -30,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  # 呼ばれたときの github.workflow は呼んだ側の名前なので、固定の名前で分ける
+  # 呼ばれたときの github.workflow は呼んだ側の名前なので、一緒に呼ばれる workflow と分かれるように固定の名前を付ける
   group: wasm-build-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
