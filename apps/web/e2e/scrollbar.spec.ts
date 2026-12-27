@@ -17,7 +17,7 @@ test("スクロールバーが幅を取っても、左の欄から何もはみ�
   const overflowing = () =>
     side.evaluate((el) => {
       const right = el.getBoundingClientRect().left + el.clientWidth - 20;
-      return [...el.querySelectorAll("label, button, i, input, textarea")]
+      return [...el.querySelectorAll("label, button, button span, i, input, textarea")]
         .filter((e) => e.getBoundingClientRect().right > right + 0.5)
         .map(
           (e) => `${e.tagName} ${e.textContent?.trim()} ${e.getBoundingClientRect().right - right}`,
