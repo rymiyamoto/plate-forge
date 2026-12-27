@@ -20,7 +20,11 @@ import {
   framed,
   goodSvg,
   logoSize,
+  mediumLogoSize,
+  mediumPlate,
   openFields,
+  option,
+  pick,
   preview,
   previewName,
   staleNote,
@@ -45,8 +49,10 @@ test("土台だけを、STL と 3MF で保存する", async ({ page }) => {
   const threemf = await download(page, "3mf");
   expect(threemf.name).toBe("plate.3mf");
   expect(read3mf(threemf.data)).toStrictEqual({ facets: [12], extruders: ["1"] });
+  await expectReady(page, mediumPlate);
   // ロゴがなければ、色替えの行は出ない
   await pickPrinter(page, "stl");
+  await expectReady(page);
   await expect(line(page)).toHaveCount(0);
   await expect(page.getByText("画像か文字を追加すると、ここに表示されます")).toBeVisible();
   // タブを付けなければ、台座は要らない
@@ -55,16 +61,18 @@ test("土台だけを、STL と 3MF で保存する", async ({ page }) => {
 
 test("穴のあるロゴを、STL では 1 つに、3MF では部品ごとに分けて保存する", async ({ page }) => {
   await page.goto("/");
+  // STL と 3MF で大きさをそろえる
+  await pick(page, "サイズ", "中");
   await chooseLogo(page, "ring.v2.svg", goodSvg);
-  await expectReady(page, defaultPlate, logoSize);
+  await expectReady(page, mediumPlate, mediumLogoSize);
   const stl = await download(page, "stl");
   expect(stl.name).toBe("ring.v2.stl");
   const { facets, ranges } = readStl(stl.data);
   // 土台の 12 枚に、曲線と穴のあるロゴが加わる
   expect(facets).toBeGreaterThan(100);
   expectRanges(ranges, [
-    [-80, 80],
-    [-80, 80],
+    [-65, 65],
+    [-65, 65],
     [0, 4.2],
   ]);
   const threemf = await download(page, "3mf");
@@ -73,7 +81,41 @@ test("穴のあるロゴを、STL では 1 つに、3MF では部品ごとに分
   // 多色なら、手で色を替える行は要らない
   await expect(line(page)).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(preview(page)).toHaveAccessibleName(previewName(defaultPlate, logoSize));
+  await expect(preview(page)).toHaveAccessibleName(previewName(mediumPlate, mediumLogoSize));
+});
+
+test("多色にすると中になり、単色に戻すと大に戻る", async ({ page }) => {
+  const hint = page.getByText("A キー（全てをレイアウト）でプライムタワーから離してください");
+  await page.goto("/");
+  await expectReady(page);
+  await expect(hint).toHaveCount(0);
+  await pickPrinter(page, "3mf");
+  await expect(option(page, "サイズ", "中")).toBeChecked();
+  await expectReady(page, mediumPlate);
+  await expect(warnings(page)).toHaveCount(0);
+  await expect(hint).toBeVisible();
+  await pickPrinter(page, "stl");
+  await expect(option(page, "サイズ", "大")).toBeChecked();
+  await expectReady(page);
+  await expect(hint).toHaveCount(0);
+});
+
+test("選んだ大は多色でも変えず、プライムタワーの注意を出して、すぐ直せる", async ({ page }) => {
+  await page.goto("/");
+  await pick(page, "サイズ", "小");
+  await pick(page, "サイズ", "大");
+  await expectReady(page);
+  await expect(warnings(page)).toHaveCount(0);
+  await pickPrinter(page, "3mf");
+  await expect(option(page, "サイズ", "大")).toBeChecked();
+  await expect(warnings(page)).toHaveText([warningTexts.noTowerSpace]);
+  await page.getByRole("button", { name: "サイズを 130 × 130 mm に変更" }).click();
+  await expectReady(page, mediumPlate);
+  await expect(option(page, "サイズ", "中")).toBeChecked();
+  await expect(warnings(page)).toHaveCount(0);
+  // ボタンで直した大きさも、単色に戻したときに変えない
+  await pickPrinter(page, "stl");
+  await expect(option(page, "サイズ", "中")).toBeChecked();
 });
 
 for (const { file, type } of [
@@ -117,6 +159,9 @@ test("スタンド用のタブを付けたプレートと、差す台座を、�
   await expect(preview(page)).toHaveAccessibleName(previewName(tabbedPlate, logoSize));
   const threemf = await download(page, "3mf");
   expect(read3mf(threemf.data).extruders).toStrictEqual(["1", "2"]);
+  // 台座の奥行きはプレートの縦で決まるので、大に戻す
+  await pickPrinter(page, "stl");
+  await expect(preview(page)).toHaveAccessibleName(previewName(tabbedPlate, logoSize));
   const stand = await download(page, "stand");
   expect(stand.name).toBe("stand.stl");
   expectRanges(readStl(stand.data).ranges, [
@@ -187,7 +232,7 @@ test("今の入力の結果でないあいだは保存できず、直すと保�
   page.on("download", () => downloads++);
   await chooseLogo(page, "ring.svg", goodSvg.replace("</svg>", ""));
   await expect(page.getByText(staleNote)).toBeVisible();
-  for (const format of ["stl", "3mf"] as const) {
+  for (const format of ["3mf", "stl"] as const) {
     await pickPrinter(page, format);
     await expect(button(page, format)).toHaveAttribute("aria-disabled", "true");
     // aria-disabled のボタンは click() が待ち続けるので、キーボードで押す

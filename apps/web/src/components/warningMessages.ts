@@ -156,3 +156,14 @@ export const notRaised: Message = {
     "0.1 mm 以上で表示されますが、印刷するには積層ピッチより厚くしてください（目安は 1.6 mm）",
   ],
 };
+
+// コアはプリンターの種類を知らないので、画面が足す
+export const noTowerSpaceCode = "no_tower_space";
+export const noTowerSpace: Message = {
+  title: "プライムタワーを置く空きがないため、Bambu Studio でオフにしてください",
+  details: [
+    "「その他」タブの「プライムタワー」にある「有効化」のチェックを外して、スライスしてください",
+    "仕上がりが少し落ちることがあります",
+    "サイズを小さくすると、オフにしなくても印刷できます",
+  ],
+};

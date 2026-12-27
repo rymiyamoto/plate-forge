@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Plate } from "../composables/usePlate";
-import type { PlateParams } from "../model/plate";
 import type { PlateColors } from "../model/plateColor";
 import ColorPicker from "./ColorPicker.vue";
 import LogoPicker from "./LogoPicker.vue";
@@ -8,23 +7,15 @@ import PrinterPicker from "./PrinterPicker.vue";
 import ShapeFields from "./ShapeFields.vue";
 import TextEditor from "./TextEditor.vue";
 
-const { plate, colors, ams } = defineProps<{
+const { plate, colors } = defineProps<{
   // 画面を開いているあいだ同じもの
   plate: Plate;
   colors: PlateColors;
-  ams: boolean;
 }>();
-const emit = defineEmits<{
-  "update:colors": [colors: PlateColors];
-  "update:ams": [ams: boolean];
-}>();
+const emit = defineEmits<{ "update:colors": [colors: PlateColors] }>();
 
-const { params, fontId, hasText, areaSelectable } = plate;
+const { params, change, ams, setAms, fontId, hasText, areaSelectable } = plate;
 const { logo, reading, error, select, clear } = plate.logo;
-
-function change(values: Partial<PlateParams>) {
-  Object.assign(params, values);
-}
 </script>
 
 <template>
@@ -49,12 +40,7 @@ function change(values: Partial<PlateParams>) {
     />
     <ColorPicker :colors="colors" @update:colors="(value) => emit('update:colors', value)" />
     <ShapeFields :params="params" @change="change" />
-    <PrinterPicker
-      :ams="ams"
-      :params="params"
-      @change="change"
-      @update:ams="(value) => emit('update:ams', value)"
-    />
+    <PrinterPicker :ams="ams" :params="params" @change="change" @update:ams="setAms" />
   </aside>
 </template>
 

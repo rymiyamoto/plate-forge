@@ -5,7 +5,12 @@ import type { DOMWrapper } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 import PlateNotice from "../src/components/PlateNotice.vue";
-import { notRaised, unknownWarning, warningMessages } from "../src/components/warningMessages";
+import {
+  noTowerSpace,
+  notRaised,
+  unknownWarning,
+  warningMessages,
+} from "../src/components/warningMessages";
 import type { Message } from "../src/model/message";
 import { defaultParams } from "../src/model/plate";
 import type { PlateParams } from "../src/model/plate";
@@ -15,6 +20,7 @@ interface Props {
   warnings?: string[] | undefined;
   params?: Partial<PlateParams>;
   filled?: boolean;
+  ams?: boolean;
 }
 
 // 記号だけのボタンは、読み上げの名前で見分ける
@@ -22,9 +28,9 @@ function nameOf(button: DOMWrapper<Element>) {
   return button.text() || button.attributes("aria-label");
 }
 
-function setup({ failures = [], warnings, params, filled = true }: Props = {}) {
+function setup({ failures = [], warnings, params, filled = true, ams = false }: Props = {}) {
   const wrapper = mount(PlateNotice, {
-    props: { failures, warnings, params: { ...defaultParams, ...params }, filled },
+    props: { failures, warnings, params: { ...defaultParams, ...params }, filled, ams },
     attachTo: document.body,
     // 偽物だと、ElAlert に渡した role が中の要素に付かない
     global: { stubs: { transition: false } },
@@ -62,6 +68,29 @@ describe("注意", () => {
       want: [],
     },
     { name: "盛り上げが 0 でも、まだ結果がない", props: { params: { raiseMm: 0 } }, want: [] },
+    { name: "単色の大", props: { warnings: [] }, want: [] },
+    { name: "多色の大", props: { warnings: [], ams: true }, want: [noTowerSpace.title] },
+    { name: "多色の大でも、まだ結果がない", props: { ams: true }, want: [] },
+    {
+      name: "多色で、短い辺が 131 mm",
+      props: { warnings: [], ams: true, params: { heightMm: 131 } },
+      want: [],
+    },
+    {
+      name: "多色で、短い辺が 132 mm",
+      props: { warnings: [], ams: true, params: { heightMm: 132 } },
+      want: [noTowerSpace.title],
+    },
+    {
+      name: "多色で、タブを足すと 131 mm を超える",
+      props: { warnings: [], ams: true, params: { heightMm: 131, tab: true } },
+      want: [noTowerSpace.title],
+    },
+    {
+      name: "多色の大で、コアの警告もあり、盛り上げが 0",
+      props: { warnings: ["svg_text"], ams: true, params: { raiseMm: 0 } },
+      want: ["SVG の中の文字は除外しました", notRaised.title, noTowerSpace.title],
+    },
   ])("$name なら $want を出す", ({ props, want }) => {
     const { wrapper, titles } = setup(props);
     expect(titles()).toStrictEqual(want);
@@ -87,6 +116,12 @@ describe("注意", () => {
   it.each([
     { code: "base_too_thin", want: ["土台を 2.6 mm に変更", "注意を閉じる"], actions: true },
     { code: "svg_text", want: ["詳細を表示", "注意を閉じる"], actions: true },
+    {
+      code: "svg_text",
+      ams: true,
+      want: ["サイズを 130 × 130 mm に変更", "詳細を表示", "注意を閉じる"],
+      actions: true,
+    },
     { code: "unknown_code", want: ["詳細を表示", "注意を閉じる"], actions: true },
     {
       // 層の境目にそろう厚さがないので、直すボタンも出ない
@@ -95,14 +130,17 @@ describe("注意", () => {
       want: ["注意を閉じる"],
       actions: false,
     },
-  ])("$code（$params）の注意に出すボタン", ({ code, params = {}, want, actions }) => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { wrapper, buttons } = setup({ warnings: [code], params });
-    logged.mockRestore();
-    expect(buttons()).toStrictEqual(want);
-    expect(wrapper.find(".actions").exists()).toBe(actions);
-    wrapper.unmount();
-  });
+  ])(
+    "$code（$params、多色 $ams）の注意に出すボタン",
+    ({ code, params = {}, ams = false, want, actions }) => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const { wrapper, buttons } = setup({ warnings: [code], params, ams });
+      logged.mockRestore();
+      expect(buttons()).toStrictEqual(want);
+      expect(wrapper.find(".actions").exists()).toBe(actions);
+      wrapper.unmount();
+    },
+  );
 
   it("すぐ直すを押すと変える値を知らせ、消えるボタンから入れ物へ位置を移す", async () => {
     const { wrapper, button } = setup({ warnings: ["base_too_thin"] });
@@ -146,6 +184,13 @@ describe("たたむ", () => {
     const { wrapper, titles } = await folded();
     await wrapper.setProps({ warnings });
     expect(titles()).toHaveLength(shown);
+    wrapper.unmount();
+  });
+
+  it("多色に切り替えて注意が増えても開く", async () => {
+    const { wrapper, titles } = await folded();
+    await wrapper.setProps({ ams: true });
+    expect(titles()).toHaveLength(3);
     wrapper.unmount();
   });
 

@@ -24,7 +24,11 @@ const maxHeight = computed(() => rangeOf("heightMm", params.tab).max);
 
 function choose(value: unknown) {
   free.value = value === "free";
-  if (!free.value) {
+  if (free.value) {
+    // 寸法が同じでも、自分で選んだことを伝える
+    const { widthMm, heightMm } = params;
+    emit("change", { widthMm, heightMm });
+  } else {
     const mm = Number(value);
     emit("change", { widthMm: mm, heightMm: mm });
   }

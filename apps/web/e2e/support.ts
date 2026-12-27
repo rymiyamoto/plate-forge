@@ -10,6 +10,9 @@ export interface Plate {
 // packages/core/domain/params/params.go の Default。画面の初期値がずれたら落とす
 export const defaultPlate: Plate = { widthMm: 160, heightMm: 160, baseMm: 2.6 };
 
+// 多色に切り替えたとき、サイズを自分で選んでいなければこの大きさになる
+export const mediumPlate: Plate = { ...defaultPlate, widthMm: 130, heightMm: 130 };
+
 export const fieldLabels = {
   widthMm: "横 (mm)",
   heightMm: "縦 (mm)",
@@ -30,6 +33,7 @@ export const warningTexts = {
   tabTooThick: "プレートのタブが厚く、スタンドの差し込み口（3.4 mm）に入らない可能性があります",
   tabTooLoose:
     "プレートのタブが薄く、スタンドの差し込み口（3.4 mm）に差してもぐらつく可能性があります",
+  noTowerSpace: "プライムタワーを置く空きがないため、Bambu Studio でオフにしてください",
   imageTones: "2 色以上か濃淡のある画像です",
   strokeOnly: "線だけの図形と、白い塗りに付いた線は除外しました",
 } as const;
@@ -108,6 +112,7 @@ export const wrap = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">\n${body}\n</svg>`;
 export const goodSvg = wrap(shape);
 export const logoSize = "128 × 64 × 1.6";
+export const mediumLogoSize = "104 × 52 × 1.6";
 export const chooseButton = (page: Page): Locator =>
   page.getByRole("button", { name: /^(?:ファイルを選択|画像を変更)/u });
 export async function chooseLogo(page: Page, name: string, logo: string | Buffer): Promise<void> {

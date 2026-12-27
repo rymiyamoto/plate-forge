@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 
-import { notRaised, warningMessages } from "../src/components/warningMessages";
+import { noTowerSpace, notRaised, warningMessages } from "../src/components/warningMessages";
 import { findRepoFiles, readRepoFile } from "./repo-root.ts";
 
 // Go の Warn で始まる名前の宣言から、警告のコードを読む。読めない書き方は見落とさずに落とす
@@ -269,8 +269,17 @@ describe("文言", () => {
         "0.1 mm 以上で表示されますが、印刷するには積層ピッチより厚くしてください（目安は 1.6 mm）",
       ],
     },
+    {
+      code: "noTowerSpace",
+      want: [
+        "プライムタワーを置く空きがないため、Bambu Studio でオフにしてください",
+        "「その他」タブの「プライムタワー」にある「有効化」のチェックを外して、スライスしてください",
+        "仕上がりが少し落ちることがあります",
+        "サイズを小さくすると、オフにしなくても印刷できます",
+      ],
+    },
   ])("$code は $want", ({ code, want }) => {
-    const { title, details } = { ...warningMessages, notRaised }[code] ?? {};
+    const { title, details } = { ...warningMessages, notRaised, noTowerSpace }[code] ?? {};
     expect([title, ...(details ?? [])]).toStrictEqual(want);
     expect(want.join("")).not.toContain("。");
   });

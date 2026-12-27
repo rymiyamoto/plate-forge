@@ -11,13 +11,11 @@ import { usePlate } from "./composables/usePlate";
 import { defaultColors } from "./model/plateColor";
 
 const plate = usePlate();
-const { params, core, font } = plate;
+const { params, ams, core, font } = plate;
 const { version, result, error, fatal, stale, busy, retryable, retrying, loadedBytes } = core;
 const { loading: fontLoading, error: fontError } = font;
 
 const colors = ref(defaultColors);
-// 多色（AMS）のプリンターで刷る
-const ams = ref(false);
 const helpOpen = ref(false);
 
 const filled = computed(() => plate.logo.logo.value !== undefined || plate.hasText.value);
@@ -51,16 +49,17 @@ const progress = computed(() => {
         <h1>plate-forge</h1>
         <button type="button" class="help" @click="helpOpen = true">ヘルプ</button>
       </header>
-      <SettingsPanel v-model:ams="ams" v-model:colors="colors" class="side" :plate="plate" />
+      <SettingsPanel v-model:colors="colors" class="side" :plate="plate" />
       <main class="view">
         <PlatePreview :colors="colors" :parts="result?.parts ?? []" :stale="stale">
           <template #notice>
             <PlateNotice
+              :ams="ams"
               :failures="failures"
               :filled="filled"
               :params="params"
               :warnings="warnings"
-              @fix="(change) => Object.assign(params, change)"
+              @fix="plate.change"
             />
           </template>
           <template #status>
@@ -70,7 +69,7 @@ const progress = computed(() => {
           </template>
         </PlatePreview>
       </main>
-      <OutputDock :ams="ams" class="dock" :filled="filled" :plate="plate" />
+      <OutputDock class="dock" :filled="filled" :plate="plate" />
       <HelpDrawer :open="helpOpen" :version="version" @close="helpOpen = false" />
     </div>
   </ElConfigProvider>

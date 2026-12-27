@@ -60,12 +60,12 @@ describe("選ぶ", () => {
     expect(wrapper.find(".hint br").exists()).toBe(true);
   });
 
-  it("自由を選んだだけでは寸法を変えず、小・中・大と同じ寸法になっても自由のまま", async () => {
-    const { wrapper, chosen, fields, choose } = setup();
-    expect(chosen()).toBe(2);
+  it("自由を選ぶと今の寸法のまま知らせ、小・中・大と同じ寸法になっても自由のまま", async () => {
+    const { wrapper, chosen, fields, choose } = setup({ widthMm: 130, heightMm: 130 });
+    expect(chosen()).toBe(1);
     expect(fields()).toStrictEqual([]);
     await choose(3);
-    expect(wrapper.emitted("change")).toBeUndefined();
+    expect(wrapper.emitted("change")).toStrictEqual([[{ widthMm: 130, heightMm: 130 }]]);
     expect(chosen()).toBe(3);
     await wrapper.setProps({ params: { ...defaultParams, widthMm: 100, heightMm: 100 } });
     expect(chosen()).toBe(3);

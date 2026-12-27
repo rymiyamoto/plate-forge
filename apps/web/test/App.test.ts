@@ -496,6 +496,101 @@ async function pickPrinter(wrapper: Wrapper, ams: boolean) {
   await wrapper.findAll("[aria-label=プリンター] input")[Number(ams)]?.setValue();
 }
 
+const pickSize = async (wrapper: Wrapper, label: string) => {
+  const radio = wrapper
+    .findAll("[aria-label=サイズ] label")
+    .find((l) => l.text().startsWith(label))
+    ?.find("input");
+  await radio?.setValue();
+};
+const sizeOf = (wrapper: Wrapper) => {
+  const { widthMm, heightMm } = part(wrapper, "SizePicker").props("params") as PlateParams;
+  return [widthMm, heightMm];
+};
+
+describe("プリンターとサイズ", () => {
+  const towerFix = "サイズを 130 × 130 mm に変更";
+  const fix = async (wrapper: Wrapper) => {
+    const found = wrapper.findAll(".notices button").find((b) => b.text() === towerFix);
+    await found?.trigger("click");
+  };
+
+  it.each<{ name: string; act: (w: Wrapper) => Promise<void> }>([
+    { name: "何も変えていない", act: async () => {} },
+    { name: "タブを付けた", act: (w) => change(w, { tab: true }) },
+    { name: "厚さを変えた", act: (w) => change(w, { baseMm: 2.8 }) },
+    { name: "文字を消した", act: (w) => write(w, "") },
+  ])("$nameだけなら、多色で中、単色で大になる", async ({ act }) => {
+    const wrapper = await setup(false, {}, []);
+    await act(wrapper);
+    expect(sizeOf(wrapper)).toStrictEqual([160, 160]);
+    await pickPrinter(wrapper, true);
+    expect(sizeOf(wrapper)).toStrictEqual([130, 130]);
+    expect(generate().mock.lastCall?.[0]).toMatchObject({ widthMm: 130, heightMm: 130 });
+    await act(wrapper);
+    await pickPrinter(wrapper, false);
+    expect(sizeOf(wrapper)).toStrictEqual([160, 160]);
+  });
+
+  it.each<{ name: string; ams?: boolean; act: (w: Wrapper) => Promise<void>; want: number[] }>([
+    { name: "小を選んだ", act: (w) => pickSize(w, "小"), want: [100, 100] },
+    { name: "中を選んだ", act: (w) => pickSize(w, "中"), want: [130, 130] },
+    { name: "多色で大を選んだ", ams: true, act: (w) => pickSize(w, "大"), want: [160, 160] },
+    { name: "単色で自由を選んだ", act: (w) => pickSize(w, "自由"), want: [160, 160] },
+    { name: "多色で自由を選んだ", ams: true, act: (w) => pickSize(w, "自由"), want: [130, 130] },
+    { name: "横だけ変えた", act: (w) => change(w, { widthMm: 120 }), want: [120, 160] },
+    { name: "縦だけ変えた", act: (w) => change(w, { heightMm: 120 }), want: [160, 120] },
+    {
+      name: "注意のボタンで直した",
+      ams: true,
+      act: async (w) => {
+        await pickSize(w, "大");
+        await fix(w);
+      },
+      want: [130, 130],
+    },
+  ])("$nameあとは、プリンターを切り替えても変えない", async ({ ams = false, act, want }) => {
+    const wrapper = await setup(false, {}, []);
+    await pickPrinter(wrapper, ams);
+    await act(wrapper);
+    expect(sizeOf(wrapper)).toStrictEqual(want);
+    await pickPrinter(wrapper, !ams);
+    expect(sizeOf(wrapper)).toStrictEqual(want);
+    await pickPrinter(wrapper, ams);
+    expect(sizeOf(wrapper)).toStrictEqual(want);
+  });
+
+  it("自由を選んだだけでは、生成し直さない", async () => {
+    const wrapper = await setup(false, {}, []);
+    await pickSize(wrapper, "自由");
+    expect(generate()).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { ams: false, size: "大", tab: false, notice: false, hint: false },
+    { ams: false, size: "中", tab: false, notice: false, hint: false },
+    { ams: true, size: "大", tab: false, notice: true, hint: false },
+    { ams: true, size: "中", tab: false, notice: false, hint: true },
+    { ams: true, size: "大", tab: true, notice: true, hint: false },
+    { ams: true, size: "中", tab: true, notice: false, hint: true },
+  ])(
+    "多色 $ams・$size・タブ $tab なら、注意は $notice、離す案内は $hint",
+    async ({ ams, size, tab, notice, hint }) => {
+      const wrapper = await setup(false, {}, []);
+      await pickSize(wrapper, "小");
+      await pickSize(wrapper, size);
+      await change(wrapper, { tab });
+      await pickPrinter(wrapper, ams);
+      expect(notices(wrapper)).toHaveLength(Number(notice));
+      expect(part(wrapper, "FileList").props("towerFits")).toBe(hint);
+      // 注意のボタンを押せば、注意が消えて案内に替わる
+      await fix(wrapper);
+      expect(notices(wrapper)).toStrictEqual([]);
+      expect(part(wrapper, "FileList").props("towerFits")).toBe(ams);
+    },
+  );
+});
+
 describe("書き出し", () => {
   it.each([
     { ams: false, format: "stl" },
