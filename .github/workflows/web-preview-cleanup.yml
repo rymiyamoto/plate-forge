@@ -25,9 +25,12 @@ jobs:
     environment:
       name: preview
       deployment: false
+    outputs:
+      deleted: ${{ steps.delete.outputs.deleted }}
     steps:
       # cf previews delete と同じ API を呼ぶ。依存を入れずに済み、無いとき（404）を見分けられる
       - name: Delete preview
+        id: delete
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -51,10 +54,12 @@ jobs:
             exit 1
             ;;
           esac
+          echo "deleted=true" >> "$GITHUB_OUTPUT"
 
   comment:
     name: Update comment
     needs: cleanup
+    if: needs.cleanup.outputs.deleted == 'true'
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
