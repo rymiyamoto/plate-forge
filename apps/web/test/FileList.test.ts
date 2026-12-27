@@ -75,7 +75,7 @@ describe("プライムタワーから離す案内", () => {
     {
       towerHint: true,
       want: [
-        "Bambu Studio で開いたら、A キー（全てをレイアウト）でプライムタワーから離してください",
+        "Bambu Studio で開いたら、A キー（全てをレイアウト）でプレートをプライムタワーから離してください",
       ],
     },
   ])("$towerHint なら $want", ({ towerHint, want }) => {

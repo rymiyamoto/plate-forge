@@ -85,7 +85,9 @@ test("穴のあるロゴを、STL では 1 つに、3MF では部品ごとに分
 });
 
 test("多色にすると中になり、単色に戻すと大に戻る", async ({ page }) => {
-  const hint = page.getByText("A キー（全てをレイアウト）でプライムタワーから離してください");
+  const hint = page.getByText(
+    "A キー（全てをレイアウト）でプレートをプライムタワーから離してください",
+  );
   await page.goto("/");
   await expectReady(page);
   await expect(hint).toHaveCount(0);

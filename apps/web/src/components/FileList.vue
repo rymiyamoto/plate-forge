@@ -50,7 +50,7 @@ function save(format: ExportFormat) {
       </ElButton>
     </div>
     <p v-if="towerHint" class="hint">
-      Bambu Studio で開いたら、A キー（全てをレイアウト）でプライムタワーから離してください
+      Bambu Studio で開いたら、A キー（全てをレイアウト）でプレートをプライムタワーから離してください
     </p>
     <p class="hint" role="status">{{ exporting ? `${exporting} を書き出しています…` : "" }}</p>
     <ElAlert v-if="error" :closable="false" show-icon type="error">
