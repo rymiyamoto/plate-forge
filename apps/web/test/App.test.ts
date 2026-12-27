@@ -544,6 +544,7 @@ describe("プリンターとサイズ", () => {
       name: "注意のボタンで直した",
       ams: true,
       act: async (w) => {
+        await choose(w, svgFile("<svg/>"));
         await pickSize(w, "大");
         await fix(w);
       },
@@ -574,19 +575,39 @@ describe("プリンターとサイズ", () => {
     { ams: true, size: "大", tab: true, notice: true, hint: false },
     { ams: true, size: "中", tab: true, notice: false, hint: true },
   ])(
-    "多色 $ams・$size・タブ $tab なら、注意は $notice、離す案内は $hint",
+    "ロゴがあり、多色 $ams・$size・タブ $tab なら、注意は $notice、離す案内は $hint",
     async ({ ams, size, tab, notice, hint }) => {
       const wrapper = await setup(false, {}, []);
+      await choose(wrapper, svgFile("<svg/>"));
       await pickSize(wrapper, "小");
       await pickSize(wrapper, size);
       await change(wrapper, { tab });
       await pickPrinter(wrapper, ams);
       expect(notices(wrapper)).toHaveLength(Number(notice));
-      expect(part(wrapper, "FileList").props("towerFits")).toBe(hint);
+      expect(part(wrapper, "FileList").props("towerHint")).toBe(hint);
       // 注意のボタンを押せば、注意が消えて案内に替わる
       await fix(wrapper);
       expect(notices(wrapper)).toStrictEqual([]);
-      expect(part(wrapper, "FileList").props("towerFits")).toBe(ams);
+      expect(part(wrapper, "FileList").props("towerHint")).toBe(ams);
+    },
+  );
+
+  it.each([
+    { size: "大", fill: "なし", notice: false, hint: false },
+    { size: "中", fill: "なし", notice: false, hint: false },
+    { size: "大", fill: "文字", notice: true, hint: false },
+    { size: "中", fill: "文字", notice: false, hint: true },
+  ])(
+    "多色の$sizeで、ロゴがなく文字が「$fill」なら、注意は $notice、離す案内は $hint",
+    async ({ size, fill, notice, hint }) => {
+      vi.stubGlobal("fetch", () => Promise.withResolvers<never>().promise);
+      const wrapper = await setup(false, {}, []);
+      await pickSize(wrapper, "小");
+      await pickSize(wrapper, size);
+      await pickPrinter(wrapper, true);
+      await write(wrapper, fill === "文字" ? "あ" : "");
+      expect(notices(wrapper)).toHaveLength(Number(notice));
+      expect(part(wrapper, "FileList").props("towerHint")).toBe(hint);
     },
   );
 });

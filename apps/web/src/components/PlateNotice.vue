@@ -45,7 +45,8 @@ const codes = computed(() => {
   return [
     ...warnings,
     ...(filled && params.raiseMm === 0 ? [notRaisedCode] : []),
-    ...(ams && !fitsPrimeTower(params) ? [noTowerSpaceCode] : []),
+    // ロゴも文字もなければ 1 色で、プライムタワーは立たない
+    ...(filled && ams && !fitsPrimeTower(params) ? [noTowerSpaceCode] : []),
   ];
 });
 // 知らないコードがいくつあっても、同じ文は 1 つにする

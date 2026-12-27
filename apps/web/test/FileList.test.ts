@@ -14,16 +14,16 @@ function setup({
   ready = true,
   exporting,
   error,
-  towerFits = false,
+  towerHint = false,
 }: {
   files?: (typeof plate | typeof stand)[];
   ready?: boolean;
   exporting?: string;
   error?: Message;
-  towerFits?: boolean;
+  towerHint?: boolean;
 } = {}) {
   return mount(FileList, {
-    props: { files, ready, exporting, error, towerFits },
+    props: { files, ready, exporting, error, towerHint },
     attachTo: document.body,
   });
 }
@@ -71,15 +71,15 @@ describe("保存", () => {
 
 describe("プライムタワーから離す案内", () => {
   it.each([
-    { towerFits: false, want: [] },
+    { towerHint: false, want: [] },
     {
-      towerFits: true,
+      towerHint: true,
       want: [
         "Bambu Studio で開いたら、A キー（全てをレイアウト）でプライムタワーから離してください",
       ],
     },
-  ])("置ける空きが $towerFits なら $want", ({ towerFits, want }) => {
-    const wrapper = setup({ towerFits });
+  ])("$towerHint なら $want", ({ towerHint, want }) => {
+    const wrapper = setup({ towerHint });
     expect(wrapper.findAll(".hint:not([role=status])").map((p) => p.text())).toStrictEqual(want);
     wrapper.unmount();
   });

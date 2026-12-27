@@ -92,11 +92,15 @@ test("多色にすると中になり、単色に戻すと大に戻る", async ({
   await pickPrinter(page, "3mf");
   await expect(option(page, "サイズ", "中")).toBeChecked();
   await expectReady(page, mediumPlate);
+  // ロゴも文字もなければ 1 色なので、案内は要らない
+  await expect(hint).toHaveCount(0);
+  await chooseLogo(page, "ring.svg", goodSvg);
+  await expectReady(page, mediumPlate, mediumLogoSize);
   await expect(warnings(page)).toHaveCount(0);
   await expect(hint).toBeVisible();
   await pickPrinter(page, "stl");
   await expect(option(page, "サイズ", "大")).toBeChecked();
-  await expectReady(page);
+  await expectReady(page, defaultPlate, logoSize);
   await expect(hint).toHaveCount(0);
 });
 
@@ -108,9 +112,11 @@ test("選んだ大は多色でも変えず、プライムタワーの注意を�
   await expect(warnings(page)).toHaveCount(0);
   await pickPrinter(page, "3mf");
   await expect(option(page, "サイズ", "大")).toBeChecked();
+  await expect(warnings(page)).toHaveCount(0);
+  await chooseLogo(page, "ring.svg", goodSvg);
   await expect(warnings(page)).toHaveText([warningTexts.noTowerSpace]);
   await page.getByRole("button", { name: "サイズを 130 × 130 mm に変更" }).click();
-  await expectReady(page, mediumPlate);
+  await expectReady(page, mediumPlate, mediumLogoSize);
   await expect(option(page, "サイズ", "中")).toBeChecked();
   await expect(warnings(page)).toHaveCount(0);
   // ボタンで直した大きさも、単色に戻したときに変えない

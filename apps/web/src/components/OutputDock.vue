@@ -32,7 +32,8 @@ const files = computed(() => {
   ];
 });
 
-const towerFits = computed(() => ams.value && fitsPrimeTower(params));
+// ロゴも文字もなければ 1 色で、プライムタワーは立たない
+const towerHint = computed(() => filled && ams.value && fitsPrimeTower(params));
 
 const shown = computed(() => (stale.value ? undefined : result.value));
 const change = computed(() => (textOmitted.value ? undefined : shown.value?.colorChange));
@@ -46,7 +47,7 @@ const thin = computed(() => shown.value?.warnings.includes("raise_below_layer") 
       :exporting="exporting"
       :files="files"
       :ready="exportable"
-      :tower-fits="towerFits"
+      :tower-hint="towerHint"
       @export="(format) => exportFile(format, logo?.name)"
     />
     <ColorChangeGuide

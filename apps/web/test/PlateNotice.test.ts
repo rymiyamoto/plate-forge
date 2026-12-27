@@ -70,6 +70,11 @@ describe("注意", () => {
     { name: "盛り上げが 0 でも、まだ結果がない", props: { params: { raiseMm: 0 } }, want: [] },
     { name: "単色の大", props: { warnings: [] }, want: [] },
     { name: "多色の大", props: { warnings: [], ams: true }, want: [noTowerSpace.title] },
+    {
+      name: "多色の大でも、ロゴも文字もない",
+      props: { warnings: [], ams: true, filled: false },
+      want: [],
+    },
     { name: "多色の大でも、まだ結果がない", props: { ams: true }, want: [] },
     {
       name: "多色で、短い辺が 131 mm",
