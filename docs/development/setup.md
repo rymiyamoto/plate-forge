@@ -105,7 +105,7 @@ post-checkout で動かさないのは、他人のブランチを取り出した
 変更したファイルに関係する workflow だけが動く。`All checks passed`（`.github/workflows/pr-gate.yml`）はそのすべてを待ち、1 つでも通らなければ失敗する。
 `PR lint` は、タイトル・ブランチ名・コミットの 1 行目を見る。fork・Dependabot・Renovate からの PR では飛ばす。タイトルを直すと自動で再実行される。
 CodeQL は GitHub の既定の設定で動くので、ここには含まない。
-`Web preview` と `Web preview cleanup` は、失敗してもマージを止めないよう、結果を見ない（[PR のプレビュー](deploy/deploy.md#pr-のプレビュー)）。
+`Web preview` と `Web preview cleanup` は、失敗してもマージを止めないよう、結果を見ない（[PR のプレビュー](../deploy/deploy.md#pr-のプレビュー)）。
 失敗した workflow を再実行したときは、終わってから `All checks passed` も再実行する。
 
 ## npm の install スクリプト
