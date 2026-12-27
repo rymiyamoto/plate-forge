@@ -7,11 +7,8 @@ import (
 	"os"
 )
 
-// 変異で途中で落ちたテストは、権限を落としたディレクトリを戻さずに残すことがあるので、消せなければ権限を付けて消し直す
+// 変異で途中で落ちたテストは、権限を落としたディレクトリを戻さずに残すことがあるので、権限を付けてから消す
 func removeAll(dir string) error {
-	if os.RemoveAll(dir) == nil {
-		return nil
-	}
 	granted := grantDirs(dir)
 	if err := os.RemoveAll(dir); err != nil {
 		return errors.Join(err, granted)
@@ -26,18 +23,14 @@ func grantDirs(dir string) error {
 	if err != nil {
 		return fmt.Errorf("権限を付けられない: %w", err)
 	}
-	defer func() { _ = root.Close() }()
 	// WalkDir は中を読む前に呼ぶので、読めないディレクトリもここで権限を付ければたどれる
-	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || !d.IsDir() {
-			return err
+	walked := fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, _ error) error {
+		if d.IsDir() {
+			return root.Chmod(p, dirPerm)
 		}
 
-		return root.Chmod(p, dirPerm)
+		return nil
 	})
-	if err != nil {
-		return fmt.Errorf("権限を付けられない: %w", err)
-	}
 
-	return nil
+	return errors.Join(walked, root.Close())
 }
