@@ -1,0 +1,201 @@
+# name は PR gate が結果を見ない workflow として使う。変えるなら pr-gate.yml も直す
+name: Web preview
+
+on:
+  pull_request:
+    paths:
+      - 'apps/web/**'
+      - 'packages/core/**'
+      # make build は web-wasm から tools/cmd/wasmtool を通る
+      - 'tools/cmd/wasmtool/**'
+      - 'tools/internal/**'
+      - 'tools/go.mod'
+      - 'tools/go.sum'
+      - 'Makefile'
+      - 'mise.toml'
+      - 'mise.lock'
+      - '.github/scripts/tool-pin.sh'
+      - '.github/scripts/preview-files.sh'
+      - '.node-version'
+      - '.github/workflows/web-preview.yml'
+      - '.github/workflows/actions.lock'
+
+permissions:
+  contents: read
+
+# web-preview-cleanup.yml と同じ group にして、片付けのあとに公開が終わる並びを防ぐ
+concurrency:
+  group: web-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # secret が無いうちは、案内だけ出して成功で終える
+  secrets:
+    name: Check secrets
+    # fork と Dependabot の PR には secret が渡らない
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    environment:
+      name: preview
+      deployment: false
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      # 値は渡さず、入っているかだけを見る
+      - name: Check secrets
+        id: check
+        env:
+          READY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          echo "ready=$READY" >> "$GITHUB_OUTPUT"
+          [ "$READY" = true ] ||
+            echo "::notice title=Web preview::environment preview の secret が無いので、プレビューを出さない（docs/deploy.md）"
+
+  # PR のコードと依存を動かすので、secret を渡さない
+  build:
+    name: Build
+    needs: secrets
+    if: needs.secrets.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # TinyGo が受け付ける Go の系列を、手元と同じく mise.toml から読む
+      - name: Read Go version from mise.toml
+        id: go
+        shell: bash
+        run: |
+          v="$(sh .github/scripts/tool-pin.sh series go)"
+          echo "version=$v.x" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          check-latest: true
+          cache: false
+      - run: go version
+      # 第三者の action を通さず、mise.lock の linux-x64 の URL と sha256 で公式のリリースを入れる（wasm-opt も同梱）
+      - name: Install TinyGo
+        shell: bash
+        run: |
+          pin="$(sh .github/scripts/tool-pin.sh linux-x64 tinygo)"
+          read -r _ sha256 url <<<"$pin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/tinygo.tar.gz" "$url"
+          echo "${sha256}  $RUNNER_TEMP/tinygo.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/tinygo.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/tinygo/bin" >> "$GITHUB_PATH"
+      - run: tinygo version
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: node --version
+      - run: npm --version
+      - run: make web-install
+      - run: make build
+      # 公開の設定（worker.config.json など）は渡さず、配るファイルだけにする
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: web-preview
+          path: apps/web/.cloudflare/output/v1/workers/default/assets/
+          retention-days: 1
+          if-no-files-found: error
+
+  # トークンを使うので、PR のコードと依存を動かさない。cf・設定・スクリプトは main のもので、artifact は配るデータとしてだけ使う
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    environment:
+      name: preview
+      url: ${{ steps.deploy.outputs.url }}
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+          # PR のコードが動く build の job と、キャッシュを分け合わない
+          package-manager-cache: false
+      - run: node --version
+      - run: npm --version
+      - run: make web-install
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: web-preview
+          path: ${{ runner.temp }}/web-preview
+      - name: Check files
+        run: sh .github/scripts/preview-files.sh "$RUNNER_TEMP/web-preview"
+      # Re-run や遅れて流れた run が、新しい内容を戻したり、片付けたプレビューを作り直したりするのを防ぐ
+      - name: Reject stale runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          now="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '"\(.state) \(.head.sha)"')"
+          [ "$now" = "open $HEAD_SHA" ] || {
+            echo "::error title=Web preview::PR が閉じているか、新しいコミットがあるので、出さない"
+            exit 1
+          }
+      - name: Deploy
+        id: deploy
+        working-directory: apps/web
+        env:
+          CF_SEND_TELEMETRY: 'false'
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          result="$(node_modules/.bin/cf previews deploy "$RUNNER_TEMP/web-preview" --preview-name "pr-$PR_NUMBER")"
+          printf '%s\n' "$result"
+          # Worker の名前まで見て、設定の誤りで別の Worker に出たことに気づけるようにする
+          url="$(printf '%s\n' "$result" | jq -r --arg host "pr-$PR_NUMBER-plate-forge-preview" \
+            'first(.preview_urls[]? | select(test("^https://" + $host + "\\.[a-z0-9-]+\\.workers\\.dev/?$"))) // ""')"
+          [ -n "$url" ] || {
+            echo "::error title=Web preview::プレビューの URL が無い。plate-forge-preview の Worker URL で、Preview がオンかを確かめる（docs/deploy.md）"
+            exit 1
+          }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+  comment:
+    name: Comment URL
+    needs: deploy
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Create or update the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          URL: ${{ needs.deploy.outputs.url }}
+        run: |
+          marker='<!-- web-preview -->'
+          body="$(printf '%s\n[プレビューを開く](%s)\n\n%s のもの' "$marker" "$URL" "$HEAD_SHA")"
+          ids="$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id")"
+          id="$(printf '%s\n' "$ids" | head -n 1)"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -f "body=$body" --silent
+          else
+            gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" -f "body=$body" --silent
+          fi
