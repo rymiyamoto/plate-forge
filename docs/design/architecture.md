@@ -73,4 +73,4 @@ model/           寸法と部品の型、既定値、選べる大きさと範囲
 - `files` を使うのは `composables`。`components` は、保存するファイル名を表示するための `files/saveFile.ts` だけを使う
 - `files` が使うのは `model` と、フォントの取得の期限に使う `core/deadline.ts` だけ
 
-文言・入力・Worker の扱いは[画面の処理](web.md)にある。
+色・3D の表示・文言・入力・Worker の扱いは[画面の処理](web.md)にある。

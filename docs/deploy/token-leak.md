@@ -1,5 +1,6 @@
 # トークンが漏れたとき
 
+公開のやり直しや `force` の説明は[公開する](deploy.md#公開する)にある。
 先に、漏れたのがどちらかを確認する。secret の名前は同じ `CLOUDFLARE_API_TOKEN` で、environment だけが違う。
 
 - 本番（`production`、`plate-forge` を変更できる）: [本番のトークン](#本番のトークン)

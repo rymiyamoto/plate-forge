@@ -32,7 +32,7 @@ mise exec -- make dev    # http://localhost:5173/ で開く
 - 設計
   - [構成と依存の向き](docs/design/architecture.md): 層と各ディレクトリの役割
   - [コアの処理](docs/design/core.md): ロゴ・文字・3MF の扱い
-  - [画面の処理](docs/design/web.md): 文言、入力、Worker
+  - [画面の処理](docs/design/web.md): 色と 3D の表示、文言、入力、Worker
   - [技術選定](docs/design/tech-selection.md): 決めたことと理由、TinyGo の制約、未決のこと
   - [同梱しているフォント](docs/design/fonts.md): 入手元、ライセンス、差し替え方
 - 公開
