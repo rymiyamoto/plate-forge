@@ -9,7 +9,7 @@ const looks = {
     panel: "rgb(255, 255, 255)",
     ink: "rgb(29, 39, 51)",
     input: "rgb(255, 255, 255)",
-    button: "rgb(64, 158, 255)",
+    button: "rgb(47, 115, 187)",
     scene: [233, 237, 242],
   },
   dark: {

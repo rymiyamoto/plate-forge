@@ -134,7 +134,7 @@ model/           寸法と部品の型、既定値、選べる大きさと範囲
 - 明暗は、`html` の `class="dark"` があるかだけで決める。初めは端末の設定（`prefers-color-scheme`）に従う。上の帯のスイッチを押した結果が端末の設定と違えば `localStorage` に覚え、同じなら記憶を消す。覚えた値があるあいだは、端末の設定が変わっても変えない
 - 開いた瞬間に違う色が光らないよう、head の `public/color-scheme.js` が描く前に class を付ける。あとの変化は `composables/useColorScheme.ts` が受け持つ。同じ判断を 2 か所に書くので、`test/useColorScheme.test.ts` が両方を同じ表で確かめる
 - 明暗が変わったら、3D は形と視点を変えずに色だけを替える
-- 暗い方の文字は 4.5:1、操作する部品の枠と記号は 3:1 以上にする。組は `test/contrast.test.ts` に足す
+- 明暗とも、文字は 4.5:1、操作する部品の枠と記号は 3:1 以上にする。組は `test/contrast.test.ts` に足す
 - 見本の色は 3D に塗るだけで、STL・3MF にもコアにも渡さない
 - 知らせは、見出しの 1 文と、直し方の行に分けて持つ（`model/message.ts`）
 - コアの英語の文や例外の中身は画面に出さず、`model/logFailure.ts` でコンソールに残す。英語の文を知らせに替えるのは `core/coreErrorMessage.ts` だけ。文には入力の中身が混ざるので、コンソールには決まった語と行番号だけを残す

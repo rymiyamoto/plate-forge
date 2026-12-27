@@ -20,22 +20,23 @@
 @import "element-plus/theme-chalk/dark/css-vars.css";
 
 /* 画面の色と、明暗で変わる 3D の色はここだけに書く。
-   preview/sceneColors.ts が読む色は、THREE.Color が読める 3 桁か 6 桁の hex に限る */
+   preview/sceneColors.ts が読む色は、THREE.Color が読める 3 桁か 6 桁の hex に限る。
+   明暗とも、文字は 4.5:1、操作する部品の枠と記号は 3:1 以上にする（test/contrast.test.ts） */
 :root {
   color-scheme: light;
 
   --ink: #1d2733;
   --sub: #5b6776;
   --line: #d5dbe2;
-  --line-strong: #9aa7b5;
-  --control-line: #d5dbe2;
+  --line-strong: #7f8c9b;
+  --control-line: #7f8c9b;
   --panel: #fff;
   --field: #f3f5f8;
   --view: #e9edf2;
   --accent: #2b6cb0;
   --good: #1d6fc4;
   --picked-bg: #eef3f9;
-  --swatch-line: #0003;
+  --swatch-line: #0000006b;
   --thumb-shadow: #0004;
   --sheet-shadow: #1d273340;
   --warn-ink: #7a4a00;
@@ -52,13 +53,29 @@
   --base-edge: none;
   /* 変更前の 3D の濃さ */
   --stale-opacity: 0.35;
+  /* 白い文字を載せる塗り。明暗で共通。Element Plus の primary では 2.8:1 しかない */
+  --fill: #2f73bb;
+  --fill-hover: #29659f;
+  --fill-active: #245a90;
+
+  --el-color-primary: var(--fill);
+  --el-color-primary-dark-2: var(--fill-active);
+  /* 白に 3.2:1 なので、枠だけに使い、文字には使わない */
+  --el-color-primary-light-3: #5a93d0;
+  --el-color-primary-light-9: #f0f7ff;
+  --el-color-warning: #a86400;
+  --el-color-error: var(--error-line);
+  --el-border-color: var(--control-line);
+  --el-border-color-hover: #5b6776;
+  --el-text-color-placeholder: #6b7684;
+  /* placeholder に合わせて濃くすると、端で押せない −/+ が押せるように見える */
+  --el-disabled-text-color: #a8abb2;
 
   background: var(--view);
   color: var(--ink);
   font-family: system-ui, "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", sans-serif;
 }
 
-/* 文字は 4.5:1、操作する部品の枠と記号は 3:1 以上にする（test/contrast.test.ts） */
 html.dark {
   color-scheme: dark;
 
@@ -92,14 +109,11 @@ html.dark {
   --base-edge: #93a1b0;
   /* 0.35 では、黒い土台に載る青いロゴと文字が見えない */
   --stale-opacity: 0.7;
-  /* 白い文字を載せる塗り。Element Plus の primary では 2.8:1 しかない */
-  --fill: #2f73bb;
-  --fill-hover: #29659f;
-  --fill-active: #245a90;
 
   --el-bg-color: var(--panel);
   --el-bg-color-overlay: var(--panel);
   --el-text-color-primary: var(--ink);
+  --el-disabled-text-color: var(--el-text-color-placeholder);
   --el-border-color: var(--control-line);
   --el-border-color-hover: var(--line-strong);
   --el-border-color-light: var(--line);
@@ -113,16 +127,16 @@ html.dark {
   --el-color-error-light-9: var(--error-bg);
 }
 
-html.dark .el-button {
+.el-button {
   --el-button-hover-border-color: var(--el-color-primary-light-3);
   --el-button-outline-color: var(--accent);
 }
 
-html.dark .el-button--primary {
+.el-button--primary {
   --el-button-hover-link-text-color: var(--el-color-primary-dark-2);
 }
 
-html.dark .el-button--primary:not(.is-link) {
+.el-button--primary:not(.is-link) {
   --el-button-bg-color: var(--fill);
   --el-button-border-color: var(--fill);
   --el-button-hover-bg-color: var(--fill-hover);
@@ -131,11 +145,11 @@ html.dark .el-button--primary:not(.is-link) {
   --el-button-active-border-color: var(--fill);
 }
 
-html.dark .el-segmented {
+.el-segmented {
   --el-segmented-item-selected-bg-color: var(--fill);
 }
 
-html.dark .el-switch {
+.el-switch {
   --el-switch-on-color: var(--fill);
 }
 
