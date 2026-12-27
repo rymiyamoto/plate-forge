@@ -45,7 +45,7 @@ const progress = computed(() => {
 <template>
   <JapaneseLocale>
     <div class="app">
-      <TopBar class="top" :dark="dark" :version="version" @toggle-dark="toggleDark" />
+      <TopBar class="top" :dark="dark" @toggle-dark="toggleDark" />
       <SettingsPanel v-model:colors="colors" class="side" :plate="plate" />
       <main class="view">
         <PlatePreview :colors="colors" :dark="dark" :parts="result?.parts ?? []" :stale="stale">

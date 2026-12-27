@@ -140,17 +140,15 @@ describe("吹き出し", () => {
   });
 });
 
-async function openDrawer(version?: string) {
-  const wrapper = track(
-    mount(HelpDrawer, { props: { open: true, version }, attachTo: document.body }),
-  );
+async function openDrawer() {
+  const wrapper = track(mount(HelpDrawer, { props: { open: true }, attachTo: document.body }));
   await flushPromises();
   return { wrapper, sections: [...document.querySelectorAll("details")] };
 }
 
 describe("ヘルプの引き出し", () => {
   it("すべての項目を畳んで並べ、このツールについてだけを開いておく", async () => {
-    const { sections } = await openDrawer("1.2.3");
+    const { sections } = await openDrawer();
     expect(sections.map((d) => d.querySelector("summary")?.textContent)).toStrictEqual(
       topics.map(({ title }) => title),
     );
@@ -160,15 +158,6 @@ describe("ヘルプの引き出し", () => {
     expect(
       [...(sections[0]?.querySelectorAll("li") ?? [])].map((l) => l.textContent),
     ).toStrictEqual(helpTopics.gcode.lines);
-  });
-
-  it.each([
-    { version: "1.2.3", want: "バージョン：1.2.3" },
-    { version: undefined, want: "バージョン：読み込み中" },
-  ])("版が $version なら「$want」", async ({ version, want }) => {
-    const { sections } = await openDrawer(version);
-    expect(sections.filter((d) => d.textContent?.includes("バージョン"))).toHaveLength(1);
-    expect(sections.at(-1)?.textContent).toContain(want);
   });
 
   it("ライセンスは最後の項目の中、問い合わせ先は外に置き、どれも別のタブで開ける", async () => {

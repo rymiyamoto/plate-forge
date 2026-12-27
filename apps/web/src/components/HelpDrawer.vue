@@ -2,10 +2,8 @@
 import { ElDrawer } from "element-plus";
 import { helpTopics } from "./helpTopics";
 
-const { open, version } = defineProps<{
+const { open } = defineProps<{
   open: boolean;
-  // コアの版。読み込むまでは無い
-  version: string | undefined;
 }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -31,7 +29,6 @@ const issueUrl = `https://github.com/rymiyamoto/plate-forge/issues/new/choose?bu
       <ul>
         <li v-for="line in topic.lines" :key="line">{{ line }}</li>
         <template v-if="id === 'about'">
-          <li>バージョン：{{ version ?? "読み込み中" }}</li>
           <li><a href="/THIRD_PARTY_LICENSES.txt" target="_blank"
             >使用しているソフトウェアのライセンス</a></li>
           <li><a href="/fonts/MPLUSRounded1c-Bold-1.060-OFL.txt" target="_blank"

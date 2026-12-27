@@ -3,10 +3,8 @@ import { ref } from "vue";
 import HelpDrawer from "./HelpDrawer.vue";
 import SchemeSwitch from "./SchemeSwitch.vue";
 
-const { dark, version } = defineProps<{
+const { dark } = defineProps<{
   dark: boolean;
-  // コアの版。読み込むまでは無い
-  version: string | undefined;
 }>();
 const emit = defineEmits<{ toggleDark: [] }>();
 
@@ -20,7 +18,7 @@ const helpOpen = ref(false);
       <SchemeSwitch :dark="dark" @toggle="emit('toggleDark')" />
       <button type="button" class="help" @click="helpOpen = true">ヘルプ</button>
     </div>
-    <HelpDrawer :open="helpOpen" :version="version" @close="helpOpen = false" />
+    <HelpDrawer :open="helpOpen" @close="helpOpen = false" />
   </header>
 </template>
 
