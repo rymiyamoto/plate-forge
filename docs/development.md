@@ -34,7 +34,7 @@ make web-preview      # 配信用のビルドを Workers のランタイムで�
 
 # 公開（docs/deploy.md）
 make deploy-check     # ビルドし、何も送らずに公開の設定を確かめる（認証は要らない）
-make deploy           # ビルドして公開する。ふだんは GitHub Actions の Web deploy を使う
+make deploy           # ビルドして公開する。ふだんは main へのマージで Web deploy が公開する
 
 # 検査
 make lint             # Go の整形の確かめ・vet・golangci-lint（fmt・vet・golangci）

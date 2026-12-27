@@ -1,6 +1,20 @@
 name: Web deploy
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'packages/core/**'
+      # make deploy-check は web-wasm から tools/cmd/wasmtool を通る
+      - 'tools/**'
+      - 'Makefile'
+      - 'mise.toml'
+      - 'mise.lock'
+      - '.github/scripts/tool-pin.sh'
+      - '.node-version'
+      - '.github/workflows/web-deploy.yml'
+      - '.github/workflows/actions.lock'
   workflow_dispatch:
     inputs:
       force:
@@ -12,7 +26,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}
+  # 待っている run は同じ group の新しい run に取り消される。main 以外で手で流した run に取り消されないよう、ref で分ける
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

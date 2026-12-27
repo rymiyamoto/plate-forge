@@ -1,11 +1,11 @@
 # 公開
 
 Cloudflare Workers の静的アセットとして <https://plate-forge.pandam.dev/> に出す。
-マージしただけでは公開されない。GitHub Actions の `Web deploy` を手で流したときだけ、main の内容が出る。
+main にマージすると、GitHub Actions の `Web deploy` が自動で公開する。
 
 ## 初回の準備
 
-順に 1 回だけする。`production` を作る前に `Web deploy` を流さない（GitHub が、ブランチの制限の無い `production` を作ってしまう）。
+順に 1 回だけする。`production` を作る前に `Web deploy` が流れると、GitHub がブランチの制限の無い `production` を作ってしまう。手で流さず、main へのマージも準備のあとにする。
 
 1. 空の Worker を作る。下のトークンでは、Worker を新しく作れないため
    1. [Cloudflare のダッシュボード](https://dash.cloudflare.com/)の Workers & Pages で、Create application を選ぶ
@@ -28,7 +28,10 @@ Cloudflare Workers の静的アセットとして <https://plate-forge.pandam.de
 
 ## 公開する
 
-main の CI が通っていることを見てから流す。
+main へのマージで、公開するものが変わりうるときだけ自動で流れる（対象のパスは `web-deploy.yml` の `paths`）。必須のチェックを通ったものだけが main に入るので、main の CI は待たない。
+マージが続くと、途中の公開は最後まで流れ、待っている古い run は取り消されて、いちばん新しい run が次に流れる。
+
+初回、失敗したとき、`force` を付けるときは、手で流す。
 
 - 画面: Actions > Web deploy > Run workflow で、ブランチを main のままにして Run workflow を押す。main 以外を選ぶと、何もせずに終わる
 - コマンド: `gh workflow run web-deploy.yml`
@@ -65,12 +68,16 @@ curl -sSI "$url/fonts/NotoSansJP-Bold-2.004.otf"
 
 ## 前の版に戻す
 
-Workers & Pages で `plate-forge` を選び、Deployments で、戻したい版の右の三点のメニューから Rollback を選ぶ。
-そのままだと次の公開でまた main の内容が出るので、main も直す。
+Rollback だけでは、次のマージでまた main の内容が出る。main も戻す。
+
+1. 急ぐときは、先に Rollback で戻す。流れている `Web deploy` があれば、終わるのを待つ（あとから上書きされるため）。Workers & Pages で `plate-forge` を選び、Deployments で、戻したい版の右の三点のメニューから Rollback を選ぶ
+2. 原因の変更を revert する PR を出してマージする。マージすると、戻した内容が自動で公開される。それまでは、ほかの PR をマージしない
+3. `Deploy` が上書きの前に止まったら、[公開する](#公開する)のとおり `force` を入れて流す
 
 ## トークンが漏れたとき
 
 1. ダッシュボードの Account API tokens で、そのトークンの三点のメニューから Delete を選び、失効させる
 2. [初回の準備](#初回の準備)の 4 のとおりに作り直し、`production` の `CLOUDFLARE_API_TOKEN` を入れ替える
    - コマンドなら `gh secret set CLOUDFLARE_API_TOKEN --env production`。値は、聞かれてから貼る（引数に書くと、シェルの履歴に残る）
-3. Worker の Deployments に、覚えのない公開が無いかを見る。あれば `Web deploy` を Run workflow で新しく流し、main の内容に戻す。止まったら `force` を入れて、もう一度新しく流す
+3. Worker の Deployments に、覚えのない公開が無いかを、漏れたころまでさかのぼって見る（あとのマージで上書きされ、最新には出ないことがある）
+4. 覚えのない公開があったか、入れ替える前のマージで `Web deploy` が落ちていたら、Run workflow で新しく流し、main の内容にする。止まったら `force` を入れて、もう一度新しく流す
