@@ -141,6 +141,7 @@ model/           寸法と部品の型、既定値、選べる大きさと範囲
 - `vue` を使うのは画面と `composables`、`three` を使うのは `preview`、`element-plus` を使うのは `App.vue` と `components` だけ
 - `worker/` はクラシックな Worker なので import 文を書けない。型は `import()` で読む（この向きは lint で見ていない）
 - `components/` に置くのは `.vue` だけ、`composables/` に置くのは `use` で始まる `.ts` だけ。`make web-lint` が `scripts/check-folders.ts` でチェックする
+- テストは `test/` に、対象の `src/` と同じフォルダに分けて置く（`src/core/coreClient.ts` なら `test/core/coreClient.test.ts`）。対象が無ければ、同じ `scripts/check-folders.ts` で失敗する。`scripts/` のテストは `test/scripts/`、テストの補助は `test/support/`、対象が 1 つに決まらないものは `test/` の直下に置く
 - `content`・`input` を使うのは `components` だけで、どちらも `model` 以外の層を使わない
 - `files` を使うのは `composables`。`components` は、保存するファイル名を表示するための `files/saveFile.ts` だけを使う
 - `files` が使うのは `model` と、フォントの取得の期限に使う `core/deadline.ts` だけ

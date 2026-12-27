@@ -178,6 +178,7 @@ describe("check-folders.ts の入口", () => {
   ])("$name なら $status で終わる", async ({ file, status, err }) => {
     mkdirSync(path.join(cwd, "src/components"), { recursive: true });
     mkdirSync(path.join(cwd, "src/composables"));
+    mkdirSync(path.join(cwd, "test"));
     writeFileSync(path.join(cwd, file), "");
     await expect(
       load("check-folders.ts", [script("check-folders.ts"), cwd]),
