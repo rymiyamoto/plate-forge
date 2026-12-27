@@ -15,10 +15,12 @@ main にマージすると、GitHub Actions の `Web deploy` が自動で公開�
    - 最初の公開までは、見本の画面がこの URL と `workers.dev` の URL で誰にでも見える
 3. アカウント ID を控える。Workers & Pages の Account Details にある Account ID の、コピーのボタンを押す
 4. この Worker だけを変えられるトークンを作る
-   1. Manage account > Account API tokens で、Create token を選ぶ（[直接開く](https://dash.cloudflare.com/?to=/:account/settings/api-tokens)）
-   2. Permission policies で Start from scratch を選び、スコープを Specified Workers、Worker を `plate-forge`、権限を Editor にする。ほかの権限は足さない
-   3. Token expiration で期限を選ぶ。期限が来たら、作り直して 5 の secret を入れ替える
-   4. Review token、Create token の順に選び、値をコピーする。値は一度しか出ない
+   1. [アカウント API トークンの画面](https://dash.cloudflare.com/?to=/:account/settings/api-tokens)を開き、トークンの作成に進む。Cloudflare のアカウントが複数あると、先にアカウントを選ぶ画面が出る
+   2. 権限ポリシーで「最初から作成」を選ぶ。「Edit Cloudflare Workers」の雛形は、ほかの Worker も変えられるので使わない
+   3. 範囲を「指定された Workers」にして `plate-forge` を選び、Developer Platform の Individual Workers で「Editor」だけにチェックを入れる
+   4. 「トークンの有効期限」で期限を選ぶ。期限が来たら、作り直して 5 の secret を入れ替える
+   5. クライアント IP アドレス フィルタリングは空のままにする（GitHub Actions の IP は変わるため）
+   6. 「トークンを確認」に進んで作り、値をコピーする。値は一度しか出ない
 5. GitHub の Settings > Environments で、New environment から `production` を作る
    1. Deployment branches で Selected branches and tags を選び、Add deployment branch or tag rule で、Branch の `main` だけを足す
    2. Environment secrets の Add environment secret で、`CLOUDFLARE_API_TOKEN`（4 のトークン）と `CLOUDFLARE_ACCOUNT_ID`（3 の ID）を入れる。リポジトリの secret には入れない（PR の CI からも読めるようになるため）
