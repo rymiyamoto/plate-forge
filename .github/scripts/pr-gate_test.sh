@@ -37,7 +37,11 @@ cases='0	pins: success	self pins:1:success
 3	go: in_progress	self pins:1:success go:1:in_progress go:2:skipped
 0	go: skipped	self pins:1:success go:1:skipped go:2:skipped
 0	pins: success	self gate:1:cancelled gate:2:failure pins:1:success
-0	go: success	go:1:failure self pins:1:success go:2:success'
+0	go: success	go:1:failure self pins:1:success go:2:success
+0	pins: success	self pins:1:success preview:1:failure
+0	pins: success	self pins:1:success preview:1:in_progress cleanup:1:queued
+1	go: failure	self pins:1:success go:1:failure preview:1:success
+3	pins の run がまだ無い	self preview:1:success'
 
 # shellcheck disable=SC2016 # $ は jq の変数
 to_json='
@@ -59,7 +63,7 @@ while IFS= read -r line; do
 	runs=${rest#*"$tab"}
 	json=$(printf '%s\n' "$runs" | jq -R "$to_json")
 	code=0
-	got=$(printf '%s\n' "$json" | sh .github/scripts/pr-gate.sh 1 pins 2>&1) || code=$?
+	got=$(printf '%s\n' "$json" | sh .github/scripts/pr-gate.sh 1 pins preview cleanup 2>&1) || code=$?
 	case "$code:$got" in
 	"$want:"*"$text"*) ;;
 	*)
@@ -83,15 +87,18 @@ expect() {
 		fail=1
 	}
 }
+failed_go=$(printf '%s\n' 'self pins:1:success go:1:failure' | jq -cR "$to_json")
 expect 3 '' 1 pins
 expect 3 '[{' 1 pins
+expect 1 "$failed_go" 1 pins
+expect 1 "$failed_go" 1 pins 'go x'
+expect 0 "$failed_go" 1 pins 'x' go
 expect 3 '{"message": "Server Error"}' 1 pins
 expect 2 '[]'
 expect 2 '[]' 1
 expect 2 '[]' 1 ''
 expect 2 '[]' '' pins
 expect 2 '[]' x1 pins
-expect 2 '[]' 1 pins go
 
 [ "$fail" -eq 0 ] || exit 1
 echo "pr-gate.sh のテストは通った"

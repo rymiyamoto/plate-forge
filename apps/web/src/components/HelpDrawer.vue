@@ -37,19 +37,44 @@ const emit = defineEmits<{ close: [] }>();
         </template>
       </ul>
     </details>
+    <section>
+      <h3>お問い合わせ</h3>
+      <ul>
+        <li><a href="https://x.com/rymiyamoto129" rel="noopener noreferrer" target="_blank"
+          >X（@rymiyamoto129）</a></li>
+        <li><a
+            href="https://github.com/rymiyamoto/plate-forge/issues/new/choose"
+            rel="noopener noreferrer"
+            target="_blank"
+          >不具合の報告・要望（GitHub）</a></li>
+        <li><a
+            href="https://github.com/rymiyamoto/plate-forge"
+            rel="noopener noreferrer"
+            target="_blank"
+          >ソースコード（GitHub）</a></li>
+      </ul>
+    </section>
   </ElDrawer>
 </template>
 
 <style scoped>
-details {
+details,
+section {
   padding: 0 20px;
   border-top: 1px solid var(--line);
   color: var(--ink);
 }
-summary {
+summary,
+h3 {
   padding: 11px 0;
   font-weight: 600;
+}
+summary {
   cursor: pointer;
+}
+h3 {
+  margin: 0;
+  font-size: inherit;
 }
 ul {
   display: grid;
