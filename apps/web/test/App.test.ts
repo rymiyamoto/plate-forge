@@ -30,7 +30,7 @@ afterEach(() => {
 // 3D は描かず、重ねるものだけを出す
 const PlatePreview = defineComponent({
   name: "PlatePreview",
-  props: ["parts", "colors", "stale"],
+  props: ["parts", "colors", "stale", "dark"],
   setup:
     (_, { slots }) =>
     () =>
@@ -534,7 +534,7 @@ describe("書き出し", () => {
 
   it("スタンドを付けるなら、タブを付けて生成し、台座も保存できるようにする", async () => {
     const wrapper = await setup(false);
-    const toggle = wrapper.get("[role=switch]");
+    const toggle = wrapper.get("aside [role=switch]");
     expect(toggle.attributes("aria-label")).toBe("スタンドを付ける");
     expect(toggle.attributes("aria-checked")).toBe("false");
     await toggle.trigger("change");
@@ -605,12 +605,39 @@ describe("色替えの案内", () => {
   });
 });
 
+describe("明暗のスイッチ", () => {
+  afterEach(() => {
+    localStorage.clear();
+    document.documentElement.className = "";
+  });
+
+  it("押すたびに、画面と 3D の明暗と、入り切りと記号が替わる", async () => {
+    const wrapper = await setup(false);
+    const button = wrapper.get("header [role=switch]");
+    const look = () => [
+      button.attributes("aria-checked"),
+      document.documentElement.classList.contains("dark"),
+      part(wrapper, "PlatePreview").props("dark") as unknown,
+      // 太陽だけが丸を持つ
+      button.find("circle").exists(),
+    ];
+    const light = ["false", false, false, true];
+    expect(look()).toStrictEqual(light);
+    await button.trigger("click");
+    expect(look()).toStrictEqual(["true", true, true, false]);
+    await button.trigger("click");
+    expect(look()).toStrictEqual(light);
+    expect(button.attributes("aria-label")).toBe("ダークモード");
+    expect(button.text()).toBe("");
+  });
+});
+
 describe("ヘルプ", () => {
   it("右上のボタンで開いて版を渡し、閉じるよう頼まれたら閉じる", async () => {
     const wrapper = await setup(false);
     const drawer = part(wrapper, "HelpDrawer");
     expect(drawer.props()).toStrictEqual({ open: false, version: "v" });
-    await wrapper.get("header button").trigger("click");
+    await wrapper.get("header .help").trigger("click");
     expect(drawer.props("open")).toBe(true);
     drawer.vm.$emit("close");
     await nextTick();

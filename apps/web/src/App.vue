@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { ElConfigProvider } from "element-plus";
-import ja from "element-plus/es/locale/lang/ja";
 import { computed, ref } from "vue";
-import HelpDrawer from "./components/HelpDrawer.vue";
+import JapaneseLocale from "./components/JapaneseLocale.vue";
 import OutputDock from "./components/OutputDock.vue";
 import PlateNotice from "./components/PlateNotice.vue";
 import PlatePreview from "./components/PlatePreview.vue";
 import SettingsPanel from "./components/SettingsPanel.vue";
+import TopBar from "./components/TopBar.vue";
+import { useColorScheme } from "./composables/useColorScheme";
 import { usePlate } from "./composables/usePlate";
 import { defaultColors } from "./model/plateColor";
 
+const { dark, toggle: toggleDark } = useColorScheme();
 const plate = usePlate();
 const { params, core, font } = plate;
 const { version, result, error, fatal, stale, busy, retryable, retrying, loadedBytes } = core;
@@ -18,7 +19,6 @@ const { loading: fontLoading, error: fontError } = font;
 const colors = ref(defaultColors);
 // 多色（AMS）のプリンターで刷る
 const ams = ref(false);
-const helpOpen = ref(false);
 
 const filled = computed(() => plate.logo.logo.value !== undefined || plate.hasText.value);
 const warnings = computed(() => (stale.value ? undefined : result.value?.warnings));
@@ -45,15 +45,12 @@ const progress = computed(() => {
 </script>
 
 <template>
-  <ElConfigProvider :locale="ja">
+  <JapaneseLocale>
     <div class="app">
-      <header class="top">
-        <h1>plate-forge</h1>
-        <button type="button" class="help" @click="helpOpen = true">ヘルプ</button>
-      </header>
+      <TopBar class="top" :dark="dark" :version="version" @toggle-dark="toggleDark" />
       <SettingsPanel v-model:ams="ams" v-model:colors="colors" class="side" :plate="plate" />
       <main class="view">
-        <PlatePreview :colors="colors" :parts="result?.parts ?? []" :stale="stale">
+        <PlatePreview :colors="colors" :dark="dark" :parts="result?.parts ?? []" :stale="stale">
           <template #notice>
             <PlateNotice
               :failures="failures"
@@ -71,9 +68,8 @@ const progress = computed(() => {
         </PlatePreview>
       </main>
       <OutputDock :ams="ams" class="dock" :filled="filled" :plate="plate" />
-      <HelpDrawer :open="helpOpen" :version="version" @close="helpOpen = false" />
     </div>
-  </ElConfigProvider>
+  </JapaneseLocale>
 </template>
 
 <style scoped>
@@ -84,22 +80,7 @@ const progress = computed(() => {
   height: 100dvh;
 }
 .top {
-  display: flex;
   grid-column: 1 / -1;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 20px;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
-}
-.help {
-  padding: 4px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
 }
 .side {
   grid-row: 2 / 4;
@@ -136,11 +117,6 @@ const progress = computed(() => {
 }
 .dock > * + * {
   border-left: 1px solid var(--line);
-}
-@media (pointer: coarse) {
-  .help {
-    min-height: 44px;
-  }
 }
 @media (max-width: 900px) {
   .dock {

@@ -204,7 +204,10 @@ describe("ヘルプの中身", () => {
     },
     { topic: "gcode", words: ["積層ピッチと1層目の高さは、Bambu Studio の設定と同じ"] },
     { topic: "stand", words: ["別に印刷する", "短い側を手前", "印刷の前に削除する"] },
-    { topic: "printer", words: ["プライムタワー", "A キー", "中か小", "大は空きが足りない"] },
+    {
+      topic: "printer",
+      words: ["プライムタワー", "A キー（全てをレイアウト）", "中か小", "大は空きが足りない"],
+    },
     { topic: "size", words: ["A1 mini で印刷できるほぼ最大のサイズ", "180 mm 四方", "170 mm"] },
     { topic: "color", words: ["STL・3MF）には含まれない"] },
     { topic: "area", words: ["自動", "濃い部分", "背景以外"] },
