@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElDrawer } from "element-plus";
+import { ElCollapse, ElCollapseItem, ElDrawer } from "element-plus";
 import { helpTopics } from "../content/helpTopics";
 
 const { open } = defineProps<{
@@ -24,22 +24,23 @@ const issueUrl = `https://github.com/rymiyamoto/plate-forge/issues/new/choose?bu
     title="ヘルプ"
     @update:model-value="emit('close')"
   >
-    <details v-for="(topic, id) in helpTopics" :key="id" name="help" :open="id === 'about'">
-      <summary>{{ topic.title }}</summary>
-      <ul>
-        <li v-for="line in topic.lines" :key="line">{{ line }}</li>
-        <template v-if="id === 'about'">
-          <li><a href="/THIRD_PARTY_LICENSES.txt" target="_blank"
-            >使用しているソフトウェアのライセンス</a></li>
-          <li><a href="/fonts/MPLUSRounded1c-Bold-1.060-OFL.txt" target="_blank"
-            >M PLUS Rounded 1c のライセンス</a></li>
-          <li><a href="/fonts/ZenMaruGothic-Bold-1.001-OFL.txt" target="_blank"
-            >Zen Maru Gothic のライセンス</a></li>
-          <li><a href="/fonts/NotoSansJP-Bold-2.004-OFL.txt" target="_blank"
-            >Noto Sans JP のライセンス</a></li>
-        </template>
-      </ul>
-    </details>
+    <ElCollapse accordion model-value="about">
+      <ElCollapseItem v-for="(topic, id) in helpTopics" :key="id" :name="id" :title="topic.title">
+        <ul>
+          <li v-for="line in topic.lines" :key="line">{{ line }}</li>
+          <template v-if="id === 'about'">
+            <li><a href="/THIRD_PARTY_LICENSES.txt" target="_blank"
+              >使用しているソフトウェアのライセンス</a></li>
+            <li><a href="/fonts/MPLUSRounded1c-Bold-1.060-OFL.txt" target="_blank"
+              >M PLUS Rounded 1c のライセンス</a></li>
+            <li><a href="/fonts/ZenMaruGothic-Bold-1.001-OFL.txt" target="_blank"
+              >Zen Maru Gothic のライセンス</a></li>
+            <li><a href="/fonts/NotoSansJP-Bold-2.004-OFL.txt" target="_blank"
+              >Noto Sans JP のライセンス</a></li>
+          </template>
+        </ul>
+      </ElCollapseItem>
+    </ElCollapse>
     <section>
       <h3>お問い合わせ</h3>
       <ul>
@@ -59,23 +60,16 @@ const issueUrl = `https://github.com/rymiyamoto/plate-forge/issues/new/choose?bu
 </template>
 
 <style scoped>
-details,
 section {
   padding: 0 20px;
   border-top: 1px solid var(--line);
   color: var(--ink);
 }
-summary,
-h3 {
-  padding: 11px 0;
-  font-weight: 600;
-}
-summary {
-  cursor: pointer;
-}
 h3 {
   margin: 0;
+  padding: 11px 0;
   font-size: inherit;
+  font-weight: 600;
 }
 ul {
   display: grid;

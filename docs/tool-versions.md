@@ -7,17 +7,21 @@
 | Go の系列 | mise.toml と mise.lock | Renovate（Dependency Dashboard で承認すると PR が出る）。mise.lock は手で作り直す |
 | Node.js の系列 | `.node-version` と mise.lock | Renovate。mise.lock は手で作り直す |
 | Node.js の系列の中のパッチ | mise.lock | 手で上げる |
+| CI で使う mise 本体 | `.github/scripts/mise-install.sh`（sha256 も） | Renovate |
 | gomu・govulncheck | `tools/cmd/mutation/gomu.go`・`tools/cmd/gocheck/vuln.go` | Renovate |
 | npm・Go の依存 | `apps/web/package.json`・各 go.mod | Renovate |
+| npm の `overrides` | `apps/web/package.json` | 脆弱性の修正だけ Renovate。通常の更新は[出さない](#更新の-pr) |
 | GitHub Actions | workflow と actions.lock | Dependabot |
 
-CI は mise を使わず、`.github/scripts/tool-pin.sh` で mise.toml と mise.lock を読んで TinyGo・golangci-lint・actionlint・shellcheck・shfmt・zizmor・lychee を入れる。Go と Node.js は、系列の中のその時点の最新が入る。
+CI は `.github/scripts/tool-pin.sh` で mise.toml と mise.lock を読んで TinyGo・golangci-lint・actionlint・shellcheck・shfmt・zizmor・lychee を入れる。Go と Node.js は、系列の中のその時点の最新が入る。
+`WASM build` の TinyGo の job だけは、`.github/scripts/mise-install.sh` で mise 本体を入れ、Go と Node.js も含めて mise.lock のバージョンを使う。ほかの job も順に切り替える。
 `Verify mise pins` が、版の直書きや書き写した版のずれを落とす。手元では `go -C tools run ./cmd/check-mise-versions` で流せる。
 
 ## 更新の PR
 
 Renovate（`renovate.json`）と Dependabot（`.github/dependabot.yml`）が毎週 PR を出す。自動マージはしない。
 待っている更新と承認待ちは、Renovate が作る Issue「Dependency Dashboard」に並ぶ。
+npm の `overrides` には、通常の更新の PR を出さない。Renovate は範囲の中の更新を `npm install <名前>@<版>` で行うので、package.json に無い依存が package-lock.json の直下の `dependencies` に紛れ込み、`npm ci` でも落ちない。
 
 Renovate の PR では、CI のほかに次を見る。
 
@@ -25,7 +29,7 @@ Renovate の PR では、CI のほかに次を見る。
 - 道具: 下の「上げ方」の 3 と「ほかに直すもの」。Go と Node.js の系列の PR は mise.lock が古いままなので `Verify mise pins` が落ちる。そのブランチで 2 から進める
 - npm: 新しい install スクリプトがあると CI の `make web-install` が止まる。[中身を見て承認する](development.md#npm-の-install-スクリプト)
 - Go の依存: go.mod の go 行が動いていないか
-- 脆弱性の修正: ロックのバージョンが alert の修正バージョンと同じか。待ちはバージョンでなく名前で外れるので、範囲で決まる `overrides` と間接の依存には、公開から 7 日たっていない、もっと新しいバージョンが入ることがある
+- 脆弱性の修正: ロックのバージョンが alert の修正バージョンと同じか。待ちはバージョンでなく名前で外れるので、範囲で決まる `overrides` と間接の依存には、公開から 7 日たっていない、もっと新しいバージョンが入ることがある。`overrides` の修正では、上の紛れ込みが無いかも見る
 
 GitHub の Dependabot alerts と security updates は有効のままにする。脆弱性の修正が Renovate と Dependabot の両方から来たら、片方を閉じる。
 

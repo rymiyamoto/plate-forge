@@ -14,6 +14,7 @@
   "internalChecksFilter": "strict",
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
+    "enabled": true,
     "minimumReleaseAge": null
   },
   "toolSettings": {
@@ -61,6 +62,14 @@
       "depNameTemplate": "go",
       "datasourceTemplate": "golang-version",
       "versioningTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "CI で入れる mise 本体。sha256 はリリースの SHASUMS256.txt から同じ PR で書き換わる",
+      "managerFilePatterns": ["/^\\.github/scripts/mise-install\\.sh$/"],
+      "matchStrings": ["(?m)^version=(?<currentValue>\\S+)\\nsha256=(?<currentDigest>[0-9a-f]{64})$"],
+      "depNameTemplate": "jdx/mise",
+      "datasourceTemplate": "github-release-attachments"
     }
   ],
   "packageRules": [
@@ -71,8 +80,14 @@
       "rangeStrategy": "pin"
     },
     {
+      "description": "範囲の中の更新で、package.json に無い依存がロックの直下の dependencies に紛れ込むので、通常の更新は止める。脆弱性の修正は vulnerabilityAlerts の enabled で出す",
       "matchManagers": ["npm"],
-      "matchDepTypes": ["devDependencies", "overrides"],
+      "matchDepTypes": ["overrides"],
+      "enabled": false
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["devDependencies"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "npm dev dependencies"
     },

@@ -17,7 +17,8 @@ export interface PlateParams {
 }
 
 // 画像のうち、ロゴにする部分。dark は濃い部分、different は背景以外、auto はコアが絵から決める
-export type LogoArea = "auto" | "dark" | "different";
+export const logoAreas = ["auto", "dark", "different"] as const;
+export type LogoArea = (typeof logoAreas)[number];
 
 // packages/core/domain/params/params.go の Default と合わせる
 export const defaultParams: PlateParams = {

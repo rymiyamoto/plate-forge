@@ -306,6 +306,7 @@ web-lint:
 	$(need_installed) && \
 	$(call have,$(NODE)) && \
 	$(NODE) apps/web/scripts/check-folders.ts apps/web && \
+	$(NODE) apps/web/scripts/check-lockfile.ts apps/web $(NPM) && \
 	$(NPM) run lint --prefix ./apps/web
 
 web-fmt:

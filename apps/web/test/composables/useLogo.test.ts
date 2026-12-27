@@ -55,6 +55,40 @@ const selectOverOld = async (bytes: Uint8Array<ArrayBuffer>) => {
   return picker;
 };
 
+describe("再読み込みの前のロゴ", () => {
+  const bytes = new Uint8Array([1]);
+
+  it.each([
+    { name: "無い", saved: undefined, logo: undefined, error: undefined },
+    {
+      name: "残っている",
+      saved: { name: "a.svg", bytes },
+      logo: { name: "a.svg", bytes },
+      error: undefined,
+    },
+    {
+      name: "大きくて残せなかった",
+      saved: { name: "a.svg", lost: "large" },
+      logo: undefined,
+      error: "a.svg は大きいため、再読み込みで外れました\nもう一度選択してください",
+    },
+    {
+      name: "処理の途中で止まって外した",
+      saved: { name: "a.svg", lost: "halted" },
+      logo: undefined,
+      error:
+        "a.svg の処理が途中で停止したため、画像を外しました\n画像が複雑すぎるか、大きすぎる可能性があります\n別の画像に変更するか、もう一度選択してください",
+    },
+  ] as const)("$nameなら、エラーは $error", ({ saved, logo, error }) => {
+    const picker = useLogo(saved);
+    expect(picker.logo.value).toStrictEqual(logo);
+    expect(lines(picker.error.value)).toBe(error);
+    picker.clear();
+    expect(picker.logo.value).toBeUndefined();
+    expect(picker.error.value).toBeUndefined();
+  });
+});
+
 describe("大きさの検査", () => {
   it("上限はコアの上限と同じ", () => {
     const shifted = /maxBytes\s*=\s*(?<n>\d+) << 20\n/u.exec(

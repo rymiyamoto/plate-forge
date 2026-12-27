@@ -1,4 +1,5 @@
-# CI は mise を使わず、.github/scripts/tool-pin.sh でここと mise.lock から版・URL・sha256 を読んで入れる
+# CI は .github/scripts/mise-install.sh で入れる。まだ切り替えていない job は、.github/scripts/tool-pin.sh でここと
+# mise.lock からバージョン・URL・sha256 を読んで入れる
 # lockfile_version 5 の mise.lock を読めて、locked が checksum を求める最初の版
 min_version = "2026.11.15"
 

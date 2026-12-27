@@ -4,6 +4,7 @@ import { effectScope } from "vue";
 
 import { useCore } from "../../src/composables/useCore";
 import type { WorkerRequest, WorkerResponse } from "../../src/core/protocol";
+import { loadInputs } from "../../src/files/savedInputs";
 import { saveFile } from "../../src/files/saveFile";
 import type { PlateParams } from "../../src/model/plate";
 import { lines } from "../support/message-lines.ts";
@@ -99,6 +100,7 @@ const inputError = () =>
     message: "generate: invalid params: widthMm is out of range",
     memoryBytes,
   });
+const succeed = () => last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
 const panicThenReady = () => {
   last().emit({ kind: "panic", id: lastSent().id, message: "x" });
   last().emit({ kind: "ready", version: "v" });
@@ -118,6 +120,151 @@ afterEach(() => {
   vi.mocked(saveFile).mockReset();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("終わらなかった生成の回数", () => {
+  let stored: Map<string, string>;
+
+  beforeEach(() => {
+    // 前に開いたときに 1 回残っている
+    stored = new Map([["unfinished", "1"]]);
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+      removeItem: (key: string) => stored.delete(key),
+    });
+  });
+
+  const count = () => stored.get("unfinished");
+
+  it("準備中は数えず、送るときに数える", () => {
+    const { core } = setup();
+    core.generate(params(1));
+    last().emit({ kind: "progress", loaded: 1 });
+    expect(count()).toBe("1");
+    last().emit({ kind: "ready", version: "v" });
+    expect(count()).toBe("2");
+    started();
+    // 待たせているだけの分は数えない
+    core.generate(params(2));
+    expect(count()).toBe("2");
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
+    expect(lastSent().id).toBe(2);
+    expect(count()).toBe("1");
+  });
+
+  it.each<{ name: string; end: (scope: ReturnType<typeof setup>["scope"]) => void }>([
+    {
+      name: "結果が届いた",
+      end: () => last().emit({ kind: "result", id: lastSent().id, result, memoryBytes }),
+    },
+    { name: "入力のエラー", end: inputError },
+    { name: "panic", end: () => last().emit({ kind: "panic", id: lastSent().id, message: "x" }) },
+    { name: "Worker が落ちた", end: () => last().onerror?.({ message: "x", preventDefault() {} }) },
+    { name: "始まらずに時間切れ", end: () => vi.advanceTimersByTime(5000) },
+    {
+      name: "終わらずに時間切れ",
+      end: () => {
+        started();
+        vi.advanceTimersByTime(10_000);
+      },
+    },
+    { name: "画面を閉じた", end: (scope) => scope.stop() },
+  ])("$nameら消す", ({ end }) => {
+    const { core, scope } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    expect(count()).toBe("2");
+    end(scope);
+    expect(count()).toBeUndefined();
+  });
+
+  describe("文字を抜いた生成", () => {
+    const logo = new Uint8Array([1]);
+    const font = new Uint8Array([2]);
+    const ends = [
+      { name: "結果が届いた", end: succeed },
+      { name: "入力のエラー", end: inputError },
+      { name: "コアが落ちた", end: panicThenReady },
+    ];
+
+    // 画像と文字を戻し、フォントより先にコアの準備が終わったところ
+    function open() {
+      const { core } = setup();
+      core.generate(params(1, "あ"), logo);
+      last().emit({ kind: "ready", version: "v" });
+      return core;
+    }
+
+    beforeEach(() => {
+      stored.set("inputs", JSON.stringify({ logoName: "a.svg" }));
+      stored.set("logo", "\u0001");
+    });
+
+    it.each(ends)("$nameあと、文字を入れた生成の途中で開き直すと、画像を外す", ({ end }) => {
+      const core = open();
+      expect(count()).toBe("2");
+      end();
+      expect(count()).toBe("1");
+      core.generate(params(1, "あ"), logo, font);
+      expect(count()).toBe("2");
+      expect(loadInputs().logo).toStrictEqual({ name: "a.svg", lost: "halted" });
+    });
+
+    it("終わる前にフォントが届いても、同じように数える", () => {
+      const core = open();
+      core.generate(params(1, "あ"), logo, font);
+      succeed();
+      expect(lastSent()).toMatchObject({ id: 2, font });
+      expect(count()).toBe("2");
+    });
+
+    it.each(ends)("フォントが届かないまま何度$nameときも、外さない", ({ end }) => {
+      for (let i = 0; i < 3; i++) {
+        const core = open();
+        end();
+        core.generate(params(2, "あ"), logo);
+        end();
+        expect(count()).toBe("1");
+        expect(loadInputs().logo).toStrictEqual({ name: "a.svg", bytes: logo });
+      }
+    });
+
+    it("文字を入れた結果が届いたら消す", () => {
+      const core = open();
+      succeed();
+      core.generate(params(1, "あ"), logo, font);
+      succeed();
+      expect(count()).toBeUndefined();
+    });
+  });
+
+  it("送れずに止まったら消す", () => {
+    const { core } = setup();
+    vi.spyOn(last(), "postMessage").mockImplementation(() => {
+      throw new Error("memory");
+    });
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    expect(count()).toBeUndefined();
+  });
+
+  it("準備に失敗して止まったら消す", () => {
+    const { core } = setup();
+    last().emit({ kind: "init-error", message: "x" });
+    expect(core.fatal.value).toBeDefined();
+    expect(count()).toBeUndefined();
+  });
+
+  it("書き出しは数えない", () => {
+    const { core } = setup();
+    last().emit({ kind: "ready", version: "v" });
+    core.generate(params(1));
+    last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
+    core.exportFile("stl");
+    expect(lastSent().kind).toBe("export");
+    expect(count()).toBeUndefined();
+  });
 });
 
 describe("要求の送り方", () => {
