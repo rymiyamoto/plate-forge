@@ -25,6 +25,19 @@ var lefthookConfigName = regexp.MustCompile(`^\.?lefthook(-local)?\.(ya?ml|jsonc
 // extends・remotes は別のファイルや取ってきた設定を重ね、<< は別の写像を混ぜるので、どれも min_version を上書きできる
 func forbiddenLefthookKeys() []string { return []string{"extends", "remotes", "<<"} }
 
+func allowedLefthookHooks() []string { return []string{"pre-commit", "commit-msg", "pre-push"} }
+
+// lefthook 2.3.3 の最上位のキーのうち、フックでないもの。これと許したフック以外はすべてフックとみなして止める
+// （post-checkout.jobs のように点でつないだキーもフックとして読まれ、名前を並べて止めると漏れるため）。
+// ai はエージェントのフックを登録するので入れない
+func lefthookSettings() []string {
+	return []string{
+		"min_version", "output", "colors", "no_tty", "skip_lfs", "source_dir", "source_dir_local", "rc", "lefthook",
+		"templates", "assert_lefthook_installed", "glob_matcher", "install_non_git_hooks", "no_auto_install",
+		"telemetry", "$schema",
+	}
+}
+
 func checkLefthookFiles(r *repo) []string {
 	var problems []string
 	var others []string
@@ -48,6 +61,18 @@ func checkLefthookFiles(r *repo) []string {
 	return append(problems, checkLefthookKeys(content)...)
 }
 
+func lefthookKeyProblem(name string) string {
+	if slices.Contains(forbiddenLefthookKeys(), name) {
+		return " min_version を上書きできるので使わない"
+	}
+	if slices.Contains(allowedLefthookHooks(), name) || slices.Contains(lefthookSettings(), name) {
+		return ""
+	}
+
+	return "使わない。フックは " + strings.Join(allowedLefthookHooks(), "・") + " だけにする" +
+		"（取り出しただけで他人のブランチのコマンドが動くものを入れないため）"
+}
+
 // 行で読んだ min_version を、YAML として読んだものとも突き合わせる（複数行の文字列やアンカーで
 // 行の見た目と中身がずれるのを通さない）
 func checkLefthookKeys(content string) []string {
@@ -64,13 +89,8 @@ func checkLefthookKeys(content string) []string {
 		if key.Alias != nil {
 			name = key.Alias.Value
 		}
-		if slices.Contains(forbiddenLefthookKeys(), name) {
-			problems = append(problems, fmt.Sprintf("lefthook.yml の %d 行目: %s は min_version を上書きできるので使わない",
-				key.Line, name))
-		}
-		if name == "post-checkout" {
-			problems = append(problems, fmt.Sprintf("lefthook.yml の %d 行目: post-checkout は、"+
-				"他人のブランチを取り出しただけでそのブランチのコマンドが動くので使わない", key.Line))
+		if reason := lefthookKeyProblem(name); reason != "" {
+			problems = append(problems, fmt.Sprintf("lefthook.yml の %d 行目: %s は%s", key.Line, name, reason))
 		}
 		if name == "min_version" {
 			minVersions = append(minVersions, value.Value)
