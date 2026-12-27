@@ -130,4 +130,8 @@ Rollback だけでは、次のマージでまた main の内容が出る。main 
 2. `gh secret delete CLOUDFLARE_API_TOKEN --env preview` で消す。`--env production` にすると、本番の公開が止まる。入れ直すまで、プレビューの公開と片付けは何もせずに成功で終わる
 3. 漏れた元を調べて除く
 4. [プレビューの準備](#プレビューの準備)の 3 のとおりに作り直し、`gh secret set CLOUDFLARE_API_TOKEN --env preview` で入れる。値は、聞かれてから貼る
-5. ダッシュボードの `plate-forge-preview` で、身に覚えのないプレビューと、1 から 4 の間に閉じた PR のプレビューを消す
+5. ダッシュボードの `plate-forge-preview` で、本体が変えられていないかを見る
+   - Deployments に、最初に作った見本のほかに覚えのない版があれば、Worker の本体の URL で公開されている。見本の版へ Rollback する
+   - 「ドメイン」のタブに覚えのない変更があれば、[プレビューの準備](#プレビューの準備)のとおりに戻す
+6. 身に覚えのないプレビューと、入れ直すまでの間に閉じた PR のプレビューを消す
+7. 開いている PR のプレビューも上書きされうるので、その PR の `Web preview` を Re-run all jobs で流し直す
