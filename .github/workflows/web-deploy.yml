@@ -73,7 +73,7 @@ jobs:
     needs: run-order
     uses: ./.github/workflows/go-test.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
 
-  # 公開の job は mise.toml・mise.lock のとおりに入れたツールに secret を渡すので、その 2 つの検査を待つ
+  # 公開の job は secret を持つので、使うツール（mise.toml・mise.lock）と action（actions.lock）の検査を待つ
   pins-verify:
     name: Pins verify
     needs: run-order
