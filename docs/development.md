@@ -63,6 +63,8 @@ make web-mutation-diff MUTATION_BASE=main
 
 # 後片付け
 make clean web-clean                 # WASM の成果物と、web の成果物・テストの結果を消す
+make worktree-clean-check            # 片付けられる worktree と、残す理由を表示する（何も消さない）
+make worktree-clean                  # マージ済みの worktree とブランチを消す
 ```
 
 - 開発サーバーは IPv6 の `::1` だけで待ち受けるので、`127.0.0.1` では開けない
@@ -77,6 +79,24 @@ make clean web-clean                 # WASM の成果物と、web の成果物�
 - コミットの 1 行目と push 先のブランチ名が[決まり](conventions.md#pr-の形)に合うかも、commit と push のたびにチェックする
 - commit に入れていない変更も含めて、作業ツリー全体を対象にする
 - ミューテーション・e2e・WASM は CI だけで実行する
+
+## マージ済みの worktree の片付け
+
+`git worktree add` のたびに、lefthook の post-checkout がマージ済みの worktree とそのブランチを消す。
+`git switch` やファイルを戻す操作、CI では動かない。失敗しても、30 秒で終わらなくても、worktree は作られる。
+すぐに消したいときや結果を見たいときは `make worktree-clean` を実行する。gh のログインが必要。
+
+消すのは、次をすべて満たす worktree だけ。最初の checkout と、実行している worktree は消さない。
+
+- ブランチを指していて、そのブランチのマージ済みの PR の最後のコミットが HEAD と同じ。同じブランチ名で開いている PR が無い
+- 変更も、追跡していないファイルも無い。git が無視するファイルは、`node_modules` やビルドの成果物など作り直せるものだけ（一覧は `tools/cmd/worktrees/inspect.go`）。`.dev.vars` や `.env` があれば残す
+- lock されておらず、rebase や merge の途中でもない
+- 最後に git を使ってから 24 時間以上たっている。`git status` も使ったことに数える
+
+消したくない worktree は `git worktree lock <パス>` で残す。開いたまま 24 時間以上 git を使わないものも、lock しないと消えることがある。
+
+消したものは、パス・ブランチ・コミット・PR の番号が `$(git rev-parse --git-common-dir)/worktree-clean.log` に残る。自動で動いたときの失敗もここに書く。
+`git worktree add -b <ブランチ> <パス> <コミット>` で戻せる。コミットが手元に無ければ、先に `git fetch origin pull/<番号>/head` を実行する。無視していたファイルは戻らない。
 
 ## PR の CI
 
