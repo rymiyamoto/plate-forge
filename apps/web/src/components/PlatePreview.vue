@@ -203,4 +203,28 @@ onBeforeUnmount(() => {
     min-height: 44px;
   }
 }
+/* App.vue の低い画面と同じ条件。開いた直後は 3D の下が画面からはみ出すので、ボタンだけを画面の下に留める。
+   動いても知らせと状態に重ならないよう、ボタンだけの列にする */
+@media (min-width: 641px) and (max-height: 520px) {
+  .preview {
+    /* hidden では、sticky がページでなくこの枠を基準にする */
+    overflow: clip;
+  }
+  .overlay {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+  }
+  .bottom {
+    display: contents;
+  }
+  .notes {
+    grid-area: 2 / 1;
+  }
+  .reset {
+    position: sticky;
+    bottom: 12px;
+    grid-area: 1 / 2 / 3;
+    align-self: end;
+  }
+}
 </style>

@@ -117,6 +117,25 @@ test("3D を動かしても、「視点を戻す」を押すと最初の絵に�
   expect(after.equals(before)).toBe(true);
 });
 
+test("低い画面でも、開いた直後と、3D が上に貼り付いたあとに「視点を戻す」が見えている", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/");
+  await expectReady(page);
+  const reset = page.getByRole("button", { name: "視点を戻す" });
+  const top = () => preview(page).evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  const bar = await top();
+  expect(bar).toBeGreaterThan(0);
+  // click は見える所まで送ってから押すので、押せるかでは確かめられない
+  await expect(reset).toBeInViewport({ ratio: 1 });
+  await page.evaluate((y) => {
+    window.scrollTo(0, y);
+  }, bar);
+  await expect.poll(top).toBe(0);
+  await expect(reset).toBeInViewport({ ratio: 1 });
+});
+
 // 範囲は src/model/plateRange.ts。項目ごとの細かい境目は test/readNumber.test.ts で見る
 const rows = [
   { key: "widthMm", under: "19", min: "20", max: "180", over: "181", range: "20〜180" },
