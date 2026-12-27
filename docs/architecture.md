@@ -131,7 +131,7 @@ model/           寸法と部品の型、既定値、選べる大きさと範囲
 ### 画面と文言
 
 - 画面と 3D の色は、明暗とも `style.css` だけに書き、部品にも `preview/` にも直に書かない。3D は `preview/sceneColors.ts` が変数を読む。見本の色（`model/plateColor.ts`）は選択肢の値なので除く。明暗で変えない 3D の光（`preview/plateScene.ts`）と、番号の分からないフィラメントの色（`preview/plateView.ts`）も除く
-- 明暗は、`html` の `class="dark"` があるかだけで決める。初めは端末の設定（`prefers-color-scheme`）に従い、上の帯のボタンで選んだ方が端末の設定と違うあいだだけ `localStorage` に覚える
+- 明暗は、`html` の `class="dark"` があるかだけで決める。初めは端末の設定（`prefers-color-scheme`）に従う。上の帯のボタンを押した結果が端末の設定と違えば `localStorage` に覚え、同じなら記憶を消す。覚えた値があるあいだは、端末の設定が変わっても変えない
 - 開いた瞬間に違う色が光らないよう、head の `public/color-scheme.js` が描く前に class を付ける。あとの変化は `composables/useColorScheme.ts` が受け持つ。同じ判断を 2 か所に書くので、`test/useColorScheme.test.ts` が両方を同じ表で確かめる
 - 明暗が変わったら、3D は形と視点を変えずに色だけを替える
 - 暗い方の文字は 4.5:1、操作する部品の枠と記号は 3:1 以上にする。組は `test/contrast.test.ts` に足す
