@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import JapaneseLocale from "./components/JapaneseLocale.vue";
 import OutputDock from "./components/OutputDock.vue";
 import PlateNotice from "./components/PlateNotice.vue";
@@ -8,15 +8,12 @@ import SettingsPanel from "./components/SettingsPanel.vue";
 import TopBar from "./components/TopBar.vue";
 import { useColorScheme } from "./composables/useColorScheme";
 import { usePlate } from "./composables/usePlate";
-import { defaultColors } from "./model/plateColor";
 
 const { dark, toggle: toggleDark } = useColorScheme();
 const plate = usePlate();
-const { params, ams, core, font } = plate;
+const { params, ams, colors, core, font } = plate;
 const { version, result, error, fatal, stale, busy, retryable, retrying, loadedBytes } = core;
 const { loading: fontLoading, error: fontError } = font;
-
-const colors = ref(defaultColors);
 
 const filled = computed(() => plate.logo.logo.value !== undefined || plate.hasText.value);
 const warnings = computed(() => (stale.value ? undefined : result.value?.warnings));

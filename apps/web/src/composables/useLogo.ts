@@ -11,6 +11,7 @@ import {
   pixels,
   pngSize,
 } from "../files/logoImage";
+import type { SavedLogo } from "../files/savedInputs";
 import { svgToUtf8 } from "../files/svgEncoding";
 import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
@@ -117,11 +118,21 @@ async function loadImage(
   }
 }
 
-// 読めなかったときは、前に選んだロゴをそのまま使う
-export function useLogo(): Logo {
+const lostError = (name: string): Message => ({
+  title: `${name} は大きいため、再読み込みで外れました`,
+  details: ["もう一度選択してください"],
+});
+
+// saved は再読み込みの前に選んでいたロゴ。読めなかったときは、前に選んだロゴをそのまま使う
+export function useLogo(saved?: SavedLogo): Logo {
   const logo = shallowRef<LogoFile>();
   const reading = ref<string>();
   const error = shallowRef<Message>();
+  if (saved?.bytes) {
+    logo.value = { name: saved.name, bytes: saved.bytes };
+  } else if (saved) {
+    error.value = lostError(saved.name);
+  }
   let lastAction = 0;
 
   // 読み込みと変換は追い越しうるので、返した関数で、ほかの操作が後から来ていないかを確かめる
