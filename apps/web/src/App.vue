@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { ElConfigProvider } from "element-plus";
-import ja from "element-plus/es/locale/lang/ja";
 import { computed, ref } from "vue";
 import HelpDrawer from "./components/HelpDrawer.vue";
+import JapaneseLocale from "./components/JapaneseLocale.vue";
 import OutputDock from "./components/OutputDock.vue";
 import PlateNotice from "./components/PlateNotice.vue";
 import PlatePreview from "./components/PlatePreview.vue";
@@ -45,7 +44,7 @@ const progress = computed(() => {
 </script>
 
 <template>
-  <ElConfigProvider :locale="ja">
+  <JapaneseLocale>
     <div class="app">
       <header class="top">
         <h1>plate-forge</h1>
@@ -73,7 +72,7 @@ const progress = computed(() => {
       <OutputDock :ams="ams" class="dock" :filled="filled" :plate="plate" />
       <HelpDrawer :open="helpOpen" :version="version" @close="helpOpen = false" />
     </div>
-  </ElConfigProvider>
+  </JapaneseLocale>
 </template>
 
 <style scoped>
