@@ -27,6 +27,7 @@ jobs:
             # 説明
             a/**
             b
+
             [docs-lint]
   go-test:
     needs: changes
@@ -168,6 +169,10 @@ func TestCheckPRCheck(t *testing.T) {
 		{name: "一覧のパスの行だけ減った", file: prCheckFile, before: "            b\n", want: []string{
 			goTestFile + ` の push の paths が ["a/**" "b"] で、["a/**"] とそろっていない`,
 		}},
+		{
+			name: "push の paths だけ書き換えた", file: goTestFile, before: "- 'b'", after: "- 'c'",
+			want: []string{goTestFile + ` の push の paths が ["a/**" "c"] で、["a/**" "b"] とそろっていない`},
+		},
 		{
 			name: "push の paths だけ増えた", file: docsLintFile, before: "    branches: [main]\n",
 			after: "    paths: [c]\n",
