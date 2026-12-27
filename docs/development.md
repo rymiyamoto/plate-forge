@@ -92,7 +92,7 @@ make worktree-clean                  # マージ済みの worktree とブラン�
 - 変更も、追跡していないファイルも無い。git が無視するファイルは、`node_modules` やビルドの成果物など作り直せるものだけ（一覧は `tools/cmd/worktrees/inspect.go`）。`.dev.vars` や `.env` があれば残す
 - lock されておらず、rebase や merge の途中でもない
 - 最後に git を使ってから 24 時間以上たっている。数えるのは add・commit・switch・fetch など git dir に書く操作で、`git status` や `git log` など見るだけの操作は数えないことがある
-- 中（下のディレクトリも含む）をカレントディレクトリにしているプロセスが無い。`lsof` で調べ、使えなければ何も消さない
+- 中（下のディレクトリも含む）をカレントディレクトリにしているプロセスが無い。`lsof` で調べ、使えなければ何も消さない。見えるのは自分の利用者のプロセスだけで、root などほかの利用者のものは見落とす
 
 消したくない worktree は `git worktree lock <パス>` で残す。エディターで開いているだけのものは、24 時間以上 git を使わないと消えることがある。
 

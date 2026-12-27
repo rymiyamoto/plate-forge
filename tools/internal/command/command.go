@@ -58,7 +58,7 @@ func (e *Error) Unwrap() error { return e.Err }
 const waitDelay = 10 * time.Second
 
 // make から受け継いだ環境はそのまま渡す（GOFLAGS・GOPATH などは手元の go の設定として効かせる）。
-// 子は道具と同じプロセスグループで起こし、端末の Ctrl-C などはこれまでどおり子にも届かせる。
+// Detach でない子は道具と同じプロセスグループで起こし、端末の Ctrl-C などはこれまでどおり子にも届かせる。
 // 道具だけにシグナルが来て ctx が取り消されたときは、子に SIGINT を送る。go は SIGINT なら
 // 作業場所（$TMPDIR/go-build*）を消してから終わるが、SIGTERM では消さずに終わるため。
 // ただし go は SIGINT を test バイナリや compile に伝えず終わるのを待つので、それらが waitDelay の
