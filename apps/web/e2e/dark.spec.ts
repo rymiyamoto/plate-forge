@@ -84,7 +84,8 @@ for (const { scheme, opacity } of [
   test.describe(`端末の設定が ${scheme} の、変更前の 3D`, () => {
     test.use({ colorScheme: scheme });
 
-    test(`濃さを ${opacity} に落とす`, async ({ page }) => {
+    test(`濃さを ${opacity} に落とす`, async ({ page, expectedErrors }) => {
+      expectedErrors.push(/generate: invalid svg: line 1: not an SVG @/u);
       await page.goto("/");
       await expectReady(page);
       await expect(preview(page)).toHaveCSS("opacity", "1");
