@@ -135,7 +135,7 @@ func (c *checker) pinned(ctx context.Context, tool string) (string, error) {
 	}
 	want, err := misepin.Series(string(miseTOML), tool)
 	if err != nil {
-		return "", fmt.Errorf("%s の版が決まらない: %w", tool, err)
+		return "", fmt.Errorf("%s のバージョンが決まらない: %w", tool, err)
 	}
 	got, err := c.output(ctx, "", bin, "--version")
 	if err != nil {

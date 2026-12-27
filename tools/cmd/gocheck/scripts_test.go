@@ -92,7 +92,7 @@ func TestScripts(t *testing.T) {
 			name: "mise.toml にツールが無い", args: []string{subShellcheck}, replies: scriptReplies(nil),
 			miseTOML:  strings.Replace(pinnedTOML, "shellcheck", "x", 1),
 			wantCalls: shellcheckReady[:1],
-			wantErr:   "NG shellcheck の版が決まらない: mise.toml の [tools] からバージョンを読めない: shellcheck\n", wantCode: 1,
+			wantErr:   "NG shellcheck のバージョンが決まらない: mise.toml の [tools] からバージョンを読めない: shellcheck\n", wantCode: 1,
 		},
 		{
 			name: "シェルが無い", args: []string{subShellcheck}, replies: scriptReplies(map[string]reply{listShell: {}}),
