@@ -14,6 +14,9 @@ on:
       - '.github/scripts/tool-pin.sh'
       - '.node-version'
       - '.github/workflows/web-deploy.yml'
+      - '.github/workflows/web-test.yml'
+      - '.github/workflows/web-e2e.yml'
+      - '.github/workflows/go-test.yml'
       - '.github/workflows/actions.lock'
   workflow_dispatch:
     inputs:
@@ -31,9 +34,49 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # concurrency は run の順番を保証しないので、古い run があとから流れて前の内容に戻すのを防ぐ
+  run-order:
+    name: Check run order
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Reject if a newer run has finished
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          # 取り消された run も数える。遅れて待ちに入った古い run は、待っている新しい run を取り消して流れるため
+          newest="$(gh api "repos/$REPO/actions/workflows/web-deploy.yml/runs?branch=main&status=completed&per_page=100" \
+            --jq '[.workflow_runs[].run_number] | max // 0')"
+          # 数でない値のときも止まるよう、小さいと確かめられたときだけ通す
+          [ "$newest" -lt "$RUN_NUMBER" ] || {
+            echo "::error title=Web deploy::新しい run（#${newest}）が先に終わっている。Run workflow から新しく流す"
+            exit 1
+          }
+
+  web-test:
+    name: Web test
+    needs: run-order
+    uses: ./.github/workflows/web-test.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  web-e2e:
+    name: Web e2e
+    needs: run-order
+    uses: ./.github/workflows/web-e2e.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  go-test:
+    name: Go test
+    needs: run-order
+    uses: ./.github/workflows/go-test.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
   web-deploy:
     name: Web deploy
-    if: github.ref == 'refs/heads/main'
+    # if に always() などを書くと、テストが落ちても公開される
+    needs: [run-order, web-test, web-e2e, go-test]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
@@ -62,8 +105,6 @@ jobs:
           fi
       - uses: actions/checkout@v7.0.1
         with:
-          # run の順番は保証されないので、起動したコミットではなく、流れた時点の main の先端を公開する
-          ref: main
           persist-credentials: false
       # TinyGo が受け付ける Go の系列を、手元と同じく mise.toml から読む
       - name: Read Go version from mise.toml

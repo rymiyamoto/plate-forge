@@ -14,26 +14,15 @@ on:
       - '.node-version'
       - '.github/workflows/web-e2e.yml'
       - '.github/workflows/actions.lock'
-  push:
-    branches: [main]
-    paths:
-      - 'apps/web/**'
-      - 'packages/core/**'
-      # make build は web-wasm から tools/cmd/wasmtool を通る
-      - 'tools/**'
-      - 'Makefile'
-      - 'mise.toml'
-      - 'mise.lock'
-      - '.github/scripts/tool-pin.sh'
-      - '.node-version'
-      - '.github/workflows/web-e2e.yml'
-      - '.github/workflows/actions.lock'
+  # main では Web deploy から呼ばれて流れる
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  # 呼ばれたときの github.workflow は呼んだ側の名前なので、一緒に呼ばれる workflow と分かれるように固定の名前を付ける
+  group: web-e2e-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
