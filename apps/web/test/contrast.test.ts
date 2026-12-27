@@ -15,9 +15,6 @@ const start = styleCss.indexOf(darkMedia);
 const end = styleCss.indexOf("\n}\n", start);
 const lightCss = styleCss.slice(0, start) + styleCss.slice(end + 3);
 const darkCss = styleCss.slice(start + darkMedia.length, end);
-const elementPlus = (name: string) =>
-  readRepoFile(`apps/web/node_modules/element-plus/theme-chalk/${name}.css`);
-
 function rulesOf(css: string): Rule[] {
   return [...css.matchAll(/(?<selector>[^{};]+)\{(?<body>[^{}]*)\}/gu)].map(({ groups }) => ({
     selectors: (groups?.["selector"] ?? "").split(",").map((s) => s.trim()),
@@ -28,27 +25,34 @@ function rulesOf(css: string): Rule[] {
   }));
 }
 
-// 読み込む順。同じ強さの選択子なら、後のものが勝つ
-const sheets = [
-  "base",
-  "el-button",
-  "el-segmented",
-  "el-switch",
-  "el-input",
-  "el-select",
-  "el-drawer",
-  "el-popper",
-  "el-popover",
-  "el-collapse",
-  "dark/css-vars",
-].map((name) => elementPlus(name));
-const rules = [...sheets, lightCss, darkCss].flatMap((css) => rulesOf(css));
+type Scheme = "light" | "dark";
 
-// 弱い選択子から順に当てる
-function varsOf(selectors: string[]): Map<string, string> {
+// Element Plus も、画面と同じく style.css の @import の行のとおりに読む。
+// media の条件は、暗い方だけのもの以外を使ったら落とす
+const sheets = [...styleCss.matchAll(/@import "(?<path>[^"]+)"(?<media>[^;]*);/gu)].map(
+  ({ groups }) => {
+    const media = (groups?.["media"] ?? "").trim();
+    if (media !== "" && media !== "(prefers-color-scheme: dark)") {
+      throw new Error(`知らない media の条件: ${media}`);
+    }
+    return {
+      darkOnly: media !== "",
+      rules: rulesOf(readRepoFile(`apps/web/node_modules/${groups?.["path"] ?? ""}`)),
+    };
+  },
+);
+
+// 読み込む順に並べる。同じ強さの選択子なら、後のものが勝つ
+const rules: Record<Scheme, Rule[]> = {
+  light: [...sheets.filter((s) => !s.darkOnly).flatMap((s) => s.rules), ...rulesOf(lightCss)],
+  dark: [...sheets.flatMap((s) => s.rules), ...rulesOf(lightCss), ...rulesOf(darkCss)],
+};
+
+// 弱い選択子から順に当てる。html の class="dark" は明るい方でも付いている
+function varsOf(scheme: Scheme, selectors: string[] = []): Map<string, string> {
   return new Map(
     [":root", "html.dark", ...selectors].flatMap((s) =>
-      rules.filter((r) => r.selectors.includes(s)).flatMap((r) => r.vars),
+      rules[scheme].filter((r) => r.selectors.includes(s)).flatMap((r) => r.vars),
     ),
   );
 }
@@ -85,7 +89,7 @@ function luminance([red, green, blue]: Rgba): number {
 }
 
 function contrast(front: string, back: string, selectors: string[] = []): number {
-  const vars = varsOf(selectors);
+  const vars = varsOf("dark", selectors);
   const below = over(resolve(back, vars), resolve("var(--panel)", vars));
   const a = luminance(over(resolve(front, vars), below));
   const b = luminance(below);
@@ -124,6 +128,7 @@ const link = [
 const segmented = [".el-segmented", "html.dark .el-segmented"];
 const switches = [".el-switch", "html.dark .el-switch"];
 const input = [".el-input"];
+const textarea = [".el-textarea"];
 const select = [".el-select"];
 const drawer = [".el-drawer"];
 const popover = [".el-popper", ".el-popover"];
@@ -233,6 +238,12 @@ describe("暗い方の文字は 4.5:1 以上", () => {
       scope: input,
     },
     {
+      what: "文字欄のプレースホルダー",
+      front: "--el-input-placeholder-color",
+      back: "--el-input-bg-color",
+      scope: textarea,
+    },
+    {
       what: "セレクトの一覧",
       front: "--el-text-color-regular",
       back: "--el-bg-color-overlay",
@@ -327,6 +338,13 @@ describe("暗い方の枠と記号は 3:1 以上", () => {
       back: "--el-segmented-bg-color",
       scope: segmented,
     },
+    // 線は選択肢の並びの地からはみ出し、外の面にも掛かる
+    {
+      what: "選択肢のフォーカスの線",
+      front: "--el-segmented-item-selected-bg-color",
+      back: "--panel",
+      scope: segmented,
+    },
     { what: "入の切り替え", front: "--el-switch-on-color", back: "--panel", scope: switches },
     {
       what: "入の切り替えのつまみ",
@@ -355,6 +373,7 @@ describe("暗い方の枠と記号は 3:1 以上", () => {
       scope: input,
     },
     { what: "−/+", front: "--el-text-color-regular", back: "--el-fill-color-light" },
+    { what: "−/+ hover", front: "--el-color-primary", back: "--el-fill-color-light" },
     { what: "−/+ の枠", front: "--el-border-color", back: "--el-fill-color-light" },
     { what: "セレクトの矢印", front: "--el-select-input-color", back: "--panel", scope: select },
   ])("$what", ({ front, back, scope }) => {
@@ -374,6 +393,23 @@ const rootNames = (css: string) =>
   );
 
 describe("明暗の組", () => {
+  // Element Plus の暗い値が明るい方に漏れず、暗い方には届いている
+  it.each([
+    { name: "--el-color-primary-light-3", light: "#79bbff", dark: "#3375b9" },
+    { name: "--el-text-color-regular", light: "#606266", dark: "#cfd3dc" },
+    { name: "--el-bg-color", light: "#fff", dark: "var(--panel)" },
+  ])("$name は、明るい方が $light、暗い方が $dark", ({ name, light, dark }) => {
+    expect(varsOf("light").get(name)).toBe(light);
+    expect(varsOf("dark").get(name)).toBe(dark);
+  });
+
+  it("スクロールバーなどブラウザの部品も、端末の設定に合わせる", () => {
+    expect(lightCss).toMatch(/:root \{\s*color-scheme: light dark;/u);
+    expect(readRepoFile("apps/web/index.html")).toContain(
+      '<meta name="color-scheme" content="light dark" />',
+    );
+  });
+
   it("明るい方の色は、すべて暗い方にもある", () => {
     const [light, dark] = [rootNames(lightCss), rootNames(darkCss)];
     expect(light.size).toBeGreaterThan(0);
