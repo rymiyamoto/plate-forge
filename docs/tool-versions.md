@@ -12,7 +12,10 @@
 | npm の `overrides` | `apps/web/package.json` | 脆弱性の修正だけ Renovate。通常の更新は[出さない](#更新の-pr) |
 | GitHub Actions | workflow と actions.lock | Dependabot |
 
-CI も `.github/scripts/mise-install.sh` で mise 本体と job に要るツールを入れ、mise.lock のバージョンを使う。例外は `Go test`、`Go lint` の go vet、`WASM build` の標準の Go の job だけ。サポートする最古の Go での確認を兼ねるので、setup-go で `tools/go.mod` の go 行の系列の最新を入れる。
+CI も `.github/scripts/mise-install.sh` で mise 本体と job に要るツールを入れ、mise.lock のバージョンを使う。例外は次の job で、setup-go で `tools/go.mod` の go 行の系列の最新を入れる。
+
+- `Go test`、`Go lint` の go vet、`WASM build` の標準の Go: サポートする最古の Go での確認を兼ねる
+- `Verify mise pins`: 検査を動かす Go を、検査の前の mise.lock から入れないため
 
 `Verify mise pins` は、mise.toml と mise.lock の形（決まった配布元の URL・sha256・4 つの platform・知らないキーが無いこと）、バージョンの直書き、書き写したバージョンのずれを確認する。`Web deploy` も公開の前に同じ検査を実行し、失敗したら公開しない。手元では `go -C tools run ./cmd/check-mise-versions` で流せる。
 

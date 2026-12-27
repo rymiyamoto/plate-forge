@@ -39,6 +39,11 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - run: sh .github/scripts/mise-install.sh go
+      # 検査を動かす Go を、検査の前の mise.lock から入れない
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          check-latest: true
+          cache: false
       - run: go version
       - run: go -C tools run ./cmd/check-mise-versions
