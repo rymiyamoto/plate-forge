@@ -122,7 +122,7 @@ domain/    寸法の決まり、輪郭、部品、三角形
 依存は一方向。逆向きの import と、層の外での `vue`・`three`・`element-plus` は oxlint の `no-restricted-imports`（`.oxlintrc.json`）が落とす。
 
 ```
-App.vue・components/   画面と文言
+App.vue・components/   画面
   ↓              ↓
 composables/     preview/
 画面の状態と操作   three.js の描画
@@ -131,11 +131,18 @@ core/            Worker の起動・期限・作り直しと、メッセージ�
   ↓ メッセージ
 worker/          WASM を呼ぶ
 
+content/         画面の文言と、表示するもの（警告の文、ヘルプ、対処のボタン、大きさ比べの図）
+input/           入力の扱い（数字の読み取り、全選択、タッチ操作かの判定）
+files/           ファイルの読み書き（ロゴとフォントの読み込み、保存）
+
 model/           寸法と部品の型、既定値、選べる大きさと範囲、見本の色、画面に出すメッセージの型、同梱のフォントの一覧、失敗の中身をコンソールに残す関数、動きを減らす設定かを見る関数（`reducedMotion.ts`）。どの層からも使う
 ```
 
 - `vue` を使うのは画面と `composables`、`three` を使うのは `preview`、`element-plus` を使うのは `App.vue` と `components` だけ
 - `worker/` はクラシックな Worker なので import 文を書けない。型は `import()` で読む（この向きは lint で見ていない）
+- `content`・`input` を使うのは `components` だけで、どちらも `model` 以外の層を使わない
+- `files` を使うのは `composables`。`components` は、保存するファイル名を表示するための `files/saveFile.ts` だけを使う
+- `files` が使うのは `model` と、フォントの取得の期限に使う `core/deadline.ts` だけ
 
 ### 画面と文言
 

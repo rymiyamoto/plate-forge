@@ -139,7 +139,13 @@
                   "**/composables/**",
                   "../**/composables",
                   "**/preview/**",
-                  "../**/preview"
+                  "../**/preview",
+                  "**/content/**",
+                  "../**/content",
+                  "**/input/**",
+                  "../**/input",
+                  "**/files/**",
+                  "../**/files"
                 ],
                 "message": "依存は docs/architecture.md の向きにそろえる"
               }
@@ -171,9 +177,134 @@
                   "**/core/**",
                   "../**/core",
                   "**/worker/**",
-                  "../**/worker"
+                  "../**/worker",
+                  "**/content/**",
+                  "../**/content",
+                  "**/input/**",
+                  "../**/input",
+                  "**/files/**",
+                  "../**/files"
                 ],
                 "message": "依存は docs/architecture.md の向きにそろえる"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // 画面の文言と、表示するもの
+      "files": ["src/content/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["element-plus", "element-plus/**"],
+                "message": "Element Plus に触れるのは画面だけにする"
+              },
+              { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
+              { "group": ["vue"], "message": "Vue に触れるのは画面と composables だけにする" },
+              {
+                "group": [
+                  "**/App.vue",
+                  "**/components/**",
+                  "../**/components",
+                  "**/composables/**",
+                  "../**/composables",
+                  "**/preview/**",
+                  "../**/preview",
+                  "**/worker/**",
+                  "../**/worker",
+                  "**/core/**",
+                  "../**/core",
+                  "**/input/**",
+                  "../**/input",
+                  "**/files/**",
+                  "../**/files"
+                ],
+                "message": "依存は docs/architecture.md の向きにそろえる"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // 入力の扱い
+      "files": ["src/input/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["element-plus", "element-plus/**"],
+                "message": "Element Plus に触れるのは画面だけにする"
+              },
+              { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
+              { "group": ["vue"], "message": "Vue に触れるのは画面と composables だけにする" },
+              {
+                "group": [
+                  "**/App.vue",
+                  "**/components/**",
+                  "../**/components",
+                  "**/composables/**",
+                  "../**/composables",
+                  "**/preview/**",
+                  "../**/preview",
+                  "**/worker/**",
+                  "../**/worker",
+                  "**/core/**",
+                  "../**/core",
+                  "**/content/**",
+                  "../**/content",
+                  "**/files/**",
+                  "../**/files"
+                ],
+                "message": "依存は docs/architecture.md の向きにそろえる"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // ファイルの読み書き
+      "files": ["src/files/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["element-plus", "element-plus/**"],
+                "message": "Element Plus に触れるのは画面だけにする"
+              },
+              { "group": ["three", "three/**"], "message": "three.js は src/preview だけで使う" },
+              { "group": ["vue"], "message": "Vue に触れるのは画面と composables だけにする" },
+              {
+                "group": [
+                  "**/App.vue",
+                  "**/components/**",
+                  "../**/components",
+                  "**/composables/**",
+                  "../**/composables",
+                  "**/preview/**",
+                  "../**/preview",
+                  "**/worker/**",
+                  "../**/worker",
+                  "**/content/**",
+                  "../**/content",
+                  "**/input/**",
+                  "../**/input"
+                ],
+                "message": "依存は docs/architecture.md の向きにそろえる"
+              },
+              {
+                "group": ["**/core/**", "../**/core", "!**/core/deadline"],
+                "message": "core から使うのは期限（deadline.ts）だけにする"
               }
             ]
           }
@@ -201,7 +332,11 @@
                   "**/preview/**",
                   "../**/preview",
                   "**/worker/**",
-                  "../**/worker"
+                  "../**/worker",
+                  "**/content/**",
+                  "../**/content",
+                  "**/input/**",
+                  "../**/input"
                 ],
                 "message": "依存は docs/architecture.md の向きにそろえる"
               }
@@ -222,6 +357,17 @@
               {
                 "group": ["**/core/**", "./core", "**/worker/**", "./worker"],
                 "message": "コアとの通信は composables を通す"
+              },
+              {
+                "group": [
+                  "**/content/**",
+                  "./content",
+                  "**/input/**",
+                  "./input",
+                  "**/files/**",
+                  "./files"
+                ],
+                "message": "文言・入力・ファイルの処理は components か composables から使う"
               }
             ]
           }
@@ -240,6 +386,10 @@
               {
                 "group": ["**/core/**", "../**/core", "**/worker/**", "../**/worker"],
                 "message": "コアとの通信は composables を通す"
+              },
+              {
+                "group": ["**/files/**", "../**/files", "!**/files/saveFile"],
+                "message": "ファイルの読み込みは composables を通す"
               }
             ]
           }
