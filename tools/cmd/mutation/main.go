@@ -240,7 +240,7 @@ func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, sub, g
 	}
 
 	return &runner{
-		root: root, goBin: goBin, getenv: d.getenv, command: d.command, mkdir: d.mkdirTemp, removeAll: os.RemoveAll,
+		root: root, goBin: goBin, getenv: d.getenv, command: d.command, mkdir: d.mkdirTemp, removeAll: removeAll,
 		p: p, out: out, shard: part, resultFiles: files, noMutants: d.noMutants,
 	}, nil
 }

@@ -69,3 +69,6 @@ pre-push:
       run: ": {files} && make -s -f Makefile web-typecheck"
     - name: 🧪 web のテスト
       run: ": {files} && make -s -f Makefile web-test"
+    # 片付けの失敗で push を止めないよう、いつも成功で終える
+    - name: 🧹 マージ済みの worktree の片付け
+      run: ": {files} && make -s -f Makefile worktree-clean-hook || :"

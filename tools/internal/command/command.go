@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -23,6 +24,10 @@ type Call struct {
 	Args []string
 	// true なら出力を受け取らず、その場で端末へ流す（go vet や TinyGo の長い出力を見せるため）
 	Stream bool
+	// true なら、終了コードが 0 でも標準エラーに何か出ていれば失敗にする。Stream とは一緒に使えない
+	FailOnStderr bool
+	// true なら別のセッションで起こし、端末の Ctrl-C や、呼び出し元がプロセスグループを止めるシグナルを届かせない
+	Detach bool
 }
 
 func (c Call) String() string {
@@ -53,7 +58,7 @@ func (e *Error) Unwrap() error { return e.Err }
 const waitDelay = 10 * time.Second
 
 // make から受け継いだ環境はそのまま渡す（GOFLAGS・GOPATH などは手元の go の設定として効かせる）。
-// 子は道具と同じプロセスグループで起こし、端末の Ctrl-C などはこれまでどおり子にも届かせる。
+// Detach でない子は道具と同じプロセスグループで起こし、端末の Ctrl-C などはこれまでどおり子にも届かせる。
 // 道具だけにシグナルが来て ctx が取り消されたときは、子に SIGINT を送る。go は SIGINT なら
 // 作業場所（$TMPDIR/go-build*）を消してから終わるが、SIGTERM では消さずに終わるため。
 // ただし go は SIGINT を test バイナリや compile に伝えず終わるのを待つので、それらが waitDelay の
@@ -73,6 +78,7 @@ func newFunc(environ []string, stdout, stderr io.Writer, delay time.Duration) Fu
 		cmd.Dir = c.Dir
 		// nil のままだと親の環境をそのまま使うので、空でも空のまま渡す
 		cmd.Env = append([]string{}, slices.Concat(environ, c.Env)...)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: c.Detach}
 		var out, errOut bytes.Buffer
 		if c.Stream {
 			cmd.Stdout, cmd.Stderr = stdout, stderr
@@ -82,10 +88,15 @@ func newFunc(environ []string, stdout, stderr io.Writer, delay time.Duration) Fu
 		if err := cmd.Run(); err != nil {
 			return "", &Error{Stderr: strings.TrimSpace(errOut.String()), Err: fmt.Errorf("%s: %w", c, err)}
 		}
+		if c.FailOnStderr && errOut.Len() > 0 {
+			return "", &Error{Stderr: strings.TrimSpace(errOut.String()), Err: errWarned}
+		}
 
 		return out.String(), nil
 	}
 }
+
+var errWarned = errors.New("標準エラーに出力がある")
 
 var (
 	errEmpty    = errors.New("空")
