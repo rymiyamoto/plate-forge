@@ -690,10 +690,16 @@ describe("再読み込み", () => {
   const notRestored =
     "a.svg を復元できませんでした 画像のファイルサイズが大きいと、ページの再読み込み後に復元できませんもう一度選択してください";
 
-  it("画像を残せなかったお知らせは、閉じるまで再読み込みのたびに出す", async () => {
+  it("画像を残せなかったお知らせは、選択に失敗しても再読み込みでまた出し、閉じたら出さない", async () => {
     await choose(await setup(false), svgFile("<svg/>"));
     sessionStorage.removeItem("logo");
     expect(alerts(await reload())).toStrictEqual([notRestored]);
+    const failed = await reload();
+    expect(alerts(failed)).toStrictEqual([notRestored]);
+    await choose(failed, svgFile("", "empty.svg"));
+    expect(alerts(failed)).toStrictEqual([
+      "empty.svg は空のファイルです もう一度書き出してから選択してください",
+    ]);
     const wrapper = await reload();
     expect(alerts(wrapper)).toStrictEqual([notRestored]);
     await wrapper.get("[aria-label=お知らせを閉じる]").trigger("click");
