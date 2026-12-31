@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ElButton, ElDrawer, ElInput } from "element-plus";
 import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
-import { choices, isGood } from "../model/plateRange";
+import { useWheelScroll } from "../composables/useWheelScroll";
+import { choices } from "../model/plateRange";
 import type { NumberRange } from "../model/plateRange";
 import { readNumber } from "../input/readNumber";
 import { selectAll } from "../input/selectAll";
+import NumberWheel from "./NumberWheel.vue";
 import SmoothHeight from "./SmoothHeight.vue";
 
 const { modelValue, label, range, tip } = defineProps<{
@@ -16,14 +18,8 @@ const { modelValue, label, range, tip } = defineProps<{
 }>();
 const emit = defineEmits<{ "update:modelValue": [mm: number] }>();
 
-// 1 行の高さ（px）。下の style とそろえる
-const rowPx = 44;
-// スクロールが止まったとみなす時間
-const settleMs = 120;
-const pageRows = 5;
-
 const id = useId();
-const wheel = useTemplateRef<HTMLElement>("wheel");
+const list = useTemplateRef<InstanceType<typeof NumberWheel>>("list");
 const open = ref(false);
 const typing = ref(false);
 const draft = ref("");
@@ -32,106 +28,18 @@ const opened = ref(modelValue);
 const values = computed(() => choices(range, opened.value));
 const read = computed(() => readNumber(draft.value, range, modelValue));
 
-let settling: ReturnType<typeof setTimeout> | undefined;
-// opening は開く動きの途中、closed は閉じ始めてから。隠れると scrollTop が 0 に戻るので、ready のときだけスクロールを見る
-let phase: "opening" | "ready" | "closed" = "closed";
-// 画面の側で動かしたスクロールの行き先。値を変えるのは利用者の操作だけにし、どこで止まっても値にしない。
-// 送りが重なると、ブラウザは行き過ぎて止まることがある。指かホイールで触れたら消す
-let aim: number | undefined;
+const scroll = useWheelScroll({
+  element: () => list.value?.wheel,
+  values: () => values.value,
+  current: () => modelValue,
+  change: (mm) => emit("update:modelValue", mm),
+});
 
 function show() {
   opened.value = modelValue;
   typing.value = false;
-  phase = "opening";
+  scroll.start();
   open.value = true;
-}
-
-// 開ききる前に押されることもあるので、開いたときの値でなく、いまの値に合わせる
-async function place() {
-  await nextTick();
-  aim = values.value.indexOf(modelValue);
-  align(aim);
-}
-
-function align(index: number) {
-  const top = index * rowPx;
-  // 端数の画素では、入れた値のとおりにならない
-  if (wheel.value && Math.abs(wheel.value.scrollTop - top) >= 1) {
-    wheel.value.scrollTop = top;
-  }
-}
-
-async function onOpened() {
-  // 開ききる前に触れていれば、送っている位置を戻さない
-  if (phase === "opening") {
-    await place();
-    phase = "ready";
-  }
-}
-
-function onTouch() {
-  if (phase !== "closed") {
-    phase = "ready";
-    aim = undefined;
-  }
-}
-
-function settle() {
-  clearTimeout(settling);
-  settling = undefined;
-  if (aim !== undefined) {
-    align(aim);
-    return;
-  }
-  const mm = values.value[Math.round((wheel.value?.scrollTop ?? Number.NaN) / rowPx)];
-  if (mm !== undefined && mm !== modelValue) {
-    emit("update:modelValue", mm);
-  }
-}
-
-function onScroll() {
-  if (phase === "ready") {
-    clearTimeout(settling);
-    settling = setTimeout(settle, settleMs);
-  }
-}
-
-function choose(index: number, behavior: ScrollBehavior) {
-  const at = Math.min(Math.max(index, 0), values.value.length - 1);
-  const mm = values.value[at];
-  if (mm !== undefined) {
-    clearTimeout(settling);
-    settling = undefined;
-    aim = at;
-    emit("update:modelValue", mm);
-    wheel.value?.scrollTo({ top: at * rowPx, behavior });
-  }
-}
-
-function onPick(event: MouseEvent) {
-  const option = (event.target as Element).closest("[role=option]");
-  if (option) {
-    choose(
-      [...(wheel.value?.children ?? [])].indexOf(option),
-      phase === "ready" ? "smooth" : "instant",
-    );
-  }
-}
-
-function onKeyDown(event: KeyboardEvent) {
-  const at = values.value.indexOf(modelValue);
-  const next = {
-    ArrowUp: at - 1,
-    ArrowDown: at + 1,
-    PageUp: at - pageRows,
-    PageDown: at + pageRows,
-    Home: 0,
-    End: values.value.length - 1,
-  }[event.key];
-  if (next !== undefined) {
-    event.preventDefault();
-    choose(next, "instant");
-  }
 }
 
 function done() {
@@ -144,18 +52,8 @@ function done() {
   open.value = false;
 }
 
-// 止まりきる前に閉じても、いま真ん中にある値にする
-function onClose() {
-  if (settling !== undefined) {
-    settle();
-  }
-  phase = "closed";
-}
-
 async function swap() {
-  if (settling !== undefined) {
-    settle();
-  }
+  scroll.finish();
   // 知らせた値は、親が描き直すまで modelValue に届かない
   await nextTick();
   if (typing.value && "value" in read.value) {
@@ -166,7 +64,7 @@ async function swap() {
   }
   draft.value = String(opened.value);
   typing.value = !typing.value;
-  await place();
+  await scroll.place();
 }
 </script>
 
@@ -189,9 +87,9 @@ async function swap() {
       modal-class="number-sheet"
       :show-close="false"
       size="auto"
-      @close="onClose"
-      @open="place"
-      @opened="onOpened"
+      @close="scroll.close"
+      @open="scroll.place"
+      @opened="scroll.ready"
     >
       <template #header="{ titleId }">
         <b :id="titleId">{{ label }}<small>{{ tip }}</small></b>
@@ -214,34 +112,19 @@ async function swap() {
             {{ "problem" in read ? read.problem : `${range.min}〜${range.max} mm` }}
           </p>
         </div>
-        <div v-else class="wheel-box">
-          <div
-            ref="wheel"
-            class="wheel"
-            role="listbox"
-            tabindex="0"
-            :aria-activedescendant="`${id}-${modelValue}`"
-            :aria-label="`${label} (mm)`"
-            @click="onPick"
-            @keydown="onKeyDown"
-            @scroll.passive="onScroll"
-            @touchstart.passive="onTouch"
-            @wheel.passive="onTouch"
-          >
-            <div
-              v-for="mm in values"
-              :id="`${id}-${mm}`"
-              :key="mm"
-              role="option"
-              tabindex="-1"
-              :aria-selected="mm === modelValue"
-              :class="{ good: isGood(range, mm) }"
-            >
-              {{ mm.toFixed(range.digits) }}
-            </div>
-          </div>
-          <span aria-hidden="true" class="unit">mm</span>
-        </div>
+        <NumberWheel
+          v-else
+          :id="id"
+          ref="list"
+          :label="label"
+          :range="range"
+          :value="modelValue"
+          :values="values"
+          @jump="scroll.jump"
+          @pick="scroll.pick"
+          @scroll="scroll.onScroll"
+          @touch="scroll.onTouch"
+        />
       </SmoothHeight>
       <ElButton link type="primary" @click="swap">
         {{ typing ? "一覧から選択" : "キーボードで入力" }}
@@ -270,47 +153,6 @@ async function swap() {
   fill: none;
   stroke: var(--sub);
   stroke-width: 1.6;
-}
-.wheel-box {
-  position: relative;
-  height: 220px;
-}
-/* 真ん中の行の帯 */
-.wheel-box::before {
-  position: absolute;
-  inset: 88px 0;
-  border-radius: 8px;
-  background: var(--picked-bg);
-  content: "";
-}
-.unit {
-  position: absolute;
-  top: 98px;
-  left: calc(50% + 44px);
-  color: var(--sub);
-}
-.wheel {
-  position: relative;
-  height: 220px;
-  box-sizing: border-box;
-  padding: 88px 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scroll-snap-type: y mandatory;
-  scrollbar-width: none;
-  mask: linear-gradient(transparent, #000 40%, #000 60%, transparent);
-}
-.wheel div {
-  height: 44px;
-  color: var(--ink);
-  font-size: 21px;
-  font-variant-numeric: tabular-nums;
-  line-height: 44px;
-  scroll-snap-align: center;
-}
-.wheel .good {
-  color: var(--good);
-  font-weight: 600;
 }
 .typing {
   padding: 24px 0;
