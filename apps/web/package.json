@@ -51,7 +51,7 @@
       "minimatch": "^11.0.8"
     },
     "js-beautify": {
-      "glob": "^15.0.0"
+      "glob": "^15.0.14"
     },
     "typed-rest-client": {
       "qs": "^6.16.1"
