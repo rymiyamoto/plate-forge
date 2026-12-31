@@ -105,6 +105,8 @@ post-checkout で動かさないのは、他人のブランチを取り出した
 `PR check`（`.github/workflows/pr-check.yml`）が、変更したファイルに関係する検査だけを呼び出す。最後の `All checks passed` は、呼び出した検査が 1 つでも通らなければ失敗する。
 失敗した job を再実行すると、`All checks passed` も自動でやり直される。
 
+PR の向け先（base）を替えても `PR check` は実行し直されず、前の向け先との差分で選んだ検査の結果が残る。再実行も最初と同じマージコミットを使うので、替えたら新しい向け先を取り込んで push する。
+
 次のものは `PR check` に含まない。
 
 - `Pins verify`: ツールと action のバージョンの固定を確認する。どの PR でも動く
