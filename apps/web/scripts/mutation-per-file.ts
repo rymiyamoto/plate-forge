@@ -32,6 +32,7 @@ export const noMutants = [
   "src/model/message.ts",
   // 変異の対象にならないテンプレートと型だけ（ShapeFields は as const の定数も持ち、Stryker は変えない）
   "src/components/ClosableAlert.vue",
+  "src/components/NoticeActions.vue",
   "src/components/NumberFold.vue",
   "src/components/SchemeSwitch.vue",
   "src/components/SettingsPanel.vue",
