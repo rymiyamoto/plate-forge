@@ -83,6 +83,13 @@ export function usePlate(): Plate {
     saveInputs(values, file?.name);
   });
 
+  // 残せなかった画像の名前を消し、再読み込みで同じお知らせをまた出さない。
+  // 選択に失敗しただけでは消さないよう、エラーの変化ではなく閉じたときに書く
+  function dismiss() {
+    logo.dismiss();
+    saveInputs(inputs.value, logo.logo.value?.name);
+  }
+
   function change(values: Partial<PlateParams>) {
     if (values.widthMm !== undefined || values.heightMm !== undefined) {
       sizeChosen.value = true;
@@ -106,7 +113,7 @@ export function usePlate(): Plate {
     fontId,
     colors,
     hasText,
-    logo,
+    logo: { ...logo, dismiss },
     areaSelectable,
     font,
     core,

@@ -101,6 +101,29 @@ describe("操作", () => {
     expect(document.activeElement).toBe(choose?.element);
     wrapper.unmount();
   });
+
+  it.each([{ name: undefined }, { name: "a.svg" }])(
+    "ロゴが $name のときにお知らせを閉じると、選ぶボタンへ位置を移し、次のエラーはまた出す",
+    async ({ name }) => {
+      const error = { title: "読めません", details: [] };
+      const wrapper = setup({ name, error });
+      const close = wrapper.get<HTMLElement>("[role=alert] button");
+      expect(close.attributes()).toMatchObject({
+        "aria-label": "お知らせを閉じる",
+        title: "お知らせを閉じる",
+      });
+      close.element.focus();
+      await close.trigger("click");
+      expect(wrapper.emitted("dismiss")).toHaveLength(1);
+      expect(wrapper.emitted("clear")).toBeUndefined();
+      await wrapper.setProps({ error: undefined });
+      expect(wrapper.find("[role=alert]").exists()).toBe(false);
+      expect(document.activeElement).toBe(wrapper.get("button").element);
+      await wrapper.setProps({ error });
+      expect(wrapper.get("[role=alert]").isVisible()).toBe(true);
+      wrapper.unmount();
+    },
+  );
 });
 
 describe("ロゴにする部分", () => {

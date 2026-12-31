@@ -15,7 +15,7 @@ const { plate, colors } = defineProps<{
 const emit = defineEmits<{ "update:colors": [colors: PlateColors] }>();
 
 const { params, change, ams, setAms, fontId, hasText, areaSelectable } = plate;
-const { logo, reading, error, select, clear } = plate.logo;
+const { logo, reading, error, select, clear, dismiss } = plate.logo;
 </script>
 
 <template>
@@ -26,6 +26,7 @@ const { logo, reading, error, select, clear } = plate.logo;
       :name="logo?.name"
       :reading="reading"
       @clear="clear"
+      @dismiss="dismiss"
       @select="select"
       @update:area="(logoArea) => change({ logoArea })"
     />
