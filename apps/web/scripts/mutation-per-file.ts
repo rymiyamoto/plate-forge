@@ -81,6 +81,19 @@ function floor2(detected: number, valid: number): string {
   return `${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, "0")}`;
 }
 
+interface Counts {
+  detected: number;
+  valid: number;
+}
+
+function belowMin(name: string, { detected, valid }: Counts, min: number): string[] {
+  return valid > 0 && (detected / valid) * 100 < min
+    ? [`${name}: ${floor2(detected, valid)}（${detected}/${valid}）が break の ${min} を下回る`]
+    : [];
+}
+
+const sum = (ns: number[]): number => ns.reduce((a, b) => a + b, 0);
+
 export interface Mode {
   // 差分版で流したファイルの一覧。全体を流したときは渡さない
   files?: string[] | undefined;
@@ -128,6 +141,111 @@ function checkScope(report: Report, expected: string[], exempt: string[]): strin
   return errors;
 }
 
+interface FileChecked extends Checked, Counts {
+  skipped: boolean;
+}
+
+function checkFile(
+  file: string,
+  mutants: Mutant[],
+  { min, withoutStatic, mayBeOff }: { min: number; withoutStatic: boolean; mayBeOff: boolean },
+): FileChecked {
+  const unknown = mutants
+    .map((m) => m.status ?? "（状態なし）")
+    .filter((s) => ![...detectedStatuses, ...undetectedStatuses, ...invalidStatuses].includes(s));
+  if (unknown.length > 0) {
+    const error = `${file}: 知らない状態 ${[...new Set(unknown)].join("・")} があり、数え方が決まらない`;
+    return { errors: [error], notes: [], detected: 0, valid: 0, skipped: true };
+  }
+  const counted = withoutStatic ? mutants.filter((m) => !uncountedStatic(m)) : mutants;
+  const statics = mutants.length - counted.length;
+  const count = (statuses: string[]) =>
+    counted.filter((m) => statuses.includes(m.status ?? "")).length;
+  const detected = count(detectedStatuses);
+  const valid = detected + count(undetectedStatuses);
+  const notes =
+    statics > 0
+      ? [
+          `${file}: static な変異 ${statics} 件は点に数えない（毎晩の全体で確かめる）。ほかの有効な変異は ${valid} 件`,
+        ]
+      : [];
+  const counts = { detected, valid, skipped: false };
+  if (valid > 0) {
+    return { errors: belowMin(file, counts, min), notes, ...counts };
+  }
+  // static は毎晩の全体では数えるので門から外れていない。レポートに載っているので、canary でも当たったと分かる。
+  // ほかの変異をコメントで外していれば、static があっても外したファイルとして扱う
+  if (statics > 0 && count(["Ignored"]) === 0) {
+    return { errors: [], notes, ...counts };
+  }
+  const off = checkOff(file, mayBeOff);
+  return { errors: off.errors, notes: [...notes, ...off.notes], ...counts };
+}
+
+// 無効化のコメントなどで、変異をすべて外したファイル。
+// 無効化の書式そのものをコメントの頭に書くと、Stryker が効かせてこのファイルの変異が外れる
+function checkOff(file: string, mayBeOff: boolean): Checked {
+  const invalid = `${file}: 変異が 0 件（すべて無効）`;
+  if (mayBeOff) {
+    return { errors: [], notes: [invalid] };
+  }
+  const reason =
+    file === canary
+      ? "canary は変異を持っていないと当たったか確かめられないので、stryker.config.ts の canary を確かめる"
+      : "差分のファイルの変異をすべて外すと門から外れるので、外す理由を見直す";
+  return { errors: [`${invalid}。${reason}`], notes: [] };
+}
+
+interface Scope {
+  expected: string[];
+  exempt: string[];
+}
+
+// 台に分けると、担当が型や static だけになりうるので、担当を渡したときは canary だけで見分ける
+function unmatchedInWhole(
+  report: Report,
+  { empty, sharded, reused }: { empty: boolean; sharded: boolean; reused: boolean },
+): string[] {
+  const errors =
+    empty && !sharded
+      ? ["変異が 0 件。mutate や除外の設定と、置き場所のパスの glob の記号を確かめる"]
+      : [];
+  // 前の結果を使うと、どのファイルにも当たらなくてもそれが載って 0 件にならないので、必ず流し直す canary で見分ける。
+  // 担当を渡して流したときは、差分版と同じく canary を足している
+  return reused || sharded ? [...errors, ...missingCanary(report)] : errors;
+}
+
+function checkWholeScope(
+  report: Report,
+  { expected, exempt }: Scope,
+  { unmatched, changed, gone }: { unmatched: string[]; changed: string[]; gone: string[] },
+): Checked {
+  return {
+    errors: [
+      // どのファイルにも当たっていなければ、すべての名前を並べても原因は分からない
+      ...(unmatched.length > 0 ? unmatched : checkScope(report, expected, exempt)),
+      ...gone.map(
+        (f) => `${f}: ファイルが無いので、scripts/mutation-per-file.ts の noMutants から外す`,
+      ),
+    ],
+    notes: withoutMutants(
+      report,
+      changed.filter((f) => exempt.includes(f)),
+    ),
+  };
+}
+
+function checkDiffScope(report: Report, { expected, exempt }: Scope): Checked {
+  // Stryker は変異が 0 件のファイルをレポートに載せないので、当たらなかったのと見分けるために canary を足して流している
+  const missing = missingCanary(report);
+  return missing.length > 0
+    ? { errors: missing, notes: [] }
+    : {
+        errors: checkScope(report, expected, exempt),
+        notes: withoutMutants(report, exempt),
+      };
+}
+
 export function check(
   report: Report,
   min: number,
@@ -141,117 +259,47 @@ export function check(
     reused = false,
   }: Mode = {},
 ): Checked {
-  const errors: string[] = [];
-  const notes: string[] = [];
-  let totalDetected = 0;
-  let total = 0;
-  let skipped = false;
   // 前の結果を使うと、流す一覧に無いファイルの前の結果もレポートに載る
   const inScope = files && new Set([...files, canary]);
-  for (const [file, { mutants }] of Object.entries(report.files)) {
-    if (inScope?.has(file) === false) {
-      continue;
-    }
-    const unknown = mutants
-      .map((m) => m.status ?? "（状態なし）")
-      .filter((s) => ![...detectedStatuses, ...undetectedStatuses, ...invalidStatuses].includes(s));
-    if (unknown.length > 0) {
-      errors.push(
-        `${file}: 知らない状態 ${[...new Set(unknown)].join("・")} があり、数え方が決まらない`,
-      );
-      skipped = true;
-      continue;
-    }
-    const counted = withoutStatic ? mutants.filter((m) => !uncountedStatic(m)) : mutants;
-    const statics = mutants.length - counted.length;
-    const count = (statuses: string[]) =>
-      counted.filter((m) => statuses.includes(m.status ?? "")).length;
-    const detected = count(detectedStatuses);
-    const valid = detected + count(undetectedStatuses);
-    totalDetected += detected;
-    total += valid;
-    if (statics > 0) {
-      notes.push(
-        `${file}: static な変異 ${statics} 件は点に数えない（毎晩の全体で確かめる）。ほかの有効な変異は ${valid} 件`,
-      );
-    }
-    if (valid === 0) {
-      // static は毎晩の全体では数えるので門から外れていない。レポートに載っているので、canary でも当たったと分かる。
-      // ほかの変異をコメントで外していれば、static があっても外したファイルとして扱う
-      if (statics > 0 && count(["Ignored"]) === 0) {
-        continue;
-      }
-      // 無効化のコメントなどで外したファイル。前は有効だったかは分からないので、差分版で流したものだけ落とす。
-      // 無効化の書式そのものをコメントの頭に書くと、Stryker が効かせてこのファイルの変異が外れる
-      const invalid = `${file}: 変異が 0 件（すべて無効）`;
-      // 担当を渡して流したときの canary は、当たったかを見分けるのに使うので、差分版と同じく落とす
-      const judged = file === canary && files !== undefined;
-      if (whole && !changed.includes(file) && !judged) {
-        notes.push(invalid);
-      } else if (file === canary) {
-        errors.push(
-          `${invalid}。canary は変異を持っていないと当たったか確かめられないので、stryker.config.ts の canary を確かめる`,
-        );
-      } else {
-        errors.push(
-          `${invalid}。差分のファイルの変異をすべて外すと門から外れるので、外す理由を見直す`,
-        );
-      }
-      continue;
-    }
-    if ((detected / valid) * 100 < min) {
-      errors.push(
-        `${file}: ${floor2(detected, valid)}（${detected}/${valid}）が break の ${min} を下回る`,
-      );
-    }
-  }
-  // Stryker の break を切っているので、合計もここで確かめる
-  if (withoutStatic && !skipped && total > 0 && (totalDetected / total) * 100 < min) {
-    errors.push(
-      `合計: ${floor2(totalDetected, total)}（${totalDetected}/${total}）が break の ${min} を下回る`,
+  // 前は有効だったかは分からないので、変異をすべて外したファイルは、差分版で流したものだけ落とす。
+  // 担当を渡して流したときの canary は、当たったかを見分けるのに使うので、差分版と同じく落とす
+  const mayBeOff = (file: string) =>
+    whole && !changed.includes(file) && !(file === canary && files !== undefined);
+  const checked = Object.entries(report.files)
+    .filter(([file]) => inScope?.has(file) !== false)
+    .map(([file, { mutants }]) =>
+      checkFile(file, mutants, { min, withoutStatic, mayBeOff: mayBeOff(file) }),
     );
-  }
-  const scope = files ?? sources;
-  const exemptInScope = exempt.filter((f) => scope.includes(f));
-  if (whole) {
-    const unmatched: string[] = [];
-    // 知らない状態で飛ばしたファイルがあれば、0 件はそのせいなので設定の案内は出さない
-    // 台に分けると、担当が型や static だけになりうるので、担当を渡したときは canary だけで見分ける
-    if (files === undefined && total === 0 && !skipped) {
-      unmatched.push("変異が 0 件。mutate や除外の設定と、置き場所のパスの glob の記号を確かめる");
-    }
-    // 前の結果を使うと、どのファイルにも当たらなくてもそれが載って 0 件にならないので、必ず流し直す canary で見分ける。
-    // 担当を渡して流したときは、差分版と同じく canary を足している
-    if (reused || files !== undefined) {
-      unmatched.push(...missingCanary(report));
-    }
-    errors.push(...unmatched);
-    // どのファイルにも当たっていなければ、すべての名前を並べても原因は分からない
-    if (unmatched.length === 0) {
-      errors.push(...checkScope(report, scope, exemptInScope));
-    }
-    errors.push(
-      ...exempt
-        .filter((f) => !sources.includes(f))
-        .map((f) => `${f}: ファイルが無いので、scripts/mutation-per-file.ts の noMutants から外す`),
-    );
-    notes.push(
-      ...withoutMutants(
-        report,
-        changed.filter((f) => exemptInScope.includes(f)),
-      ),
-    );
-    return { errors, notes };
-  }
-  // Stryker は変異が 0 件のファイルをレポートに載せないので、当たらなかったのと見分けるために canary を足して流している
-  const missing = missingCanary(report);
-  if (missing.length > 0) {
-    errors.push(...missing);
-    return { errors, notes };
-  }
-  errors.push(...checkScope(report, scope, exemptInScope));
-  notes.push(...withoutMutants(report, exemptInScope));
-  return { errors, notes };
+  const total = {
+    detected: sum(checked.map((c) => c.detected)),
+    valid: sum(checked.map((c) => c.valid)),
+  };
+  const skipped = checked.some((c) => c.skipped);
+
+  const expected = files ?? sources;
+  const scope = { expected, exempt: exempt.filter((f) => expected.includes(f)) };
+  const scoped = whole
+    ? checkWholeScope(report, scope, {
+        unmatched: unmatchedInWhole(report, {
+          // 知らない状態で飛ばしたファイルがあれば、0 件はそのせいなので設定の案内は出さない
+          empty: total.valid === 0 && !skipped,
+          sharded: files !== undefined,
+          reused,
+        }),
+        changed,
+        gone: exempt.filter((f) => !sources.includes(f)),
+      })
+    : checkDiffScope(report, scope);
+
+  return {
+    errors: [
+      ...checked.flatMap((c) => c.errors),
+      // Stryker の break を切っているので、合計もここで確かめる
+      ...(withoutStatic && !skipped ? belowMin("合計", total, min) : []),
+      ...scoped.errors,
+    ],
+    notes: [...checked.flatMap((c) => c.notes), ...scoped.notes],
+  };
 }
 
 // シンボリックリンク越しに呼ばれても入口と分かるよう、実体のパスで比べる
