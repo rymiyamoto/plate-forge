@@ -87,6 +87,7 @@ make clean web-clean                 # WASM の成果物と、web の成果物�
 
 - `Pins verify`: ツールと action のバージョンの固定を確認する。どの PR でも動く
 - `PR lint`: タイトル・ブランチ名・コミットの 1 行目を見る。fork・Dependabot・Renovate からの PR では飛ばす。タイトルを直すと自動で再実行される
+- `PR label`: ラベルを付けるだけで検査ではないので、失敗してもマージを止めない
 - `Web preview`・`Web preview cleanup`: 失敗してもマージを止めない（[PR のプレビュー](../deploy/deploy.md#pr-のプレビュー)）
 - CodeQL: GitHub の既定の設定で動く
 
