@@ -58,7 +58,7 @@ func mainPaths(name string) []string {
 		"go-vuln":      {"**/*.go", "**/go.mod", "**/go.sum"},
 		"web-e2e":      {webFiles, coreFiles},
 		"web-mutation": {webFiles},
-		"web-test":     {webFiles},
+		"web-test":     {webFiles, coreFiles + "/*.go", ".github/ISSUE_TEMPLATE/bug_report.yml"},
 	}[name]
 }
 
