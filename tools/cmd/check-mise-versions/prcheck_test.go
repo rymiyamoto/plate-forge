@@ -21,11 +21,13 @@ jobs:
         env:
           PATHS: |
             [*]
-            all
+            .github/workflows/pr-check.yml
+            .github/scripts/pr-check-targets.sh
+            .github/scripts/pr-check-result.sh
 
             [go-test]
             # 説明
-            a/**
+            .github/**
             b
 
             [docs-lint]
@@ -41,13 +43,21 @@ jobs:
     name: All checks passed
     needs: [changes, go-test, docs-lint]
     if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v1
+      - name: Check results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: printf '%s\n' "$NEEDS" | sh .github/scripts/pr-check-result.sh
 `
 	goTestYAML = `on:
   push:
     paths:
       - 'b'
       # 説明
-      - 'a/**'
+      - '.github/**'
   workflow_call:
 concurrency:
   group: go-test-x
@@ -76,6 +86,9 @@ func prCheckFiles() map[string]string {
 func TestCheckPRCheck(t *testing.T) {
 	t.Parallel()
 	const entry = prCheckFile + " の "
+	const allPaths = `".github/scripts/pr-check-result.sh" ".github/scripts/pr-check-targets.sh" ` +
+		`".github/workflows/pr-check.yml"`
+	const resultStep = entry + "result の Check results"
 	const trigger = entry + "on は pull_request だけにし、types や paths を付けない"
 	const goTestCall = goTestFile + " は " + prCheckFile + " から呼ぶので、on に workflow_call を書き、pull_request は書かない"
 	const uncalled = " を " + prCheckFile + " から呼んでいない。" +
@@ -89,8 +102,8 @@ func TestCheckPRCheck(t *testing.T) {
 	}{
 		{name: "そろっている", file: ".github/workflows/sub/a.yml", after: "x"},
 		{
-			name: "一覧の並びは問わない", file: prCheckFile, before: "            a/**\n            b\n",
-			after: "            b\n            a/**\n",
+			name: "一覧の並びは問わない", file: prCheckFile, before: "            .github/**\n            b\n",
+			after: "            b\n            .github/**\n",
 		},
 		{
 			name: "types を付けた", file: prCheckFile, before: "pull_request:\n",
@@ -150,7 +163,8 @@ func TestCheckPRCheck(t *testing.T) {
 			name: "一覧を渡す step が無い", file: prCheckFile, before: "id: targets", after: "id: other",
 			want: []string{
 				entry + `PATHS の [名前] が [] で、["*" "docs-lint" "go-test"] とそろっていない`,
-				goTestFile + ` の push の paths が ["a/**" "b"] で、[] とそろっていない`,
+				entry + `PATHS の [*] が [] で、[` + allPaths + `] とそろっていない`,
+				goTestFile + ` の push の paths が [".github/**" "b"] で、[] とそろっていない`,
 			},
 		},
 		{
@@ -163,15 +177,79 @@ func TestCheckPRCheck(t *testing.T) {
 			want: []string{entry + `result の name が "All checks passed" でなく "Passed"`},
 		},
 		{
-			name: "result が飛ばされうる", file: prCheckFile, before: "    if: always()\n",
-			want: []string{entry + `result の if が "always()" でなく ""`},
+			name: "result が飛ばされうる", file: prCheckFile, before: "    if: always()\n", after: "    if: success()\n",
+			want: []string{entry + `result の if が "always()" でなく "success()"`},
+		},
+		{
+			name: "result が落ちても通る", file: prCheckFile,
+			before: "    if: always()\n", after: "    if: always()\n    continue-on-error: true\n",
+			want: []string{
+				entry + `result のキー が ["continue-on-error" "if" "name" "needs" "runs-on" "steps" "timeout-minutes"] で、` +
+					`["if" "name" "needs" "runs-on" "steps" "timeout-minutes"] とそろっていない`,
+			},
+		},
+		{
+			name: "呼ぶ検査が落ちても通る", file: prCheckFile,
+			before: "    needs: changes\n", after: "    needs: changes\n    continue-on-error: true\n",
+			want: []string{entry + `go-test の continue-on-error が "" でなく "true"`},
+		},
+		{
+			name: "判定の step が落ちても通る", file: prCheckFile,
+			before: "      - name: Check results\n", after: "      - name: Check results\n        continue-on-error: true\n",
+			want: []string{resultStep + ` のキー が ["continue-on-error" "env" "name" "run"] で、["env" "name" "run"] とそろっていない`},
+		},
+		{
+			name: "判定の step が飛ばされうる", file: prCheckFile,
+			before: "      - name: Check results\n", after: "      - name: Check results\n        if: success()\n",
+			want: []string{resultStep + ` のキー が ["env" "if" "name" "run"] で、["env" "name" "run"] とそろっていない`},
+		},
+		{
+			name: "判定に渡すもの", file: prCheckFile, before: "toJSON(needs)", after: "toJSON(needs.changes)",
+			want: []string{resultStep + ` の env の NEEDS が "${{ toJSON(needs) }}" でなく "${{ toJSON(needs.changes) }}"`},
+		},
+		{
+			name: "判定の結果を捨てる", file: prCheckFile,
+			before: `"$NEEDS" | sh .github/scripts/pr-check-result.sh`,
+			after:  `"$NEEDS" | sh .github/scripts/pr-check-result.sh || true`,
+			want: []string{
+				resultStep + ` の run が "printf '%s\\n' \"$NEEDS\" | sh .github/scripts/pr-check-result.sh" でなく ` +
+					`"printf '%s\\n' \"$NEEDS\" | sh .github/scripts/pr-check-result.sh || true"`,
+			},
+		},
+		{
+			name: "[*] から抜けた", file: prCheckFile, before: "            .github/scripts/pr-check-result.sh\n",
+			want: []string{
+				entry + `PATHS の [*] が [".github/scripts/pr-check-targets.sh" ".github/workflows/pr-check.yml"] で、[` +
+					allPaths + `] とそろっていない`,
+			},
+		},
+		{
+			name: "自分のファイルが一覧に無い", file: prCheckFile, before: "            .github/**\n",
+			want: []string{
+				goTestFile + ` の push の paths が [".github/**" "b"] で、["b"] とそろっていない`,
+				entry + "PATHS の [go-test] に " + goTestFile + " が無い",
+			},
+		},
+		{
+			name: "自分のファイルを名前で書く", file: prCheckFile, before: "            .github/**\n",
+			after: "            .github/workflows/go-test.yml\n",
+			want: []string{
+				goTestFile + ` の push の paths が [".github/**" "b"] で、[".github/workflows/go-test.yml" "b"] とそろっていない`,
+			},
+		},
+		{
+			name: "自分のファイルを * で書く", file: prCheckFile, before: "            .github/**\n",
+			after: "            .github/workflows/*.yml\n",
+			want: []string{
+				goTestFile + ` の push の paths が [".github/**" "b"] で、[".github/workflows/*.yml" "b"] とそろっていない`,
+			},
 		},
 		{name: "一覧のパスの行だけ減った", file: prCheckFile, before: "            b\n", want: []string{
-			goTestFile + ` の push の paths が ["a/**" "b"] で、["a/**"] とそろっていない`,
+			goTestFile + ` の push の paths が [".github/**" "b"] で、[".github/**"] とそろっていない`,
 		}},
 		{
 			name: "push の paths だけ書き換えた", file: goTestFile, before: "- 'b'", after: "- 'c'",
-			want: []string{goTestFile + ` の push の paths が ["a/**" "c"] で、["a/**" "b"] とそろっていない`},
+			want: []string{goTestFile + ` の push の paths が [".github/**" "c"] で、[".github/**" "b"] とそろっていない`},
 		},
 		{
 			name: "push の paths だけ増えた", file: docsLintFile, before: "    branches: [main]\n",
@@ -182,7 +260,7 @@ func TestCheckPRCheck(t *testing.T) {
 		},
 		{
 			name: "push で動かないものは paths を比べない", file: goTestFile,
-			before: "  push:\n    paths:\n      - 'b'\n      # 説明\n      - 'a/**'\n",
+			before: "  push:\n    paths:\n      - 'b'\n      # 説明\n      - '.github/**'\n",
 		},
 		{name: "workflow_call が無い", file: goTestFile, before: "  workflow_call:\n", want: []string{goTestCall}},
 		{

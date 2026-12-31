@@ -18,8 +18,13 @@ const (
 	// 一覧の中の、変わったら全部を流すパスの区画
 	allSection = "*"
 
+	prCheckScripts = ".github/scripts/pr-check-"
+
 	pullRequestEvent = "pull_request"
 	stepsKey         = "steps"
+	needsKey         = "needs"
+	nameKey          = "name"
+	envKey           = "env"
 )
 
 var workflowFile = regexp.MustCompile(`^\.github/workflows/[^/]+\.ya?ml$`)
@@ -59,6 +64,8 @@ func checkPRCheck(r *repo) []string {
 		calledJobProblems(jobs, called),
 		outputProblems(yamlChild(changes, "outputs"), called),
 		sameNames(prCheckFile+" の PATHS の [名前]", names, append([]string{allSection}, called...)),
+		sameNames(prCheckFile+" の PATHS の [*]", paths[allSection],
+			[]string{prCheckFile, prCheckScripts + "targets.sh", prCheckScripts + "result.sh"}),
 		resultJobProblems(yamlChild(jobs, resultJob), called),
 	)
 	for _, name := range called {
@@ -133,9 +140,11 @@ func calledJobProblems(jobs *yaml.Node, called []string) []string {
 	problems := make([]string, 0, len(called))
 	for _, name := range called {
 		problems = append(problems, fieldProblems(prCheckFile+" の "+name, yamlChild(jobs, name), map[string]string{
-			"needs": changesJob,
-			"if":    "needs.changes.outputs." + name + " == 'true'",
-			"uses":  "./" + workflowDir + name + ".yml",
+			needsKey: changesJob,
+			"if":     "needs.changes.outputs." + name + " == 'true'",
+			"uses":   "./" + workflowDir + name + ".yml",
+			// 付けると、落ちても needs の結果が success になる
+			"continue-on-error": "",
 		})...)
 	}
 
@@ -153,24 +162,36 @@ func outputProblems(outputs *yaml.Node, called []string) []string {
 }
 
 func resultJobProblems(result *yaml.Node, called []string) []string {
-	needs := yamlValues(yamlChild(result, "needs"))
+	const what = prCheckFile + " の result"
+	const stepWhat = what + " の Check results"
+	step := childStep(result, nameKey, "Check results")
 
-	return append(
-		sameNames(prCheckFile+" の result の needs", needs, append([]string{changesJob}, called...)),
-		fieldProblems(prCheckFile+" の result", result, map[string]string{
-			"name": "All checks passed",
-			"if":   "always()",
-		})...)
+	// continue-on-error や step の if など、落ちるはずのときに通る書き方が入らないよう、キーごと決めておく
+	return slices.Concat(
+		sameNames(what+" のキー", yamlKeys(result),
+			[]string{nameKey, needsKey, "if", "runs-on", "timeout-minutes", stepsKey}),
+		sameNames(what+" の needs", yamlValues(yamlChild(result, needsKey)), append([]string{changesJob}, called...)),
+		fieldProblems(what, result, map[string]string{nameKey: "All checks passed", "if": "always()"}),
+		sameNames(stepWhat+" のキー", yamlKeys(step), []string{nameKey, envKey, "run"}),
+		fieldProblems(stepWhat, step, map[string]string{
+			"run": `printf '%s\n' "$NEEDS" | sh ` + prCheckScripts + "result.sh",
+		}),
+		fieldProblems(stepWhat+" の env", yamlChild(step, envKey), map[string]string{"NEEDS": "${{ toJSON(needs) }}"}),
+	)
 }
 
-func targetPaths(changes *yaml.Node) string {
-	for _, step := range yamlChild(changes, stepsKey).Content {
-		if yamlChild(step, "id").Value == "targets" {
-			return yamlChild(yamlChild(step, "env"), "PATHS").Value
+func childStep(job *yaml.Node, key, value string) *yaml.Node {
+	for _, step := range yamlChild(job, stepsKey).Content {
+		if yamlChild(step, key).Value == value {
+			return step
 		}
 	}
 
-	return ""
+	return &yaml.Node{}
+}
+
+func targetPaths(changes *yaml.Node) string {
+	return yamlChild(yamlChild(childStep(changes, "id", "targets"), envKey), "PATHS").Value
 }
 
 // 書き方は .github/scripts/pr-check-targets.sh にある
@@ -208,6 +229,12 @@ func calledFileProblems(r *repo, name string, paths []string) []string {
 	if slices.Contains(events, "push") {
 		problems = append(problems, sameNames(file+" の push の paths",
 			yamlValues(yamlChild(yamlChild(on, "push"), "paths")), paths)...)
+	}
+	// 一覧から行が抜けても、push の paths を持たない workflow では比べる相手が無いので、せめて自分のファイルは求める。
+	// パスを絞らないものはいつも流れる
+	own := []string{file, workflowDir + "*.yml", ".github/**"}
+	if len(paths) > 0 && !slices.ContainsFunc(paths, func(p string) bool { return slices.Contains(own, p) }) {
+		problems = append(problems, prCheckFile+" の PATHS の ["+name+"] に "+file+" が無い")
 	}
 	// 呼ばれたときの github.workflow は呼んだ側の名前なので、先頭が同じだと、一緒に呼ばれたものどうしで取り消し合う
 	if !strings.HasPrefix(yamlChild(yamlChild(top, "concurrency"), "group").Value, name+"-") {
