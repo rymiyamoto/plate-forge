@@ -460,11 +460,17 @@ describe("門に掛かるはずのファイル", () => {
   it.each([
     {
       name: "全体では、点・合計・一覧・抜け・消えたファイルの順",
-      files: { "src/a.ts": file(1, 1), "src/off.ts": file(0, 0, ["Ignored"]), [types]: one },
+      files: {
+        "src/a.ts": file(1, 1),
+        "src/c.ts": file(1, 3),
+        "src/off.ts": file(0, 0, ["Ignored"]),
+        [types]: one,
+      },
       mode: { changed: ["src/empty.ts"] },
       errors: [
         "src/a.ts: 50.00（1/2）が break の 85 を下回る",
-        "合計: 66.66（2/3）が break の 85 を下回る",
+        "src/c.ts: 25.00（1/4）が break の 85 を下回る",
+        "合計: 42.85（3/7）が break の 85 を下回る",
         hasSome(types),
         missing("src/b.ts"),
         notFound("src/gone.ts"),
@@ -510,10 +516,10 @@ describe("門に掛かるはずのファイル", () => {
       notes: [],
     },
   ] as { name: string; files: Report["files"]; mode: Mode; errors: unknown[]; notes: string[] }[])(
-    "$nameに並べる",
+    "$name に並べる",
     ({ files, mode, errors, notes }) => {
       const common = {
-        sources: ["src/a.ts", "src/b.ts", "src/off.ts", "src/empty.ts", types],
+        sources: ["src/a.ts", "src/b.ts", "src/c.ts", "src/off.ts", "src/empty.ts", types],
         exempt: [types, "src/empty.ts", "src/gone.ts"],
         ignoreStatic: true,
       };
