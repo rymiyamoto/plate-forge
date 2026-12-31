@@ -44,6 +44,9 @@
     "vize": "0.924.0"
   },
   "overrides": {
+    "@cloudflare/vite-plugin": {
+      "ws": "^8.23.4"
+    },
     "@stryker-mutator/core": {
       "minimatch": "^11.0.8"
     },
@@ -52,6 +55,9 @@
     },
     "js-beautify": {
       "glob": "^15.0.14"
+    },
+    "miniflare": {
+      "ws": "^8.23.4"
     },
     "typed-rest-client": {
       "qs": "^6.16.1"
