@@ -72,7 +72,7 @@ test("残せない大きさの画像は、再読み込みのあとに選び直�
   );
   const alert = page.getByRole("complementary").getByRole("alert");
   const notRestored =
-    "ring.svg を復元できませんでした 画像のファイルサイズが大きいと、ページの再読み込み後に復元できませんもう一度選択してください";
+    "ring.svg を復元できませんでした 画像が大きいため、ページの再読み込みで選択が解除されましたもう一度選択してください";
   await expect(alert).toHaveText(notRestored);
 
   await page.reload();

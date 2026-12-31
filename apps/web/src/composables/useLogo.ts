@@ -124,7 +124,7 @@ const lostErrors: Record<LostReason, (name: string) => Message> = {
   large: (name) => ({
     title: `${name} を復元できませんでした`,
     details: [
-      "画像のファイルサイズが大きいと、ページの再読み込み後に復元できません",
+      "画像が大きいため、ページの再読み込みで選択が解除されました",
       "もう一度選択してください",
     ],
   }),
