@@ -455,6 +455,71 @@ describe("門に掛かるはずのファイル", () => {
     const mode = { files: listed, sources: [...listed, "src/other.ts"], exempt: [types] };
     expect(check(report({ [canary]: one, ...files }), 85, mode)).toStrictEqual({ errors, notes });
   });
+
+  // 並び順はそのまま出力に出る。src/empty.ts は変異の無い一覧のファイル、src/gone.ts は消えた一覧のファイル
+  it.each([
+    {
+      name: "全体では、点・合計・一覧・抜け・消えたファイルの順",
+      files: { "src/a.ts": file(1, 1), "src/off.ts": file(0, 0, ["Ignored"]), [types]: one },
+      mode: { changed: ["src/empty.ts"] },
+      errors: [
+        "src/a.ts: 50.00（1/2）が break の 85 を下回る",
+        "合計: 66.66（2/3）が break の 85 を下回る",
+        hasSome(types),
+        missing("src/b.ts"),
+        notFound("src/gone.ts"),
+      ],
+      notes: ["src/off.ts: 変異が 0 件（すべて無効）", "src/empty.ts: 変異が 0 件"],
+    },
+    {
+      name: "全体で当たっていなければ、変異が 0 件・canary・消えたファイルの順",
+      files: {},
+      mode: { reused: true },
+      errors: [
+        expect.stringMatching(/^変異が 0 件。/u),
+        expect.stringMatching(/^src\/main\.ts がレポートに無い/u),
+        notFound("src/gone.ts"),
+      ],
+      notes: [],
+    },
+    {
+      name: "差分では、点・合計・一覧・抜けの順",
+      files: {
+        [canary]: { mutants: [...one.mutants, isStatic] },
+        "src/a.ts": file(1, 2),
+        [types]: one,
+      },
+      mode: { files: ["src/a.ts", "src/b.ts", types, "src/empty.ts"] },
+      errors: [
+        "src/a.ts: 33.33（1/3）が break の 85 を下回る",
+        "合計: 60.00（3/5）が break の 85 を下回る",
+        hasSome(types),
+        missing("src/b.ts"),
+      ],
+      notes: [note(canary, 1, 1), "src/empty.ts: 変異が 0 件"],
+    },
+    {
+      name: "差分で canary が無ければ、点・合計・canary の順",
+      files: { "src/a.ts": file(1, 1) },
+      mode: { files: ["src/a.ts", "src/b.ts", "src/empty.ts"] },
+      errors: [
+        "src/a.ts: 50.00（1/2）が break の 85 を下回る",
+        "合計: 50.00（1/2）が break の 85 を下回る",
+        expect.stringMatching(/^src\/main\.ts がレポートに無い/u),
+      ],
+      notes: [],
+    },
+  ] as { name: string; files: Report["files"]; mode: Mode; errors: unknown[]; notes: string[] }[])(
+    "$nameに並べる",
+    ({ files, mode, errors, notes }) => {
+      const common = {
+        sources: ["src/a.ts", "src/b.ts", "src/off.ts", "src/empty.ts", types],
+        exempt: [types, "src/empty.ts", "src/gone.ts"],
+        ignoreStatic: true,
+      };
+      expect(check(report(files), 85, { ...common, ...mode })).toStrictEqual({ errors, notes });
+    },
+  );
 });
 
 describe("web 全体を台に分けたうちの担当", () => {
