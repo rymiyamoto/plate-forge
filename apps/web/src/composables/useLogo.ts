@@ -31,6 +31,8 @@ export interface Logo {
   error: ShallowRef<Message | undefined>;
   select: (file: File) => Promise<void>;
   clear: () => void;
+  // エラーだけを消し、選んであるロゴは残す
+  dismiss: () => void;
 }
 
 function sizeError(name: string, size: number): Message | undefined {
@@ -120,14 +122,17 @@ async function loadImage(
 
 const lostErrors: Record<LostReason, (name: string) => Message> = {
   large: (name) => ({
-    title: `${name} は大きいため、再読み込みで外れました`,
-    details: ["もう一度選択してください"],
+    title: `${name} を復元できませんでした`,
+    details: [
+      "画像が大きいため、ページの再読み込みで選択が解除されました",
+      "もう一度選択してください",
+    ],
   }),
   halted: (name) => ({
-    title: `${name} の処理が途中で停止したため、画像を外しました`,
+    title: `${name} の処理が完了しなかったため、画像の選択を解除しました`,
     details: [
       "画像が複雑すぎるか、大きすぎる可能性があります",
-      "別の画像に変更するか、もう一度選択してください",
+      "もう一度選択しても解決しない場合は、別の画像を選択してください",
     ],
   }),
 };
@@ -211,5 +216,9 @@ export function useLogo(saved?: SavedLogo): Logo {
     logo.value = undefined;
   }
 
-  return { logo, reading, error, select, clear };
+  function dismiss() {
+    error.value = undefined;
+  }
+
+  return { logo, reading, error, select, clear, dismiss };
 }

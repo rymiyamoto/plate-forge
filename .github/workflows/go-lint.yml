@@ -1,17 +1,6 @@
 name: Go lint
 
 on:
-  pull_request:
-    paths:
-      - 'packages/core/**'
-      - 'tools/**'
-      - 'Makefile'
-      - 'mise.toml'
-      - 'mise.lock'
-      - '.github/scripts/mise-install.sh'
-      - '.golangci.yml'
-      - '.github/workflows/go-lint.yml'
-      - '.github/workflows/actions.lock'
   push:
     branches: [main]
     paths:

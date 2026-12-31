@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ElAlert, ElButton, ElSegmented } from "element-plus";
+import { ElButton, ElSegmented } from "element-plus";
 import { computed, useTemplateRef } from "vue";
 import type { Message } from "../model/message";
 import type { LogoArea } from "../model/plate";
+import ClosableAlert from "./ClosableAlert.vue";
 import HelpTip from "./HelpTip.vue";
 import SmoothHeight from "./SmoothHeight.vue";
 
@@ -16,6 +17,7 @@ const { name, reading, error, area } = defineProps<{
 const emit = defineEmits<{
   select: [file: File];
   clear: [];
+  dismiss: [];
   "update:area": [value: LogoArea];
 }>();
 
@@ -42,10 +44,19 @@ function onChange(ev: Event) {
   }
 }
 
-function onClear() {
-  // 押したボタンは消えるので、キーボードの位置を選ぶボタンに残す
+// 押したボタンは消えるので、キーボードの位置を選ぶボタンに残す
+function focusChoose() {
   section.value?.querySelector("button")?.focus();
+}
+
+function onClear() {
+  focusChoose();
   emit("clear");
+}
+
+function onDismiss() {
+  focusChoose();
+  emit("dismiss");
 }
 </script>
 
@@ -76,12 +87,10 @@ function onClear() {
       >削除</ElButton>
     </div>
     <SmoothHeight>
-      <ElAlert v-if="error" :closable="false" show-icon type="error">
-        <template #title>
-          {{ error.title }}
-          <p v-for="line in error.details" :key="line">{{ line }}</p>
-        </template>
-      </ElAlert>
+      <ClosableAlert v-if="error" close-label="お知らせを閉じる" type="error" @close="onDismiss">
+        {{ error.title }}
+        <p v-for="line in error.details" :key="line">{{ line }}</p>
+      </ClosableAlert>
       <div v-if="area" class="field">
         <span class="label">ロゴにする部分<HelpTip label="ロゴにする部分" topic="area" /></span>
         <ElSegmented

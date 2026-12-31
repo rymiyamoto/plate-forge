@@ -1,5 +1,6 @@
 import { download } from "./files";
 import {
+  chooseButton,
   chooseLogo,
   defaultPlate,
   draw,
@@ -70,13 +71,21 @@ test("残せない大きさの画像は、再読み込みのあとに選び直�
     previewName({ ...defaultPlate, widthMm: 100, heightMm: 100 }),
   );
   const alert = page.getByRole("complementary").getByRole("alert");
-  await expect(alert).toHaveText(
-    "ring.svg は大きいため、再読み込みで外れました もう一度選択してください",
-  );
+  const notRestored =
+    "ring.svg を復元できませんでした 画像が大きいため、ページの再読み込みで選択が解除されましたもう一度選択してください";
+  await expect(alert).toHaveText(notRestored);
+
+  await page.reload();
+  await expect(alert).toHaveText(notRestored);
+  await alert.getByRole("button", { name: "お知らせを閉じる" }).press("Enter");
+  await expect(alert).toHaveCount(0);
+  await expect(chooseButton(page)).toBeFocused();
+  const small = { ...defaultPlate, widthMm: 100, heightMm: 100 };
+  await page.reload();
+  await expectReady(page, small);
 
   await chooseLogo(page, "ring.svg", goodSvg);
-  await expect(alert).toHaveCount(0);
-  await expectReady(page, { ...defaultPlate, widthMm: 100, heightMm: 100 }, "80 × 40 × 1.6");
+  await expectReady(page, small, "80 × 40 × 1.6");
 });
 
 test("処理の途中で 2 回止まった画像は外し、選び直せる", async ({ page }) => {
@@ -92,7 +101,7 @@ test("処理の途中で 2 回止まった画像は外し、選び直せる", as
   await expect(preview(page)).toHaveAccessibleName(previewName(small));
   const alert = page.getByRole("complementary").getByRole("alert");
   await expect(alert).toHaveText(
-    "ring.svg の処理が途中で停止したため、画像を外しました 画像が複雑すぎるか、大きすぎる可能性があります別の画像に変更するか、もう一度選択してください",
+    "ring.svg の処理が完了しなかったため、画像の選択を解除しました 画像が複雑すぎるか、大きすぎる可能性がありますもう一度選択しても解決しない場合は、別の画像を選択してください",
   );
 
   await chooseLogo(page, "ring.svg", goodSvg);

@@ -1,18 +1,6 @@
 name: Go vuln
 
 on:
-  pull_request:
-    paths:
-      - '**/*.go'
-      - '**/go.mod'
-      - '**/go.sum'
-      - 'Makefile'
-      # 標準ライブラリの脆弱性は Go の版で決まる
-      - 'mise.toml'
-      - 'mise.lock'
-      - '.github/scripts/mise-install.sh'
-      - '.github/workflows/go-vuln.yml'
-      - '.github/workflows/actions.lock'
   schedule:
     # 月曜 09:00 JST。コードが変わらなくても、新しく見つかった脆弱性に気づくため
     - cron: '0 0 * * 1'

@@ -1,18 +1,6 @@
 name: Go test
 
 on:
-  pull_request:
-    paths:
-      - 'packages/core/**'
-      - 'tools/**'
-      - 'Makefile'
-      - 'mise.toml'
-      - 'mise.lock'
-      - '.github/scripts/*.sh'
-      # tools/ のテストはリポジトリの本物のファイルを写して検査を流すので、それらが変わっても流す
-      - 'lefthook.yml'
-      - '.github/workflows/*.yml'
-      - '.github/workflows/actions.lock'
   push:
     branches: [main]
     paths:

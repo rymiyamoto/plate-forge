@@ -1,23 +1,6 @@
 name: Go mutation
 
 on:
-  pull_request:
-    # ラベルで門から外れるファイルが増えるのを認めるので、付け外しでも流し直す
-    types: [opened, synchronize, reopened, labeled, unlabeled]
-    paths:
-      - 'packages/core/**'
-      # 門の道具（tools/cmd/mutation）も、tools/ の Go も門に掛けるので見る
-      - 'tools/**'
-      - 'Makefile'
-      # 外すファイルを変えると門に掛かるファイルが変わるので、packages/core の外の .gomuignore も見る
-      - '.gomuignore'
-      - '**/.gomuignore'
-      # ツールの入れ方が変わったら、導入とテストが通るかを見る。変異は対象の Go が変わらない限り流れず、毎晩の全体で見る
-      - 'mise.toml'
-      - 'mise.lock'
-      - '.github/scripts/mise-install.sh'
-      - '.github/workflows/go-mutation.yml'
-      - '.github/workflows/actions.lock'
   schedule:
     # 03:00 JST
     - cron: '0 18 * * *'
@@ -29,21 +12,13 @@ permissions:
 
 concurrency:
   # 呼ばれたときの github.workflow は呼んだ側の名前なので、一緒に呼ばれる workflow と分かれるように固定の名前を付ける
-  # ほかのラベルの付け外しの回が、走っている回を取り消さないよう、run_id で group を分ける
-  # （その回は diff を skip して skipped として残る。このチェックを必須にするなら、
-  # ラベルの処理を別の workflow に分ける）
-  group: go-mutation-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'mutation-ignore-reviewed' && format('-{0}', github.run_id) || '' }}
+  group: go-mutation-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   diff:
     name: gomu (changed files, ${{ matrix.shard }}/${{ strategy.job-total }})
-    # ほかのラベルの付け外しでは結果が変わらないので、labeled・unlabeled は mutation-ignore-reviewed の
-    # ときだけ走らせる（外した回は、ラベルが無い状態で確かめ直す）
-    if: >-
-      github.event_name == 'pull_request' &&
-      ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
-      github.event.label.name == 'mutation-ignore-reviewed')
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     strategy:
       # 1 台が落ちても、ほかの台の担当で生き残った変異が見えるように最後まで流す
@@ -52,6 +27,10 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     # .gomuignore を変えると全体を流し、8 台では 1 台に 16〜40 分かかる。変異が増えても収まるように取る
     timeout-minutes: 60
+    permissions:
+      contents: read
+      # ラベルを読む
+      pull-requests: read
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -77,13 +56,23 @@ jobs:
           path: ${{ runner.temp }}/mutation-records.json
           key: mutation-pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: mutation-pr-${{ github.event.pull_request.number }}-
+      # payload のラベルは Re-run のときに古いので、API で読む
+      - name: Read reviewed label
+        id: label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          reviewed=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq 'any(.labels[]; .name == "mutation-ignore-reviewed")')
+          echo "reviewed=$reviewed" >> "$GITHUB_OUTPUT"
       # .gomuignore や生成コードの印で外すファイルを増やすには、tools/cmd/mutation/scope.go の noMutantFiles への
       # 追記と、mutation-ignore-reviewed のラベルの両方が要る。ラベルは後の push でも効くので、
       # 外すファイルを増やすときは一覧の差分をレビューで見る
       - run: make mutation-diff MUTATION_BASE=HEAD^1
         env:
           MUTATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-          MUTATION_ALLOW_IGNORE: ${{ contains(github.event.pull_request.labels.*.name, 'mutation-ignore-reviewed') }}
+          MUTATION_ALLOW_IGNORE: ${{ steps.label.outputs.reviewed }}
           MUTATION_OUT: ${{ runner.temp }}/mutation
           MUTATION_RECORDS: ${{ runner.temp }}/mutation-records.json
       # 落ちた台も、割り当ての突き合わせと次の回の記録のために結果を渡す
@@ -134,9 +123,8 @@ jobs:
   summary:
     name: gomu (summary)
     needs: [diff, full]
-    # 台が落ちても取り消されても走らせて落とす（skipped だと必須のチェックを通ってしまう）。
-    # 両方とも skip されるのは、関係ないラベルの付け外しの回だけ
-    if: ${{ always() && !(needs.diff.result == 'skipped' && needs.full.result == 'skipped') }}
+    # 付けないと、台が落ちたときに skipped になり、足りない台や担当の漏れを見ずに通ったように見える
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

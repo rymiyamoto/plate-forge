@@ -5,6 +5,7 @@ import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
 import type { PlateParams } from "../model/plate";
 import { fitsPrimeTower } from "../model/plateSize";
+import ClosableAlert from "./ClosableAlert.vue";
 import SmoothHeight from "./SmoothHeight.vue";
 import { quickFixes } from "../content/quickFixes";
 import {
@@ -88,7 +89,7 @@ async function fold(to: boolean) {
   folded.value = to;
   foldedContents = contents.value;
   await nextTick();
-  root.value?.querySelector<HTMLElement>(".fold")?.focus();
+  root.value?.querySelector<HTMLElement>(".chip, .close")?.focus();
 }
 
 // 直ると注意ごと消えるので、キーボードの位置は残る入れ物に置く
@@ -120,52 +121,48 @@ function press(run: () => void) {
       <button
         v-if="folded"
         type="button"
-        class="chip fold"
+        class="chip"
         :aria-label="`注意 ${messages.length} 件を開く`"
         @click="fold(false)"
       >
         <i aria-hidden="true">!</i>注意 {{ messages.length }} 件
       </button>
-      <ElAlert v-else class="warning" :closable="false" role="status" show-icon type="warning">
-        <template #title>
-          <SmoothHeight class="lines">
-            <ul>
-              <li v-for="message in messages" :key="message.title">
-                {{ message.title }}
-                <template v-if="detailed">
-                  <p v-for="line in message.details" :key="line">{{ line }}</p>
-                </template>
-              </li>
-            </ul>
-            <div v-if="fixes.length > 0 || hasDetails" class="actions">
-              <ElButton
-                v-for="{ label, change } in fixes"
-                :key="label"
-                @click="press(() => emit('fix', change))"
-              >
-                {{ label }}
-              </ElButton>
-              <ElButton
-                v-if="hasDetails"
-                link
-                :aria-expanded="detailed"
-                @click="detailed = !detailed"
-              >
-                {{ detailed ? "詳細を閉じる" : "詳細を表示" }}
-              </ElButton>
-            </div>
-          </SmoothHeight>
-          <button
-            type="button"
-            aria-label="注意を閉じる"
-            class="close fold"
-            title="注意を閉じる"
-            @click="fold(true)"
-          >
-            <svg aria-hidden="true" viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11" /></svg>
-          </button>
-        </template>
-      </ElAlert>
+      <ClosableAlert
+        v-else
+        class="warning"
+        close-label="注意を閉じる"
+        role="status"
+        type="warning"
+        @close="fold(true)"
+      >
+        <SmoothHeight class="lines">
+          <ul>
+            <li v-for="message in messages" :key="message.title">
+              {{ message.title }}
+              <template v-if="detailed">
+                <p v-for="line in message.details" :key="line">{{ line }}</p>
+              </template>
+            </li>
+          </ul>
+          <div v-if="fixes.length > 0 || hasDetails" class="actions">
+            <ElButton
+              v-for="{ label, change } in fixes"
+              :key="label"
+              @click="press(() => emit('fix', change))"
+            >
+              {{ label }}
+            </ElButton>
+            <ElButton
+              v-if="hasDetails"
+              link
+              :aria-expanded="detailed"
+              @click="detailed = !detailed"
+            >
+              {{ detailed ? "詳細を閉じる" : "詳細を表示" }}
+            </ElButton>
+          </div>
+        </SmoothHeight>
+      </ClosableAlert>
     </template>
   </div>
 </template>
@@ -197,42 +194,7 @@ function press(run: () => void) {
   border: 1px solid var(--el-color-error-light-5);
 }
 .warning {
-  --close-size: 40px;
-
-  position: relative;
-  /* 1 行だけの注意でも、ボタンの下が切れない高さ（2px は枠線） */
-  min-height: calc(var(--close-size) + 2px);
-  padding-right: calc(var(--close-size) + 4px);
   border: 1px solid var(--el-color-warning-light-5);
-}
-.close {
-  position: absolute;
-  top: 0;
-  right: 0;
-  display: grid;
-  place-items: center;
-  width: var(--close-size);
-  height: var(--close-size);
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-.close:hover {
-  background: var(--el-color-warning-light-8);
-}
-/* 枠は overflow: hidden なので、外側の線は切れる */
-.close:focus-visible {
-  outline-offset: -2px;
-}
-.close svg {
-  width: 12px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 1.6;
 }
 .lines {
   --gap: 0px;
@@ -289,13 +251,10 @@ ul {
   border-radius: 50%;
   background: var(--el-color-warning);
   color: var(--panel);
-  font: 700 13px/18px system-ui;
+  font: 700 13px / 18px system-ui;
   text-align: center;
 }
 @media (pointer: coarse) {
-  .warning {
-    --close-size: 44px;
-  }
   .chip,
   .actions .el-button {
     min-height: 44px;

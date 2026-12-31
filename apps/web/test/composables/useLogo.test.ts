@@ -70,14 +70,15 @@ describe("再読み込みの前のロゴ", () => {
       name: "大きくて残せなかった",
       saved: { name: "a.svg", lost: "large" },
       logo: undefined,
-      error: "a.svg は大きいため、再読み込みで外れました\nもう一度選択してください",
+      error:
+        "a.svg を復元できませんでした\n画像が大きいため、ページの再読み込みで選択が解除されました\nもう一度選択してください",
     },
     {
       name: "処理の途中で止まって外した",
       saved: { name: "a.svg", lost: "halted" },
       logo: undefined,
       error:
-        "a.svg の処理が途中で停止したため、画像を外しました\n画像が複雑すぎるか、大きすぎる可能性があります\n別の画像に変更するか、もう一度選択してください",
+        "a.svg の処理が完了しなかったため、画像の選択を解除しました\n画像が複雑すぎるか、大きすぎる可能性があります\nもう一度選択しても解決しない場合は、別の画像を選択してください",
     },
   ] as const)("$nameなら、エラーは $error", ({ saved, logo, error }) => {
     const picker = useLogo(saved);
@@ -399,6 +400,19 @@ describe("読み込み", () => {
     await select(ok.file);
     expect(error.value).toBeUndefined();
     expect(logo.value?.name).toBe("ok.svg");
+  });
+
+  it("閉じるとエラーだけが消えて前のロゴを残し、次に読めなければまた出す", async () => {
+    const { select, dismiss, logo, error } = await withLogo("old.svg");
+    const before = logo.value;
+    await select(fakeFile("empty.svg", 0).file);
+    expect(error.value).toBeDefined();
+    dismiss();
+    expect(error.value).toBeUndefined();
+    expect(before?.name).toBe("old.svg");
+    expect(logo.value).toBe(before);
+    await select(fakeFile("empty.svg", 0).file);
+    expect(lines(error.value)).toContain("empty.svg");
   });
 
   it("外すとロゴもエラーも消える", async () => {

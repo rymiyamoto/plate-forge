@@ -1,4 +1,4 @@
-# PR gate が、どの PR でも動く workflow としてこの name の run を待つ。name を変えるなら pr-gate.yml も直し、paths では絞らない
+# どちらの job も ruleset の必須のチェックなので、paths では絞らない（動かないと待ちのままになる）
 name: Pins verify
 
 on:

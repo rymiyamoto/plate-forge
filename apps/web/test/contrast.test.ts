@@ -359,6 +359,8 @@ describe.each(schemes)("$scheme の枠と記号は 3:1 以上", ({ scheme }) => 
       },
       { what: "注意の記号", front: "--el-color-warning", back: "--el-color-warning-light-9" },
       { what: "注意を閉じる hover", front: "--warn-ink", back: "--el-color-warning-light-8" },
+      { what: "お知らせを閉じる", front: "--error-ink", back: "--el-color-error-light-9" },
+      { what: "お知らせを閉じる hover", front: "--error-ink", back: "--el-color-error-light-8" },
       { what: "エラーの記号", front: "--el-color-error", back: "--el-color-error-light-9" },
       {
         what: "方眼の中央の線",

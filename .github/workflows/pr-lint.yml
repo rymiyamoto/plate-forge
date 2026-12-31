@@ -6,7 +6,7 @@ on:
 
 permissions: {}
 
-# 本文だけの edited でも job を飛ばさない。飛ばすと、取り消した前の run が PR gate の見る最新の結果になって落ちる
+# 本文だけの edited でも job を飛ばさない。skipped は必須のチェックを通るので、前に落ちた結果が隠れる
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true

@@ -25,6 +25,7 @@
 - `.github/scripts/mise-install.sh` は Go を入れる前に動くので、シェルのままにする
 - `.github/scripts/naming.sh` もシェルにする。Go を入れない job で動かし、commit のたびに Go のビルドを待たずに済ませるため
 - workflow は対象ごとに分け、ファイル名は `<対象>-<すること>.yml`、`name:` は同じ語順の英語にする（`go-lint.yml` は `Go lint`）
+- PR で実行する検査は `pr-check.yml` から呼び出す（[検査を足す](setup.md#検査を足す)）
 - WASM（`core.wasm` と `wasm_exec.js`）はビルドのたびに作り、コミットしない
 
 ## コメントとドキュメント
