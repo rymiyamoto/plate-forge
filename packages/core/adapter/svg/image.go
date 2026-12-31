@@ -269,16 +269,18 @@ func (d *document) imageBox(width, height float64) (matrix, *outline.Rect, bool)
 	return translation(x, y).mul(place), visible, true
 }
 
-// mode の値。0 は meet
+type aspectMode int
+
 const (
-	aspectSlice = 1
-	aspectNone  = 2
+	aspectMeet aspectMode = iota
+	aspectSlice
+	aspectNone
 )
 
 // preserveAspectRatio。x と y は、余り（はみ出すなら負）のうち手前に置く割合
 type aspect struct {
 	x, y float64
-	mode float64
+	mode aspectMode
 }
 
 func parseAspect(s string) aspect {

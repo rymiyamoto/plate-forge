@@ -7,30 +7,65 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
-// 変換でなければ、数を a から順に入れる。長さは、100% を 1 としたときと、viewBox の幅か高さとしたときの 2 つ。
-// 読めない値は NaN
-type patternValue struct {
-	matrix
-
+// 読めない値も、書かれているので href の先からは継がない
+type patternValue[T any] struct {
+	value   T
 	written bool
 }
 
-const (
-	patternX = iota
-	patternY
-	patternWidth
-	patternHeight
-	patternUnits
-	patternContentUnits
-	patternMatrix
-	patternViewBox
-	patternAspect
-	patternValues
-)
+func readValue[T any](attrs []attribute, name string, parse func(string) T) patternValue[T] {
+	s, ok := findAttribute(attrs, name)
+	if !ok {
+		return patternValue[T]{}
+	}
+	return patternValue[T]{value: parse(s), written: true}
+}
+
+func (v *patternValue[T]) inherit(from patternValue[T]) {
+	if !v.written {
+		*v = from
+	}
+}
+
+// どちらで読むかは patternUnits で決まり、それは別の pattern から継ぐこともある。読めなければ NaN
+type patternLength struct {
+	// 100% を 1 としたとき
+	fraction float64
+	// 100% を viewBox の幅か高さとしたとき
+	user float64
+}
+
+// 読めなければ origin.X が NaN
+type patternView struct {
+	origin outline.Point
+	size   viewport
+}
+
+type patternValues struct {
+	x, y, width, height patternValue[patternLength]
+	// 初期値でないほうの単位か
+	userUnits, boxContent patternValue[bool]
+	// 読めなければ a が NaN
+	transform patternValue[matrix]
+	view      patternValue[patternView]
+	ratio     patternValue[aspect]
+}
+
+func (v *patternValues) inherit(from *patternValues) {
+	v.x.inherit(from.x)
+	v.y.inherit(from.y)
+	v.width.inherit(from.width)
+	v.height.inherit(from.height)
+	v.userUnits.inherit(from.userUnits)
+	v.boxContent.inherit(from.boxContent)
+	v.transform.inherit(from.transform)
+	v.view.inherit(from.view)
+	v.ratio.inherit(from.ratio)
+}
 
 // pattern 要素を読んだもの
 type pattern struct {
-	values [patternValues]patternValue
+	values patternValues
 	// href の先
 	link idHash
 	// 中身が画像 1 枚なら、それを中身の座標に置いたもの。画像を読めなければ image が nil
@@ -52,11 +87,7 @@ func (d *document) findPattern(id idHash) *pattern {
 			def.pattern = d.readPattern(def.pos)
 		}
 		p := def.pattern
-		for i, v := range p.values {
-			if !out.values[i].written {
-				out.values[i] = v
-			}
-		}
+		out.values.inherit(&p.values)
 		if out.raster = p.raster; out.raster != nil {
 			return &out
 		}
@@ -91,69 +122,51 @@ func (d *document) readPattern(pos int) *pattern {
 	return p
 }
 
-// 開始タグの属性
-func (d *document) patternAttributes(p *pattern) {
-	for i, name := range [patternValues]string{
-		"x", "y", widthName, heightName, "patternUnits", "patternContentUnits", "patternTransform", viewBoxName,
-		aspectName,
-	} {
-		if s, ok := findAttribute(d.xml.attrs, name); ok {
-			p.values[i] = patternValue{written: true, matrix: d.patternNumbers(i, s)}
+func readPatternValues(attrs []attribute, view viewport) patternValues {
+	return patternValues{
+		x:          readValue(attrs, "x", patternLengthOf(view.width)),
+		y:          readValue(attrs, "y", patternLengthOf(view.height)),
+		width:      readValue(attrs, widthName, patternLengthOf(view.width)),
+		height:     readValue(attrs, heightName, patternLengthOf(view.height)),
+		userUnits:  readValue(attrs, "patternUnits", func(s string) bool { return s == "userSpaceOnUse" }),
+		boxContent: readValue(attrs, "patternContentUnits", func(s string) bool { return s == "objectBoundingBox" }),
+		transform:  readValue(attrs, "patternTransform", parsePatternTransform),
+		view:       readValue(attrs, viewBoxName, parsePatternView),
+		ratio:      readValue(attrs, aspectName, parseAspect),
+	}
+}
+
+func patternLengthOf(whole float64) func(string) patternLength {
+	return func(s string) patternLength {
+		if s == "auto" {
+			return patternLength{}
 		}
+		return patternLength{fraction: lengthOrNaN(s, 1), user: lengthOrNaN(s, whole)}
 	}
-	p.link = hrefID(d.xml.attrs)
 }
 
-func (d *document) patternNumbers(i int, s string) matrix {
-	var out matrix
-	var err error
-	switch i {
-	case patternUnits:
-		return chosen(s, userSpace)
-	case patternContentUnits:
-		return chosen(s, "objectBoundingBox")
-	case patternMatrix:
-		out, err = parseTransform(s)
-	case patternViewBox:
-		var origin outline.Point
-		var size viewport
-		origin, size, err = parseViewBox(s)
-		out = matrix{a: origin.X, b: origin.Y, c: size.width, d: size.height}
-	case patternAspect:
-		a := parseAspect(s)
-		out = matrix{a: a.x, b: a.y, c: a.mode}
-	case patternY, patternHeight:
-		return patternLength(s, d.view.height)
-	default:
-		return patternLength(s, d.view.width)
-	}
+func lengthOrNaN(s string, whole float64) float64 {
+	v, err := parseLength(s, whole)
 	if err != nil {
-		out.a = math.NaN()
+		return math.NaN()
 	}
-	return out
+	return v
 }
 
-// 初期値でないほうの単位なら 1
-func chosen(unit, other string) matrix {
-	if unit == other {
-		return matrix{a: 1}
+func parsePatternTransform(s string) matrix {
+	m, err := parseTransform(s)
+	if err != nil {
+		m.a = math.NaN()
 	}
-	return matrix{}
+	return m
 }
 
-func patternLength(s string, view float64) matrix {
-	var out matrix
-	if s == "auto" {
-		return out
+func parsePatternView(s string) patternView {
+	origin, size, err := parseViewBox(s)
+	if err != nil {
+		origin.X = math.NaN()
 	}
-	var err error
-	if out.a, err = parseLength(s, 1); err != nil {
-		out.a = math.NaN()
-	}
-	if out.b, err = parseLength(s, view); err != nil {
-		out.b = math.NaN()
-	}
-	return out
+	return patternView{origin: origin, size: size}
 }
 
 func (d *document) patternContent(pos int) *document {
@@ -170,7 +183,7 @@ func (d *document) readContent(p *pattern) error {
 	if err := d.xml.startTag(); err != nil {
 		return err
 	}
-	d.patternAttributes(p)
+	p.values, p.link = readPatternValues(d.xml.attrs, d.view), hrefID(d.xml.attrs)
 	initial := initialStyle(&d.rules)
 	f := frame{ctm: scaling(1, 1), look: look{opacity: 1}, namespaces: len(d.namespaces)}
 	d.applyStyle(&f, patternName, &initial)
@@ -204,32 +217,31 @@ type tiling struct {
 func (t *pattern) layout(box outline.Rect) (tiling, bool) {
 	size := viewport{width: box.MaxX - box.MinX, height: box.MaxY - box.MinY}
 	v := &t.values
-	x, y := box.MinX+v[patternX].a*size.width, box.MinY+v[patternY].a*size.height
-	w, h := v[patternWidth].a*size.width, v[patternHeight].a*size.height
-	if v[patternUnits].a != 0 {
-		x, y, w, h = v[patternX].b, v[patternY].b, v[patternWidth].b, v[patternHeight].b
+	x, y := box.MinX+v.x.value.fraction*size.width, box.MinY+v.y.value.fraction*size.height
+	w, h := v.width.value.fraction*size.width, v.height.value.fraction*size.height
+	if v.userUnits.value {
+		x, y, w, h = v.x.value.user, v.y.value.user, v.width.value.user, v.height.value.user
 	}
 	out := tiling{
 		transform: scaling(1, 1), box: outline.Rect{MinX: x, MinY: y, MaxX: x + w, MaxY: y + h}, content: scaling(1, 1),
 	}
-	if v[patternMatrix].written {
-		out.transform = v[patternMatrix].matrix
+	if v.transform.written {
+		out.transform = v.transform.value
 	}
-	if view := v[patternViewBox]; view.written {
+	if v.view.written {
 		ratio := aspect{x: center, y: center}
-		if a := v[patternAspect]; a.written {
-			ratio = aspect{x: a.a, y: a.b, mode: a.c}
+		if v.ratio.written {
+			ratio = v.ratio.value
 		}
-		place, _ := ratio.fit(viewport{width: view.c, height: view.d}, viewport{width: w, height: h})
-		out.content = place.mul(translation(-view.a, -view.b))
-	} else if v[patternContentUnits].a != 0 {
+		view := v.view.value
+		place, _ := ratio.fit(view.size, viewport{width: w, height: h})
+		out.content = place.mul(translation(-view.origin.X, -view.origin.Y))
+	} else if v.boxContent.value {
 		out.content = scaling(size.width, size.height)
 	}
 	unread := slices.ContainsFunc([]float64{x, y, out.transform.a, out.content.e}, math.IsNaN)
 	return out, w > 0 && h > 0 && !unread
 }
-
-const userSpace = "userSpaceOnUse"
 
 // s は塗る図形。画像を描けなければ、べた塗りにすると見た目と違うので、図形ごと省いて警告する
 func (d *document) addTiles(f *frame, local string, s shape, t *pattern) error {
@@ -299,17 +311,6 @@ func (l tiling) places(box outline.Rect, n, most int) ([]matrix, bool) {
 		}
 	}
 	return out, true
-}
-
-func (m matrix) inverse() (matrix, bool) {
-	det := m.a*m.d - m.b*m.c
-	if v := 1 / det; math.IsNaN(v) || math.IsInf(v, 0) {
-		return matrix{}, false
-	}
-	n := matrix{a: m.d / det, b: -m.b / det, c: -m.c / det, d: m.a / det}
-	origin := n.apply(outline.Point{X: m.e, Y: m.f})
-	n.e, n.f = -origin.X, -origin.Y
-	return n, true
 }
 
 // 読んでいる図形の、変換をかける前の範囲
