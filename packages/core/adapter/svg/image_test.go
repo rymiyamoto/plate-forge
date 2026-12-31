@@ -919,6 +919,86 @@ func TestParseImageWarnings(t *testing.T) {
 	})
 }
 
+// q は、書かれていない値の継ぎ元
+func TestParsePatternInheritance(t *testing.T) {
+	t.Parallel()
+	const def = `<image id="a" width="8" height="8" href="@"/>`
+	const shape = `<path d="M0 0H10V10H0Z"/>`
+	linked := func(p, q, target string) string {
+		return shape + `<pattern id="q" ` + q + `>` + def + `</pattern><pattern id="p" href="#q" ` + p + `/>` + target
+	}
+	const square = `<rect x="20" y="10" width="20" height="20" fill="url(#p)"/>`
+	const wide = `<rect x="20" y="10" width="40" height="20" fill="url(#p)"/>`
+	const user, whole = `patternUnits="userSpaceOnUse" `, `x="0" y="0" width="1" height="1" `
+	const view = `viewBox="0 0 8 8" `
+	const omitted, drawn = "#", "#/..#/..##"
+	unread := []string{svg.WarnImage}
+	checkWarnings(t, []warningCase{
+		{"everything", linked("", whole+view, square), drawn, nil},
+		{"units", linked(`x="20" y="10" width="20" height="20"`, user+view, square), drawn, nil},
+		{"initial units written", linked(`patternUnits="objectBoundingBox"`, user+whole+view, square), drawn, nil},
+		{"unknown units written", linked(`patternUnits="a"`, user+whole+view, square), drawn, nil},
+		{"content units", linked("", whole+`patternContentUnits="objectBoundingBox"`, square), "#/..##/..##", nil},
+		{
+			"initial content units written",
+			linked(`patternContentUnits="userSpaceOnUse"`, whole+`patternContentUnits="objectBoundingBox" `+
+				`patternTransform="translate(20 10) scale(2.5) translate(-20 -10)"`, square),
+			drawn, nil,
+		},
+		{"transform", linked(user+`width="20" height="20"`, view+`patternTransform="translate(20 10)"`, square), drawn, nil},
+		{
+			"transform written", linked(user+`width="20" height="20" patternTransform="translate(20 10)"`,
+				view+`patternTransform="a"`, square), drawn, nil,
+		},
+		{"viewBox written", linked(view, whole+`viewBox="a"`, square), drawn, nil},
+		{"ratio", linked("", whole+view+`preserveAspectRatio="none"`, wide), "#/..##/..####", nil},
+		{
+			"initial ratio written", linked(`preserveAspectRatio="xMidYMid"`, whole+view+`preserveAspectRatio="none"`, wide),
+			"#/...#/...##", nil,
+		},
+		{"unread x written", linked(`x="a"`, whole+view, square), omitted, unread},
+		{"unread y written", linked(`y="a"`, whole+view, square), omitted, unread},
+		{"unread width written", linked(`width="a"`, whole+view, square), omitted, unread},
+		{"unread height written", linked(`height="a"`, whole+view, square), omitted, unread},
+		{"auto width written", linked(`width="auto"`, whole+view, square), omitted, unread},
+		{"unread transform written", linked(`patternTransform="scale(1) a"`, whole+view, square), omitted, unread},
+		{"unread viewBox written", linked(`viewBox="0 0 8"`, whole+view, square), omitted, unread},
+		{
+			"unread viewBox stretched", linked(`viewBox="a" preserveAspectRatio="none"`, whole+view, square), omitted, unread,
+		},
+	})
+}
+
+// % は、図形の範囲に対してなら、全体の大きさが分からなくても決まる
+func TestParsePatternPercentWithoutSize(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		attrs string
+		want  string
+		warn  []string
+	}{
+		{"of the shape", `x="0%" y="0%" width="100%" height="100%"`, "#.#/..##", []string{}},
+		{"x of the image", `patternUnits="userSpaceOnUse" x="0%" width="20" height="20"`, "#", []string{svg.WarnImage}},
+		{"y of the image", `patternUnits="userSpaceOnUse" y="0%" width="20" height="20"`, "#", []string{svg.WarnImage}},
+		{"width of the image", `patternUnits="userSpaceOnUse" width="50%" height="20"`, "#", []string{svg.WarnImage}},
+		{"height of the image", `patternUnits="userSpaceOnUse" width="20" height="50%"`, "#", []string{svg.WarnImage}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			body := drawImages(`<path d="M0 0H10V10H0Z"/><pattern id="p" viewBox="0 0 8 8" ` + tt.attrs +
+				`><image width="8" height="8" href="@"/></pattern><rect x="20" width="20" height="20" fill="url(#p)"/>`)
+			got, err := svg.Parse([]byte(strings.Replace(body, ` viewBox="0 0 60 40"`, "", 1)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c := cells(got); c != tt.want || !slices.Equal(got.Warnings, tt.warn) {
+				t.Errorf("cells = %q, warnings %v, want %q, %v", c, got.Warnings, tt.want, tt.warn)
+			}
+		})
+	}
+}
+
 func TestParseImageLimits(t *testing.T) {
 	t.Parallel()
 	const shape = `<path d="M0 0H10V10H0Z"/>`
