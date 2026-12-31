@@ -8,7 +8,8 @@ permissions:
   contents: read
 
 # workflow 全体には concurrency を付けない。付けると、前の回の always() の job が終わるまで新しい回が始まらない。
-# 前の回の検査は、呼ばれる側の group が検査ごとに取り消す
+# 前の回の検査は、呼ばれる側の group が検査ごとに取り消す。取り消すのは新しい回の changes が終わってからなので、
+# 枠が詰まって changes が待つ間は、前の回の検査が枠を使い続ける
 jobs:
   changes:
     name: Find changed targets
