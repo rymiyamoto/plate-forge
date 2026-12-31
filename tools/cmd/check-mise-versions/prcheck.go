@@ -15,6 +15,8 @@ const (
 	prCheckFile = workflowDir + "pr-check.yml"
 	changesJob  = "changes"
 	resultJob   = "result"
+	webFiles    = "apps/web/**"
+	coreFiles   = "packages/core/**"
 	// 一覧の中の、変わったら全部を流すパスの区画
 	allSection = "*"
 
@@ -22,9 +24,13 @@ const (
 
 	pullRequestEvent = "pull_request"
 	stepsKey         = "steps"
+	jobsKey          = "jobs"
+	usesKey          = "uses"
 	needsKey         = "needs"
 	nameKey          = "name"
 	envKey           = "env"
+	concurrencyKey   = "concurrency"
+	groupKey         = "group"
 )
 
 var workflowFile = regexp.MustCompile(`^\.github/workflows/[^/]+\.ya?ml$`)
@@ -45,6 +51,17 @@ func standaloneWorkflows() []string {
 	}
 }
 
+// main への push で動かない検査は、一覧からパスが抜けても push の paths とのずれで気づけないので、主なパスを決めておく
+func mainPaths(name string) []string {
+	return map[string][]string{
+		"go-mutation":  {coreFiles, "tools/**"},
+		"go-vuln":      {"**/*.go", "**/go.mod", "**/go.sum"},
+		"web-e2e":      {webFiles, coreFiles},
+		"web-mutation": {webFiles},
+		"web-test":     {webFiles},
+	}[name]
+}
+
 // PR の検査はどれも pr-check.yml から呼ぶ。書き漏らすと、動いていない検査があっても必須のチェックが通るので、
 // 呼ぶもの・パスの一覧・結果を見る job がそろっているかを見る。pr-check.yml から呼ぶ Go test でなく、必ず動くここで見る
 func checkPRCheck(r *repo) []string {
@@ -52,7 +69,7 @@ func checkPRCheck(r *repo) []string {
 	if err != nil {
 		return []string{err.Error()}
 	}
-	jobs := yamlChild(top, "jobs")
+	jobs := yamlChild(top, jobsKey)
 	called := slices.DeleteFunc(yamlKeys(jobs), func(name string) bool {
 		return name == changesJob || name == resultJob
 	})
@@ -60,7 +77,13 @@ func checkPRCheck(r *repo) []string {
 	names, paths := pathSections(targetPaths(changes))
 
 	problems := slices.Concat(
+		// defaults・env・concurrency は、どの job の結果や待ち方も変えうる
+		sameNames(prCheckFile+" の最上位のキー", yamlKeys(top), []string{nameKey, "on", "permissions", jobsKey}),
 		entryTriggerProblems(top),
+		fieldProblems(prCheckFile+" の changes の concurrency", yamlChild(changes, concurrencyKey), map[string]string{
+			groupKey:             "changes-${{ github.workflow }}-${{ github.ref }}",
+			"cancel-in-progress": "true",
+		}),
 		calledJobProblems(jobs, called),
 		outputProblems(yamlChild(changes, "outputs"), called),
 		sameNames(prCheckFile+" の PATHS の [名前]", names, append([]string{allSection}, called...)),
@@ -142,9 +165,7 @@ func calledJobProblems(jobs *yaml.Node, called []string) []string {
 		problems = append(problems, fieldProblems(prCheckFile+" の "+name, yamlChild(jobs, name), map[string]string{
 			needsKey: changesJob,
 			"if":     "needs.changes.outputs." + name + " == 'true'",
-			"uses":   "./" + workflowDir + name + ".yml",
-			// 付けると、落ちても needs の結果が success になる
-			"continue-on-error": "",
+			usesKey:  "./" + workflowDir + name + ".yml",
 		})...)
 	}
 
@@ -165,6 +186,12 @@ func resultJobProblems(result *yaml.Node, called []string) []string {
 	const what = prCheckFile + " の result"
 	const stepWhat = what + " の Check results"
 	step := childStep(result, nameKey, "Check results")
+	list := yamlChild(result, stepsKey).Content
+	steps := make([]string, 0, len(list))
+	for _, s := range list {
+		action, _, _ := strings.Cut(yamlChild(s, usesKey).Value, "@")
+		steps = append(steps, action+yamlChild(s, nameKey).Value)
+	}
 
 	// continue-on-error や step の if など、落ちるはずのときに通る書き方が入らないよう、キーごと決めておく
 	return slices.Concat(
@@ -172,6 +199,7 @@ func resultJobProblems(result *yaml.Node, called []string) []string {
 			[]string{nameKey, needsKey, "if", "runs-on", "timeout-minutes", stepsKey}),
 		sameNames(what+" の needs", yamlValues(yamlChild(result, needsKey)), append([]string{changesJob}, called...)),
 		fieldProblems(what, result, map[string]string{nameKey: "All checks passed", "if": "always()"}),
+		sameNames(what+" の step", steps, []string{"actions/checkout", "Check results"}),
 		sameNames(stepWhat+" のキー", yamlKeys(step), []string{nameKey, envKey, "run"}),
 		fieldProblems(stepWhat, step, map[string]string{
 			"run": `printf '%s\n' "$NEEDS" | sh ` + prCheckScripts + "result.sh",
@@ -230,15 +258,34 @@ func calledFileProblems(r *repo, name string, paths []string) []string {
 		problems = append(problems, sameNames(file+" の push の paths",
 			yamlValues(yamlChild(yamlChild(on, "push"), "paths")), paths)...)
 	}
-	// 一覧から行が抜けても、push の paths を持たない workflow では比べる相手が無いので、せめて自分のファイルは求める。
-	// パスを絞らないものはいつも流れる
+	for id, job := range yamlPairs(yamlChild(top, jobsKey)) {
+		if slices.Contains(yamlKeys(job), "continue-on-error") {
+			problems = append(problems, file+" の "+id.Value+" に continue-on-error を付けると、落ちても通ったことになる")
+		}
+	}
+	problems = append(problems, missingPathProblems(name, file, paths)...)
+	// 呼ばれたときの github.workflow は呼んだ側の名前なので、先頭が同じだと、一緒に呼ばれたものどうしで取り消し合う
+	if !strings.HasPrefix(yamlChild(yamlChild(top, concurrencyKey), groupKey).Value, name+"-") {
+		problems = append(problems, file+" の concurrency の group を "+name+"- で始める")
+	}
+
+	return problems
+}
+
+// パスを絞らないものはいつも流れるので見ない
+func missingPathProblems(name, file string, paths []string) []string {
+	if len(paths) == 0 {
+		return nil
+	}
+	var problems []string
 	own := []string{file, workflowDir + "*.yml", ".github/**"}
-	if len(paths) > 0 && !slices.ContainsFunc(paths, func(p string) bool { return slices.Contains(own, p) }) {
+	if !slices.ContainsFunc(paths, func(p string) bool { return slices.Contains(own, p) }) {
 		problems = append(problems, prCheckFile+" の PATHS の ["+name+"] に "+file+" が無い")
 	}
-	// 呼ばれたときの github.workflow は呼んだ側の名前なので、先頭が同じだと、一緒に呼ばれたものどうしで取り消し合う
-	if !strings.HasPrefix(yamlChild(yamlChild(top, "concurrency"), "group").Value, name+"-") {
-		problems = append(problems, file+" の concurrency の group を "+name+"- で始める")
+	for _, p := range mainPaths(name) {
+		if !slices.Contains(paths, p) {
+			problems = append(problems, prCheckFile+" の PATHS の ["+name+"] に "+p+" が無い")
+		}
 	}
 
 	return problems
