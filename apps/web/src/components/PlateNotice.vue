@@ -1,21 +1,12 @@
 <script setup lang="ts">
 import { ElAlert, ElButton } from "element-plus";
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { useTemplateRef, watch } from "vue";
+import { warningMessages } from "../content/warningMessages";
 import { logFailure } from "../model/logFailure";
 import type { Message } from "../model/message";
 import type { PlateParams } from "../model/plate";
-import { fitsPrimeTower } from "../model/plateSize";
-import ClosableAlert from "./ClosableAlert.vue";
-import SmoothHeight from "./SmoothHeight.vue";
-import { quickFixes } from "../content/quickFixes";
-import {
-  noTowerSpace,
-  noTowerSpaceCode,
-  notRaised,
-  notRaisedCode,
-  unknownWarning,
-  warningMessages,
-} from "../content/warningMessages";
+import NoticeActions from "./NoticeActions.vue";
+import PlateWarning from "./PlateWarning.vue";
 
 interface Failure {
   message: Message;
@@ -35,26 +26,6 @@ const { failures, warnings, params, filled, ams } = defineProps<{
 }>();
 const emit = defineEmits<{ fix: [change: Partial<PlateParams>] }>();
 
-// コアの警告のほかに、画面が足すもの
-const added: Record<string, Message> = {
-  [notRaisedCode]: notRaised,
-  [noTowerSpaceCode]: noTowerSpace,
-};
-const codes = computed(() => {
-  if (!warnings) {
-    return [];
-  }
-  return [
-    ...warnings,
-    ...(filled && params.raiseMm === 0 ? [notRaisedCode] : []),
-    // ロゴも文字もなければ 1 色で、プライムタワーは立たない
-    ...(filled && ams && !fitsPrimeTower(params) ? [noTowerSpaceCode] : []),
-  ];
-});
-// 知らないコードがいくつあっても、同じ文は 1 つにする
-const messages = computed(() => [
-  ...new Set(codes.value.map((code) => added[code] ?? warningMessages[code] ?? unknownWarning)),
-]);
 // 生成のたびに同じ警告が届くので、同じコードは 1 度だけ残す
 const loggedCodes = new Set<string>();
 watch(
@@ -69,28 +40,8 @@ watch(
   },
   { immediate: true },
 );
-const fixes = computed(() => quickFixes(codes.value, params));
 
 const root = useTemplateRef<HTMLElement>("root");
-const detailed = ref(false);
-const hasDetails = computed(() => messages.value.some(({ details }) => details.length > 0));
-const folded = ref(false);
-const contents = computed(() => codes.value.join(" "));
-let foldedContents = "";
-// 別の注意が出たら、また開いて見せる。結果を待つ間は注意が消えるだけなので、そのままにする
-watch([() => warnings, contents], () => {
-  if (warnings && contents.value !== foldedContents) {
-    folded.value = false;
-  }
-});
-
-// 押したボタンが消えるので、キーボードの位置を代わりのボタンに移す
-async function fold(to: boolean) {
-  folded.value = to;
-  foldedContents = contents.value;
-  await nextTick();
-  root.value?.querySelector<HTMLElement>(".chip, .close")?.focus();
-}
 
 // 直ると注意ごと消えるので、キーボードの位置は残る入れ物に置く
 function press(run: () => void) {
@@ -112,58 +63,18 @@ function press(run: () => void) {
       <template #title>
         {{ message.title }}
         <p v-for="line in message.details" :key="line">{{ line }}</p>
-        <div v-if="retry" class="actions">
+        <NoticeActions v-if="retry">
           <ElButton @click="press(retry)">再試行</ElButton>
-        </div>
+        </NoticeActions>
       </template>
     </ElAlert>
-    <template v-if="messages.length > 0">
-      <button
-        v-if="folded"
-        type="button"
-        class="chip"
-        :aria-label="`注意 ${messages.length} 件を開く`"
-        @click="fold(false)"
-      >
-        <i aria-hidden="true">!</i>注意 {{ messages.length }} 件
-      </button>
-      <ClosableAlert
-        v-else
-        class="warning"
-        close-label="注意を閉じる"
-        role="status"
-        type="warning"
-        @close="fold(true)"
-      >
-        <SmoothHeight class="lines">
-          <ul>
-            <li v-for="message in messages" :key="message.title">
-              {{ message.title }}
-              <template v-if="detailed">
-                <p v-for="line in message.details" :key="line">{{ line }}</p>
-              </template>
-            </li>
-          </ul>
-          <div v-if="fixes.length > 0 || hasDetails" class="actions">
-            <ElButton
-              v-for="{ label, change } in fixes"
-              :key="label"
-              @click="press(() => emit('fix', change))"
-            >
-              {{ label }}
-            </ElButton>
-            <ElButton
-              v-if="hasDetails"
-              link
-              :aria-expanded="detailed"
-              @click="detailed = !detailed"
-            >
-              {{ detailed ? "詳細を閉じる" : "詳細を表示" }}
-            </ElButton>
-          </div>
-        </SmoothHeight>
-      </ClosableAlert>
-    </template>
+    <PlateWarning
+      :ams="ams"
+      :filled="filled"
+      :params="params"
+      :warnings="warnings"
+      @fix="(change) => press(() => emit('fix', change))"
+    />
   </div>
 </template>
 
@@ -182,9 +93,6 @@ function press(run: () => void) {
 .notices > * {
   flex: none;
   pointer-events: auto;
-}
-.notices .el-alert,
-.chip {
   animation: appear 0.2s ease-out;
 }
 .notices .el-alert {
@@ -192,72 +100,5 @@ function press(run: () => void) {
 }
 .failure {
   border: 1px solid var(--el-color-error-light-5);
-}
-.warning {
-  border: 1px solid var(--el-color-warning-light-5);
-}
-.lines {
-  --gap: 0px;
-}
-ul {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  margin-top: 7px;
-}
-/* 狭い列でも注意の枠が縮むよう、長い文は折り返す */
-.actions .el-button {
-  height: auto;
-  min-height: 32px;
-  margin-left: 0;
-  color: inherit;
-  line-height: 1.4;
-  white-space: normal;
-}
-.actions .el-button:not(.is-link) {
-  padding: 4px 9px;
-  border-color: currentColor;
-  background: var(--panel);
-}
-.actions .el-button.is-link {
-  padding: 0;
-  text-decoration: underline;
-}
-.chip {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 0 14px 0 9px;
-  border: 1px solid var(--el-color-warning-light-5);
-  border-radius: 22px;
-  background: var(--warn-bg);
-  color: var(--warn-ink);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-.chip i {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--el-color-warning);
-  color: var(--panel);
-  font: 700 13px / 18px system-ui;
-  text-align: center;
-}
-@media (pointer: coarse) {
-  .chip,
-  .actions .el-button {
-    min-height: 44px;
-  }
 }
 </style>

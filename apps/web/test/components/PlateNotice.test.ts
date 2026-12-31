@@ -211,6 +211,18 @@ describe("たたむ", () => {
     wrapper.unmount();
   });
 
+  it("たたんだ直後に注意が消えても、エラーにしない", async () => {
+    const failed = vi.fn<(error: unknown) => void>();
+    const { wrapper, button, buttons } = setup({ warnings: ["base_too_thin"] });
+    wrapper.vm.$.appContext.config.errorHandler = failed;
+    button("注意を閉じる").element.click();
+    await wrapper.setProps({ warnings: [] });
+    await flushPromises();
+    expect(buttons()).toStrictEqual([]);
+    expect(failed).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it.each([
     { name: "すぐに", steps: [[]] },
     { name: "結果を待つ間を挟んで", steps: [undefined, []] },
