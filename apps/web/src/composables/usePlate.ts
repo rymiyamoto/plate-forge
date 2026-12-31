@@ -75,7 +75,8 @@ export function usePlate(): Plate {
     fontId: fontId.value,
     colors: colors.value,
   }));
-  watch([inputs, logo.logo], ([values, file], [, before]) => {
+  // 残せなかった画像のお知らせを閉じたら、その名前を消し、再読み込みでまた出さない
+  watch([inputs, logo.logo, logo.error], ([values, file], [, before]) => {
     // 名前だけが新しくなって前の画像と組にならないよう、画像を先に書く
     if (file !== before) {
       saveLogo(file?.bytes);

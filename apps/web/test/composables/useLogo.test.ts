@@ -402,6 +402,19 @@ describe("読み込み", () => {
     expect(logo.value?.name).toBe("ok.svg");
   });
 
+  it("閉じるとエラーだけが消えて前のロゴを残し、次に読めなければまた出す", async () => {
+    const { select, dismiss, logo, error } = await withLogo("old.svg");
+    const before = logo.value;
+    await select(fakeFile("empty.svg", 0).file);
+    expect(error.value).toBeDefined();
+    dismiss();
+    expect(error.value).toBeUndefined();
+    expect(before?.name).toBe("old.svg");
+    expect(logo.value).toBe(before);
+    await select(fakeFile("empty.svg", 0).file);
+    expect(lines(error.value)).toContain("empty.svg");
+  });
+
   it("外すとロゴもエラーも消える", async () => {
     const { select, clear, logo, error } = await withLogo("old.svg");
     await select(fakeFile("empty.svg", 0).file);

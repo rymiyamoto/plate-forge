@@ -31,6 +31,8 @@ export interface Logo {
   error: ShallowRef<Message | undefined>;
   select: (file: File) => Promise<void>;
   clear: () => void;
+  // エラーだけを消し、選んであるロゴは残す
+  dismiss: () => void;
 }
 
 function sizeError(name: string, size: number): Message | undefined {
@@ -214,5 +216,9 @@ export function useLogo(saved?: SavedLogo): Logo {
     logo.value = undefined;
   }
 
-  return { logo, reading, error, select, clear };
+  function dismiss() {
+    error.value = undefined;
+  }
+
+  return { logo, reading, error, select, clear, dismiss };
 }

@@ -1,5 +1,6 @@
 import { download } from "./files";
 import {
+  chooseButton,
   chooseLogo,
   defaultPlate,
   draw,
@@ -70,13 +71,21 @@ test("残せない大きさの画像は、再読み込みのあとに選び直�
     previewName({ ...defaultPlate, widthMm: 100, heightMm: 100 }),
   );
   const alert = page.getByRole("complementary").getByRole("alert");
-  await expect(alert).toHaveText(
-    "ring.svg を復元できませんでした 画像のファイルサイズが大きいと、ページの再読み込み後に復元できませんもう一度選択してください",
-  );
+  const notRestored =
+    "ring.svg を復元できませんでした 画像のファイルサイズが大きいと、ページの再読み込み後に復元できませんもう一度選択してください";
+  await expect(alert).toHaveText(notRestored);
+
+  await page.reload();
+  await expect(alert).toHaveText(notRestored);
+  await alert.getByRole("button", { name: "お知らせを閉じる" }).press("Enter");
+  await expect(alert).toHaveCount(0);
+  await expect(chooseButton(page)).toBeFocused();
+  const small = { ...defaultPlate, widthMm: 100, heightMm: 100 };
+  await page.reload();
+  await expectReady(page, small);
 
   await chooseLogo(page, "ring.svg", goodSvg);
-  await expect(alert).toHaveCount(0);
-  await expectReady(page, { ...defaultPlate, widthMm: 100, heightMm: 100 }, "80 × 40 × 1.6");
+  await expectReady(page, small, "80 × 40 × 1.6");
 });
 
 test("処理の途中で 2 回止まった画像は外し、選び直せる", async ({ page }) => {

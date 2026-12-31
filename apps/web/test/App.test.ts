@@ -687,13 +687,25 @@ describe("再読み込み", () => {
     expect(alerts(await reload())).toStrictEqual([]);
   });
 
+  const notRestored =
+    "a.svg を復元できませんでした 画像のファイルサイズが大きいと、ページの再読み込み後に復元できませんもう一度選択してください";
+
+  it("画像を残せなかったお知らせは、閉じるまで再読み込みのたびに出す", async () => {
+    await choose(await setup(false), svgFile("<svg/>"));
+    sessionStorage.removeItem("logo");
+    expect(alerts(await reload())).toStrictEqual([notRestored]);
+    const wrapper = await reload();
+    expect(alerts(wrapper)).toStrictEqual([notRestored]);
+    await wrapper.get("[aria-label=お知らせを閉じる]").trigger("click");
+    expect(alerts(wrapper)).toStrictEqual([]);
+    expect(alerts(await reload())).toStrictEqual([]);
+  });
+
   it("画像を残せなかったら、選び直すよう知らせ、選ぶと消える", async () => {
     await choose(await setup(false), svgFile("<svg/>"));
     sessionStorage.removeItem("logo");
     const wrapper = await reload();
-    expect(alerts(wrapper)).toStrictEqual([
-      "a.svg を復元できませんでした 画像のファイルサイズが大きいと、ページの再読み込み後に復元できませんもう一度選択してください",
-    ]);
+    expect(alerts(wrapper)).toStrictEqual([notRestored]);
     expect(generate().mock.calls).toStrictEqual([[defaultParams, undefined, undefined]]);
     await choose(wrapper, svgFile("<svg/>"));
     expect(alerts(wrapper)).toStrictEqual([]);
