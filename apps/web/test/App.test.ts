@@ -692,7 +692,7 @@ describe("再読み込み", () => {
     sessionStorage.removeItem("logo");
     const wrapper = await reload();
     expect(alerts(wrapper)).toStrictEqual([
-      "a.svg は大きいため、再読み込みで外れました もう一度選択してください",
+      "a.svg を復元できませんでした 画像のファイルサイズが大きいと、ページの再読み込み後に復元できませんもう一度選択してください",
     ]);
     expect(generate().mock.calls).toStrictEqual([[defaultParams, undefined, undefined]]);
     await choose(wrapper, svgFile("<svg/>"));
