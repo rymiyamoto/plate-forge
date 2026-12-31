@@ -43,7 +43,7 @@ jobs:
       - name: Find changed targets
         id: targets
         env:
-          # push の paths を持つ workflow とは、同じ並びにそろえる（Verify mise pins が確かめる）。パスの理由はそちらに書く
+          # push の paths を持つ workflow とは、同じパスにそろえる（Verify mise pins が確かめる）。パスの理由はそちらに書く
           PATHS: |
             [*]
             .github/workflows/pr-check.yml

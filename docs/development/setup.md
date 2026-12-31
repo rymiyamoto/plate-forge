@@ -115,11 +115,11 @@ post-checkout で動かさないのは、他人のブランチを取り出した
 
 ### 検査を足す
 
-1. `<名前>.yml` の `on:` に `workflow_call:` を書き、`pull_request:` は書かない。`concurrency` の group は `<名前>-` で始める
+1. `<名前>.yml` の `on:` に `workflow_call:` を書き、`pull_request:` は書かない。`concurrency` は既存の workflow をまねて、group を `<名前>-` で始めて `github.ref` を入れ、PR では `cancel-in-progress` を有効にする
 2. `pr-check.yml` に足す。場所は、`changes` の `outputs` と `PATHS`（検査を実行するパス）、検査を呼び出す job、`result` の `needs` の 4 つ
 3. main への push でも `paths` で絞って実行するなら、`push` の `paths` を `PATHS` とそろえる
 
-足し忘れや食い違いがあると `Verify mise pins` が失敗する。
+足し忘れや、`push` の `paths` との食い違いがあると、`Verify mise pins` が失敗する。main への push で動かない検査は比べる相手がないので、主なパス（`tools/cmd/check-mise-versions/prcheck.go` の `mainPaths`）が抜けたときだけ失敗する。
 
 ## npm の install スクリプト
 
