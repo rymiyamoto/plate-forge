@@ -1,19 +1,11 @@
 name: Shell test
 
 on:
-  pull_request:
-    paths:
-      - '.github/scripts/naming*.sh'
-      - '.github/scripts/pr-gate*.sh'
-      - '.github/scripts/pr-type-label*.sh'
-      - '.github/scripts/preview-files*.sh'
-      - '.github/workflows/shell-test.yml'
-      - '.github/workflows/actions.lock'
   push:
     branches: [main]
     paths:
       - '.github/scripts/naming*.sh'
-      - '.github/scripts/pr-gate*.sh'
+      - '.github/scripts/pr-check*.sh'
       - '.github/scripts/pr-type-label*.sh'
       - '.github/scripts/preview-files*.sh'
       - '.github/workflows/shell-test.yml'
@@ -40,8 +32,8 @@ jobs:
           sparse-checkout: .github/scripts
       - run: sh .github/scripts/naming_test.sh
 
-  pr-gate:
-    name: Test pr-gate.sh
+  pr-check:
+    name: Test pr-check scripts
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
@@ -49,7 +41,8 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - run: sh .github/scripts/pr-gate_test.sh
+      - run: sh .github/scripts/pr-check-targets_test.sh
+      - run: sh .github/scripts/pr-check-result_test.sh
 
   test:
     name: Test pr-type-label.sh

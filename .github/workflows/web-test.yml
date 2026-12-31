@@ -1,19 +1,6 @@
 name: Web test
 
 on:
-  pull_request:
-    paths:
-      - 'apps/web/**'
-      # 警告のコードと画面の文言がそろっているかを、web の単体テストで見る
-      - 'packages/core/**/*.go'
-      # 不具合の報告のリンクが渡す名前と、書式の欄の id がそろっているかを見る
-      - '.github/ISSUE_TEMPLATE/bug_report.yml'
-      - 'Makefile'
-      - 'mise.toml'
-      - 'mise.lock'
-      - '.github/scripts/mise-install.sh'
-      - '.github/workflows/web-test.yml'
-      - '.github/workflows/actions.lock'
   # main では Web deploy から呼ばれて流れる
   workflow_call:
 

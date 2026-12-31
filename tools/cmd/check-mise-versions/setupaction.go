@@ -34,9 +34,9 @@ func checkSetupActions(file, content string) []string {
 
 // workflow は jobs の下の job ごと、composite action は runs の下に steps を持つ
 func actionSteps(top *yaml.Node) []*yaml.Node {
-	lists := []*yaml.Node{yamlChild(yamlChild(top, "runs"), "steps")}
-	for _, job := range yamlPairs(yamlChild(top, "jobs")) {
-		lists = append(lists, yamlChild(job, "steps"))
+	lists := []*yaml.Node{yamlChild(yamlChild(top, "runs"), stepsKey)}
+	for _, job := range yamlPairs(yamlChild(top, jobsKey)) {
+		lists = append(lists, yamlChild(job, stepsKey))
 	}
 	var steps []*yaml.Node
 	for _, list := range lists {
@@ -50,7 +50,7 @@ func actionSteps(top *yaml.Node) []*yaml.Node {
 
 func setupReason(step *yaml.Node) string {
 	// GitHub は owner/repo の大文字小文字を区別しない
-	name, _, _ := strings.Cut(strings.ToLower(yamlChild(step, "uses").Value), "@")
+	name, _, _ := strings.Cut(strings.ToLower(yamlChild(step, usesKey).Value), "@")
 	// fork でも入れ方は同じなので、owner は見ない
 	_, name, _ = strings.Cut(name, "/")
 	switch name {

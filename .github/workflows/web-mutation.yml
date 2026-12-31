@@ -1,15 +1,6 @@
 name: Web mutation
 
 on:
-  pull_request:
-    paths:
-      - 'apps/web/**'
-      - 'Makefile'
-      - 'mise.toml'
-      - 'mise.lock'
-      - '.github/scripts/mise-install.sh'
-      - '.github/workflows/web-mutation.yml'
-      - '.github/workflows/actions.lock'
   schedule:
     # 03:30 JST
     - cron: '30 18 * * *'

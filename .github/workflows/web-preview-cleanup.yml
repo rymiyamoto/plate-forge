@@ -1,4 +1,3 @@
-# name は PR gate が結果を見ない workflow として使う。変えるなら pr-gate.yml も直す
 name: Web preview cleanup
 
 # 途中の push で画面の変更が無くなった PR でも片付けるよう、web-preview.yml と分けて paths で絞らない

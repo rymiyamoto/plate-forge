@@ -1,15 +1,6 @@
 name: Web lint
 
 on:
-  pull_request:
-    paths:
-      - 'apps/web/**'
-      - 'Makefile'
-      - 'mise.toml'
-      - 'mise.lock'
-      - '.github/scripts/mise-install.sh'
-      - '.github/workflows/web-lint.yml'
-      - '.github/workflows/actions.lock'
   push:
     branches: [main]
     paths:

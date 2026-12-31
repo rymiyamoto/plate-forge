@@ -1,0 +1,314 @@
+name: PR check
+
+# edited や labeled では動かさない。一部だけ流した回の「通った」が、同じコミットで落ちたほかの検査を隠すため
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+# workflow 全体には concurrency を付けない。付けると、前の回の always() の job が終わるまで新しい回が始まらない。
+# 前の回の検査は、呼ばれる側の group が検査ごとに取り消す。取り消すのは新しい回の changes が終わってからなので、
+# 枠が詰まって changes が待つ間は、前の回の検査が枠を使い続ける
+jobs:
+  changes:
+    name: Find changed targets
+    concurrency:
+      # 前の回の changes が後から終わると、古い検査が新しい回の検査を取り消すので、先に取り消す
+      group: changes-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      actions-lint: ${{ steps.targets.outputs.actions-lint }}
+      docs-lint: ${{ steps.targets.outputs.docs-lint }}
+      go-lint: ${{ steps.targets.outputs.go-lint }}
+      go-mutation: ${{ steps.targets.outputs.go-mutation }}
+      go-test: ${{ steps.targets.outputs.go-test }}
+      go-vuln: ${{ steps.targets.outputs.go-vuln }}
+      shell-lint: ${{ steps.targets.outputs.shell-lint }}
+      shell-test: ${{ steps.targets.outputs.shell-test }}
+      wasm-build: ${{ steps.targets.outputs.wasm-build }}
+      web-build: ${{ steps.targets.outputs.web-build }}
+      web-e2e: ${{ steps.targets.outputs.web-e2e }}
+      web-lint: ${{ steps.targets.outputs.web-lint }}
+      web-mutation: ${{ steps.targets.outputs.web-mutation }}
+      web-test: ${{ steps.targets.outputs.web-test }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          # マージコミットの第 1 親と比べるので、親まで取る
+          fetch-depth: 2
+      - name: Find changed targets
+        id: targets
+        env:
+          # push の paths を持つ workflow とは、同じパスにそろえる（Verify mise pins が確かめる）。パスの理由はそちらに書く
+          PATHS: |
+            [*]
+            .github/workflows/pr-check.yml
+            .github/scripts/pr-check-targets.sh
+            .github/scripts/pr-check-result.sh
+
+            [actions-lint]
+            .github/**
+            tools/**
+            Makefile
+            mise.toml
+            mise.lock
+
+            [docs-lint]
+            # リンク先のファイルの移動・削除でも切れるので、絞らない
+
+            [go-lint]
+            packages/core/**
+            tools/**
+            Makefile
+            mise.toml
+            mise.lock
+            .github/scripts/mise-install.sh
+            .golangci.yml
+            .github/workflows/go-lint.yml
+            .github/workflows/actions.lock
+
+            [go-mutation]
+            packages/core/**
+            # 門の道具（tools/cmd/mutation）も、tools/ の Go も門に掛けるので見る
+            tools/**
+            Makefile
+            # 外すファイルを変えると門に掛かるファイルが変わるので、packages/core の外の .gomuignore も見る
+            .gomuignore
+            **/.gomuignore
+            # ツールの入れ方が変わったら、導入とテストが通るかを見る。変異は対象の Go が変わらない限り流れず、毎晩の全体で見る
+            mise.toml
+            mise.lock
+            .github/scripts/mise-install.sh
+            .github/workflows/go-mutation.yml
+            .github/workflows/actions.lock
+
+            [go-test]
+            packages/core/**
+            tools/**
+            Makefile
+            mise.toml
+            mise.lock
+            .github/scripts/*.sh
+            lefthook.yml
+            .github/workflows/*.yml
+            .github/workflows/actions.lock
+
+            [go-vuln]
+            **/*.go
+            **/go.mod
+            **/go.sum
+            Makefile
+            # 標準ライブラリの脆弱性は Go の版で決まる
+            mise.toml
+            mise.lock
+            .github/scripts/mise-install.sh
+            .github/workflows/go-vuln.yml
+            .github/workflows/actions.lock
+
+            [shell-lint]
+            **/*.sh
+            tools/**
+            Makefile
+            mise.toml
+            mise.lock
+            .github/workflows/shell-lint.yml
+            .github/workflows/actions.lock
+
+            [shell-test]
+            .github/scripts/naming*.sh
+            .github/scripts/pr-check*.sh
+            .github/scripts/pr-type-label*.sh
+            .github/scripts/preview-files*.sh
+            .github/workflows/shell-test.yml
+            .github/workflows/actions.lock
+
+            [wasm-build]
+            packages/core/**
+            tools/**
+            Makefile
+            mise.toml
+            mise.lock
+            .github/scripts/mise-install.sh
+            .github/workflows/wasm-build.yml
+            .github/workflows/actions.lock
+
+            [web-build]
+            apps/web/**
+            packages/core/**
+            tools/**
+            Makefile
+            mise.toml
+            mise.lock
+            .github/scripts/mise-install.sh
+            .github/workflows/web-build.yml
+            .github/workflows/actions.lock
+
+            [web-e2e]
+            apps/web/**
+            packages/core/**
+            # make build は web-wasm から tools/cmd/wasmtool を通る
+            tools/**
+            Makefile
+            mise.toml
+            mise.lock
+            .github/scripts/mise-install.sh
+            .github/workflows/web-e2e.yml
+            .github/workflows/actions.lock
+
+            [web-lint]
+            apps/web/**
+            Makefile
+            mise.toml
+            mise.lock
+            .github/scripts/mise-install.sh
+            .github/workflows/web-lint.yml
+            .github/workflows/actions.lock
+
+            [web-mutation]
+            apps/web/**
+            Makefile
+            mise.toml
+            mise.lock
+            .github/scripts/mise-install.sh
+            .github/workflows/web-mutation.yml
+            .github/workflows/actions.lock
+
+            [web-test]
+            apps/web/**
+            # 警告のコードと画面の文言がそろっているかを、web の単体テストで見る
+            packages/core/**/*.go
+            # 不具合の報告のリンクが渡す名前と、書式の欄の id がそろっているかを見る
+            .github/ISSUE_TEMPLATE/bug_report.yml
+            Makefile
+            mise.toml
+            mise.lock
+            .github/scripts/mise-install.sh
+            .github/workflows/web-test.yml
+            .github/workflows/actions.lock
+        run: |
+          targets=$(printf '%s\n' "$PATHS" | sh .github/scripts/pr-check-targets.sh)
+          printf '%s\n' "$targets" | tee -a "$GITHUB_OUTPUT"
+
+  actions-lint:
+    name: Actions lint
+    needs: changes
+    if: needs.changes.outputs.actions-lint == 'true'
+    uses: ./.github/workflows/actions-lint.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  docs-lint:
+    name: Docs lint
+    needs: changes
+    if: needs.changes.outputs.docs-lint == 'true'
+    uses: ./.github/workflows/docs-lint.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  go-lint:
+    name: Go lint
+    needs: changes
+    if: needs.changes.outputs.go-lint == 'true'
+    uses: ./.github/workflows/go-lint.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  go-mutation:
+    name: Go mutation
+    needs: changes
+    if: needs.changes.outputs.go-mutation == 'true'
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/go-mutation.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  go-test:
+    name: Go test
+    needs: changes
+    if: needs.changes.outputs.go-test == 'true'
+    uses: ./.github/workflows/go-test.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  go-vuln:
+    name: Go vuln
+    needs: changes
+    if: needs.changes.outputs.go-vuln == 'true'
+    uses: ./.github/workflows/go-vuln.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  shell-lint:
+    name: Shell lint
+    needs: changes
+    if: needs.changes.outputs.shell-lint == 'true'
+    uses: ./.github/workflows/shell-lint.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  shell-test:
+    name: Shell test
+    needs: changes
+    if: needs.changes.outputs.shell-test == 'true'
+    uses: ./.github/workflows/shell-test.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  wasm-build:
+    name: WASM build
+    needs: changes
+    if: needs.changes.outputs.wasm-build == 'true'
+    uses: ./.github/workflows/wasm-build.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  web-build:
+    name: Web build
+    needs: changes
+    if: needs.changes.outputs.web-build == 'true'
+    uses: ./.github/workflows/web-build.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  web-e2e:
+    name: Web e2e
+    needs: changes
+    if: needs.changes.outputs.web-e2e == 'true'
+    uses: ./.github/workflows/web-e2e.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  web-lint:
+    name: Web lint
+    needs: changes
+    if: needs.changes.outputs.web-lint == 'true'
+    uses: ./.github/workflows/web-lint.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  web-mutation:
+    name: Web mutation
+    needs: changes
+    if: needs.changes.outputs.web-mutation == 'true'
+    uses: ./.github/workflows/web-mutation.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  web-test:
+    name: Web test
+    needs: changes
+    if: needs.changes.outputs.web-test == 'true'
+    uses: ./.github/workflows/web-test.yml # zizmor: ignore[self-repository] actionlint が $/ の形を受け付けない
+
+  result:
+    # ruleset の必須のチェックは、この名前で結び付く
+    name: All checks passed
+    needs:
+      - changes
+      - actions-lint
+      - docs-lint
+      - go-lint
+      - go-mutation
+      - go-test
+      - go-vuln
+      - shell-lint
+      - shell-test
+      - wasm-build
+      - web-build
+      - web-e2e
+      - web-lint
+      - web-mutation
+      - web-test
+    # skipped は必須のチェックを通るので、落ちても取り消されても走らせる
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Check results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: printf '%s\n' "$NEEDS" | sh .github/scripts/pr-check-result.sh

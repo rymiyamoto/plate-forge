@@ -1,18 +1,6 @@
 name: Web build
 
 on:
-  pull_request:
-    paths:
-      - 'apps/web/**'
-      - 'packages/core/**'
-      # make deploy-check は web-wasm から tools/cmd/wasmtool を通る
-      - 'tools/**'
-      - 'Makefile'
-      - 'mise.toml'
-      - 'mise.lock'
-      - '.github/scripts/mise-install.sh'
-      - '.github/workflows/web-build.yml'
-      - '.github/workflows/actions.lock'
   push:
     branches: [main]
     paths:

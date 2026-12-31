@@ -124,7 +124,7 @@ func TestRunWithRealGit(t *testing.T) {
 	dir := copyRepo(t, env)
 	var out bytes.Buffer
 	code := run(t.Context(), nil, filepath.Join(dir, "tools"), ui.New(&out, &out, false), &out, newCommander(env))
-	const want = "[6/6] OK lefthook の設定ファイル\nOK mise.toml・mise.lock と CI の道具の入れ方は揃っている\n"
+	const want = "[7/7] OK PR check から呼ぶ検査\nOK mise.toml・mise.lock と CI の道具の入れ方は揃っている\n"
 	if code != 0 || !strings.HasSuffix(out.String(), want) {
 		t.Errorf("run() = %d, want 0 で %q で終わる\n%s", code, want, out.String())
 	}
@@ -138,19 +138,20 @@ func passingFiles(t *testing.T) map[string]string {
 	t.Helper()
 	files := consistentFiles()
 	maps.Copy(files, validPins(t))
-	files[".github/workflows/a.yml"] = "on: push\n"
+	maps.Copy(files, prCheckFiles())
 
 	return files
 }
 
 const goLockBackend = "backend = \"core:go\"\n"
 
-const passingOut = "[1/6] OK mise.toml の形\n" +
-	"[2/6] OK mise.lock の中身\n" +
-	"[3/6] OK mise が読むほかの設定ファイル\n" +
-	"[4/6] OK workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方\n" +
-	"[5/6] OK mise.toml の版とほかのファイルの整合\n" +
-	"[6/6] OK lefthook の設定ファイル\n" +
+const passingOut = "[1/7] OK mise.toml の形\n" +
+	"[2/7] OK mise.lock の中身\n" +
+	"[3/7] OK mise が読むほかの設定ファイル\n" +
+	"[4/7] OK workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方\n" +
+	"[5/7] OK mise.toml の版とほかのファイルの整合\n" +
+	"[6/7] OK lefthook の設定ファイル\n" +
+	"[7/7] OK PR check から呼ぶ検査\n" +
 	"OK mise.toml・mise.lock と CI の道具の入れ方は揃っている\n"
 
 func TestRun(t *testing.T) {
@@ -174,12 +175,13 @@ func TestRun(t *testing.T) {
 			name:        "2 つの検査で落ちる",
 			files:       map[string]string{"lefthook-local.yml": "min_version: 0.1.0\n"},
 			lockWithout: goLockBackend,
-			wantOut: "[1/6] OK mise.toml の形\n" +
-				"[2/6] NG mise.lock の中身\n" +
-				"[3/6] OK mise が読むほかの設定ファイル\n" +
-				"[4/6] OK workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方\n" +
-				"[5/6] OK mise.toml の版とほかのファイルの整合\n" +
-				"[6/6] NG lefthook の設定ファイル\n",
+			wantOut: "[1/7] OK mise.toml の形\n" +
+				"[2/7] NG mise.lock の中身\n" +
+				"[3/7] OK mise が読むほかの設定ファイル\n" +
+				"[4/7] OK workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方\n" +
+				"[5/7] OK mise.toml の版とほかのファイルの整合\n" +
+				"[6/7] NG lefthook の設定ファイル\n" +
+				"[7/7] OK PR check から呼ぶ検査\n",
 			wantErr: "      mise.lock の go の backend が core:go でない: <nil>\n      " + lockHint + "\n" +
 				"      lefthook.yml のほかに lefthook が読む設定ファイルがある:\n      lefthook-local.yml\n" +
 				"NG 2 個の検査で落ちた\n",
@@ -189,7 +191,7 @@ func TestRun(t *testing.T) {
 			name:        "1 つの検査で落ちる",
 			lockWithout: goLockBackend,
 			wantOut: strings.Replace(strings.TrimSuffix(passingOut, "OK mise.toml・mise.lock と CI の道具の入れ方は揃っている\n"),
-				"[2/6] OK", "[2/6] NG", 1),
+				"[2/7] OK", "[2/7] NG", 1),
 			wantErr: "      mise.lock の go の backend が core:go でない: <nil>\n      " + lockHint +
 				"\nNG 1 個の検査で落ちた\n",
 			wantCode: 1,

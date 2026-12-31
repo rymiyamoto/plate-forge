@@ -1,7 +1,7 @@
 // CI はツールを mise-install.sh で mise.toml・mise.lock のとおりに入れるので、
 // ここでは mise.toml の形、mise.lock の中身、mise が読むほかの設定ファイル、
 // workflow・Makefile での版の直書き、mise.toml の版を書き写したファイルとの整合、
-// lefthook の設定ファイルを見る。git の作業ツリーの中で動かし、最上位は git に聞く
+// lefthook の設定ファイル、PR check から呼ぶ検査の書き漏れを見る。git の作業ツリーの中で動かし、最上位は git に聞く
 package main
 
 import (
@@ -45,6 +45,7 @@ func steps(miseTOML string) []step {
 		{"workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方", checkHardcoded},
 		{"mise.toml の版とほかのファイルの整合", func(r *repo) []string { return checkConsistency(r, series) }},
 		{"lefthook の設定ファイル", checkLefthookFiles},
+		{"PR check から呼ぶ検査", checkPRCheck},
 	}
 }
 

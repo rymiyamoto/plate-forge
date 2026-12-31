@@ -17,7 +17,7 @@ CI も `.github/scripts/mise-install.sh` で mise 本体と job に必要なツ�
 - `Go test`、`Go lint` の go vet、`WASM build` の標準の Go: サポートする最古の Go での確認を兼ねる
 - `Verify mise pins`: 検査を動かす Go を、検査の前の mise.lock から入れないため
 
-`Verify mise pins` は、mise.toml と mise.lock の形（決まった配布元の URL・sha256・4 つの platform・知らないキーが無いこと）、バージョンの直書き、書き写したバージョンのずれを確認する。`Web deploy` も公開の前に同じ検査を実行し、失敗したら公開しない。手元では `go -C tools run ./cmd/check-mise-versions` で実行できる。
+`Verify mise pins` は、mise.toml と mise.lock の形（決まった配布元の URL・sha256・4 つの platform・知らないキーが無いこと）、バージョンの直書き、書き写したバージョンのずれと、[PR check への検査の足し忘れ](setup.md#検査を足す)を確認する。`Web deploy` も公開の前に同じ検査を実行し、失敗したら公開しない。手元では `go -C tools run ./cmd/check-mise-versions` で実行できる。
 
 ## 更新の PR
 
@@ -129,4 +129,4 @@ mise を上げて `mise lock` が新しいキーや値を書くようになる�
 
 ## 必須のチェック
 
-ruleset で必須にしているのは `Verify actions.lock`・`Verify mise pins`・`All checks passed`。job の名前で結び付くので、名前を変えるときは ruleset も直す。
+ruleset で必須にしているのは `Verify actions.lock`・`Verify mise pins`・`All checks passed`・`Check title`・`Check branch name`・`Check commit subjects`。job の名前で結び付くので、名前を変えるときは ruleset も直す。

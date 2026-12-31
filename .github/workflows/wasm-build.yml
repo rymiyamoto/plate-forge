@@ -1,17 +1,6 @@
 name: WASM build
 
 on:
-  pull_request:
-    paths:
-      - 'packages/core/**'
-      # make wasm などの中身は tools/cmd/wasmtool にある
-      - 'tools/**'
-      - 'Makefile'
-      - 'mise.toml'
-      - 'mise.lock'
-      - '.github/scripts/mise-install.sh'
-      - '.github/workflows/wasm-build.yml'
-      - '.github/workflows/actions.lock'
   push:
     branches: [main]
     paths:
