@@ -1,25 +1,13 @@
 package mesh_test
 
 import (
-	"cmp"
 	"math"
 	"math/rand/v2"
-	"slices"
 	"testing"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/mesh"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
-
-type grid = outline.GridPoint
-
-func ring(xy ...int64) []grid {
-	out := make([]grid, 0, len(xy)/2)
-	for p := range slices.Chunk(xy, 2) {
-		out = append(out, grid{X: p[0], Y: p[1]})
-	}
-	return out
-}
 
 func outerOnly(outer []grid) outline.Region { return outline.Region{{Outer: outer}} }
 
@@ -134,88 +122,6 @@ func TestExtrudeError(t *testing.T) {
 			t.Parallel()
 			if pos, err := mesh.Extrude(tt.region, tt.z0, tt.z1); err == nil || pos != nil {
 				t.Errorf("err = %v, %d values, want an error and nil", err, len(pos))
-			}
-		})
-	}
-}
-
-func TestCovers(t *testing.T) {
-	t.Parallel()
-	a, b, c, d := grid{X: 0, Y: 0}, grid{X: 2, Y: 0}, grid{X: 2, Y: 2}, grid{X: 0, Y: 2}
-	middle := grid{X: 1, Y: 1}
-	square := outline.Polygon{Outer: []grid{a, b, c, d}}
-	framed := outline.Polygon{Outer: []grid{a, b, c, d}, Holes: [][]grid{{a, c, b}}}
-	tests := []struct {
-		name    string
-		tris    [][3]grid
-		polygon outline.Polygon
-		want    bool
-	}{
-		{name: "two triangles", tris: [][3]grid{{a, b, c}, {a, c, d}}, polygon: square, want: true},
-		{name: "hole takes one triangle", tris: [][3]grid{{a, c, d}}, polygon: framed, want: true},
-		{
-			name: "same point twice in a row", tris: [][3]grid{{a, b, c}, {a, c, d}},
-			polygon: outline.Polygon{Outer: []grid{a, b, b, c, d}}, want: true,
-		},
-		{name: "gap", tris: [][3]grid{{a, b, c}}, polygon: square},
-		{name: "nothing covers a clockwise diamond", polygon: outline.Polygon{Outer: ring(0, 2, 2, 4, 4, 2, 2, 0)}},
-		{name: "overlap", tris: [][3]grid{{a, b, c}, {a, c, d}, {a, b, c}}, polygon: square},
-		// 左の端が同じ辺どうしで、向きが打ち消し合って見える
-		{name: "nothing covers a zigzag", polygon: outline.Polygon{Outer: ring(0, 0, 4, 0, 2, 1, 4, 4)}},
-		// 抜けと重なりが同じ大きさで、面積だけは合う
-		{name: "same area but overlapping", tris: [][3]grid{{a, b, c}, {a, b, c}}, polygon: square},
-		// 対角線の途中の点が片側にだけある（T 字接合）
-		{name: "vertex in the middle of a side", tris: [][3]grid{{a, b, c}, {a, middle, d}, {middle, c, d}}, polygon: square},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := mesh.IsCovered(tt.tris, tt.polygon); got != tt.want {
-				t.Errorf("covers = %t, want %t", got, tt.want)
-			}
-		})
-	}
-}
-
-// 角 a・b・c の順に、それぞれの辺の途中にある点で分ける
-func TestSplitTriangle(t *testing.T) {
-	t.Parallel()
-	a, b, c := grid{X: 0, Y: 0}, grid{X: 6, Y: 0}, grid{X: 0, Y: 6}
-	ab, bc, ca := ring(2, 0, 4, 0), ring(4, 2, 2, 4), ring(0, 4, 0, 2)
-	tests := []struct {
-		name       string
-		ab, bc, ca []grid
-	}{
-		{name: "no points"},
-		{name: "ab", ab: ab},
-		{name: "bc", bc: bc},
-		{name: "ca", ca: ca},
-		{name: "ab and bc", ab: ab, bc: bc},
-		{name: "bc and ca", bc: bc, ca: ca},
-		{name: "ca and ab", ab: ab, ca: ca},
-		{name: "one on each", ab: ab[:1], bc: bc[:1], ca: ca[:1]},
-		{name: "every side", ab: ab, bc: bc, ca: ca},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			outer := slices.Concat([]grid{a}, tt.ab, []grid{b}, tt.bc, []grid{c}, tt.ca)
-			// 辺にのらない点と、延長の上の点は使わない
-			points := slices.Concat(outer, ring(1, 1, 8, 0, 9, 9))
-			slices.SortFunc(points, func(p, q grid) int {
-				return cmp.Or(cmp.Compare(p.X, q.X), cmp.Compare(p.Y, q.Y))
-			})
-			got := mesh.SplitTriangle([3]grid{a, b, c}, points)
-			if want := len(outer) - 2; len(got) != want {
-				t.Errorf("triangles = %d, want %d: %v", len(got), want, got)
-			}
-			if !mesh.IsCovered(got, outline.Polygon{Outer: outer}) {
-				t.Errorf("triangles do not cover %v: %v", outer, got)
-			}
-			for _, s := range got {
-				if (outline.Polygon{Outer: s[:]}).DoubleArea() <= 0 {
-					t.Errorf("triangle %v is not counterclockwise", s)
-				}
 			}
 		})
 	}

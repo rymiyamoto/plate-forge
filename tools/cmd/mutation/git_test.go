@@ -307,3 +307,33 @@ func TestNoNewlineNamesWithGit(t *testing.T) {
 		})
 	}
 }
+
+// 手元の index と作業ツリーを変えずに、HEAD との差がちょうど渡したファイルになる木を作る
+func TestTreeWithout(t *testing.T) {
+	t.Parallel()
+	r, root := gitRunner(t)
+	commit(t, root, map[string]string{"a.go": "x", "b/c.go": "x", "b/日本 語.go": "x", ":d.go": "x"})
+	writeFile(t, filepath.Join(root, "staged.go"), "x", 0o600)
+	git(t, root, "add", "staged.go")
+	before := git(t, root, "status", "--porcelain", "--untracked-files=no")
+	tree, err := r.treeWithout(t.Context(), []target{{name: "b/日本 語.go"}, {name: ":d.go"}, {name: "missing.go"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "A\x00:d.go\x00A\x00b/日本 語.go\x00"
+	if got := git(t, root, "diff", "-z", "--name-status", tree, "HEAD"); got != want {
+		t.Errorf("HEAD との差 = %q, want %q", got, want)
+	}
+	if after := git(t, root, "status", "--porcelain", "--untracked-files=no"); after != before {
+		t.Errorf("手元の index が変わった: %q, want %q", after, before)
+	}
+}
+
+func TestTreeWithoutFail(t *testing.T) {
+	t.Parallel()
+	r, _ := gitRunner(t)
+	if tree, err := r.treeWithout(t.Context(), []target{{name: "a.go"}}); tree != "" ||
+		!strings.HasPrefix(errString(err), "HEAD から担当のファイルを除いた木を作れない: ") {
+		t.Errorf("コミットが無いときの treeWithout() = %q, %v", tree, err)
+	}
+}

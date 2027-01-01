@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,53 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/svg"
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
+
+type errorCase struct {
+	name string
+	in   string
+	want string
+}
+
+func checkErrors(t *testing.T, tests []errorCase) {
+	t.Helper()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := svg.Parse([]byte(tt.in))
+			if err == nil {
+				t.Fatal("err = nil")
+			}
+			got := err.Error()
+			if tt.want[0] == '<' {
+				tt.want = "line 1: " + tt.want
+			}
+			if got != tt.want {
+				t.Errorf("err = %s\nwant  %s", got, tt.want)
+			}
+			if errors.Is(err, svg.ErrNoShapes) {
+				t.Error("err is ErrNoShapes")
+			}
+		})
+	}
+}
+
+func checkDrawing(t *testing.T, d svg.Drawing) {
+	t.Helper()
+	for _, r := range rings(d) {
+		if len(r) < 3 || r[0] == r[len(r)-1] {
+			t.Errorf("ring with %d points, closed twice or without area", len(r))
+		}
+		for i, p := range r {
+			// NaN も弾くため肯定形で確かめる。曲線の上の点は丸めのぶんだけ上限を超えうる
+			if !(math.Abs(p.X) <= 1.0001e9 && math.Abs(p.Y) <= 1.0001e9) {
+				t.Errorf("point = %v", p)
+			}
+			if i > 0 && p == r[i-1] {
+				t.Errorf("point %d is repeated: %v", i, p)
+			}
+		}
+	}
+}
 
 // 1 文字を 4×4 画素とする
 func pixels(rows ...string) []byte { return draw(4, rows...) }
@@ -138,5 +186,86 @@ func checkWarnings(t *testing.T, tests []warningCase) {
 				t.Errorf("cells = %q, warnings %v, want %q, %v", c, got.Warnings, tt.want, tt.warn)
 			}
 		})
+	}
+}
+
+func wrap(body string) string {
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">` + body + `</svg>`
+}
+
+func path(d string) string { return wrap(`<path d="` + d + `"/>`) }
+
+// 期待する輪は SVG と同じ下向きの Y で書く
+func ring(xy ...float64) outline.Ring {
+	var r outline.Ring
+	for p := range slices.Chunk(xy, 2) {
+		r = append(r, outline.Point{X: p[0], Y: -p[1]})
+	}
+	return r
+}
+
+func near(a, b outline.Point) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) < 1e-9 }
+
+func rings(d svg.Drawing) []outline.Ring {
+	var out []outline.Ring
+	for _, f := range d.Fills {
+		out = append(out, f.Rings...)
+	}
+	return out
+}
+
+func checkRings(t *testing.T, got, want []outline.Ring) {
+	t.Helper()
+	same := func(a, b outline.Ring) bool { return slices.EqualFunc(a, b, near) }
+	if !slices.EqualFunc(got, want, same) {
+		t.Errorf("rings = %v, want %v", got, want)
+	}
+}
+
+// 点を p からの距離で確かめる曲線
+type curve struct {
+	name string
+	in   string
+	// 輪の点 p が曲線からどれだけ離れているか
+	off func(p outline.Point) float64
+	// 輪の囲む面積
+	area float64
+}
+
+func area(r outline.Ring) float64 {
+	sum := 0.0
+	for i, p := range r {
+		q := r[(i+1)%len(r)]
+		sum += p.X*q.Y - q.X*p.Y
+	}
+	return math.Abs(sum) / 2
+}
+
+// 中心の x が 50 の円
+func circleOff(cy, r float64) func(outline.Point) float64 {
+	return func(p outline.Point) float64 { return math.Abs(math.Hypot(p.X-50, -p.Y-cy) - r) }
+}
+
+// size は図形全体の長辺。170 mm に広げて 0.01 mm までを許す
+func checkCurve(t *testing.T, r outline.Ring, want curve, size float64) {
+	t.Helper()
+	tolerance := size * 0.01 / 170
+	for i, p := range r {
+		if off := want.off(p); off > tolerance {
+			t.Errorf("point %d %v is %g off the curve", i, p, off)
+		}
+		// 弦（最後は直線かもしれない）の中点
+		if i+1 < len(r) {
+			mid := outline.Point{X: (p.X + r[i+1].X) / 2, Y: (p.Y + r[i+1].Y) / 2}
+			if off := want.off(mid); off > tolerance && len(r) > 8 {
+				t.Errorf("chord %d is %g off the curve", i, off)
+			}
+		}
+	}
+	if a := area(r); math.Abs(a-want.area) > want.area*1e-3 {
+		t.Errorf("area = %g, want %g", a, want.area)
+	}
+	if len(r) > 600 {
+		t.Errorf("%d points, too fine", len(r))
 	}
 }

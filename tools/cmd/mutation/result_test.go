@@ -7,6 +7,19 @@ import (
 	"testing"
 )
 
+func TestKeepRecordsFail(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, nil, nil)
+	f.env["MUTATION_OUT"], f.env["MUTATION_RECORDS"] = t.TempDir(), filepath.Join(f.root, "Makefile", "records.json")
+	writeFile(t, filepath.Join(f.env["MUTATION_OUT"], "shard-1.json"),
+		`{"index":1,"total":1,"targets":{"a.go":1},"mine":["a.go"]}`, 0o600)
+	got := f.run("merge")
+	if got.code != 1 || !strings.Contains(got.out, "[3/3] NG "+keepTitle+"\n") ||
+		!strings.HasSuffix(got.errOut, "NG 記録を残せない\n") {
+		t.Errorf("run(merge) = %d, %q, %q", got.code, got.out, got.errOut)
+	}
+}
+
 func TestDiffering(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -183,18 +196,5 @@ func TestWriteShardFail(t *testing.T) {
 				t.Errorf("writeShard() = %v, want %q", err, tt.wantErr)
 			}
 		})
-	}
-}
-
-// 台の結果を書けないと突き合わせで足りない台になるので、書けなかった台も落とす
-func TestShardCannotWrite(t *testing.T) {
-	t.Parallel()
-	f, g, _ := shardFixture(t, nil)
-	r, out := f.runner()
-	r.command, r.shard = g.mixed(f), shard{index: 1, total: 2}
-	r.outDir = filepath.Join(f.root, "Makefile")
-	if failed := r.gomuShard(t.Context(), r.p.Steps(shardSteps), moduleRuns()); failed != 1 ||
-		!strings.Contains(out.String(), "台の結果を書けない: ") {
-		t.Errorf("gomuShard() = %d\n%s", failed, out)
 	}
 }

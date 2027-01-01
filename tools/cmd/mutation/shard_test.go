@@ -4,13 +4,11 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
@@ -18,6 +16,19 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
+
+// 台の結果を書けないと突き合わせで足りない台になるので、書けなかった台も落とす
+func TestShardCannotWrite(t *testing.T) {
+	t.Parallel()
+	f, g, _ := shardFixture(t, nil)
+	r, out := f.runner()
+	r.command, r.shard = g.mixed(f), shard{index: 1, total: 2}
+	r.outDir = filepath.Join(f.root, "Makefile")
+	if failed := r.gomuShard(t.Context(), r.p.Steps(shardSteps), moduleRuns()); failed != 1 ||
+		!strings.Contains(out.String(), "台の結果を書けない: ") {
+		t.Errorf("gomuShard() = %d\n%s", failed, out)
+	}
+}
 
 func TestParseShard(t *testing.T) {
 	t.Parallel()
@@ -170,36 +181,6 @@ func TestParseCounts(t *testing.T) {
 	}
 }
 
-// 手元の index と作業ツリーを変えずに、HEAD との差がちょうど渡したファイルになる木を作る
-func TestTreeWithout(t *testing.T) {
-	t.Parallel()
-	r, root := gitRunner(t)
-	commit(t, root, map[string]string{"a.go": "x", "b/c.go": "x", "b/日本 語.go": "x", ":d.go": "x"})
-	writeFile(t, filepath.Join(root, "staged.go"), "x", 0o600)
-	git(t, root, "add", "staged.go")
-	before := git(t, root, "status", "--porcelain", "--untracked-files=no")
-	tree, err := r.treeWithout(t.Context(), []target{{name: "b/日本 語.go"}, {name: ":d.go"}, {name: "missing.go"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := "A\x00:d.go\x00A\x00b/日本 語.go\x00"
-	if got := git(t, root, "diff", "-z", "--name-status", tree, "HEAD"); got != want {
-		t.Errorf("HEAD との差 = %q, want %q", got, want)
-	}
-	if after := git(t, root, "status", "--porcelain", "--untracked-files=no"); after != before {
-		t.Errorf("手元の index が変わった: %q, want %q", after, before)
-	}
-}
-
-func TestTreeWithoutFail(t *testing.T) {
-	t.Parallel()
-	r, _ := gitRunner(t)
-	if tree, err := r.treeWithout(t.Context(), []target{{name: "a.go"}}); tree != "" ||
-		!strings.HasPrefix(errString(err), "HEAD から担当のファイルを除いた木を作れない: ") {
-		t.Errorf("コミットが無いときの treeWithout() = %q, %v", tree, err)
-	}
-}
-
 func TestCheckRan(t *testing.T) {
 	t.Parallel()
 	mine := []target{{name: "tools/b.go", mutants: 3}, {name: "packages/core/a.go", mutants: 2}}
@@ -272,129 +253,6 @@ func checkScores(t *testing.T, err error, got, want map[string]record) {
 	if !maps.Equal(got, want) {
 		t.Errorf("流した数 = %v, want %v", got, want)
 	}
-}
-
-// 本物の gomu と同じく、流した場所の下のすべてか --base-sha からの差分のファイルを対象にする偽物
-type fakeGomu struct {
-	t    *testing.T
-	root string
-	// 最上位からのパスごとの変異の数
-	mutants map[string]int
-	// 流すときだけ黙って飛ばすファイル
-	skip string
-	// 最上位から差分だけを流すときに、対象から外れるファイル
-	lostAtRoot string
-	// 生き残らせる変異の数
-	survived map[string]int
-	// 流したファイルごとの回数
-	ran map[string]int
-	// dry-run と流すのを落とす
-	dryErr, runErr error
-	// 流す直前に起こすこと
-	beforeRun func()
-}
-
-func (g *fakeGomu) targets(ctx context.Context, c command.Call) []string {
-	g.t.Helper()
-	i := slices.Index(c.Args, "--base-sha")
-	if i < 0 {
-		return slices.DeleteFunc(slices.Sorted(maps.Keys(g.mutants)), func(name string) bool {
-			return !strings.HasPrefix(filepath.Join(g.root, filepath.FromSlash(name)), c.Dir+"/")
-		})
-	}
-	if _, err := os.Stat(filepath.Join(c.Dir, historyFile)); err == nil {
-		return nil
-	}
-	out, err := command.New(gitEnv(), nil, nil)(ctx, command.Call{
-		Dir: g.root, Name: "git", Args: []string{"diff", "--name-only", c.Args[i+1], "HEAD"},
-	})
-	if err != nil {
-		g.t.Fatal(err)
-	}
-
-	return slices.DeleteFunc(strings.Split(out, "\n"), func(name string) bool { return name == g.lostAtRoot })
-}
-
-func (g *fakeGomu) command(ctx context.Context, c command.Call) (string, error) {
-	g.t.Helper()
-	names := slices.DeleteFunc(g.targets(ctx, c), func(name string) bool { return g.mutants[name] == 0 })
-	if slices.Contains(c.Args, "--dry-run") {
-		return g.dryRun(c.Dir, names), g.dryErr
-	}
-	if g.beforeRun != nil {
-		g.beforeRun()
-	}
-	files := map[string]fileScore{}
-	for _, name := range names {
-		if name == g.skip {
-			continue
-		}
-		p, n, none := filepath.Join(g.root, filepath.FromSlash(name)), g.mutants[name], 0
-		killed := n - g.survived[name]
-		files[p] = fileScore{FilePath: p, TotalMutants: &n, KilledMutants: &killed, NotViable: &none}
-		g.ran[name]++
-	}
-	report, err := json.Marshal(map[string]any{"files": files})
-	if err != nil {
-		g.t.Fatal(err)
-	}
-	writeFile(g.t, filepath.Join(c.Dir, textReportFile), "report\n", 0o600)
-	writeFile(g.t, filepath.Join(c.Dir, jsonReportFile), string(report), 0o600)
-
-	return "", g.runErr
-}
-
-func (g *fakeGomu) dryRun(dir string, names []string) string {
-	g.t.Helper()
-	var table strings.Builder
-	sum := 0
-	for _, name := range names {
-		rel, err := filepath.Rel(dir, filepath.Join(g.root, filepath.FromSlash(name)))
-		if err != nil {
-			g.t.Fatal(err)
-		}
-		_, _ = fmt.Fprintf(&table, "\n%s (%d mutants)\n", rel, g.mutants[name])
-		sum += g.mutants[name]
-	}
-	_, _ = fmt.Fprintf(&table, "\nTotal: %d mutant(s) across %d file(s)\n", sum, len(names))
-
-	return table.String()
-}
-
-// git は本物で、gomu は g で、ほかは f で起こす
-func (g *fakeGomu) mixed(f *fixture) command.Func {
-	mixed := mixedCommand(command.New(gitEnv(), nil, nil), f)
-
-	return func(ctx context.Context, c command.Call) (string, error) {
-		if filepath.Base(c.Name) != "gomu" {
-			return mixed(ctx, c)
-		}
-		// 外れるファイルの確かめは一時の場所の木で流すので、そこも同じ中身として答える
-		if rel, ok := strings.CutPrefix(c.Dir, filepath.Join(f.root, "tmp")+"/"); ok {
-			_, dir, _ := strings.Cut(rel, "/")
-			c.Dir = filepath.Join(f.root, dir)
-
-			return (&fakeGomu{t: g.t, root: g.root, mutants: g.mutants}).command(ctx, c)
-		}
-
-		return g.command(ctx, c)
-	}
-}
-
-func shardFixture(t *testing.T, head map[string]string) (*fixture, *fakeGomu, string) {
-	t.Helper()
-	f := newFixture(t, nil, nil)
-	git(t, f.root, "init", "-q")
-	base := commit(t, f.root, withMods(map[string]string{
-		"packages/core/a.go": "package x\n", "packages/core/b/b.go": "package b\n", "packages/core/none.go": "package x\n",
-		"tools/c.go": "package y\n", "tools/d/d.go": "package d\n", "tools/d/d_test.go": "package d\n",
-	}))
-	commit(t, f.root, head)
-	f.noMutants = []string{"packages/core/none.go"}
-
-	return f, &fakeGomu{t: t, root: f.root, ran: map[string]int{}, mutants: map[string]int{
-		"packages/core/a.go": 5, "packages/core/b/b.go": 3, "packages/core/none.go": 0, "tools/c.go": 4, "tools/d/d.go": 1,
-	}}, base
 }
 
 // すべての台を流すと、分けないときの対象をちょうど 1 度ずつ流す
