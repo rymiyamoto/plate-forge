@@ -19,15 +19,8 @@ import (
 type reply = commandtest.Reply
 
 const (
-	stageLinkBin  = "置き場所にシンボリックリンクが無い（bin/wasm）"
-	stageFindTG   = "TinyGo の wasm_exec.js を探す"
-	stageBuildTG  = "TinyGo でビルドする（bin/wasm/core.wasm）"
-	stageCopyTG   = "wasm_exec.js を写す（bin/wasm/wasm_exec.js）"
-	stageLinkStd  = "置き場所にシンボリックリンクが無い（bin）"
-	stageFindGo   = "Go の wasm_exec.js を探す"
-	stageBuildStd = "go build で js/wasm にする（bin/core-std.wasm）"
-	stageCopyStd  = "wasm_exec.js を写す（bin/wasm_exec-std.js）"
-	stopped       = "NG 途中で止めた\n"
+	stageFindTG = "TinyGo の wasm_exec.js を探す"
+	stopped     = "NG 途中で止めた\n"
 )
 
 const (

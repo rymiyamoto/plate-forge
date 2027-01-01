@@ -23,12 +23,7 @@ import (
 
 type reply = commandtest.Reply
 
-const (
-	mainKept = "残す: {root}（main）: 最初の checkout\n"
-	wtKept   = mainKept + "残す: {root}/wt（feat/a）: "
-	wtLine   = "{root}/wt feat/a " + sha + " PR #7\n"
-	stamp    = "2026-12-28T12:00:00Z "
-)
+const mainKept = "残す: {root}（main）: 最初の checkout\n"
 
 const (
 	sha      = "1111111111111111111111111111111111111111"

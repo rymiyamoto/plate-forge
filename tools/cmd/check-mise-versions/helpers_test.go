@@ -13,13 +13,7 @@ import (
 	"testing"
 )
 
-const (
-	reasonVariable = "版を変数に直書きしている"
-	reasonVersion  = "mise で入れる道具の近くに版がある"
-	reasonSHA      = "mise で入れる道具の近くに sha256 がある"
-	reasonURL      = "URL を直書きしている"
-	reasonInstall  = "mise-install.sh を通さない入れ方"
-)
+const reasonInstall = "mise-install.sh を通さない入れ方"
 
 // 一時ディレクトリに files を書き、その名前を git ls-files の一覧として持つ repo を作る
 func fakeRepo(t *testing.T, files map[string]string) *repo {

@@ -152,21 +152,11 @@ func TestParseXMLLimits(t *testing.T) {
 		}
 		return strings.Replace(wrap(shape), "/>", b.String()+"/>", 1)
 	}
-	// 最上位の要素で 2 つ使う
-	namespaces := func(n int) string {
-		var b strings.Builder
-		for i := range n - 2 {
-			fmt.Fprintf(&b, `<g xmlns:a%d="">`, i)
-		}
-		return wrap(b.String() + shape + strings.Repeat("</g>", n-2))
-	}
 	checkLimits(t, []limitCase{
 		{"depth below the limit", nest(255), ""},
 		{"depth at the limit", nest(256), ""},
 		{"depth over the limit", nest(257), "line 1: elements are nested more than 256 deep"},
 		{"attributes at the limit", attributes(128), ""},
 		{"attributes over the limit", attributes(129), "line 1: <path>: more than 128 attributes"},
-		{"namespaces at the limit", namespaces(128), ""},
-		{"namespaces over the limit", namespaces(129), "line 1: <g>: more than 128 namespaces"},
 	})
 }

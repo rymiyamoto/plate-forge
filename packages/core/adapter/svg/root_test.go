@@ -2,6 +2,7 @@ package svg_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -146,5 +147,23 @@ func TestParseNamespaces(t *testing.T) {
 			false,
 		},
 		{"unrelated attribute like xmlns", wrap(`<g xmlnsx="urn:x" xmlns.y="urn:y">` + shape + `</g>`), true},
+	})
+}
+
+// 上限のちょうどと、すぐ上
+func TestParseNamespaceLimits(t *testing.T) {
+	t.Parallel()
+	const shape = `<path d="M0 0H1V1Z"/>`
+	// 最上位の要素で 2 つ使う
+	namespaces := func(n int) string {
+		var b strings.Builder
+		for i := range n - 2 {
+			fmt.Fprintf(&b, `<g xmlns:a%d="">`, i)
+		}
+		return wrap(b.String() + shape + strings.Repeat("</g>", n-2))
+	}
+	checkLimits(t, []limitCase{
+		{"namespaces at the limit", namespaces(128), ""},
+		{"namespaces over the limit", namespaces(129), "line 1: <g>: more than 128 namespaces"},
 	})
 }
