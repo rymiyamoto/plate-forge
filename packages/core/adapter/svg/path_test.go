@@ -110,6 +110,8 @@ func TestParseCurves(t *testing.T) {
 		{"negative radius", path("M10 50A-40-40 0 0 1 90 50"), circleOff(50, 40), half},
 		{"packed flags", path("M10 50a40 40 0 1180 0a40 40 0 11-80 0"), circleOff(50, 40), 2 * half},
 		{"small arc", path("M25 0A50 50 0 0 0 75 0"), circleOff(-50*math.Sqrt(3)/2, 50), segment},
+		{"small arc with a negative rx", path("M25 0A-50 50 0 0 0 75 0"), circleOff(-50*math.Sqrt(3)/2, 50), segment},
+		{"small arc with a negative ry", path("M25 0A50-50 0 0 0 75 0"), circleOff(-50*math.Sqrt(3)/2, 50), segment},
 		{"small arc, other side", path("M25 0A50 50 0 0 1 75 0"), circleOff(50*math.Sqrt(3)/2, 50), segment},
 		{"large arc", path("M25 0A50 50 0 1 0 75 0"), circleOff(50*math.Sqrt(3)/2, 50), math.Pi*2500 - segment},
 		{

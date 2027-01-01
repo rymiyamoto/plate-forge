@@ -67,6 +67,17 @@ func TestParseViewBox(t *testing.T) {
 			`<svg viewBox=" -1, 2,3 4 ">` + shape + `</svg>`,
 			&outline.Rect{MinX: -1, MinY: -6, MaxX: 2, MaxY: -2},
 		},
+		// 1e9 の隣の float64 は 1.2e-7 だけ大きい
+		{
+			"narrow and far from the origin",
+			`<svg viewBox="1e9 0 1e-7 1">` + shape + `</svg>`,
+			&outline.Rect{MinX: 1e9, MinY: -1, MaxX: 1e9 + 1e-7, MaxY: 0},
+		},
+		{
+			"low and far from the origin",
+			`<svg viewBox="0 1e9 1 1e-7">` + shape + `</svg>`,
+			&outline.Rect{MinX: 0, MinY: -1e9 - 1e-7, MaxX: 1, MaxY: -1e9},
+		},
 		{"no shapes", `<svg viewBox="0 0 2 1"/>`, &outline.Rect{MinX: 0, MinY: -1, MaxX: 2, MaxY: 0}},
 	}
 	for _, tt := range tests {
@@ -118,6 +129,16 @@ func TestParseRootErrors(t *testing.T) {
 			"viewBox with a negative height",
 			`<svg viewBox="0 0 1 -1"/>`,
 			`<svg>: viewBox: width and height must be positive: 1 -1`,
+		},
+		{
+			"viewBox with a width lost in rounding",
+			`<svg viewBox="1e9 0 1e-8 1"/>`,
+			`<svg>: viewBox: width and height must be positive: 1e-08 1`,
+		},
+		{
+			"viewBox with a height lost in rounding",
+			`<svg viewBox="0 1e9 1 1e-8"/>`,
+			`<svg>: viewBox: width and height must be positive: 1 1e-08`,
 		},
 	})
 }

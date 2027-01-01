@@ -140,6 +140,23 @@ func TestParseLongColor(t *testing.T) {
 	}
 }
 
+// 長い参照先は、見つからないものとして扱う
+func TestParseLongReference(t *testing.T) {
+	t.Parallel()
+	// size は # を含む長さ
+	body := func(size int) string {
+		id := strings.Repeat("a", size-len("#"))
+		return `<pattern id="` + id + `" width="1" height="1"><image width="20" height="20" href="@"/></pattern>` +
+			`<rect width="20" height="20" fill="url(#` + id + `)"/>`
+	}
+	const tiled, solid = "#/##", "##/##"
+	checkWarnings(t, []warningCase{
+		{"under the limit", body(127), tiled, nil},
+		{"at the limit", body(128), tiled, nil},
+		{"over the limit", body(129), solid, []string{svg.WarnPaintServer}},
+	})
+}
+
 func TestParsePaint(t *testing.T) {
 	t.Parallel()
 	const shape = `<path d="M0 0H1V1Z"/>`
