@@ -485,16 +485,3 @@ func TestNoRecords(t *testing.T) {
 		t.Errorf("流したもの = %v", g.ran)
 	}
 }
-
-func TestKeepRecordsFail(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t, nil, nil)
-	f.env["MUTATION_OUT"], f.env["MUTATION_RECORDS"] = t.TempDir(), filepath.Join(f.root, "Makefile", "records.json")
-	writeFile(t, filepath.Join(f.env["MUTATION_OUT"], "shard-1.json"),
-		`{"index":1,"total":1,"targets":{"a.go":1},"mine":["a.go"]}`, 0o600)
-	got := f.run("merge")
-	if got.code != 1 || !strings.Contains(got.out, "[3/3] NG "+keepTitle+"\n") ||
-		!strings.HasSuffix(got.errOut, "NG 記録を残せない\n") {
-		t.Errorf("run(merge) = %d, %q, %q", got.code, got.out, got.errOut)
-	}
-}

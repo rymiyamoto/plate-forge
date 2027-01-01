@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -125,3 +126,5 @@ func readLog(t *testing.T, common string) string {
 
 	return string(b)
 }
+
+func discard() *ui.Printer { return ui.New(io.Discard, io.Discard, false) }

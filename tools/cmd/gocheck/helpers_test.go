@@ -1,12 +1,20 @@
 package main
 
 import (
+	"bytes"
+	"cmp"
+	"context"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
+	"github.com/rymiyamoto/plate-forge/tools/internal/repo/repotest"
+	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
 const pinnedTOML = `[tools]
@@ -53,4 +61,69 @@ func testDeps(root string, f *commandtest.Fake) deps {
 			return tmp, os.Mkdir(tmp, 0o700)
 		},
 	}
+}
+
+const (
+	hostEnv   = "packages/core: /p/go env GOHOSTOS GOHOSTARCH"
+	goVersion = ": /p/go version"
+	darwin    = "darwin\narm64\n"
+)
+
+type runCase struct {
+	name    string
+	args    []string
+	replies map[string]reply
+	// 呼ばれるものの並び
+	wantCalls []string
+	wantOut   string
+	wantErr   string
+	wantCode  int
+	// この呼び出しの最中に止められたことにする（空なら止めない）
+	cancelAt string
+	// 空なら版のそろった pinnedTOML を置く
+	miseTOML string
+}
+
+func runCases(t *testing.T, tests []runCase) {
+	t.Helper()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			root := repotest.NewRoot(t)
+			writeMiseTOML(t, root, cmp.Or(tt.miseTOML, pinnedTOML))
+			f := newFake(root, tt.replies)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			d := testDeps(root, f)
+			d.command = func(c context.Context, call command.Call) (string, error) {
+				// 答えは偽物が覚えた呼び出しから引く（偽物の答えと同じもの）
+				_, _ = f.Command(c, call)
+				calls := f.Calls()
+				key := calls[len(calls)-1]
+				if key == tt.cancelAt {
+					cancel()
+				}
+				r := f.Replies[key]
+
+				return r.Out, r.Err
+			}
+			var out, errOut bytes.Buffer
+			code := run(ctx, tt.args, d, ui.New(&out, &errOut, false), &errOut)
+			if code != tt.wantCode || out.String() != tt.wantOut || errOut.String() != tt.wantErr {
+				t.Errorf("run(%q) = %d, 標準出力 %q, 標準エラー %q\nwant %d, %q, %q",
+					tt.args, code, out.String(), errOut.String(), tt.wantCode, tt.wantOut, tt.wantErr)
+			}
+			if !slices.Equal(f.Calls(), tt.wantCalls) {
+				t.Errorf("呼んだもの:\n%s\nwant:\n%s", strings.Join(f.Calls(), "\n"), strings.Join(tt.wantCalls, "\n"))
+			}
+		})
+	}
+}
+
+func errString(err error) string {
+	if err == nil {
+		return ""
+	}
+
+	return err.Error()
 }
