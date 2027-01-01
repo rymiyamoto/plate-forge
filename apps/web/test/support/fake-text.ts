@@ -68,3 +68,6 @@ export function fakeText(): Drawn[] {
   } as HTMLCanvasElement["getContext"]);
   return drawn;
 }
+
+export const texts = (drawn: Drawn[]): string[] =>
+  drawn.filter((d) => d.op === "fill").map((d) => d.text);
