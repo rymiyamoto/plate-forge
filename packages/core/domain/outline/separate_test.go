@@ -19,29 +19,6 @@ func gridRing(xy ...int64) []grid {
 	return out
 }
 
-// 2 度以上通る点
-func sharedPoints(region outline.Region) []grid {
-	passes := map[grid]int{}
-	var shared []grid
-	for _, r := range ringsOf(region) {
-		for _, p := range r {
-			passes[p]++
-			if passes[p] == 2 {
-				shared = append(shared, p)
-			}
-		}
-	}
-	return shared
-}
-
-func checkSeparate(t *testing.T, region outline.Region) {
-	t.Helper()
-	checkClean(t, region)
-	if shared := sharedPoints(region); len(shared) > 0 {
-		t.Errorf("points %v are passed more than once", shared)
-	}
-}
-
 func merged(t *testing.T, rings [][]grid) outline.Region {
 	t.Helper()
 	region, err := outline.OverlayRings(rings, outline.EvenOdd)
