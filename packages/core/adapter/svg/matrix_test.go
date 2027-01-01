@@ -67,3 +67,75 @@ func TestParseNestedTransform(t *testing.T) {
 		ring(12, 2, 16, 2, 16, 4), ring(10, 0, 12, 0, 12, 1), ring(0, 0, 2, 0, 2, 1),
 	})
 }
+
+func TestParseTransformErrors(t *testing.T) {
+	t.Parallel()
+	const shape = `<path d="M0 0H1V1Z"/>`
+	checkErrors(t, []errorCase{
+		{
+			"unknown transform",
+			wrap(`<g transform="turn(1)"/>`),
+			`<g>: transform: offset 0: malformed transform, found "turn(1)"`,
+		},
+		{
+			"transform with too few numbers",
+			wrap(`<g transform="scale(1) matrix(1 2 3)"/>`),
+			`<g>: transform: offset 9: malformed transform, found "matrix(1 2 3)"`,
+		},
+		{
+			"rotate with two numbers",
+			wrap(`<g transform="rotate(1 2)"/>`),
+			`<g>: transform: offset 0: malformed transform, found "rotate(1 2)"`,
+		},
+		{
+			"translate with three numbers",
+			wrap(`<g transform="translate(1 2 3)"/>`),
+			`<g>: transform: offset 0: malformed transform, found "translate(1 2 3)"`,
+		},
+		{
+			"scale with six numbers",
+			wrap(`<g transform="scale(1 2 3 4 5 6)"/>`),
+			`<g>: transform: offset 0: malformed transform, found "scale(1 2 3 4 5 "`,
+		},
+		{
+			"transform without numbers",
+			wrap(`<g transform="scale()"/>`),
+			`<g>: transform: offset 0: malformed transform, found "scale()"`,
+		},
+		{
+			"matrix with seven numbers",
+			wrap(`<g transform="matrix(1 2 3 4 5 6 7)"/>`),
+			`<g>: transform: offset 19: too many numbers, found "7)"`,
+		},
+		{
+			"transform without parentheses",
+			wrap(`<g transform="scale 1"/>`),
+			`<g>: transform: offset 6: expected (, found "1"`,
+		},
+		{
+			"unclosed transform",
+			wrap(`<path transform="scale(1" d=""/>`),
+			`<path>: transform: offset 7: expected ), found end of data`,
+		},
+		{
+			"transform with a trailing comma",
+			wrap(`<g transform="scale(1,)"/>`),
+			`<g>: transform: offset 8: expected a number, found ")"`,
+		},
+		{
+			"transform with a huge number",
+			wrap(`<g transform="scale(1e10)"/>`),
+			`<g>: transform: offset 6: number out of range, found "1e10)"`,
+		},
+		{
+			"transforms overflowing",
+			wrap(strings.Repeat(`<g transform="scale(1e9)">`, 40) + shape + strings.Repeat(`</g>`, 40)),
+			`<path>: d: offset 5: coordinate out of range, found "1V1Z"`,
+		},
+		{
+			"nested svg with a bad transform",
+			wrap(`<svg transform="a"/>`),
+			`<svg>: transform: offset 1: expected (, found end of data`,
+		},
+	})
+}

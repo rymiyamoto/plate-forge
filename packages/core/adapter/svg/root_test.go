@@ -3,6 +3,7 @@ package svg_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/svg"
@@ -79,4 +80,71 @@ func TestParseViewBox(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParseRootErrors(t *testing.T) {
+	t.Parallel()
+	checkErrors(t, []errorCase{
+		{
+			"root with a bad transform",
+			`<svg transform="a"/>`,
+			`<svg>: transform: offset 1: expected (, found end of data`,
+		},
+		{
+			"viewBox with three numbers",
+			`<svg viewBox="0 0 1"/>`,
+			`<svg>: viewBox: offset 5: expected 4 numbers, found end of data`,
+		},
+		{
+			"viewBox with five numbers",
+			`<svg viewBox="0 0 1 1 1"/>`,
+			`<svg>: viewBox: offset 8: too many numbers, found "1"`,
+		},
+		{"viewBox with garbage", `<svg viewBox="0 0 1 1a"/>`, `<svg>: viewBox: offset 7: expected 4 numbers, found "a"`},
+		{
+			"viewBox with a huge number",
+			`<svg viewBox="0 0 1 1e10"/>`,
+			`<svg>: viewBox: offset 6: number out of range, found "1e10"`,
+		},
+		{"viewBox without width", `<svg viewBox="0 0 0 1"/>`, `<svg>: viewBox: width and height must be positive: 0 1`},
+		{"viewBox without height", `<svg viewBox="0 0 1 0"/>`, `<svg>: viewBox: width and height must be positive: 1 0`},
+		{
+			"viewBox with a negative width",
+			`<svg viewBox="0 0 -1 1"/>`,
+			`<svg>: viewBox: width and height must be positive: -1 1`,
+		},
+		{
+			"viewBox with a negative height",
+			`<svg viewBox="0 0 1 -1"/>`,
+			`<svg>: viewBox: width and height must be positive: 1 -1`,
+		},
+	})
+}
+
+func TestParseNamespaces(t *testing.T) {
+	t.Parallel()
+	const shape = `<path d="M0 0H1V1Z"/>`
+	checkShown(t, []shownCase{
+		{"foreign namespace", wrap(`<x:g xmlns:x="urn:x">` + shape + `</x:g>`), false},
+		{"foreign default namespace", wrap(`<g xmlns="urn:x">` + shape + `</g>`), false},
+		{"foreign namespace before svg in the alphabet", wrap(`<g xmlns="a">` + shape + `</g>`), false},
+		{
+			"prefix declared without a colon",
+			wrap(`<g xmlnsx="http://www.w3.org/2000/svg"><x:path d="M0 0H1V1Z"/></g>`), false,
+		},
+		{"undeclared prefix", wrap(`<x:path d="M0 0H1V1Z"/>`), false},
+		{"after a foreign element", wrap(`<x xmlns="urn:x"/>` + shape), true},
+		{
+			"another prefix for svg",
+			wrap(`<x:g xmlns:x="http://www.w3.org/2000/svg">` + strings.Replace(shape, "path", "x:path", 1) + `</x:g>`),
+			true,
+		},
+		{"prefixed root", `<svg:svg xmlns:svg="http://www.w3.org/2000/svg"><svg:path d="M0 0H1V1Z"/></svg:svg>`, true},
+		{
+			"unprefixed child of prefixed root",
+			`<svg:svg xmlns:svg="http://www.w3.org/2000/svg">` + shape + `</svg:svg>`,
+			false,
+		},
+		{"unrelated attribute like xmlns", wrap(`<g xmlnsx="urn:x" xmlns.y="urn:y">` + shape + `</g>`), true},
+	})
 }
