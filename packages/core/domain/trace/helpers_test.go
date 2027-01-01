@@ -112,3 +112,16 @@ func shadeBy(width, height int, luma func(x, y int) int) trace.Image {
 	}
 	return img
 }
+
+const paintHeight = 20
+
+func paint(width int, color func(x, y int) rgb) trace.Image {
+	const height = paintHeight
+	img := trace.Image{Width: width, Height: height}
+	for i := range width * height {
+		c := color(i%width, i/width)
+		img.Light = append(img.Light, min(c[0], c[1], c[2]))
+		img.Colors = append(img.Colors, trace.NewColor(c[0], c[1], c[2]))
+	}
+	return img
+}

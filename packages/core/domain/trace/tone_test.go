@@ -85,19 +85,6 @@ func TestTraceToned(t *testing.T) {
 	}
 }
 
-const paintHeight = 20
-
-func paint(width int, color func(x, y int) rgb) trace.Image {
-	const height = paintHeight
-	img := trace.Image{Width: width, Height: height}
-	for i := range width * height {
-		c := color(i%width, i/width)
-		img.Light = append(img.Light, min(c[0], c[1], c[2]))
-		img.Colors = append(img.Colors, trace.NewColor(c[0], c[1], c[2]))
-	}
-	return img
-}
-
 // 幅 10 で塗ると、白でない 199 画素のうち黒の面は 2 画素になる
 func twoFlatPixels(x, y int) rgb {
 	switch {
