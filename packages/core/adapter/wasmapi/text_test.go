@@ -80,15 +80,6 @@ func saw(points int) []byte {
 	return append(out, make([]byte, -len(out)&3)...)
 }
 
-func core(t *testing.T, data []byte) *wasmapi.Core {
-	t.Helper()
-	c := new(wasmapi.Core)
-	if err := c.SetFont(data); err != nil {
-		t.Fatal(err)
-	}
-	return c
-}
-
 func TestGenerateText(t *testing.T) {
 	t.Parallel()
 	const (

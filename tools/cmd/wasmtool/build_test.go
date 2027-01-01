@@ -24,31 +24,16 @@ const (
 	goBuild = "> packages/core: GOOS=js GOARCH=wasm /p/go build -o {root}/bin/core-std.wasm ./cmd/wasm"
 
 	stageLinkBin  = "置き場所にシンボリックリンクが無い（bin/wasm）"
-	stageFindTG   = "TinyGo の wasm_exec.js を探す"
 	stageBuildTG  = "TinyGo でビルドする（bin/wasm/core.wasm）"
 	stageCopyTG   = "wasm_exec.js を写す（bin/wasm/wasm_exec.js）"
 	stageLinkStd  = "置き場所にシンボリックリンクが無い（bin）"
 	stageFindGo   = "Go の wasm_exec.js を探す"
 	stageBuildStd = "go build で js/wasm にする（bin/core-std.wasm）"
 	stageCopyStd  = "wasm_exec.js を写す（bin/wasm_exec-std.js）"
-	stopped       = "NG 途中で止めた\n"
 )
 
 func ok(i int, title string) string { return fmt.Sprintf("[%d/4] OK %s\n", i, title) }
 func ng(i int, title string) string { return fmt.Sprintf("[%d/4] NG %s\n", i, title) }
-
-// 成果物の置き場所（bin・apps）の下だけを並べる
-func outputs(t *testing.T, root string) []string {
-	t.Helper()
-	var got []string
-	for _, e := range listTree(t, root) {
-		if strings.HasPrefix(e, "bin") || strings.HasPrefix(e, "apps") {
-			got = append(got, e)
-		}
-	}
-
-	return got
-}
 
 func TestBuild(t *testing.T) {
 	t.Parallel()

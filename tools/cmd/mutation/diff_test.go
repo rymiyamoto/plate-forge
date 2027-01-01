@@ -13,6 +13,8 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
+const lsTree = ": git ls-tree -r -z HEAD"
+
 func TestPlanDiff(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

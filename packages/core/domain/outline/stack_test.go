@@ -12,14 +12,6 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
-func plain(rings ...outline.Ring) outline.Fill {
-	return outline.Fill{Rings: rings, Rule: outline.EvenOdd}
-}
-
-func cutout(rings ...outline.Ring) outline.Fill {
-	return outline.Fill{Rings: rings, Rule: outline.EvenOdd, Cutout: true}
-}
-
 // どれも元の座標で面積と残る範囲が分かる。1 を 1 mm にして置く
 func TestPlaceCutout(t *testing.T) {
 	t.Parallel()
@@ -133,8 +125,6 @@ func TestPlaceCutout(t *testing.T) {
 		})
 	}
 }
-
-const perMM = outline.GridPerMM
 
 func TestPlaceCutoutCoversAll(t *testing.T) {
 	t.Parallel()
@@ -424,17 +414,6 @@ func TestPlaceCutoutSettles(t *testing.T) {
 			})
 		}
 	}
-}
-
-// 輪の始まりをいちばん小さい点にそろえる
-func fromLowest(ring []grid) []grid {
-	first := 0
-	for i, p := range ring {
-		if p.X < ring[first].X || (p.X == ring[first].X && p.Y < ring[first].Y) {
-			first = i
-		}
-	}
-	return slices.Concat(ring[first:], ring[:first])
 }
 
 func TestTrim(t *testing.T) {

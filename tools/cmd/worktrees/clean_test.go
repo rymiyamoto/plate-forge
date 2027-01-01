@@ -14,10 +14,9 @@ import (
 )
 
 const (
-	mainKept = "残す: {root}（main）: 最初の checkout\n"
-	wtKept   = mainKept + "残す: {root}/wt（feat/a）: "
-	wtLine   = "{root}/wt feat/a " + sha + " PR #7\n"
-	stamp    = "2026-12-28T12:00:00Z "
+	wtKept = mainKept + "残す: {root}/wt（feat/a）: "
+	wtLine = "{root}/wt feat/a " + sha + " PR #7\n"
+	stamp  = "2026-12-28T12:00:00Z "
 )
 
 func removals(calls []string) []string {

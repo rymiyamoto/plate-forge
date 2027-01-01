@@ -1,16 +1,13 @@
 package main
 
 import (
-	"context"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
 )
 
@@ -46,16 +43,6 @@ func TestBaseIgnores(t *testing.T) {
 			}
 			checkList(t, "baseIgnores", got, tt.want)
 		})
-	}
-}
-
-func symlink(t *testing.T, target, p string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(target, p); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -288,43 +275,6 @@ func TestMovedRootDir(t *testing.T) {
 	}
 }
 
-// tree の d で流す dry-run の呼び出しと、その答え。gomu に足すフラグは空か --include-generated
-func dry(tree, d, flag string, files ...string) (string, reply) {
-	dir := "tmp/" + tree
-	if d != "." {
-		dir += "/" + d
-	}
-	key := strings.TrimSuffix(dir+": "+gomuEnvKey+" "+gomuBin+" run . --dry-run --incremental=false "+flag, " ")
-	out := make([]string, 0, 1+3*len(files))
-	out = append(out, "Dry run: analyzing")
-	for _, f := range files {
-		out = append(out, "", f+" (1 mutants)", "  L1:1  x  y")
-	}
-
-	return key, reply{Out: strings.Join(out, "\n") + "\n"}
-}
-
-func replies(pairs ...func() (string, reply)) map[string]reply {
-	m := map[string]reply{}
-	for _, p := range pairs {
-		k, v := p()
-		m[k] = v
-	}
-
-	return m
-}
-
-func dr(tree, d, flag string, files ...string) func() (string, reply) {
-	return func() (string, reply) { return dry(tree, d, flag, files...) }
-}
-
-// 比べる 4 つの dry-run（h・b・gi・gn）
-func lists(d string, h, b, gi, gn []string) []func() (string, reply) {
-	return []func() (string, reply){
-		dr("h", d, "", h...), dr("b", d, includeGenerated, b...), dr("g", d, includeGenerated, gi...), dr("g", d, "", gn...),
-	}
-}
-
 func TestGone(t *testing.T) {
 	t.Parallel()
 	a := []string{"a.go"}
@@ -479,35 +429,6 @@ func TestBaseListLink(t *testing.T) {
 			}
 		})
 	}
-}
-
-// git を本物で、gomu は偽物で起こす
-func mixedCommand(gitCommand command.Func, f *fixture) command.Func {
-	return func(ctx context.Context, c command.Call) (string, error) {
-		if c.Name == "git" {
-			return gitCommand(ctx, c)
-		}
-
-		return f.command(ctx, c)
-	}
-}
-
-func repoFixture(t *testing.T, replies map[string]reply) (*fixture, *runner) {
-	t.Helper()
-	f := newFixture(t, replies, nil)
-	git(t, f.root, "init", "-q")
-	r, _ := f.runner()
-	r.command = mixedCommand(command.New(gitEnv(), nil, nil), f)
-
-	return f, r
-}
-
-// 2 つの go.mod に files を足したもの
-func withMods(files map[string]string) map[string]string {
-	m := map[string]string{"packages/core/go.mod": "module x\n", "tools/go.mod": "module y\n"}
-	maps.Copy(m, files)
-
-	return m
 }
 
 // 木を取り出し、b の .gomuignore を base のものに替え、g0 からは除く

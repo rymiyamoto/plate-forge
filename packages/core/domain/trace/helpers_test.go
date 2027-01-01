@@ -125,3 +125,45 @@ func paint(width int, color func(x, y int) rgb) trace.Image {
 	}
 	return img
 }
+
+func white() rgb { return shadeOf(255) }
+
+func navy() rgb { return rgb{24, 40, 64} }
+
+func red() rgb { return rgb{232, 96, 72} }
+
+func shadeOf(luma uint8) rgb { return rgb{luma, luma, luma} }
+
+// 色の付いた四角。終わりの座標は含まない
+type patch struct {
+	x0, y0, x1, y1 int
+	color          rgb
+}
+
+func scene(width, height int, back rgb, over ...patch) trace.Image {
+	img := trace.Image{Width: width, Height: height}
+	for i := range width * height {
+		c := back
+		for _, p := range over {
+			if x, y := i%width, i/width; p.x0 <= x && x < p.x1 && p.y0 <= y && y < p.y1 {
+				c = p.color
+			}
+		}
+		img.Light = append(img.Light, min(c[0], c[1], c[2]))
+		img.Colors = append(img.Colors, trace.NewColor(c[0], c[1], c[2]))
+	}
+	return img
+}
+
+// 四角の中の不透明度を変える
+func fade(img trace.Image, x0, y0, x1, y1 int, alpha uint8) trace.Image {
+	if img.Alpha == nil {
+		img.Alpha = slices.Repeat([]uint8{255}, len(img.Light))
+	}
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			img.Alpha[y*img.Width+x] = alpha
+		}
+	}
+	return img
+}

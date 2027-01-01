@@ -2,11 +2,16 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +22,8 @@ import (
 )
 
 type reply = commandtest.Reply
+
+const mainKept = "残す: {root}（main）: 最初の checkout\n"
 
 const (
 	sha      = "1111111111111111111111111111111111111111"
@@ -128,3 +135,119 @@ func readLog(t *testing.T, common string) string {
 }
 
 func discard() *ui.Printer { return ui.New(io.Discard, io.Discard, false) }
+
+// 本物の git で一時のリポジトリに worktree を作る。テストが hook の中で動いても本物のリポジトリに触れないよう、
+// GIT_ で始まる環境変数を外し、手元の設定も読まない
+type gitRepo struct {
+	t    *testing.T
+	base string
+	exec command.Func
+	// gh の答え
+	pulls []pull
+}
+
+func newGitRepo(t *testing.T) *gitRepo {
+	t.Helper()
+	// macOS の一時ディレクトリはリンクの先にあり、git は解いた場所を答える
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := append(command.WithoutGitEnv(os.Environ()),
+		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.com", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.com")
+	r := &gitRepo{t: t, base: base, exec: command.New(env, io.Discard, io.Discard)}
+	if err := os.Rename(repotest.NewRoot(t), r.root()); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(r.root(), ".gitignore"), "node_modules/\n.dev.vars\n.claude/\n", 0o600)
+	r.git("", "init", "-q", "-b", "main")
+	r.git("", "add", ".")
+	r.git("", "commit", "-q", "-m", "init")
+
+	return r
+}
+
+func (r *gitRepo) root() string { return filepath.Join(r.base, "repo") }
+
+func (r *gitRepo) path(name string) string { return filepath.Join(r.base, "wt", name) }
+
+// name が空なら最初の checkout で流す
+func (r *gitRepo) git(name string, args ...string) string {
+	r.t.Helper()
+	dir := r.root()
+	if name != "" {
+		dir = r.path(name)
+	}
+	out, err := r.exec(r.t.Context(), command.Call{Dir: dir, Name: "git", Args: args})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+
+	return command.TrimOutput(out)
+}
+
+// マージ済みの PR のある worktree を作る。ブランチ名は feat/<name>
+func (r *gitRepo) add(name string) {
+	r.t.Helper()
+	r.git("", "worktree", "add", "-q", r.path(name), "-b", "feat/"+name)
+	writeFile(r.t, filepath.Join(r.path(name), "a.txt"), name, 0o600)
+	r.git(name, "add", ".")
+	r.git(name, "commit", "-q", "-m", name)
+	r.pulls = append(r.pulls, pull{
+		Number: len(r.pulls) + 1, State: "MERGED", HeadRefName: "feat/" + name, HeadRefOid: r.git(name, "rev-parse", "HEAD"),
+	})
+}
+
+// name の worktree の git dir を、at に最後に使ったことにする
+func (r *gitRepo) age(name string, at time.Time) {
+	r.t.Helper()
+	dir := r.git(name, "rev-parse", "--absolute-git-dir")
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	err = fs.WalkDir(root.FS(), ".", func(p string, _ fs.DirEntry, err error) error {
+		return errors.Join(err, root.Chtimes(p, at, at))
+	})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *gitRepo) command(ctx context.Context, c command.Call) (string, error) {
+	if c.Name != "gh" {
+		return r.exec(ctx, c)
+	}
+	b, err := json.Marshal(r.pulls)
+
+	return string(b), err
+}
+
+func (r *gitRepo) run(args ...string) result {
+	r.t.Helper()
+
+	return (&fixture{root: r.root()}).run(r.t, r.command, args...)
+}
+
+func (r *gitRepo) branches() []string {
+	r.t.Helper()
+
+	return strings.Split(r.git("", "for-each-ref", "--format=%(refname:short)", "refs/heads"), "\n")
+}
+
+func needLsof(t *testing.T) {
+	t.Helper()
+	// CI で飛ばすと、本物の git を使うテストが流れていないことに気づけない
+	skip := t.Skip
+	if os.Getenv("CI") != "" {
+		skip = t.Fatal
+	}
+	if _, err := exec.LookPath("lsof"); err != nil {
+		skip("lsof が無いと何も消さない: ", err)
+	}
+	if os.Geteuid() == 0 {
+		skip("root には読めないディレクトリが無い")
+	}
+}

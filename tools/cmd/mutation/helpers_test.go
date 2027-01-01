@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,6 +21,14 @@ import (
 )
 
 type reply = commandtest.Reply
+
+const (
+	revParse = ": git rev-parse --verify --quiet --end-of-options main^{commit}"
+	lsBase   = ": git ls-tree -r -z --name-only abc"
+	lsHead   = ": git ls-tree -r -z --name-only HEAD"
+	diffKey  = ": git diff -z --no-renames --name-only abc HEAD"
+	renKey   = ": git diff -z --raw --no-abbrev -M90% --diff-filter=R abc HEAD"
+)
 
 const (
 	goVersion    = ": /p/go version"
@@ -333,4 +343,135 @@ func shardFixture(t *testing.T, head map[string]string) (*fixture, *fakeGomu, st
 	return f, &fakeGomu{t: t, root: f.root, ran: map[string]int{}, mutants: map[string]int{
 		"packages/core/a.go": 5, "packages/core/b/b.go": 3, "packages/core/none.go": 0, "tools/c.go": 4, "tools/d/d.go": 1,
 	}}, base
+}
+
+// git を本物で流す。手元の設定（diff.renames など）が効かないようにする
+func gitEnv() []string {
+	return append(command.WithoutGitEnv(os.Environ()),
+		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=x", "GIT_AUTHOR_EMAIL=x@example.com", "GIT_COMMITTER_NAME=x", "GIT_COMMITTER_EMAIL=x@example.com")
+}
+
+func git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", args...)
+	cmd.Dir = dir
+	cmd.Env = gitEnv()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+
+	return strings.TrimSpace(string(out))
+}
+
+// files を書いて（空の中身は消して）コミットし、そのコミットを返す
+func commit(t *testing.T, root string, files map[string]string) string {
+	t.Helper()
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if files[name] == "" {
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+
+			continue
+		}
+		writeFile(t, p, files[name], 0o600)
+	}
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-q", "--allow-empty", "-m", "x")
+
+	return git(t, root, "rev-parse", "HEAD")
+}
+
+// 1 ファイルのレポート
+func fileJSON(path string, total, killed, notViable int) string {
+	return `{"filePath":"` + path + `","totalMutants":` + strconv.Itoa(total) +
+		`,"killedMutants":` + strconv.Itoa(killed) + `,"notViable":` + strconv.Itoa(notViable) + `}`
+}
+
+func reportJSON(files ...string) string {
+	entries := make([]string, len(files))
+	for i, f := range files {
+		entries[i] = `"k` + strconv.Itoa(i) + `":` + f
+	}
+
+	return `{"totalMutants":1,"files":{` + strings.Join(entries, ",") + `}}`
+}
+
+func symlink(t *testing.T, target, p string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, p); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// tree の d で流す dry-run の呼び出しと、その答え。gomu に足すフラグは空か --include-generated
+func dry(tree, d, flag string, files ...string) (string, reply) {
+	dir := "tmp/" + tree
+	if d != "." {
+		dir += "/" + d
+	}
+	key := strings.TrimSuffix(dir+": "+gomuEnvKey+" "+gomuBin+" run . --dry-run --incremental=false "+flag, " ")
+	out := make([]string, 0, 1+3*len(files))
+	out = append(out, "Dry run: analyzing")
+	for _, f := range files {
+		out = append(out, "", f+" (1 mutants)", "  L1:1  x  y")
+	}
+
+	return key, reply{Out: strings.Join(out, "\n") + "\n"}
+}
+
+func replies(pairs ...func() (string, reply)) map[string]reply {
+	m := map[string]reply{}
+	for _, p := range pairs {
+		k, v := p()
+		m[k] = v
+	}
+
+	return m
+}
+
+func dr(tree, d, flag string, files ...string) func() (string, reply) {
+	return func() (string, reply) { return dry(tree, d, flag, files...) }
+}
+
+// 比べる 4 つの dry-run（h・b・gi・gn）
+func lists(d string, h, b, gi, gn []string) []func() (string, reply) {
+	return []func() (string, reply){
+		dr("h", d, "", h...), dr("b", d, includeGenerated, b...), dr("g", d, includeGenerated, gi...), dr("g", d, "", gn...),
+	}
+}
+
+// git を本物で、gomu は偽物で起こす
+func mixedCommand(gitCommand command.Func, f *fixture) command.Func {
+	return func(ctx context.Context, c command.Call) (string, error) {
+		if c.Name == "git" {
+			return gitCommand(ctx, c)
+		}
+
+		return f.command(ctx, c)
+	}
+}
+
+func repoFixture(t *testing.T, replies map[string]reply) (*fixture, *runner) {
+	t.Helper()
+	f := newFixture(t, replies, nil)
+	git(t, f.root, "init", "-q")
+	r, _ := f.runner()
+	r.command = mixedCommand(command.New(gitEnv(), nil, nil), f)
+
+	return f, r
+}
+
+// 2 つの go.mod に files を足したもの
+func withMods(files map[string]string) map[string]string {
+	m := map[string]string{"packages/core/go.mod": "module x\n", "tools/go.mod": "module y\n"}
+	maps.Copy(m, files)
+
+	return m
 }

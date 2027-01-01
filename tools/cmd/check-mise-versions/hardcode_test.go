@@ -11,7 +11,6 @@ const (
 	reasonVersion  = "mise で入れる道具の近くに版がある"
 	reasonSHA      = "mise で入れる道具の近くに sha256 がある"
 	reasonURL      = "URL を直書きしている"
-	reasonInstall  = "mise-install.sh を通さない入れ方"
 )
 
 func TestHardcodeReason(t *testing.T) {

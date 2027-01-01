@@ -483,14 +483,6 @@ func TestPlaceSharedCurveSizes(t *testing.T) {
 	}
 }
 
-func partNames(res generate.Result) []string {
-	names := make([]string, len(res.Parts))
-	for i, p := range res.Parts {
-		names[i] = p.Name
-	}
-	return names
-}
-
 func TestFloat32Bytes(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

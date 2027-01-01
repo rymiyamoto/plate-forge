@@ -2,7 +2,6 @@ package params_test
 
 import (
 	"math"
-	"slices"
 	"strings"
 	"testing"
 
@@ -14,16 +13,8 @@ func TestValidate(t *testing.T) {
 	nan, inf := math.NaN(), math.Inf(1)
 	below := func(v float64) float64 { return math.Nextafter(v, math.Inf(-1)) }
 	above := func(v float64) float64 { return math.Nextafter(v, math.Inf(1)) }
-	tabbed := func(base, raise float64) func(*params.Params) {
-		return func(p *params.Params) { p.Tab, p.BaseMM, p.RaiseMM = true, base, raise }
-	}
 	// 定数を少しでも動かしたら落ちるよう、境界はリテラルで書き、すぐ隣の float64 も試す
-	tests := []struct {
-		name     string
-		mod      func(*params.Params)
-		wantErr  bool
-		wantWarn []string
-	}{
+	checkValidate(t, []validateCase{
 		{name: "default", mod: func(*params.Params) {}},
 		{name: "zero width", mod: func(p *params.Params) { p.WidthMM = 0 }, wantErr: true},
 		{name: "negative height", mod: func(p *params.Params) { p.HeightMM = -1 }, wantErr: true},
@@ -116,63 +107,6 @@ func TestValidate(t *testing.T) {
 			mod:      func(p *params.Params) { p.WidthMM, p.BaseMM = 200, 1 },
 			wantWarn: []string{params.WarnExceedsBed, params.WarnBaseTooThin},
 		},
-		{name: "tab", mod: func(p *params.Params) { p.Tab = true }},
-		{
-			name:     "tab too loose by 0.1 mm",
-			mod:      tabbed(2.3, 1.6),
-			wantWarn: []string{params.WarnBaseTooThin, params.WarnTabTooLoose},
-		},
-		{
-			name:     "tab too loose by 1 µm",
-			mod:      tabbed(2.399, 1.6),
-			wantWarn: []string{params.WarnBaseTooThin, params.WarnTabTooLoose},
-		},
-		{
-			name:     "tab rounds down to too loose",
-			mod:      tabbed(2.3994, 1.6),
-			wantWarn: []string{params.WarnBaseTooThin, params.WarnTabTooLoose},
-		},
-		{
-			name:     "tab rounds up to the loosest",
-			mod:      tabbed(2.3996, 1.6),
-			wantWarn: []string{params.WarnBaseTooThin},
-		},
-		{name: "loosest tab", mod: tabbed(2.4, 1.6)},
-		{name: "tab in middle", mod: tabbed(2.8, 1.6)},
-		{name: "tightest tab", mod: tabbed(3.2, 1.6), wantWarn: []string{params.WarnBaseTooThick}},
-		{
-			name:     "tab rounds down to the tightest",
-			mod:      tabbed(3.2004, 1.6),
-			wantWarn: []string{params.WarnBaseTooThick},
-		},
-		{
-			name:     "tab rounds up to too thick",
-			mod:      tabbed(3.2006, 1.6),
-			wantWarn: []string{params.WarnBaseTooThick, params.WarnTabTooThick},
-		},
-		{
-			name:     "tab too thick by 1 µm",
-			mod:      tabbed(3.201, 1.6),
-			wantWarn: []string{params.WarnBaseTooThick, params.WarnTabTooThick},
-		},
-		{
-			name:     "tab too thick by 0.1 mm",
-			mod:      tabbed(3.3, 1.6),
-			wantWarn: []string{params.WarnBaseTooThick, params.WarnTabTooThick},
-		},
-		// 盛り上げはタブの厚さに入らない
-		{name: "tab without raise", mod: tabbed(2.4, 0)},
-		{name: "tab with the highest raise", mod: tabbed(2.4, 1000)},
-		{
-			name:     "loose tab with a raise that would fill the slot",
-			mod:      tabbed(2.3, 0.5),
-			wantWarn: []string{params.WarnBaseTooThin, params.WarnTabTooLoose},
-		},
-		{
-			name:     "thick tab without raise",
-			mod:      tabbed(3.3, 0),
-			wantWarn: []string{params.WarnBaseTooThick, params.WarnTabTooThick},
-		},
 		{name: "height with tab fits bed exactly", mod: func(p *params.Params) { p.Tab, p.HeightMM = true, 170 }},
 		{
 			name:     "height with tab exceeds bed",
@@ -197,21 +131,7 @@ func TestValidate(t *testing.T) {
 			},
 			wantWarn: []string{params.WarnExceedsBed, params.WarnBaseTooThin, params.WarnTabTooLoose},
 		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			p := params.Default()
-			tt.mod(&p)
-			warns, err := p.Validate()
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("%+v.Validate() error = %v, wantErr %v", p, err, tt.wantErr)
-			}
-			if !slices.Equal(warns, tt.wantWarn) {
-				t.Errorf("%+v.Validate() warnings = %v, want %v", p, warns, tt.wantWarn)
-			}
-		})
-	}
+	})
 }
 
 // 画面がこの文言を出すので固定する

@@ -37,155 +37,9 @@ func FuzzParse(f *testing.F) {
 func TestParseWarnings(t *testing.T) {
 	t.Parallel()
 	const shape = `<path d="M0 0H1V1Z"/>`
-	geometry := []string{svg.WarnCSSGeometry}
-	css := func(style string) string { return `<path style="` + style + `" d="M0 0H1V1Z"/>` }
-	rotated := func(attrs string) string { return `<path transform="rotate(9)" ` + attrs + ` d="M0 0H1V1Z"/>` }
-	fills := func(colors ...string) string {
-		const start, end = `<path d="M0 0H1V1Z" fill="`, `"/>`
-		return start + strings.Join(colors, end+start) + end
-	}
-	tests := []struct {
-		name string
-		in   string
-		want []string
-	}{
+	checkCodes(t, []codeCase{
 		{"nothing", shape, nil},
-		{
-			"same color",
-			fills("#000", "black", "#000000", "rgb(0,0,0)", "RGB(0% 0% 0%)", "#000f") +
-				fills("#00000080", "rgba(0,0,0,.5)", "#000 icc-color(a)"),
-			nil,
-		},
-		{"same rounded color", fills("#ff8000", "rgb(255, 127.6, -3)", "rgb(300 50.2% 0)"), nil},
-		{"same small channel", fills("#0f1000", "rgb(15,16,0)"), nil},
-		{"same named color", fills("grey", "gray", "#808080"), nil},
-		{"same default color", shape + fills("black", "currentColor"), nil},
-		{"same unknown color", fills("tomato", "Tomato"), nil},
-		{"same unknown color in upper case", fills("azure", "AZURE"), nil},
-		{"same opaque hex", fills("#fff", "#ffffffff"), nil},
-		{"same function color", fills("hsl(1, 2%, 3%)", "HSL(1 2% 3%)"), nil},
-		{"two colors", fills("#000", "#0f0"), []string{svg.WarnMultipleColors}},
-		{"white and a color", fills("#fff", "#000", "#fff", "#000"), nil},
-		{"white only", fills("#fff", "#fefefe"), nil},
-		{"white and two colors", fills("#fff", "#000", "#fff", "red"), []string{svg.WarnMultipleColors}},
-		{"white and a gradient", fills("#fff", "url(#a)"), []string{svg.WarnPaintServer}},
-		{"clipped white", `<g clip-path="url(#a)">` + fills("#fff") + `</g>`, []string{svg.WarnClip}},
 		{"two colors, once", fills("#000", "#fff", "#000", "red"), []string{svg.WarnMultipleColors}},
-		{"last digit differs", fills("#000000", "#000001"), []string{svg.WarnMultipleColors}},
-		{"channels split differently", fills("lab(1 23 4)", "lab(12 3 4)"), []string{svg.WarnMultipleColors}},
-		{
-			"two function colors",
-			fills("color(display-p3 0 0 0)", "color(display-p3 0 0 1)"),
-			[]string{svg.WarnMultipleColors},
-		},
-		{"invisible color", fills("#000", "none", "#fff0") + `<path d="M0 0H9" fill="red"/>`, nil},
-		{"style element", `<style>.a{fill:red}</style>` + shape, []string{svg.WarnStyleElement}},
-		{"style element in defs", `<defs><style/><style/></defs>` + shape, []string{svg.WarnStyleElement}},
-		{"foreign style element", `<x:style xmlns:x="urn:x"/>` + shape, nil},
-		{"stroke only", `<path d="M0 0H1V1Z" fill="none" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
-		{"gradient stroke only", `<path d="M0 0H1V1Z" fill="none" stroke="url(#a)"/>` + shape, []string{svg.WarnStrokeOnly}},
-		{"stroke of an empty path", `<path d="" stroke="red"/>` + shape, nil},
-		{"stroke with fill", `<path d="M0 0H1V1Z" stroke="red"/>`, nil},
-		{"stroke of white", shape + `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/>`, []string{svg.WarnStrokeOnly}},
-		{"stroke of white below", `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
-		{
-			"gradient stroke of faint white",
-			`<path d="M0 0H1V1Z" fill="#fff" fill-opacity=".1" stroke="url(#a)"/>` + shape, []string{svg.WarnStrokeOnly},
-		},
-		{"white stroke of white", `<path d="M0 0H1V1Z" fill="#fff" stroke="#f0f0f0"/>` + shape, nil},
-		{"gray stroke of white", `<path d="M0 0H1V1Z" fill="#fff" stroke="#efefef"/>` + shape, []string{svg.WarnStrokeOnly}},
-		{"no stroke width of white", `<path d="M0 0H1V1Z" fill="#fff" stroke="red" stroke-width="0"/>` + shape, nil},
-		{
-			"stroke of white and one curve",
-			`<path d="M0 0H1V1Z" fill="#fff" stroke="red"/><path d="M0 0C0 9 9 9 9 0"/>`, []string{svg.WarnStrokeOnly},
-		},
-		{"stroke of white only", `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/>`, nil},
-		{"stroke of white and a line", `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/><path d="M0 0L9 9"/>`, nil},
-		{
-			"stroke of white and a color outside the viewBox",
-			`<path d="M0 0H1V1Z" fill="#fff" stroke="red"/><path d="M200 0H201V1Z"/>`, nil,
-		},
-		{
-			"stroke of white over a hidden shape",
-			shape + `<rect width="9" height="9" fill="#fff" stroke="red"/>`, []string{svg.WarnStrokeOnly},
-		},
-		{"line", `<line x1="1" y1="2" x2="3" y2="4" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
-		{"line with a gradient stroke", `<path d="M0 0H9" stroke="url(#a)"/>` + shape, []string{svg.WarnStrokeOnly}},
-		{"line without stroke", `<line x1="1" y1="2" x2="3" y2="4"/>` + shape, nil},
-		{"stroke width zero", `<path d="M0 0H1V1Z" fill="none" stroke="red" stroke-width="0px"/>` + shape, nil},
-		{
-			"stroke width",
-			`<path d="M0 0H1V1Z" fill="none" stroke="red" stroke-width=".1px"/>` + shape,
-			[]string{svg.WarnStrokeOnly},
-		},
-		{"stroke opacity zero", `<path d="M0 0H1V1Z" fill="none" stroke="red" stroke-opacity="0"/>` + shape, nil},
-		{"hidden stroke", `<path d="M0 0H1V1Z" fill="none" stroke="red" visibility="hidden"/>` + shape, nil},
-		{"use", `<use href="#a"/><use href="#b"/>` + shape, []string{svg.WarnUse}},
-		{"text", `<text>a<tspan>b</tspan></text>` + shape, []string{svg.WarnText}},
-		{"image", `<image/>` + shape, []string{svg.WarnImage}},
-		{
-			"hidden use, text and image",
-			`<g visibility="hidden"><use/><text/><image/></g><g display="none"><use/><text/><image/></g>` + shape,
-			nil,
-		},
-		{"unused use, text and image", `<defs><use/><text/><image/></defs>` + shape, nil},
-		{"clip path", `<path clip-path="url(#a)" d="M0 0H1V1Z"/>`, []string{svg.WarnClip}},
-		{"clip path of a group", `<g style="clip-path:url(#a)"><g>` + shape + `</g></g>`, []string{svg.WarnClip}},
-		{"mask", `<g mask="url(#a)">` + shape + `</g>`, []string{svg.WarnClip}},
-		{"no clip path or mask", `<g mask="none" clip-path="None">` + shape + `</g>`, nil},
-		{"clip path by a shape", `<g clip-path="inset(5%)">` + shape + `</g>`, []string{svg.WarnClip}},
-		{"clip path canceled in style", `<g clip-path="url(#a)" style="clip-path:none">` + shape + `</g>`, nil},
-		{"empty clip path", `<g clip-path="">` + shape + `</g>`, nil},
-		{"clip path without shapes", `<g clip-path="url(#a)"/>` + shape, nil},
-		{"gradient", fills("URL(#a)"), []string{svg.WarnPaintServer}},
-		{"unused gradient", `<defs><linearGradient id="a"><stop/></linearGradient></defs>` + shape, nil},
-		{"nested svg", `<svg x="1">` + shape + `</svg>`, []string{svg.WarnNestedSVG}},
-		{"entity in style", `<path style="&amp;a;&st0;" d="M0 0H1V1Z"/>`, []string{svg.WarnEntity}},
-		{"entity in fill", `<path fill="&c;" d="M0 0H1V1Z"/>`, []string{svg.WarnEntity}},
-		{"entity of a group", `<g style="&st0;">` + shape + `</g>` + shape, []string{svg.WarnEntity}},
-		{"entity of an unfilled shape", `<path fill="none" style="&st0;" d="M0 0H1V1Z"/>` + shape, []string{svg.WarnEntity}},
-		{"entity in other attributes", `<path id="&c;" class="&st0;" d="M0 0H1V1Z"/>`, nil},
-		{"entity of an empty group", `<g style="&st0;"/>` + shape, nil},
-		{"entity in defs", `<defs style="&st0;"><path style="&st0;" d="M0 0H1V1Z"/></defs>` + shape, nil},
-		{"entity of hidden shapes", `<g style="&st0;"><path visibility="hidden"/><path display="none"/></g>` + shape, nil},
-		{"entity as content", `<g>a &lt; &#38; & b &shape;</g>` + shape, []string{svg.WarnEntity}},
-		{"entity before a comment", `&shape;<!-- a -->` + shape, []string{svg.WarnEntity}},
-		{"references in content", `<g>&amp;&lt;&gt;&quot;&apos;&#65;&#x41; &; & a; &a</g>` + shape, nil},
-		{"entity in CDATA", `<![CDATA[&a;]]>` + shape, nil},
-		{
-			"entity in undrawn content",
-			`<title>&a;</title><defs>&a;<g>&a;</g></defs><g display="none">&a;</g><path>&a;</path>` + shape, nil,
-		},
-		{"entity in text", `<text>&a;</text>` + shape, []string{svg.WarnText}},
-		{"escaped ampersand is not an entity", `<path style="&amp;st0;" d="M0 0H1V1Z"/>`, nil},
-		{"css transform", css("transform:translate(5px,5px)"), geometry},
-		{"css transform of a group", `<g style="Rotate:9deg">` + shape + `</g>` + shape, geometry},
-		{"css transform of a nested group", `<g style="scale:2"><g>` + shape + `</g></g>`, geometry},
-		{"css translate", css("translate:5px"), geometry},
-		{"css transform cancels the attribute", rotated(`style="transform:none"`), geometry},
-		{"css transform none", css("transform:rotate(9deg);transform: None;translate:none;rotate:none;scale:none"), nil},
-		{"last css transform wins", css("transform:none;transform:rotate(9deg)"), geometry},
-		{"empty css transform", css("transform:"), nil},
-		{"css path", css("d:none"), geometry},
-		{"css size without attributes", `<rect style="width:10px;height:10px"/>` + shape, geometry},
-		{"css x", `<rect width="1" height="1" style="x:1px"/>`, geometry},
-		{"css y and radii of a rect", `<rect width="1" height="1" style="y:1px"/>`, geometry},
-		{"css circle", `<circle r="1" style="cx:1px"/>`, geometry},
-		{"css circle radius", `<circle style="r:1px"/>` + shape, geometry},
-		{"css ellipse", `<ellipse rx="1" ry="1" style="cy:1px"/>`, geometry},
-		{"css size of other elements", `<g style="x:1px;width:9px">` + shape + `</g>` + css("width:9px"), nil},
-		{"transform-origin", rotated(`transform-origin="50 50"`), geometry},
-		{"transform-origin in style", rotated(`transform-origin="0" style="transform-origin:center"`), geometry},
-		{
-			"transform-origin of a group",
-			`<g transform="scale(2)" transform-origin="0 1px">` + shape + `</g>`, geometry,
-		},
-		{"transform-origin at zero", rotated(`transform-origin="5" style="transform-origin: 0px 0%"`), nil},
-		{"transform-origin without transform", `<path transform-origin="5 5" d="M0 0H1V1Z"/>`, nil},
-		{"transform-origin of a move", `<path transform="translate(1 2)" transform-origin="5" d="M0 0H1V1Z"/>`, nil},
-		{"css transform of an unfilled shape", `<path fill="none" style="scale:2" d="M0 0H1V1Z"/>` + shape, nil},
-		{"css transform in defs", `<defs>` + css("scale:2") + `</defs>` + shape, nil},
-		{"unknown elements", `<sodipodi:namedview xmlns:sodipodi="urn:x"/><filter/>` + shape, nil},
 		{
 			"in order of appearance",
 			`<image/><text/><use/><style/>` + fills("url(#a)", "red"),
@@ -193,19 +47,40 @@ func TestParseWarnings(t *testing.T) {
 				svg.WarnImage, svg.WarnText, svg.WarnUse, svg.WarnStyleElement, svg.WarnPaintServer, svg.WarnMultipleColors,
 			},
 		},
+	})
+}
+
+// 上限のちょうどと、すぐ上
+func TestParseLimits(t *testing.T) {
+	t.Parallel()
+	const shape = `<path d="M0 0H1V1Z"/>`
+	const maxBytes, maxPoints = 10 << 20, 60_000
+	const complexError = "svg is too complex: more than 60000 points"
+	pad := func(n int) string {
+		s := wrap(shape + "<!---->")
+		return strings.Replace(s, "<!---->", "<!--"+strings.Repeat(" ", n-len(s))+"-->", 1)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got, err := svg.Parse([]byte(wrap(tt.in)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !slices.Equal(got.Warnings, tt.want) {
-				t.Errorf("Warnings = %v, want %v", got.Warnings, tt.want)
-			}
-		})
+	zigzag := func(n int) string {
+		return path("M0 0L" + strings.Repeat("1 1 2 0 ", (n-1)/2) + strings.Repeat("9 9", (n-1)%2))
 	}
+	// 曲線 1 本が何点になっても、合わせた数で止まる
+	curves := func(n int) string { return path("M0 0" + strings.Repeat("c9 9 9-9 0 0", n)) }
+	subpaths := func(n int) string { return path(strings.Repeat("M0 0H1", n/2)) + strings.Repeat(" ", n%2) }
+	checkLimits(t, []limitCase{
+		{"bytes at the limit", pad(maxBytes), ""},
+		{"bytes over the limit", pad(maxBytes + 1), "svg must be at most 10485760 bytes"},
+		{"points below the limit", zigzag(maxPoints - 1), ""},
+		{"points at the limit", zigzag(maxPoints), ""},
+		{"points over the limit", zigzag(maxPoints + 1), complexError},
+		{"huge curve across the viewBox is not made coarse", path("M1e9 1e9C-1e9-1e9 1e9-1e9-1e9 1e9Z"), complexError},
+		{"few curves", curves(100), ""},
+		{"curves over the limit", curves(10_000), complexError},
+		{"lines at the limit have no area", subpaths(maxPoints), svg.ErrNoShapes.Error()},
+		{"lines over the limit", subpaths(maxPoints + 2), complexError},
+		{"coordinate at the limit", path("M0 0H1e9V-1000000000Z"), ""},
+		{"coordinate over the limit", path("M0 0H1000000001"), "number out of range"},
+		{"coordinate below the limit", path("M0 0H1V-1000000001"), "number out of range"},
+	})
 }
 
 // 画面が文言に置き換えるときの鍵なので、変えると画面も直すことになる

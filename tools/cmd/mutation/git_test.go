@@ -2,10 +2,7 @@ package main
 
 import (
 	"maps"
-	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -87,15 +84,6 @@ func TestParseRenames(t *testing.T) {
 	}
 }
 
-const (
-	revParse = ": git rev-parse --verify --quiet --end-of-options main^{commit}"
-	lsBase   = ": git ls-tree -r -z --name-only abc"
-	lsHead   = ": git ls-tree -r -z --name-only HEAD"
-	lsTree   = ": git ls-tree -r -z HEAD"
-	diffKey  = ": git diff -z --no-renames --name-only abc HEAD"
-	renKey   = ": git diff -z --raw --no-abbrev -M90% --diff-filter=R abc HEAD"
-)
-
 func TestResolveBase(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -174,46 +162,6 @@ func TestDiffNamesAndRenamesFail(t *testing.T) {
 	if _, err := r.renames(t.Context(), "abc"); errString(err) != "MUTATION_BASE から HEAD への移動を読めない: exit status 1" {
 		t.Errorf("renames() = %v", err)
 	}
-}
-
-// git を本物で流す。手元の設定（diff.renames など）が効かないようにする
-func gitEnv() []string {
-	return append(command.WithoutGitEnv(os.Environ()),
-		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
-		"GIT_AUTHOR_NAME=x", "GIT_AUTHOR_EMAIL=x@example.com", "GIT_COMMITTER_NAME=x", "GIT_COMMITTER_EMAIL=x@example.com")
-}
-
-func git(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "git", args...)
-	cmd.Dir = dir
-	cmd.Env = gitEnv()
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-
-	return strings.TrimSpace(string(out))
-}
-
-// files を書いて（空の中身は消して）コミットし、そのコミットを返す
-func commit(t *testing.T, root string, files map[string]string) string {
-	t.Helper()
-	for _, name := range slices.Sorted(maps.Keys(files)) {
-		p := filepath.Join(root, filepath.FromSlash(name))
-		if files[name] == "" {
-			if err := os.Remove(p); err != nil {
-				t.Fatal(err)
-			}
-
-			continue
-		}
-		writeFile(t, p, files[name], 0o600)
-	}
-	git(t, root, "add", "-A")
-	git(t, root, "commit", "-q", "--allow-empty", "-m", "x")
-
-	return git(t, root, "rev-parse", "HEAD")
 }
 
 // 最上位に本物の git のリポジトリを作り、runner は git だけを本物で起こす

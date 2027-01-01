@@ -19,9 +19,6 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
-// このパッケージから見たリポジトリの最上位
-const repoRoot = "../../.."
-
 // 検査が読むファイルを、本物のリポジトリから一時ディレクトリへ写して git に載せる
 func copyRepo(t *testing.T, env []string) string {
 	t.Helper()
@@ -142,8 +139,6 @@ func passingFiles(t *testing.T) map[string]string {
 
 	return files
 }
-
-const goLockBackend = "backend = \"core:go\"\n"
 
 const passingOut = "[1/7] OK mise.toml の形\n" +
 	"[2/7] OK mise.lock の中身\n" +

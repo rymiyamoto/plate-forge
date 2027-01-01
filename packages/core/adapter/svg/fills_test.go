@@ -47,3 +47,64 @@ func TestParseFaintWhite(t *testing.T) {
 		})
 	}
 }
+
+func TestParseFillWarnings(t *testing.T) {
+	t.Parallel()
+	const shape = `<path d="M0 0H1V1Z"/>`
+	checkCodes(t, []codeCase{
+		{"two colors", fills("#000", "#0f0"), []string{svg.WarnMultipleColors}},
+		{"white and a color", fills("#fff", "#000", "#fff", "#000"), nil},
+		{"white only", fills("#fff", "#fefefe"), nil},
+		{"white and two colors", fills("#fff", "#000", "#fff", "red"), []string{svg.WarnMultipleColors}},
+		{"white and a gradient", fills("#fff", "url(#a)"), []string{svg.WarnPaintServer}},
+		{"clipped white", `<g clip-path="url(#a)">` + fills("#fff") + `</g>`, []string{svg.WarnClip}},
+		{"invisible color", fills("#000", "none", "#fff0") + `<path d="M0 0H9" fill="red"/>`, nil},
+		{"gradient", fills("URL(#a)"), []string{svg.WarnPaintServer}},
+		{"unused gradient", `<defs><linearGradient id="a"><stop/></linearGradient></defs>` + shape, nil},
+	})
+}
+
+func TestParseStrokeWarnings(t *testing.T) {
+	t.Parallel()
+	const shape = `<path d="M0 0H1V1Z"/>`
+	checkCodes(t, []codeCase{
+		{"stroke only", `<path d="M0 0H1V1Z" fill="none" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
+		{"gradient stroke only", `<path d="M0 0H1V1Z" fill="none" stroke="url(#a)"/>` + shape, []string{svg.WarnStrokeOnly}},
+		{"stroke of an empty path", `<path d="" stroke="red"/>` + shape, nil},
+		{"stroke with fill", `<path d="M0 0H1V1Z" stroke="red"/>`, nil},
+		{"stroke of white", shape + `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/>`, []string{svg.WarnStrokeOnly}},
+		{"stroke of white below", `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
+		{
+			"gradient stroke of faint white",
+			`<path d="M0 0H1V1Z" fill="#fff" fill-opacity=".1" stroke="url(#a)"/>` + shape, []string{svg.WarnStrokeOnly},
+		},
+		{"white stroke of white", `<path d="M0 0H1V1Z" fill="#fff" stroke="#f0f0f0"/>` + shape, nil},
+		{"gray stroke of white", `<path d="M0 0H1V1Z" fill="#fff" stroke="#efefef"/>` + shape, []string{svg.WarnStrokeOnly}},
+		{"no stroke width of white", `<path d="M0 0H1V1Z" fill="#fff" stroke="red" stroke-width="0"/>` + shape, nil},
+		{
+			"stroke of white and one curve",
+			`<path d="M0 0H1V1Z" fill="#fff" stroke="red"/><path d="M0 0C0 9 9 9 9 0"/>`, []string{svg.WarnStrokeOnly},
+		},
+		{"stroke of white only", `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/>`, nil},
+		{"stroke of white and a line", `<path d="M0 0H1V1Z" fill="#fff" stroke="red"/><path d="M0 0L9 9"/>`, nil},
+		{
+			"stroke of white and a color outside the viewBox",
+			`<path d="M0 0H1V1Z" fill="#fff" stroke="red"/><path d="M200 0H201V1Z"/>`, nil,
+		},
+		{
+			"stroke of white over a hidden shape",
+			shape + `<rect width="9" height="9" fill="#fff" stroke="red"/>`, []string{svg.WarnStrokeOnly},
+		},
+		{"line", `<line x1="1" y1="2" x2="3" y2="4" stroke="red"/>` + shape, []string{svg.WarnStrokeOnly}},
+		{"line with a gradient stroke", `<path d="M0 0H9" stroke="url(#a)"/>` + shape, []string{svg.WarnStrokeOnly}},
+		{"line without stroke", `<line x1="1" y1="2" x2="3" y2="4"/>` + shape, nil},
+		{"stroke width zero", `<path d="M0 0H1V1Z" fill="none" stroke="red" stroke-width="0px"/>` + shape, nil},
+		{
+			"stroke width",
+			`<path d="M0 0H1V1Z" fill="none" stroke="red" stroke-width=".1px"/>` + shape,
+			[]string{svg.WarnStrokeOnly},
+		},
+		{"stroke opacity zero", `<path d="M0 0H1V1Z" fill="none" stroke="red" stroke-opacity="0"/>` + shape, nil},
+		{"hidden stroke", `<path d="M0 0H1V1Z" fill="none" stroke="red" visibility="hidden"/>` + shape, nil},
+	})
+}

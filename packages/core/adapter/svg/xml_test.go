@@ -1,6 +1,8 @@
 package svg_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/rymiyamoto/plate-forge/packages/core/adapter/svg"
@@ -109,4 +111,52 @@ func TestParseReferenceValues(t *testing.T) {
 			t.Errorf("err = %v, want %s", err, want)
 		}
 	}
+}
+
+func TestParseEntityWarnings(t *testing.T) {
+	t.Parallel()
+	const shape = `<path d="M0 0H1V1Z"/>`
+	checkCodes(t, []codeCase{
+		{"entity in style", `<path style="&amp;a;&st0;" d="M0 0H1V1Z"/>`, []string{svg.WarnEntity}},
+		{"entity in fill", `<path fill="&c;" d="M0 0H1V1Z"/>`, []string{svg.WarnEntity}},
+		{"entity of a group", `<g style="&st0;">` + shape + `</g>` + shape, []string{svg.WarnEntity}},
+		{"entity of an unfilled shape", `<path fill="none" style="&st0;" d="M0 0H1V1Z"/>` + shape, []string{svg.WarnEntity}},
+		{"entity in other attributes", `<path id="&c;" class="&st0;" d="M0 0H1V1Z"/>`, nil},
+		{"entity of an empty group", `<g style="&st0;"/>` + shape, nil},
+		{"entity in defs", `<defs style="&st0;"><path style="&st0;" d="M0 0H1V1Z"/></defs>` + shape, nil},
+		{"entity of hidden shapes", `<g style="&st0;"><path visibility="hidden"/><path display="none"/></g>` + shape, nil},
+		{"entity as content", `<g>a &lt; &#38; & b &shape;</g>` + shape, []string{svg.WarnEntity}},
+		{"entity before a comment", `&shape;<!-- a -->` + shape, []string{svg.WarnEntity}},
+		{"references in content", `<g>&amp;&lt;&gt;&quot;&apos;&#65;&#x41; &; & a; &a</g>` + shape, nil},
+		{"entity in CDATA", `<![CDATA[&a;]]>` + shape, nil},
+		{
+			"entity in undrawn content",
+			`<title>&a;</title><defs>&a;<g>&a;</g></defs><g display="none">&a;</g><path>&a;</path>` + shape, nil,
+		},
+		{"entity in text", `<text>&a;</text>` + shape, []string{svg.WarnText}},
+		{"escaped ampersand is not an entity", `<path style="&amp;st0;" d="M0 0H1V1Z"/>`, nil},
+	})
+}
+
+// 上限のちょうどと、すぐ上
+func TestParseXMLLimits(t *testing.T) {
+	t.Parallel()
+	const shape = `<path d="M0 0H1V1Z"/>`
+	nest := func(n int) string {
+		return strings.Replace(wrap(strings.Repeat("<g>", n-2)+shape+"@"), "@", strings.Repeat("</g>", n-2), 1)
+	}
+	attributes := func(n int) string {
+		var b strings.Builder
+		for i := range n - 1 {
+			fmt.Fprintf(&b, ` a%d=""`, i)
+		}
+		return strings.Replace(wrap(shape), "/>", b.String()+"/>", 1)
+	}
+	checkLimits(t, []limitCase{
+		{"depth below the limit", nest(255), ""},
+		{"depth at the limit", nest(256), ""},
+		{"depth over the limit", nest(257), "line 1: elements are nested more than 256 deep"},
+		{"attributes at the limit", attributes(128), ""},
+		{"attributes over the limit", attributes(129), "line 1: <path>: more than 128 attributes"},
+	})
 }

@@ -6,13 +6,6 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
-func masked(fills []outline.Fill, rule outline.FillRule, rings ...outline.Ring) []outline.Fill {
-	for i := range fills {
-		fills[i].Mask = &outline.Area{Rings: rings, Rule: rule}
-	}
-	return fills
-}
-
 func TestPlaceMask(t *testing.T) {
 	t.Parallel()
 	checkPlaces(t, []placeCase{

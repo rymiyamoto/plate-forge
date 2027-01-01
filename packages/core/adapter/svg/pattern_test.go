@@ -393,3 +393,148 @@ func TestParsePatternPercentWithoutSize(t *testing.T) {
 		})
 	}
 }
+
+// 入れ子の pattern。いちばん外の p1 を最後に使う
+func nest(n int) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, `<pattern id="p%d" width="1" height="1" viewBox="0 0 8 8"><image href="@"/>`, i+1)
+	}
+	fmt.Fprintf(&b, "%s%s", strings.Repeat(`<g/>`, 3000), strings.Repeat(`</pattern>`, n))
+	for i := range n - 1 {
+		fmt.Fprintf(&b, `<rect y="99" width="1" height="1" fill="url(#p%d)"/>`, n-i)
+	}
+	return b.String()
+}
+
+func TestParsePatternWarnings(t *testing.T) {
+	t.Parallel()
+	const shape = `<path d="M0 0H10V10H0Z"/>`
+	const def = `<image id="a" width="8" height="8" href="@"/>`
+	fill := func(attrs, content string) string {
+		return shape + `<defs><pattern id="p" ` + attrs + `>` + content + `</pattern></defs>` +
+			`<rect x="20" width="20" height="20" fill="url(#p)"/>`
+	}
+	const one = `width="1" height="1"`
+	const omitted, solid = "#", "#.##/..##"
+	const target = `<pattern id="q" width="1" height="1" viewBox="0 0 8 8"><image href="@"/></pattern>`
+	checkWarnings(t, []warningCase{
+		{
+			"clipped pattern", strings.Replace(fill(one+` viewBox="0 0 8 8"`, def), "<rect", `<rect clip-path="url(#c)"`, 1),
+			"#.#/..##", []string{svg.WarnClip},
+		},
+		{"use of a pattern", fill(one+` viewBox="0 0 8 8"`, def) + `<use href="#p"/>`, "#.#/..##", []string{svg.WarnUse}},
+		{
+			"no pattern", shape + `<image display="none"/><rect x="20" width="20" height="20" fill="url(#p)"/>`, solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"pattern in another file", fill(`href="q"`, "") + `<pattern id="q" ` + one + `>` + def + `</pattern>`, solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"paint in another file", strings.Replace(fill(one, def), "url(#p)", "url(p)", 1), solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"too long chain of patterns", shape + chain(9) + `<rect x="20" width="20" height="20" fill="url(#p1)"/>`, solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"broken shape in the pattern", fill(one, def+`<path d="x"/>`), solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{"deepest nested patterns", nest(5) + `<path fill="url(#p1)" d="M0 0H20V20H0Z"/>`, "#/##", nil},
+		{
+			"too deeply nested patterns", nest(6) + `<path fill="url(#p1)" d="M0 0H20V20H0Z"/>`, "##/##",
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{"empty pattern", fill(one, ""), solid, []string{svg.WarnMultipleColors, svg.WarnPaintServer}},
+		{"shape in the pattern", fill(one, def+shape), solid, []string{svg.WarnMultipleColors, svg.WarnPaintServer}},
+		{
+			"text in the pattern", fill(one, def+`<text>a</text>`), solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{"use in the pattern", fill(one, def+`<use/>`), solid, []string{svg.WarnMultipleColors, svg.WarnPaintServer}},
+		{
+			"line in the pattern", fill(one, def+`<path d="M0 0H9" stroke="red"/>`), solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"svg in the pattern", fill(one, `<svg>`+def+`</svg>`), solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{"two images in the pattern", fill(one, def+def), solid, []string{svg.WarnMultipleColors, svg.WarnPaintServer}},
+		{
+			"hidden pattern", fill(one+` visibility="hidden"`, def), solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"shape instead of the content of another pattern", fill(one+` href="#q"`, shape) + target, solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"two images instead of the content of another pattern", fill(one+` href="#q"`, def+def) + target, solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"fill with an image", shape + target + `<image id="p" display="none" href="#q"/>` +
+				`<rect x="20" width="20" height="20" fill="url(#p)"/>`, solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"style element in the pattern", fill(one+` viewBox="0 0 8 8"`, def+`<style/>`), "#.#/..##",
+			[]string{svg.WarnStyleElement},
+		},
+		{
+			"hidden image in the pattern", fill(one, `<g display="none">`+def+`</g>`), solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"pattern in the pattern", fill(one, def+`<path fill="url(#p)" d="M0 0H1V1Z"/>`), solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{
+			"patterns in a loop", fill(`href="#q"`, "") + `<pattern id="q" href="#p"/><image display="none"/>`, solid,
+			[]string{svg.WarnMultipleColors, svg.WarnPaintServer},
+		},
+		{"unreadable image in the pattern", fill(one, `<image href="a.png"/>`), omitted, []string{svg.WarnImage}},
+		{
+			"tones in the pattern", fill(one+` viewBox="0 0 8 8"`, `<image href="`+uri(pixels("oo", "#o"))+`"/>`),
+			"#/..#", []string{svg.WarnImageTones},
+		},
+		{"pattern without a size", fill("", def), omitted, []string{svg.WarnImage}},
+		{"pattern without a width", fill(`width="0" height="1"`, def), omitted, []string{svg.WarnImage}},
+		{"pattern without a height", fill(`width="1" height="0"`, def), omitted, []string{svg.WarnImage}},
+		{"pattern with a bad height", fill(`width="1" height="a"`, def), omitted, []string{svg.WarnImage}},
+		{"pattern with a bad place", fill(one+` x="b"`, def), omitted, []string{svg.WarnImage}},
+		{
+			"pattern with a bad place in user space", fill(`patternUnits="userSpaceOnUse" x="b" width="9" height="9"`, def),
+			omitted, []string{svg.WarnImage},
+		},
+		{"pattern with a bad size", fill(`width="a" height="1"`, def), omitted, []string{svg.WarnImage}},
+		{"pattern with a bad viewBox", fill(one+` viewBox="0 0 0 1"`, def), omitted, []string{svg.WarnImage}},
+		{"pattern with a bad transform", fill(one+` patternTransform="a"`, def), omitted, []string{svg.WarnImage}},
+		{
+			"pattern with an overflowing transform",
+			fill(one+` patternTransform="`+strings.Repeat("scale(1e9)", 40)+`"`, def), omitted, []string{svg.WarnImage},
+		},
+		{"flat pattern", fill(one+` patternTransform="scale(0)"`, def), omitted, nil},
+		{"flat mirrored pattern", fill(one+` patternTransform="scale(-1 0)"`, def), omitted, nil},
+		{
+			"line around the pattern", strings.Replace(fill(one+` viewBox="0 0 8 8"`, def), ` fill="url(#p)"`, ` `+
+				`stroke="red" fill="url(#p)"`, 1),
+			"#.#/..##", []string{svg.WarnStrokeOnly},
+		},
+		{
+			"gradient around the pattern",
+			strings.Replace(fill(one+` viewBox="0 0 8 8"`, def), "<rect", `<rect stroke="url(#g)"`, 1), "#.#/..##",
+			[]string{svg.WarnStrokeOnly},
+		},
+		{
+			"tiny tiles",
+			fill(`patternUnits="userSpaceOnUse" width=".01" height=".01"`, `<image width=".01" height=".01" href="@"/>`),
+			omitted, []string{svg.WarnImageTooLarge},
+		},
+	})
+}

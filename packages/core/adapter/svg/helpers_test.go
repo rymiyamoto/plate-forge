@@ -47,6 +47,30 @@ func checkErrors(t *testing.T, tests []errorCase) {
 	}
 }
 
+type limitCase struct {
+	name string
+	in   string
+	// エラーに入る文。空なら読める
+	want string
+}
+
+func checkLimits(t *testing.T, tests []limitCase) {
+	t.Helper()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := svg.Parse([]byte(tt.in))
+			got := ""
+			if err != nil {
+				got = err.Error()
+			}
+			if (tt.want == "") != (got == "") || !strings.Contains(got, tt.want) {
+				t.Errorf("err = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func checkDrawing(t *testing.T, d svg.Drawing) {
 	t.Helper()
 	for _, r := range rings(d) {
@@ -97,6 +121,9 @@ func sized(w, h uint32) string {
 	data = binary.BigEndian.AppendUint32(data, crc32.ChecksumIEEE(data))
 	return uri(append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"), data...))
 }
+
+// 中身のない大きな画像で先に画素を使い、残りを 4,096 画素にする。中身がないので WarnImage が 1 つ出る
+func fewPixels() string { return `<image href="` + sized(4096, 4095) + `"/>` }
 
 // @ は 2×2 文字の不透明な絵、~ は同じ大きさで透明な所のある絵、^ は横に長い絵
 func drawImages(body string) string {
@@ -189,11 +216,71 @@ func checkWarnings(t *testing.T, tests []warningCase) {
 	}
 }
 
+type codeCase struct {
+	name string
+	body string
+	want []string
+}
+
+// 警告だけを見る
+func checkCodes(t *testing.T, tests []codeCase) {
+	t.Helper()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(wrap(tt.body)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got.Warnings, tt.want) {
+				t.Errorf("Warnings = %v, want %v", got.Warnings, tt.want)
+			}
+		})
+	}
+}
+
+type shownCase struct {
+	name string
+	in   string
+	want bool
+}
+
+// 塗りが残るか
+func checkShown(t *testing.T, tests []shownCase) {
+	t.Helper()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var wantErr error
+			if !tt.want {
+				wantErr = svg.ErrNoShapes
+			}
+			got, err := svg.Parse([]byte(tt.in))
+			if !errors.Is(err, wantErr) {
+				t.Errorf("err = %v, want %v", err, wantErr)
+			}
+			if got.Warnings == nil {
+				t.Error("Warnings = nil, want an empty slice")
+			}
+		})
+	}
+}
+
 func wrap(body string) string {
 	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">` + body + `</svg>`
 }
 
 func path(d string) string { return wrap(`<path d="` + d + `"/>`) }
+
+func with(attrs string) string { return wrap(`<path d="M0 0H1V1Z" ` + attrs + `/>`) }
+
+func group(attrs, inner string) string { return wrap(`<g ` + attrs + `>` + inner + `</g>`) }
+
+// 同じ所に、色だけを変えて重ねる
+func fills(colors ...string) string {
+	const start, end = `<path d="M0 0H1V1Z" fill="`, `"/>`
+	return start + strings.Join(colors, end+start) + end
+}
 
 // 期待する輪は SVG と同じ下向きの Y で書く
 func ring(xy ...float64) outline.Ring {
@@ -222,6 +309,26 @@ func checkRings(t *testing.T, got, want []outline.Ring) {
 	}
 }
 
+type ringCase struct {
+	name string
+	in   string
+	want []outline.Ring
+}
+
+func checkRingCases(t *testing.T, tests []ringCase) {
+	t.Helper()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(tt.in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkRings(t, rings(got), tt.want)
+		})
+	}
+}
+
 // 点を p からの距離で確かめる曲線
 type curve struct {
 	name string
@@ -246,6 +353,11 @@ func circleOff(cy, r float64) func(outline.Point) float64 {
 	return func(p outline.Point) float64 { return math.Abs(math.Hypot(p.X-50, -p.Y-cy) - r) }
 }
 
+// 中心が (50, 50) で、半径が 40 と 20 の楕円
+func ellipseOff(p outline.Point) float64 {
+	return math.Abs(math.Hypot((p.X-50)/40, (-p.Y-50)/20)-1) * 20
+}
+
 // size は図形全体の長辺。170 mm に広げて 0.01 mm までを許す
 func checkCurve(t *testing.T, r outline.Ring, want curve, size float64) {
 	t.Helper()
@@ -267,5 +379,19 @@ func checkCurve(t *testing.T, r outline.Ring, want curve, size float64) {
 	}
 	if len(r) > 600 {
 		t.Errorf("%d points, too fine", len(r))
+	}
+}
+
+func checkCurves(t *testing.T, tests []curve) {
+	t.Helper()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := svg.Parse([]byte(tt.in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkCurve(t, rings(got)[0], tt, 100)
+		})
 	}
 }

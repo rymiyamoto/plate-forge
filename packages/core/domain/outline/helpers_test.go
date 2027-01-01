@@ -198,3 +198,124 @@ func (s side) meets(u side) (float64, bool) {
 	y := s.lo[1] + at*dsy
 	return y, 0 < at && at < 1 && u.lo[1] < y && y < u.hi[1]
 }
+
+func one(rule outline.FillRule, rings ...outline.Ring) []outline.Fill {
+	return []outline.Fill{{Rings: rings, Rule: rule}}
+}
+
+type placeCase struct {
+	name            string
+	fills           []outline.Fill
+	clip            *outline.Rect
+	size            float64
+	area            float64
+	polygons, holes int
+	// 接する角を寄せて減る面積の割合の上限
+	loss float64
+}
+
+func checkPlaces(t *testing.T, tests []placeCase) {
+	t.Helper()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			region, err := outline.Place(tt.fills, tt.clip, 100, 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkSeparate(t, region)
+			holes := 0
+			for _, p := range region {
+				holes += len(p.Holes)
+			}
+			if len(region) != tt.polygons || holes != tt.holes {
+				t.Errorf("polygons = %d, holes = %d, want %d and %d: %v", len(region), holes, tt.polygons, tt.holes, region)
+			}
+			perUnit := 100 * outline.GridPerMM / tt.size
+			got := float64(doubleArea(region)) / 2 / (perUnit * perUnit)
+			// 丸めのずれは輪郭の長さ × 0.5 目盛りに収まる
+			if got > (1+1e-4)*tt.area || got < (1-1e-4-tt.loss)*tt.area {
+				t.Errorf("area = %g, want %g", got, tt.area)
+			}
+		})
+	}
+}
+
+// 線を 1 回曲げるたびに次の点が線にのるよう並べた形。steps 回曲げ終わるまで決まらない
+func cascade(steps int) []outline.Fill {
+	// 途中の格子の端と同じ大きさなので、点はどれも丸めずにのる
+	const far = 1 << 28
+	from, to := grid{X: -far, Y: 0}, grid{X: far, Y: 100_000_007}
+	rings := []outline.Ring{{
+		{X: float64(from.X), Y: float64(from.Y)}, {X: -far, Y: -far}, {X: far, Y: -far}, {X: float64(to.X), Y: float64(to.Y)},
+	}}
+	// p が線の上側にあり、1 目盛りの半分までの近さにあるか
+	near := func(from, p grid) bool {
+		dx, dy := to.X-from.X, to.Y-from.Y
+		off := 2 * (dx*(p.Y-from.Y) - dy*(p.X-from.X))
+		return off > 0 && off < dx+dy
+	}
+	before := from
+	for x := from.X; len(rings) <= steps; x++ {
+		y := from.Y + ((x-from.X)*(to.Y-from.Y))/(to.X-from.X) + 1
+		p := grid{X: x, Y: y}
+		if x < from.X+10 || !near(from, p) || (from != before && near(before, p)) {
+			continue
+		}
+		fx, fy := float64(p.X), float64(p.Y)
+		rings = append(rings, outline.Ring{{X: fx, Y: fy}, {X: fx + 1, Y: fy + 90}, {X: fx - 1, Y: fy + 90}})
+		before, from = from, p
+	}
+	return one(outline.NonZero, rings...)
+}
+
+func masked(fills []outline.Fill, rule outline.FillRule, rings ...outline.Ring) []outline.Fill {
+	for i := range fills {
+		fills[i].Mask = &outline.Area{Rings: rings, Rule: rule}
+	}
+	return fills
+}
+
+// 2 度以上通る点
+func sharedPoints(region outline.Region) []grid {
+	passes := map[grid]int{}
+	var shared []grid
+	for _, r := range ringsOf(region) {
+		for _, p := range r {
+			passes[p]++
+			if passes[p] == 2 {
+				shared = append(shared, p)
+			}
+		}
+	}
+	return shared
+}
+
+func checkSeparate(t *testing.T, region outline.Region) {
+	t.Helper()
+	checkClean(t, region)
+	if shared := sharedPoints(region); len(shared) > 0 {
+		t.Errorf("points %v are passed more than once", shared)
+	}
+}
+
+func plain(rings ...outline.Ring) outline.Fill {
+	return outline.Fill{Rings: rings, Rule: outline.EvenOdd}
+}
+
+func cutout(rings ...outline.Ring) outline.Fill {
+	return outline.Fill{Rings: rings, Rule: outline.EvenOdd, Cutout: true}
+}
+
+const perMM = outline.GridPerMM
+
+// 輪の始まりをいちばん小さい点にそろえる
+func fromLowest(ring []grid) []grid {
+	first := 0
+	for i, p := range ring {
+		if p.X < ring[first].X || (p.X == ring[first].X && p.Y < ring[first].Y) {
+			first = i
+		}
+	}
+	return slices.Concat(ring[first:], ring[:first])
+}

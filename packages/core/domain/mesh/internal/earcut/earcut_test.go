@@ -38,16 +38,6 @@ func circle(n int) []grid {
 	return out
 }
 
-type grid = outline.GridPoint
-
-func ring(xy ...int64) []grid {
-	out := make([]grid, 0, len(xy)/2)
-	for p := range slices.Chunk(xy, 2) {
-		out = append(out, grid{X: p[0], Y: p[1]})
-	}
-	return out
-}
-
 // 三角形がどれも反時計回りで、面積の和が多角形と一致する
 func checkArea(t *testing.T, points []grid, triangles [][3]int, want int64) {
 	t.Helper()
@@ -376,25 +366,6 @@ func TestTriangulateInvalidRings(t *testing.T) {
 			}
 		})
 	}
-}
-
-// 90 度ずつの 4 通りと、それぞれを裏返した 4 通り。裏返したものは、輪の向きを保つよう逆順にする
-func turned(ring []grid, way int) []grid {
-	const turns = 4
-	out := slices.Clone(ring)
-	for i, p := range out {
-		for range way % turns {
-			p = grid{X: -p.Y, Y: p.X}
-		}
-		if way >= turns {
-			p.X = -p.X
-		}
-		out[i] = p
-	}
-	if way >= turns {
-		slices.Reverse(out)
-	}
-	return out
 }
 
 // 点が多くても、1 つの三角形あたりに調べる点は近くのものだけ。時間は CI の負荷で揺れるので、数で見る

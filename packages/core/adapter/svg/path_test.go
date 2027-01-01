@@ -33,17 +33,9 @@ func TestParseExtremeNumbers(t *testing.T) {
 func TestParseRings(t *testing.T) {
 	t.Parallel()
 	square := ring(1, 2, 11, 2, 11, 12, 1, 12)
-	tests := []struct {
-		name string
-		in   string
-		want []outline.Ring
-	}{
+	checkRingCases(t, []ringCase{
 		{"absolute lines", path("M1 2L11 2L11 12L1 12Z"), []outline.Ring{square}},
 		{"relative lines", path("m1 2l10 0l0 10l-10 0z"), []outline.Ring{square}},
-		{
-			"percent of the smallest size", `<svg width="1" height="1"><rect width="100%" height="100%"/></svg>`,
-			[]outline.Ring{ring(0, 0, 1, 0, 1, 1, 0, 1)},
-		},
 		{"horizontal and vertical", path("M1 2H11V12H1Z"), []outline.Ring{square}},
 		{"relative horizontal and vertical", path("m1 2h10v10h-10z"), []outline.Ring{square}},
 		{"open subpath is closed", path("M1 2H11V12H1"), []outline.Ring{square}},
@@ -87,68 +79,11 @@ func TestParseRings(t *testing.T) {
 		}},
 		{"just thick enough to keep", path("M0 0H100V2e-7Z"), []outline.Ring{ring(0, 0, 100, 0, 100, 2e-7)}},
 		{"figure eight is kept", path("M0 0L10 10V0L0 10Z"), []outline.Ring{ring(0, 0, 10, 10, 10, 0, 0, 10)}},
-		{
-			"nonsquare rect",
-			wrap(`<rect x="1" y="2" width="30" height="10"/>`),
-			[]outline.Ring{ring(1, 2, 31, 2, 31, 12, 1, 12)},
-		},
-		{
-			"percent of a nonsquare viewBox",
-			`<svg viewBox="0 0 200 100"><rect x="10%" y="10%" width="50%" height="50%"/></svg>`,
-			[]outline.Ring{ring(20, 10, 120, 10, 120, 60, 20, 60)},
-		},
-		{"rect", wrap(`<rect x="1" y="2" width="10" height="10"/>`), []outline.Ring{square}},
-		{
-			"rect with one zero radius",
-			wrap(`<rect x="1" y="2" width="10" height="10" rx="0" ry="3"/>`),
-			[]outline.Ring{square},
-		},
-		{
-			"rect with the other zero radius",
-			wrap(`<rect x="1" y="2" width="10" height="10" rx="3" ry="0"/>`),
-			[]outline.Ring{square},
-		},
-		{
-			"rect with auto radius",
-			wrap(`<rect x="1" y="2" width="10" height="10" rx="auto" ry="-1"/>`),
-			[]outline.Ring{square},
-		},
-		{"rect in percent", wrap(`<rect x="1%" y=" 2% " width="10%" height="10%"/>`), []outline.Ring{square}},
-		{
-			"rect in absolute units",
-			wrap(`<rect width="1in" height="2.54cm"/><rect width="25.4mm" height="72pt"/><rect width="6PC" height="96px"/>`),
-			[]outline.Ring{ring(0, 0, 96, 0, 96, 96, 0, 96), ring(0, 0, 96, 0, 96, 96, 0, 96), ring(0, 0, 96, 0, 96, 96, 0, 96)},
-		},
-		{
-			"percent of width and height",
-			`<svg width="200" height="1in"><rect width="50%" height="50%"/></svg>`,
-			[]outline.Ring{ring(0, 0, 100, 0, 100, 48, 0, 48)},
-		},
-		{"polygon", wrap(`<polygon points="1,2 11,2,11 12 1 12"/>`), []outline.Ring{square}},
-		{"polyline", wrap(`<polyline points=" 1 2 11 2 11 12 1 12 "/>`), []outline.Ring{square}},
-		{
-			"empty shapes are not errors",
-			wrap(`<path/><path d=" "/><path d="none"/><polygon/><polygon points=""/><rect/><rect width="1"/>` +
-				`<rect height="1"/><rect width="-1" height="1"/><circle/><circle r="-1"/><ellipse rx="0" ry="1"/>` +
-				`<ellipse rx="1" ry="0"/><line x2="5"/><rect x="1" y="2" width="10" height="10"/>`),
-			[]outline.Ring{square},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got, err := svg.Parse([]byte(tt.in))
-			if err != nil {
-				t.Fatal(err)
-			}
-			checkRings(t, rings(got), tt.want)
-		})
-	}
+	})
 }
 
 func TestParseCurves(t *testing.T) {
 	t.Parallel()
-	ellipseOff := func(p outline.Point) float64 { return math.Abs(math.Hypot((p.X-50)/40, (-p.Y-50)/20)-1) * 20 }
 	half := math.Pi * 40 * 40 / 2
 	// 半径 50、弦 50 の弓形
 	segment := 50 * 50 * (math.Pi/3 - math.Sin(math.Pi/3)) / 2
@@ -158,12 +93,7 @@ func TestParseCurves(t *testing.T) {
 		x, y := p.X-50, -p.Y-50
 		return math.Abs(math.Hypot((x*cos+y*sin)/40, (y*cos-x*sin)/20)-1) * 20
 	}
-	// 半径 30 と 10 の角、100×60
-	roundedOff := func(p outline.Point) float64 {
-		dx, dy := max(math.Abs(p.X-50)-20, 0), max(math.Abs(-p.Y-30)-20, 0)
-		return math.Abs(math.Hypot(dx/30, dy/10)-1) * 10
-	}
-	tests := []curve{
+	checkCurves(t, []curve{
 		{
 			"arc tilted by 30 degrees",
 			path("M15.35898384862245 30A40 20 30 0 1 84.64101615137756 70A40 20 30 0 1 15.35898384862245 30"),
@@ -175,37 +105,6 @@ func TestParseCurves(t *testing.T) {
 			path("M84.64101615137756 70A40 20 30 0 1 34.13642085402853 63.58498767519929"),
 			tiltedOff, 40 * 20 * (100*math.Pi/180 - math.Sin(100*math.Pi/180)) / 2,
 		},
-		{
-			"ellipse in percent of a nonsquare viewBox",
-			`<svg viewBox="0 0 80 40"><ellipse cx="50" cy="50" rx="50%" ry="50%"/></svg>`, ellipseOff, half,
-		},
-		{
-			"rounded nonsquare rect",
-			wrap(`<rect width="100" height="60" rx="30" ry="10"/>`), roundedOff, 6000 - (4-math.Pi)*300,
-		},
-		{
-			"circle in percent of a nonsquare viewBox",
-			`<svg viewBox="0 0 100 700"><circle cx="50%" cy="10%" r="8%"/></svg>`, circleOff(70, 40), 2 * half,
-		},
-		{"circle", wrap(`<circle cx="50" cy="50" r="40"/>`), circleOff(50, 40), 2 * half},
-		{"circle without a viewBox", `<svg><circle cx="50" cy="50" r="40"/></svg>`, circleOff(50, 40), 2 * half},
-		{"circle in percent", wrap(`<circle cx="50%" cy="50%" r="40%"/>`), circleOff(50, 40), 2 * half},
-		{"ellipse", wrap(`<ellipse cx="50" cy="50" rx="40" ry="20"/>`), ellipseOff, half},
-		{"ellipse with one radius", wrap(`<ellipse cx="50" cy="50" rx="40"/>`), circleOff(50, 40), 2 * half},
-		{"ellipse with the other radius", wrap(`<ellipse cx="50" cy="50" ry="40"/>`), circleOff(50, 40), 2 * half},
-		{
-			"fully rounded rect",
-			wrap(`<rect x="10" y="10" width="80" height="80" rx="99"/>`),
-			circleOff(50, 40),
-			2 * half,
-		},
-		{
-			"fully rounded rect by ry",
-			wrap(`<rect x="10" y="10" width="80" height="80" ry="40"/>`),
-			circleOff(50, 40),
-			2 * half,
-		},
-		{"scaled circle", wrap(`<circle cx="5" cy="5" r="4" transform="scale(10)"/>`), circleOff(50, 40), 2 * half},
 		{"two half arcs", path("M10 50A40 40 0 0 1 90 50A40 40 0 0 1 10 50"), circleOff(50, 40), 2 * half},
 		{"radius too small grows", path("M10 50A1 1 0 0 1 90 50A2 2 9 1 1 10 50"), circleOff(50, 40), 2 * half},
 		{"negative radius", path("M10 50A-40-40 0 0 1 90 50"), circleOff(50, 40), half},
@@ -220,17 +119,7 @@ func TestParseCurves(t *testing.T) {
 			math.Pi*2500 - segment,
 		},
 		{"tilted arc", path("M50 30A20 40 90 0 1 50 70A20 40 90 0 1 50 30"), ellipseOff, half},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got, err := svg.Parse([]byte(tt.in))
-			if err != nil {
-				t.Fatal(err)
-			}
-			checkCurve(t, rings(got)[0], tt, 100)
-		})
-	}
+	})
 }
 
 // 同じ曲線を別の書き方にしたもの
@@ -265,4 +154,54 @@ func TestParseSameCurves(t *testing.T) {
 			checkRings(t, rings(a), rings(b))
 		})
 	}
+}
+
+func TestParsePathErrors(t *testing.T) {
+	t.Parallel()
+	checkErrors(t, []errorCase{
+		{"path without M", path("L1 1"), `<path>: d: offset 0: path must start with M, found "L1 1"`},
+		{"path with an unknown command", path("M0 0 X1"), `<path>: d: offset 5: expected a path command, found "X1"`},
+		{"path without numbers", path("M"), `<path>: d: offset 1: expected a number, found end of data`},
+		{"path with half a point", path("M0 0L1"), `<path>: d: offset 6: expected a number, found end of data`},
+		{"path with half a repeated point", path("M0 0L1 1 2Z"), `<path>: d: offset 10: expected a number, found "Z"`},
+		{"path with two commas", path("M0,,0"), `<path>: d: offset 3: expected a number, found ",0"`},
+		{"path with a trailing comma", path("M0 0,"), `<path>: d: offset 5: expected a number, found end of data`},
+		{
+			"path with a comma before a command",
+			path("M0 0,L1 1"),
+			`<path>: d: offset 5: expected a number, found "L1 1"`,
+		},
+		{"path with numbers after close", path("M0 0Z1 1"), `<path>: d: offset 5: expected a path command, found "1 1"`},
+		{
+			"path with a bad flag",
+			path("M0 0A1 1 0 2 0 1 1"),
+			`<path>: d: offset 11: expected an arc flag 0 or 1, found "2 0 1 1"`,
+		},
+		{
+			"path with a missing flag",
+			path("M0 0A1 1 0 0"),
+			`<path>: d: offset 12: expected an arc flag 0 or 1, found end of data`,
+		},
+		{"path with a sign only", path("M0 -"), `<path>: d: offset 3: expected a number, found "-"`},
+		{"path with a dot only", path("M0 .e1"), `<path>: d: offset 3: expected a number, found ".e1"`},
+		{"path with two signs", path("M0 +-1"), `<path>: d: offset 3: expected a number, found "+-1"`},
+		{
+			"path with an exponent without digits",
+			path("M0 1e"),
+			`<path>: d: offset 4: expected a path command, found "e"`,
+		},
+		{"path with NaN", path("M0 NaN"), `<path>: d: offset 3: expected a number, found "NaN"`},
+		{"path with Inf", path("M0 inf"), `<path>: d: offset 3: expected a number, found "inf"`},
+		{"path with an infinite exponent", path("M0 1e999"), `<path>: d: offset 3: number out of range, found "1e999"`},
+		{
+			"path going out of range by steps",
+			path("m1e9 0L0 0 1e9 0l1 0"),
+			`<path>: d: offset 17: coordinate out of range, found "1 0"`,
+		},
+		{
+			"long rest is cut",
+			path("M0 0x23456789abcdefgh"),
+			`<path>: d: offset 4: expected a path command, found "x23456789abcdefg"`,
+		},
+	})
 }
