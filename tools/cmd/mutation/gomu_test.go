@@ -6,27 +6,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/rymiyamoto/plate-forge/tools/internal/commandtest"
 )
-
-// 1 ファイルのレポート
-func fileJSON(path string, total, killed, notViable int) string {
-	return `{"filePath":"` + path + `","totalMutants":` + strconv.Itoa(total) +
-		`,"killedMutants":` + strconv.Itoa(killed) + `,"notViable":` + strconv.Itoa(notViable) + `}`
-}
-
-func reportJSON(files ...string) string {
-	entries := make([]string, len(files))
-	for i, f := range files {
-		entries[i] = `"k` + strconv.Itoa(i) + `":` + f
-	}
-
-	return `{"totalMutants":1,"files":{` + strings.Join(entries, ",") + `}}`
-}
 
 // しきい値は killed×100 < 85×viable（viable = 全体 − not viable）で落とす
 func TestLowFiles(t *testing.T) {

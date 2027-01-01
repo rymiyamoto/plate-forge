@@ -1,30 +1,12 @@
 package main
 
 import (
-	"io/fs"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/rymiyamoto/plate-forge/tools/internal/misepin"
 )
-
-// misepin のテストと同じ mise.toml と mise.lock
-func validPins(t *testing.T) map[string]string {
-	t.Helper()
-	testdata := os.DirFS("../../internal/misepin/testdata")
-	pins := map[string]string{}
-	for name, file := range map[string]string{miseTOMLFile: "valid.toml", miseLockFile: "valid.lock"} {
-		b, err := fs.ReadFile(testdata, file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		pins[name] = string(b)
-	}
-
-	return pins
-}
 
 func TestCheckPins(t *testing.T) {
 	t.Parallel()

@@ -73,15 +73,6 @@ func TestLefthookMinVersion(t *testing.T) {
 	}
 }
 
-func consistentFiles() map[string]string {
-	return map[string]string{
-		"Makefile":             "# c\noverride GOLANGCI_LINT_MINOR := 2.16\n",
-		"packages/core/go.mod": "module m\n\ngo 1.26\n",
-		"tools/go.mod":         "module t\n\ngo 1.27.0\n",
-		"lefthook.yml":         "min_version: 2.3.3\n",
-	}
-}
-
 func consistentSeries() map[string]string {
 	return map[string]string{"golangci-lint": "2.16.0", "go": "1.27", "lefthook": "2.3.3"}
 }

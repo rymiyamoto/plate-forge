@@ -2,11 +2,8 @@ package main
 
 import (
 	"bytes"
-	"fmt"
 	"io"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -151,64 +148,6 @@ func TestCLI(t *testing.T) {
 			}
 		})
 	}
-}
-
-// 木を作る。中身が "dir" ならディレクトリ、"link:<先>" ならシンボリックリンク、ほかはその中身のファイル
-func writeTree(t *testing.T, root string, tree map[string]string) {
-	t.Helper()
-	for name, content := range tree {
-		p := filepath.Join(root, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		var err error
-		switch {
-		case content == "dir":
-			err = os.MkdirAll(p, 0o750)
-		case strings.HasPrefix(content, "link:"):
-			err = os.Symlink(strings.TrimPrefix(content, "link:"), p)
-		default:
-			err = os.WriteFile(p, []byte(content), 0o600)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-// root の下のファイルとディレクトリを「名前=中身」か「名前/」で並べる。リンクは「名前@」
-func listTree(t *testing.T, root string) []string {
-	t.Helper()
-	dir, err := os.OpenRoot(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = dir.Close() })
-	var got []string
-	err = fs.WalkDir(dir.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
-			return err
-		case p == ".":
-		case d.Type()&fs.ModeSymlink != 0:
-			got = append(got, p+"@")
-		case d.IsDir():
-			got = append(got, p+"/")
-		default:
-			b, err := dir.ReadFile(p)
-			if err != nil {
-				return fmt.Errorf("読めない: %w", err)
-			}
-			got = append(got, p+"="+string(b))
-		}
-
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return got
 }
 
 // 道具を決めたら、手順の前に版の出力の形を確かめる（GO=true のようなものを通さない）
