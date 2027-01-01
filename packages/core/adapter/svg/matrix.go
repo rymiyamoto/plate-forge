@@ -35,6 +35,17 @@ func (m matrix) apply(p outline.Point) outline.Point {
 	return outline.Point{X: m.a*p.X + m.c*p.Y + m.e, Y: m.b*p.X + m.d*p.Y + m.f}
 }
 
+func (m matrix) inverse() (matrix, bool) {
+	det := m.a*m.d - m.b*m.c
+	if v := 1 / det; math.IsNaN(v) || math.IsInf(v, 0) {
+		return matrix{}, false
+	}
+	n := matrix{a: m.d / det, b: -m.b / det, c: -m.c / det, d: m.a / det}
+	origin := n.apply(outline.Point{X: m.e, Y: m.f})
+	n.e, n.f = -origin.X, -origin.Y
+	return n, true
+}
+
 func radians(deg float64) float64 {
 	const half = 180
 	return deg * math.Pi / half
