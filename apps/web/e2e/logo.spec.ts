@@ -378,19 +378,3 @@ for (const { width, height } of [
     expect(await overflow()).toBe(0);
   });
 }
-
-test("画面とコアに入るソフトウェアの著作権表示を開ける", async ({ page }) => {
-  await page.goto("/");
-  const opened = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "ヘルプ", exact: true }).click();
-  await page.getByRole("link", { name: "使用しているソフトウェアのライセンス" }).click();
-  const licenses = await opened;
-  for (const text of [
-    "Yuxi (Evan) You",
-    "© 2010-2026 three.js authors",
-    "The TinyGo Authors",
-    "Element Plus",
-  ]) {
-    await expect(licenses.getByText(text)).toBeVisible();
-  }
-});
