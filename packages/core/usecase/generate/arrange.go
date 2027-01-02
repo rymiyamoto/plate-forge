@@ -167,7 +167,7 @@ func japanese(text string) bool {
 		{0x31f0, 0x9fff},   // 小さいカタカナ・囲み文字・単位の記号・漢字
 		{0xf900, 0xfaff},   // 互換漢字
 		{0xff66, 0xff9f},   // 半角カタカナ
-		{0x20000, 0x3ffff}, // 漢字の追加の面
+		{0x20000, 0x3ffff}, // 追加漢字面・第三漢字面
 	}
 	for _, c := range text {
 		for _, r := range ranges {

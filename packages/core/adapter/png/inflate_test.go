@@ -78,7 +78,7 @@ func sample(random *rand.Rand, size, values, reach int) []byte {
 
 func TestInflate(t *testing.T) {
 	t.Parallel()
-	//nolint:gosec // 同じ種から同じ形を作り直すためで、秘密の値には使わない
+	//nolint:gosec // 同じシードから同じ形を作り直すためで、秘密の値には使わない
 	random := rand.New(rand.NewPCG(3, 4))
 	tests := []struct {
 		name string
@@ -138,7 +138,7 @@ func stream(out string, write func(*bitWriter)) []byte {
 	return binary.BigEndian.AppendUint32(append([]byte{0x78, 0x9c}, w.out...), adler32.Checksum([]byte(out)))
 }
 
-// 固定の符号のブロックで、a を 1 つ書いた後に続ける
+// 固定ハフマン符号のブロックで、a を 1 つ書いた後に続ける
 func fixed(out string, write func(*bitWriter)) []byte {
 	return stream(out, func(w *bitWriter) {
 		w.bits(0b011, 3)
@@ -148,7 +148,7 @@ func fixed(out string, write func(*bitWriter)) []byte {
 	})
 }
 
-// 動く符号のブロック。lengths は符号の長さを表す符号の長さで、仕様の順
+// 動的ハフマン符号のブロック。lengths は「符号の長さを表すための符号」の長さで、仕様の順に並べる
 func dynamic(literals, pairs int, lengths []int, write func(*bitWriter)) []byte {
 	return stream("", func(w *bitWriter) {
 		w.bits(0b101, 3)
@@ -164,7 +164,7 @@ func dynamic(literals, pairs int, lengths []int, write func(*bitWriter)) []byte 
 
 func TestInflateMalformed(t *testing.T) {
 	t.Parallel()
-	const repeat = 5 // a の後ろに 3 つ写す符号（257）などの長さは 7、距離の符号の長さは 5
+	const repeat = 5 // a の後ろに 3 つコピーする符号（257）などの長さは 7、距離の符号の長さは 5
 	good := compress(t, []byte("abcabcabc"), flate.BestCompression)
 	with := func(at int, v byte) []byte {
 		out := bytes.Clone(good)
@@ -295,7 +295,7 @@ func TestInflateMalformed(t *testing.T) {
 
 func TestInflateCorrupted(t *testing.T) {
 	t.Parallel()
-	//nolint:gosec // 同じ種から同じ形を作り直すためで、秘密の値には使わない
+	//nolint:gosec // 同じシードから同じ形を作り直すためで、秘密の値には使わない
 	random := rand.New(rand.NewPCG(5, 6))
 	// 書き手は 1 つで 1 MB ほど使うので、使い回す
 	levels := []int{flate.NoCompression, flate.BestSpeed, flate.BestCompression, flate.HuffmanOnly}

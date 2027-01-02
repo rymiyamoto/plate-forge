@@ -39,7 +39,7 @@ type xmlReader struct {
 	s    string
 	pos  int
 	open []string
-	// 最上位の要素を読んだか
+	// ルート要素を読んだか
 	rooted bool
 	// <a/> を読んだ後で、次に終わりを返す
 	pendingEnd bool

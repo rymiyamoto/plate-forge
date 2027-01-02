@@ -70,7 +70,7 @@ func (d *document) paint(f *frame, local string, subpaths []subpath, color strin
 		subpaths: subpaths, rule: rule, color: color, cutout: white(color), faint: opacity*f.opacity < seeThrough,
 		stroke: f.style.strokeColor(), clipped: f.clipped,
 	}
-	// pattern の中では、pattern で塗った図形を画像とみなさない。輪になった参照で止まらなくなるのも防ぐ
+	// pattern の中では、pattern で塗った図形を画像とみなさない。循環した参照で止まらなくなるのも防ぐ
 	if reference && !d.content {
 		if t := d.findPattern(hashID(strings.TrimPrefix(id, "#"))); t != nil {
 			return d.addTiles(f, local, s, t)

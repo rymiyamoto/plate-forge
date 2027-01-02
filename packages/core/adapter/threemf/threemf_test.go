@@ -328,7 +328,7 @@ func cross(a, b, c vertex) [3]float64 {
 	return [3]float64{uy*vz - uz*vy, uz*vx - ux*vz, ux*vy - uy*vx}
 }
 
-// 読み手によって見る場所が違うので、ローカルヘッダーと中央の一覧の両方を仕様（APPNOTE.TXT）と比べる
+// 読み手によって見る場所が違うので、ローカルヘッダーとセントラルディレクトリの両方を仕様（APPNOTE.TXT）と比べる
 func TestWriteZipHeaders(t *testing.T) {
 	t.Parallel()
 	type common struct {

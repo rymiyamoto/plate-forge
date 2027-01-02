@@ -22,7 +22,7 @@ async function load(execJs, wasmPath) {
   return { core: globalThis.plateForge, exports: instance.exports };
 }
 
-// 実行するたびに同じ形になるよう、種を決めた乱数を使う
+// 実行するたびに同じ形になるよう、シードを固定した乱数を使う
 function svgOf(n, shape) {
   let seed = n;
   const at = (max) => (((seed = (seed * 48271) % 2147483647) / 2147483647) * max).toFixed(1);
@@ -97,8 +97,8 @@ assert.ok(runs >= 1000, `GC が頻繁に走っていない（${runs} 回）。�
 const rounds = 1000;
 const broken = gcProbe(rounds);
 const probeRuns = gcRuns() - runs;
-console.log(`${broken === 0 ? "ok  " : "FAIL"} 見張り: ${rounds} 回のうち ${broken} 回壊れた（GC は ${probeRuns} 回）`);
-assert.ok(probeRuns >= 100, `見張りの間に GC が頻繁に走っていない（${probeRuns} 回）`);
+console.log(`${broken === 0 ? "ok  " : "FAIL"} プローブ: ${rounds} 回のうち ${broken} 回壊れた（GC は ${probeRuns} 回）`);
+assert.ok(probeRuns >= 100, `プローブの実行中に GC が頻繁に走っていない（${probeRuns} 回）`);
 assert.equal(failed, 0, `${failed} 件が標準の Go と違う`);
-assert.equal(broken, 0, "見張りが壊れた。リンク時のインライン化を止めるフラグ（tools/cmd/wasmtool/build.go の linkFlags）が効いていない");
+assert.equal(broken, 0, "プローブの形が壊れた。リンク時のインライン化を止めるフラグ（tools/cmd/wasmtool/build.go の linkFlags）が効いていない");
 process.exit(0);

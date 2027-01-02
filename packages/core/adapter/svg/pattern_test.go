@@ -314,7 +314,7 @@ func TestParsePattern(t *testing.T) {
 	})
 }
 
-// q は、書かれていない値の継ぎ元
+// q は、書かれていない値の継承元
 func TestParsePatternInheritance(t *testing.T) {
 	t.Parallel()
 	const def = `<image id="a" width="8" height="8" href="@"/>`

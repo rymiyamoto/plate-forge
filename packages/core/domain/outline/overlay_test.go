@@ -102,7 +102,7 @@ func TestOverlayRandom(t *testing.T) {
 		t.Run(strconv.FormatInt(size, 10), func(t *testing.T) {
 			t.Parallel()
 			for seed := range uint64(rounds) {
-				//nolint:gosec // 同じ種から同じ形を作り直すためで、秘密の値には使わない
+				//nolint:gosec // 同じシードから同じ形を作り直すためで、秘密の値には使わない
 				rng := rand.New(rand.NewPCG(seed, uint64(size)))
 				rings := make([][]grid, 1+rng.IntN(4))
 				for i := range rings {

@@ -61,7 +61,7 @@ func (d *document) startRoot(f *frame, local string) error {
 		return attributeError(viewBoxName, err)
 	}
 	initial := initialStyle(&d.rules)
-	// SVG は下が正なので、ここで Y を逆にする。最上位の transform は checkRootTransform で見る
+	// SVG は下が正なので、ここで Y を逆にする。ルートの transform は checkRootTransform で見る
 	f.ctm = scaling(1, -1)
 	f.opacity = 1
 	d.applyStyle(f, local, &initial)

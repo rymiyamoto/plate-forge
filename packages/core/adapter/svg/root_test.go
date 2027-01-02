@@ -175,7 +175,7 @@ func TestParseNamespaces(t *testing.T) {
 func TestParseNamespaceLimits(t *testing.T) {
 	t.Parallel()
 	const shape = `<path d="M0 0H1V1Z"/>`
-	// 最上位の要素で 2 つ使う
+	// ルート要素で 2 つ使う
 	namespaces := func(n int) string {
 		var b strings.Builder
 		for i := range n - 2 {

@@ -73,7 +73,7 @@ func filterPoints(start *node) (*node, bool) {
 	}
 }
 
-// a と b を結ぶ。同じ輪なら 2 つに分かれ、外周と穴なら 1 つの輪になる。返すのは b の写し
+// a と b を結ぶ。同じ輪なら 2 つに分かれ、外周と穴なら 1 つの輪になる。返すのは b のコピー
 func connect(a, b *node) *node {
 	a2 := &node{index: a.index, x: a.x, y: a.y}
 	b2 := &node{index: b.index, x: b.x, y: b.y}

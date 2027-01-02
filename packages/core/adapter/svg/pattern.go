@@ -7,7 +7,7 @@ import (
 	"github.com/rymiyamoto/plate-forge/packages/core/domain/outline"
 )
 
-// 読めない値も、書かれているので href の先からは継がない
+// 読めない値も、書かれているので href の先からは継承しない
 type patternValue[T any] struct {
 	value   T
 	written bool
@@ -27,7 +27,7 @@ func (v *patternValue[T]) inherit(from patternValue[T]) {
 	}
 }
 
-// どちらで読むかは patternUnits で決まり、それは別の pattern から継ぐこともある。読めなければ NaN
+// どちらで読むかは patternUnits で決まり、それは別の pattern から継承することもある。読めなければ NaN
 type patternLength struct {
 	// 100% を 1 としたとき
 	fraction float64
@@ -76,7 +76,7 @@ type pattern struct {
 
 // 画像 1 枚を中身に持つ pattern でなければ nil。書かれていない属性と中身は、href の先のものを使う
 func (d *document) findPattern(id idHash) *pattern {
-	const maxLinks = 8 // 輪になっていても止まる
+	const maxLinks = 8 // 循環していても止まる
 	var out pattern
 	for range maxLinks {
 		def := d.images.definitions.find(id)

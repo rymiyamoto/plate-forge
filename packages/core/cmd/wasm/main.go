@@ -22,13 +22,13 @@
 // 絵から決める "auto" がある。SVG に埋め込んだ画像は、いつも濃い所。
 // paramsJSON の text（改行は \n）は、部品 text になってロゴの下に並ぶ。ロゴと同じ層に載るので、色替えは両方で 1 回。
 // 字形は setFont で渡した TTF か OTF から取る。フォントは次に渡すまで残り、読めなければ前のものを残す。
-// TinyGo の panic と、JS 側で投げる入力（Object.create(Uint8Array.prototype) など）は例外になる。
+// TinyGo の panic と、JS 側で例外を投げる入力（Object.create(Uint8Array.prototype) など）は例外になる。
 // 例外のあとはメモリの状態を保証しないので、呼び出し側は Worker を作り直す
 package main
 
 import (
 	// 消すと WASM が約 0.12 MB 増える（TinyGo 0.42.0）。初期化は import をたどる順で決まり、fmt より先に unicode に
-	// 着かないと、unicode の表がビルド時に片付かずに残る
+	// 着かないと、unicode の表の初期化がビルド時に済まず、表が WASM に残る
 	_ "bytes"
 	"errors"
 	"syscall/js"
@@ -125,7 +125,7 @@ func bytesArg(name string, v js.Value) ([]byte, error) {
 	if !v.InstanceOf(js.Global().Get("Uint8Array")) {
 		return nil, errors.New(name + " must be a Uint8Array")
 	}
-	// 送り出し済み（detached）の配列は長さ 0 で、CopyBytesToGo に渡すと例外になる
+	// 転送済み（detached）の配列は長さ 0 で、CopyBytesToGo に渡すと例外になる
 	n := v.Get("length").Int()
 	if n <= 0 {
 		return nil, nil

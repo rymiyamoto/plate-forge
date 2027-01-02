@@ -42,7 +42,7 @@ var ErrNoShapes = errors.New("svg has no filled shapes")
 // Y は SVG と逆に、上を正にしてある
 type Drawing struct {
 	Fills []outline.Fill
-	// 最上位の svg に viewBox がなければ nil
+	// ルートの svg に viewBox がなければ nil
 	ViewBox *outline.Rect
 	// JS に null でなく空の配列で渡すため、警告がなくても空のスライスにする
 	Warnings []string

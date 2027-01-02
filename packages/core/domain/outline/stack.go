@@ -49,7 +49,7 @@ func stack(layers []layer) (Region, error) {
 	}
 	// 直線だけの絵では 0
 	if tolerance > 0 {
-		// 頂点は元の曲線の上にあるので、折れ線からは 1 倍までしか離れない。残りは、書き出しで座標の桁が落ちる分。
+		// 頂点は元の曲線の上にあるので、折れ線からは tolerance までしか離れない。残りは、書き出しで座標の桁が落ちる分の余裕。
 		// 広げるほど、重ねた塗りの間の細い線や隙間がつぶれる
 		const slack = 8
 		layers = join(layers, tolerance*slack)

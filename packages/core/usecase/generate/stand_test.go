@@ -514,7 +514,7 @@ func (f facet) distance(p point) float64 {
 	return edge
 }
 
-// 遊びで奥へ寝きったプレートが、さらに 10 度傾けても倒れない。台座の重さと、手前に付く盛り上げは見込まない
+// 遊びの分だけ奥へ傾いたプレートが、さらに 10 度傾けても倒れない。台座の重さと、手前に付く盛り上げは見込まない
 func TestStandStability(t *testing.T) {
 	t.Parallel()
 	const (

@@ -8,7 +8,7 @@ const (
 	hrefName    = "href"
 )
 
-// ほかから参照される image か pattern。入力から切り出した文字列や id の写しをこの数だけ持つと、TinyGo の GC が
+// ほかから参照される image か pattern。入力から切り出した文字列や id のコピーをこの数だけ持つと、TinyGo の GC が
 // とても遅くなるので、id はハッシュにして、数だけを持つ
 type definition struct {
 	id    idHash
