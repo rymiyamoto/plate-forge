@@ -130,7 +130,7 @@ describe("一覧", () => {
   });
 
   it.each(["touchstart", "wheel"])(
-    "開ききる前に %s のあとにスクロールしたら、開ききっても位置を戻さず、止まった所の値にする",
+    "開ききる前に %s が起きてスクロールしたら、開ききっても位置を戻さず、止まった所の値にする",
     async (event) => {
       const { changes, settleOpen } = await setup(2.6);
       wheel().dispatchEvent(new Event(event));
