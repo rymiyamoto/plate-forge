@@ -8,7 +8,7 @@ import type { RequestResponse, WorkerRequest, WorkerResponse } from "./protocol"
 const initIdleTimeoutMs = 15_000;
 // 約 50 kbit/s でも 5 分で約 1.8 MiB 読める
 const initTotalTimeoutMs = 5 * 60_000;
-// 再読み込みも勧めるのは、ハッシュ付きの Worker のスクリプトが新しい版の公開で消え、
+// 再読み込みも勧めるのは、ハッシュ付きの Worker のスクリプトが新しいバージョンの公開で消え、
 // 古いページには SPA のフォールバックの index.html が返り続けるため
 const startFailure: Message = {
   title: "準備に失敗しました",

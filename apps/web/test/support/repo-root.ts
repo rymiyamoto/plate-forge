@@ -2,7 +2,7 @@ import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { runInThisContext } from "node:vm";
 
-// Stryker はテストを apps/web/.stryker-tmp/sandbox-*/ に写して流すので、相対の段数で最上位を決められない。
+// Stryker はテストを apps/web/.stryker-tmp/sandbox-*/ に写して実行するので、相対の段数で最上位を決められない。
 // 上へたどって、Makefile と packages/core/go.mod がそろう所を最上位とする
 function repoRoot(): string {
   let dir = import.meta.dirname;

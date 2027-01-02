@@ -34,7 +34,7 @@ describe(buildStamp, () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  // テストを流す環境の git の設定（署名など）に左右されないようにする
+  // テストを実行する環境の git の設定（署名など）に左右されないようにする
   // oxlint-disable-next-line node/no-process-env -- git を探す PATH だけを引き継ぐ
   const env = () => ({ PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1" });
   const run = (cwd: string, ...args: string[]) =>

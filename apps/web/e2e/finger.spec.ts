@@ -3,7 +3,7 @@ import type { CDPSession, Locator, Page } from "@playwright/test";
 import { done, list, openSheet, redSize, sheet, showRed, test } from "./phone";
 import { expect, expectReady, preview } from "./support";
 
-// 本物の指の動きを送れるのは CDP だけなので、Chromium でだけ流す。
+// 本物の指の動きを送れるのは CDP だけなので、Chromium でだけ実行する。
 // 作り物のイベントでは、慣性も、ブラウザのスクロールや拡大も起きない
 interface Point {
   x: number;

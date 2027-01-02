@@ -184,7 +184,7 @@ describe("壊れた値", () => {
     expect(loadInputs()).toStrictEqual({ ...inputs, ...known, logo: undefined });
   });
 
-  it.each(Object.keys(defaultParams))("前の版に %s が無ければ、既定値にする", (key) => {
+  it.each(Object.keys(defaultParams))("前のバージョンに %s が無ければ、既定値にする", (key) => {
     store({ ...inputs, params: { ...inputs.params, [key]: undefined } });
     const { params } = loadInputs();
     expect(params).toStrictEqual({ ...inputs.params, [key]: Reflect.get(defaultParams, key) });

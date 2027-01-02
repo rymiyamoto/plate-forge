@@ -29,7 +29,7 @@ test("シートが開ききる前や、送っている途中に押しても、�
   await page.getByRole("button", { name: "厚さ (mm)" }).tap();
   const opener = page.getByRole("button", { name: /^土台の厚さ .* を変更$/u });
   await opener.tap();
-  // 動く的を狙わず、開く途中の出来事だけを起こす
+  // 動く的を狙わず、開く途中のイベントだけを起こす
   await list(page).getByRole("option", { name: "3.0", exact: true }).dispatchEvent("click");
   await expect(sheet(page)).toBeInViewport({ ratio: 1 });
   // 開ききってから位置が決まるのを待つ

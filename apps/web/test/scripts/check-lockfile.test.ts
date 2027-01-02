@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { checkLockfile } from "../../scripts/check-lockfile.ts";
 
-// npm を起こすので、既定の 5 秒では混んだ CI で足りないことがある。単位はミリ秒
+// npm を起動するので、既定の 5 秒では混んだ CI で足りないことがある。単位はミリ秒
 const timeout = 30_000;
 
 let root: string;
@@ -16,7 +16,7 @@ beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), "lockfile-root-"));
   tmp = mkdtempSync(path.join(tmpdir(), "lockfile-tmp-"));
   vi.stubEnv("TMPDIR", tmp);
-  // 手元のキャッシュにある版で解決されないよう、空の場所にする
+  // 手元のキャッシュにあるバージョンで解決されないよう、空の場所にする
   vi.stubEnv("npm_config_cache", path.join(root, "cache"));
 });
 
@@ -94,7 +94,7 @@ describe(checkLockfile, () => {
       want: says('+        "b": "1.0.0"'),
     },
     {
-      name: "ロックの版の書き方が違う",
+      name: "ロックのバージョンの書き方が違う",
       lock: lockOf({ ...manifest, dependencies: { a: "1.0.0", b: "^1.0.0" } }),
       want: says('-        "b": "^1.0.0"'),
     },
@@ -119,7 +119,7 @@ describe(checkLockfile, () => {
       want: says('-      "devDependencies": {'),
     },
     {
-      name: "package.json で上げた版がロックに入っていない",
+      name: "package.json で上げたバージョンがロックに入っていない",
       lock: lockOf(manifest),
       pkg: { ...manifest, dependencies: { a: "1.0.0", b: "2.0.0" } },
       want: says("ENOTCACHED"),

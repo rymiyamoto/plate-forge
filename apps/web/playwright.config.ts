@@ -15,7 +15,7 @@ function e2ePort(raw: string | undefined): number {
 }
 
 const projects: Project[] = [
-  // 画面の細かい確かめは、すべてこちらで流す
+  // 画面の細かい確認は、すべてこちらで実行する
   { name: "chromium", use: { ...devices["Desktop Chrome"] } },
   // iPhone の Safari で崩れやすい、指の操作と保存までの流れだけを、同じエンジンの WebKit で確かめる。
   // 本物の iPhone ではないので、下から出るキーボードや、伸び縮みする上下の帯は確かめられない
@@ -26,7 +26,7 @@ const projects: Project[] = [
   },
 ];
 
-// 渡さなければ、すべて流す。--project で絞ると、global-setup.ts からは絞ったことが見えない
+// 渡さなければ、すべて実行する。--project で絞ると、global-setup.ts からは絞ったことが見えない
 function chosenProjects(name: string | undefined): Project[] {
   if (name === undefined || name === "") {
     return projects;

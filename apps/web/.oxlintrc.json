@@ -397,7 +397,7 @@
       }
     },
     {
-      // Node で動かす検査のスクリプトとそのテスト。CLI として同期で順に流す
+      // Node で動かす検査のスクリプトとそのテスト。CLI として同期で順に実行する
       "files": ["scripts/**", "test/scripts/**", "test/support/repo-root.ts"],
       "rules": {
         "import/no-nodejs-modules": "off",
@@ -427,7 +427,7 @@
       "rules": { "import/unambiguous": "off" }
     },
     {
-      // 環境変数の CI・E2E_PORT・E2E_NPM・E2E_PROJECT で、やり直しの回数・ポート・npm・流す project を切り替える
+      // 環境変数の CI・E2E_PORT・E2E_NPM・E2E_PROJECT で、やり直しの回数・ポート・npm・実行する project を切り替える
       "files": ["playwright.config.ts"],
       "rules": { "node/no-process-env": "off" }
     },
@@ -436,11 +436,11 @@
       "files": ["e2e/**"],
       "rules": {
         "vitest/consistent-test-filename": "off",
-        "eslint/no-await-in-loop": "off", // 画面の操作と確かめは前のものを待ってから順にする
+        "eslint/no-await-in-loop": "off", // 画面の操作と確認は前のものを待ってから順にする
         "vitest/padding-around-all": "off", // 空行の入れ方は oxfmt に任せる
         "vitest/padding-around-expect-groups": "off", // 同上
         // vitest/no-disabled-tests・no-focused-tests は Playwright の test を見ないので、名前で止める。
-        // 飛ばした e2e や落ちることを期待にした e2e は CI でも通ったことになり、画面の確かめが黙って減る
+        // 飛ばした e2e や落ちることを期待にした e2e は CI でも通ったことになり、画面の確認が黙って減る
         "eslint/no-restricted-properties": [
           "error",
           { "property": "skip", "message": "e2e を飛ばさない（直すか消す）" },
@@ -477,7 +477,7 @@
         "vitest/no-hooks": "off", // 一時ディレクトリや偽物の差し替えを beforeEach・afterEach で戻す
         "vitest/require-top-level-describe": "off",
         "vitest/prefer-lowercase-title": "off", // 名前は日本語や型の名前で始まる
-        "vitest/prefer-expect-assertions": "off", // 非同期の確かめは await で待つ
+        "vitest/prefer-expect-assertions": "off", // 非同期の確認は await で待つ
         "vitest/require-test-timeout": "off", // 遅いものだけに個別に付ける
         "vitest/prefer-to-be-falsy": "off", // toBe(false) は false だけを通すので、より厳しい
         "vitest/prefer-to-be-truthy": "off", // 同上

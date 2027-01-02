@@ -2,7 +2,7 @@ export type FontId = "mplusRounded1c" | "zenMaruGothic" | "notoSansJp";
 
 export interface Font {
   label: string;
-  // 長くキャッシュさせるので、名前に版を入れる（docs/design/fonts.md）
+  // 長くキャッシュさせるので、名前にバージョンを入れる（docs/design/fonts.md）
   url: string;
   // バイト
   size: number;

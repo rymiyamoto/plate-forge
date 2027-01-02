@@ -4,7 +4,7 @@ interface Mounted {
 
 const mounted: Mounted[] = [];
 
-// 出したままの部品が次のテストの出来事を拾わないよう、覚えておいて afterEach で外す
+// 出したままの部品が次のテストのイベントを受け取らないよう、覚えておいて afterEach で外す
 export function track<T extends Mounted>(wrapper: T): T {
   mounted.push(wrapper);
   return wrapper;

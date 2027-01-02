@@ -18,8 +18,8 @@ declare const self: DedicatedWorkerGlobalScope & { plateForge?: CoreApi };
 // サイトの最上位で配信する前提。開発サーバーはクラシックな Worker の import.meta.env を置き換えない
 const wasmExecUrl = "/wasm/wasm_exec.js";
 const wasmUrl = "/wasm/core.wasm";
-// 名前が固定なので、ファイルが無いのは make web-wasm を流していないときくらい（SPA のフォールバックで index.html が返る）。
-// wasm_exec.js と core.wasm の TinyGo の版が食い違うと、読み込みで落ちることがある（版は見ていない）
+// 名前が固定なので、ファイルが無いのは make web-wasm を実行していないときくらい（SPA のフォールバックで index.html が返る）。
+// wasm_exec.js と core.wasm の TinyGo のバージョンが食い違うと、読み込みで落ちることがある（バージョンは見ていない）
 const wasmHint = "開発中なら make web-wasm で apps/web/public/wasm を作ってください";
 // packages/core/adapter/wasmapi の Recover と packages/core/cmd/wasm の generate・export・setFont が panic を error で返すときの接頭辞
 const internalErrorPrefix = "generate: internal error:";

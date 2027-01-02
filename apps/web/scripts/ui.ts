@@ -1,4 +1,4 @@
-// tools/internal/ui（Go の道具）と同じ形で手順と結果を出す。
+// tools/internal/ui（Go のツール）と同じ形で手順と結果を出す。
 // 端末のときは「[2/5] ✅ …」「❌ …」、CI のログやファイルへの出力では色と絵文字が化けるので OK・NG にする
 export type Env = Record<string, string | undefined>;
 export type Write = (s: string) => void;

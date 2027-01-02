@@ -1,7 +1,7 @@
 // make dev の前半。web の依存が入っていないか古いかを決め、入れ直すべきなら終了コード 3 で知らせる。
-// 入れ直しは make が make web-install で流す。Node から make を起こすと、Node が 0〜2 番より後ろの
+// 入れ直しは make が make web-install で実行する。Node から make を起動すると、Node が 0〜2 番より後ろの
 // ファイル記述子を子に渡さないので jobserver が切れ、子の make が -j1 に落ちるため。
-// 使い方: node apps/web/scripts/dev-install.ts（引数なし。リポジトリの最上位で流す）
+// 使い方: node apps/web/scripts/dev-install.ts（引数なし。リポジトリの最上位で実行する）
 import { realpathSync, statSync } from "node:fs";
 import path from "node:path";
 
@@ -32,7 +32,7 @@ export function staleReason(root: string): string | undefined {
 }
 
 const exitUsage = 2;
-// Makefile の dev がこの値を見て make web-install を流す
+// Makefile の dev がこの値を見て make web-install を実行する
 export const exitStale = 3;
 
 export function main(args: string[], root: string, printer: Printer): number {

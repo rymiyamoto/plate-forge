@@ -49,7 +49,7 @@ describe(withoutGitEnv, () => {
   });
 });
 
-// テストを流す環境の git の設定（署名など）に左右されないようにする
+// テストを実行する環境の git の設定（署名など）に左右されないようにする
 // oxlint-disable-next-line node/no-process-env -- git を探す PATH だけを引き継ぐ
 const isolated = () => ({ PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1" });
 
@@ -111,7 +111,7 @@ describe(gitIn, () => {
     expect(r).toStrictEqual({ ok: true, out: "a".repeat(2_097_152) });
   });
 
-  it("見つかっても起こせなければ、そのときの理由を返す", () => {
+  it("見つかっても起動できなければ、そのときの理由を返す", () => {
     const r = gitIn(root, isolated(), root)(["status"]);
     expect(r.ok).toBe(false);
     expect(!r.ok && r.why).toMatch(/EACCES/u);

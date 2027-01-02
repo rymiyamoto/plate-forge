@@ -1,4 +1,4 @@
-// npm ci は、ロックに余分な依存があっても、欄や版の書き方が package.json と違っても、入るものが足りていれば通る。
+// npm ci は、ロックに余分な依存があっても、欄やバージョンの書き方が package.json と違っても、入るものが足りていれば通る。
 // npm にロックを作り直させ、1 行でも変われば食い違いとして止める
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -18,10 +18,10 @@ export function checkLockfile(root: string, npm: string[]): string[] {
     for (const f of ["package.json", lock, ".npmrc"]) {
       copyFileSync(path.join(root, f), path.join(dir, f));
     }
-    // 合っているロックなら取りに行くものは無い。--offline で、公開された版や待ち期間に結果が左右されないようにする。
+    // 合っているロックなら取りに行くものは無い。--offline で、公開されたバージョンや待ち期間に結果が左右されないようにする。
     // install スクリプトの承認は npm ci が見るので、ここでは --ignore-scripts で外す。
     // 手元の save=false や dry-run=true が効くと、ロックを書かずに 0 で終わるので、引数で打ち消す。
-    // mise の shim は今いる場所で版を選ぶので、cwd は移さずに --prefix で渡す
+    // mise の shim は今いる場所でバージョンを選ぶので、cwd は移さずに --prefix で渡す
     const flags = [
       "--prefix",
       dir,

@@ -38,7 +38,7 @@ describe(unsafeName, () => {
   });
 });
 
-describe("web 全体を流す差分", () => {
+describe("web 全体を実行する差分", () => {
   it.each([
     ["apps/web/test/a.test.ts", true],
     ["apps/web/test/sub/x.ts", true],
@@ -69,7 +69,7 @@ describe("web 全体を流す差分", () => {
     expect(fullRun.test(f)).toBe(want);
   });
 
-  it("全体を流す条件のファイルは、差分を見る範囲に入っている", () => {
+  it("全体を実行する条件のファイルは、差分を見る範囲に入っている", () => {
     const outside = [
       "Makefile",
       "mise.lock",
@@ -213,7 +213,7 @@ describe(main, () => {
   it.each([
     { name: "引数なし", args: [] },
     { name: "npm が無い", args: ["diff"] },
-    { name: "知らない流し方", args: ["some", "npm"] },
+    { name: "知らない実行方法", args: ["some", "npm"] },
     { name: "突き合わせに npm", args: ["merge", "npm"] },
   ])("$name なら使い方を出して 2 で終わる", ({ args }) => {
     const a = arrange({});
@@ -223,7 +223,7 @@ describe(main, () => {
     expect(a.execCalls).toStrictEqual([]);
   });
 
-  it("全体は前のレポートを消し、STRYKER_ で始まる外からの指定を外して流す", () => {
+  it("全体は前のレポートを消し、STRYKER_ で始まる外からの指定を外して実行する", () => {
     const a = arrange(
       {
         env: {
@@ -244,8 +244,8 @@ describe(main, () => {
     expect(a.gitCalls).toStrictEqual([]);
     expect(a.out).toStrictEqual([
       "[1/3] OK 前のレポートを消す\n",
-      "[2/3] OK Stryker を流す\n",
-      "[3/3] OK ファイルごとの点を確かめる\n",
+      "[2/3] OK Stryker を実行する\n",
+      "[3/3] OK ファイルごとのスコアを確かめる\n",
       "OK web 全体のミューテーションテストが通った\n",
     ]);
   });
@@ -256,7 +256,7 @@ describe(main, () => {
     expect(a.execCalls[0]?.argv).toStrictEqual(["mise", "exec", "--", ...strykerArgv]);
   });
 
-  it("前のレポートを消せなければ、流さずに止める", () => {
+  it("前のレポートを消せなければ、実行せずに止める", () => {
     const a = arrange({}, ["apps/web/reports/mutation/mutation.json"]);
     chmodSync(path.join(root, "apps/web/reports/mutation"), 0o555);
     try {
@@ -287,13 +287,13 @@ describe(main, () => {
       name: "Stryker",
       exec: { npm: { ok: false, why: "npm が終了コード 1 で終わった" } as Run },
       calls: 1,
-      step: "[2/3] NG Stryker を流す\n",
+      step: "[2/3] NG Stryker を実行する\n",
     },
     {
       name: "ファイルごとの検査",
       exec: { node: { ok: false, why: "node が終了コード 1 で終わった" } as Run },
       calls: 2,
-      step: "[3/3] NG ファイルごとの点を確かめる\n",
+      step: "[3/3] NG ファイルごとのスコアを確かめる\n",
     },
   ])("$name が落ちたら 1 で止める", ({ exec, calls, step }) => {
     const a = arrange({ exec });
@@ -406,7 +406,7 @@ describe(main, () => {
       want: String.raw`改行や引用符を含むファイル名は扱えない: "apps/web/src/b\nc.ts"`,
       notWant: "浅い clone",
     },
-  ])("$name なら Stryker を流さずに止める", ({ fake, step, want, notWant }) => {
+  ])("$name なら Stryker を実行せずに止める", ({ fake, step, want, notWant }) => {
     const a = arrange(fake, ["apps/web/src/a.ts"]);
     expect(main(["diff", "npm"], a.deps)).toBe(1);
     expect(a.out.at(-1)).toBe(step);
@@ -416,12 +416,12 @@ describe(main, () => {
     expect(a.execCalls).toStrictEqual([]);
   });
 
-  it("差分に対象が無ければ流さずに 0 で終わる", () => {
+  it("差分に対象が無ければ実行せずに 0 で終わる", () => {
     const a = arrange({ diff: { ok: true, out: "apps/web/index.html\0apps/web/src/gone.ts\0" } });
     expect(main(["diff", "npm"], a.deps)).toBe(0);
     expect(a.execCalls).toStrictEqual([]);
     expect(a.out.at(-1)).toBe(
-      "OK 差分に変異の対象の web のファイルがないので、残りの手順（4〜6: Stryker）は流さない\n",
+      "OK 差分に変異の対象の web のファイルがないので、残りの手順（4〜6: Stryker）は実行しない\n",
     );
   });
 
@@ -446,7 +446,7 @@ describe(main, () => {
       { argv: strykerArgv, env },
       { argv: perFileArgv, env },
     ]);
-    expect(a.out).toContain("流す: src/x y/B.vue\n");
+    expect(a.out).toContain("実行対象: src/x y/B.vue\n");
     expect(a.out.at(-1)).toBe("OK 差分のミューテーションテストが通った\n");
   });
 
@@ -458,18 +458,18 @@ describe(main, () => {
       "[2/6] OK HEAD との分かれ目を探す\n",
       "[3/6] OK 差分のファイルを読む\n",
       "[4/6] OK 前のレポートを消す\n",
-      "[5/6] OK Stryker を流す\n",
-      "[6/6] OK ファイルごとの点を確かめる\n",
+      "[5/6] OK Stryker を実行する\n",
+      "[6/6] OK ファイルごとのスコアを確かめる\n",
     ]);
   });
 
-  it("途中が通常のファイルになった名前は流さない", () => {
+  it("途中が通常のファイルになった名前は実行しない", () => {
     const a = arrange({ diff: { ok: true, out: "apps/web/src/f/x.ts\0" } }, ["apps/web/src/f"]);
     expect(main(["diff", "npm"], a.deps)).toBe(0);
     expect(a.execCalls).toStrictEqual([]);
   });
 
-  it("レポートの置き場所の途中が通常のファイルなら、流さずに止める", () => {
+  it("レポートの置き場所の途中が通常のファイルなら、実行せずに止める", () => {
     const a = arrange({}, ["apps/web/reports"]);
     expect(main(["all", "npm"], a.deps)).toBe(1);
     expect(a.execCalls).toStrictEqual([]);
@@ -490,7 +490,7 @@ describe(main, () => {
     ]);
   });
 
-  it("ディレクトリになった名前は流さない", () => {
+  it("ディレクトリになった名前は実行しない", () => {
     const a = arrange({ diff: { ok: true, out: "apps/web/src/d.ts\0" } }, [
       "apps/web/src/d.ts/inner",
     ]);
@@ -498,7 +498,7 @@ describe(main, () => {
     expect(a.execCalls).toStrictEqual([]);
   });
 
-  it("テストを変えた差分は STRYKER_MUTATE を外して全体を流し、変えた src を検査に渡す", () => {
+  it("テストを変えた差分は STRYKER_MUTATE を外して全体を実行し、変えた src を検査に渡す", () => {
     const a = arrange(
       {
         diff: { ok: true, out: "apps/web/src/a.ts\0apps/web/test/a.test.ts\0" },
@@ -507,7 +507,7 @@ describe(main, () => {
       ["apps/web/src/a.ts"],
     );
     expect(main(["diff", "npm"], a.deps)).toBe(0);
-    expect(a.out).toContain("テスト・設定・流し方を変えたので web 全体を流す\n");
+    expect(a.out).toContain("テスト・設定・実行方法を変えたので web 全体を実行する\n");
     expect(a.execCalls.map((c) => c.argv)).toStrictEqual([
       strykerArgv,
       [...perFileArgv, "src/a.ts"],
@@ -519,8 +519,8 @@ describe(main, () => {
   });
 });
 
-describe("web 全体を流す差分で変えた src の名前", () => {
-  it.each(["src/.b.ts", "src/.x/b.ts", "src/[id].ts"])("%s なら流さずに止める", (name) => {
+describe("web 全体を実行する差分で変えた src の名前", () => {
+  it.each(["src/.b.ts", "src/.x/b.ts", "src/[id].ts"])("%s なら実行せずに止める", (name) => {
     const a = arrange(
       { diff: ok(`apps/web/test/a.test.ts\0apps/web/src/a.ts\0apps/web/${name}\0`) },
       ["apps/web/src/a.ts", `apps/web/${name}`],
@@ -532,7 +532,7 @@ describe("web 全体を流す差分で変えた src の名前", () => {
     ]);
   });
 
-  it("変えた src が無ければ、確かめずに流す", () => {
+  it("変えた src が無ければ、確かめずに実行する", () => {
     const a = arrange({ diff: ok("apps/web/test/a.test.ts\0") });
     expect(main(["diff", "npm"], a.deps)).toBe(0);
     expect(a.execCalls.map((c) => c.argv)).toStrictEqual([strykerArgv, perFileArgv]);
@@ -548,7 +548,7 @@ const results = (source: string) =>
   });
 const dropped = JSON.stringify({ files: {}, testFiles: {} });
 
-// 前の結果を置いて流し、残った中身と Stryker への指定を返す。src/a.ts の今の中身は空
+// 前の結果を置いて実行し、残った中身と Stryker への指定を返す。src/a.ts の今の中身は空
 function runWith(args: string[], incremental: string | undefined, before?: string) {
   const env: Env = { MUTATION_BASE: "main" };
   if (incremental !== undefined) {
@@ -573,7 +573,7 @@ describe("前の結果", () => {
   it.each([
     { name: "無い", incremental: undefined },
     { name: "空", incremental: "" },
-  ])("MUTATION_INCREMENTAL が$name なら、読みも消しもせずに全部流す", ({ incremental }) => {
+  ])("MUTATION_INCREMENTAL が$name なら、読みも消しもせずに全部実行する", ({ incremental }) => {
     for (const mode of ["all", "diff"]) {
       const r = runWith([mode, "npm"], incremental, "x");
       expect(r).toMatchObject({ code: 0, after: "x", given: [undefined, undefined] });
@@ -588,14 +588,14 @@ describe("前の結果", () => {
     ]);
   });
 
-  it("全体は前の結果を消し、fresh で流す", () => {
+  it("全体は前の結果を消し、fresh で実行する", () => {
     const r = runWith(["all", "npm"], "true", results(""));
     expect(r).toMatchObject({ code: 0, given: ["fresh", "fresh"] });
     expect(r.after).toBeUndefined();
     expect(r.out.slice(0, 3)).toStrictEqual([
       "[1/4] OK 前のレポートを消す\n",
       "[2/4] OK 前の結果を消す\n",
-      "[3/4] OK Stryker を流す\n",
+      "[3/4] OK Stryker を実行する\n",
     ]);
   });
 
@@ -609,20 +609,20 @@ describe("前の結果", () => {
       before: results("").replace("src/a.ts", "src/gone.ts"),
       want: dropped,
     },
-  ])("差分は前の結果が$name なら、使えるものだけを残して reuse で流す", ({ before, want }) => {
+  ])("差分は前の結果が$name なら、使えるものだけを残して reuse で実行する", ({ before, want }) => {
     const r = runWith(["diff", "npm"], "true", before);
     expect(r).toMatchObject({ code: 0, given: ["reuse", "reuse"] });
     expect(r.after).toBe(want);
     expect(r.out).toContain("[5/7] OK 前の結果のうち使えるものを残す\n");
   });
 
-  it("流すものが無ければ、増えた手順も省いたと言う", () => {
+  it("実行するものが無ければ、増えた手順も省いたと言う", () => {
     const a = arrange({ env: { MUTATION_BASE: "main", MUTATION_INCREMENTAL: "true" } });
     expect(main(["diff", "npm"], a.deps)).toBe(0);
     expect(a.out.at(-1)).toContain("残りの手順（4〜7: Stryker）");
   });
 
-  it.each(["all", "diff"])("%s で前の結果がシンボリックリンクなら、流さずに止める", (mode) => {
+  it.each(["all", "diff"])("%s で前の結果がシンボリックリンクなら、実行せずに止める", (mode) => {
     const a = arrange(
       {
         env: { MUTATION_BASE: "main", MUTATION_INCREMENTAL: "true" },
@@ -637,7 +637,7 @@ describe("前の結果", () => {
     expect(existsSync(path.join(root, "keep.json"))).toBe(true);
   });
 
-  it("前の結果を消せなければ、流さずに止める", () => {
+  it("前の結果を消せなければ、実行せずに止める", () => {
     const a = arrange({ env: { MUTATION_INCREMENTAL: "true" } }, [`${resultsFile}/x`]);
     expect(main(["all", "npm"], a.deps)).toBe(1);
     expect(a.execCalls).toStrictEqual([]);
@@ -662,7 +662,7 @@ describe("ファイルごとの検査の子", () => {
   });
 });
 
-// 文字数の順に c・a・b・main なので、2 台なら [c, main] と [a, b]。a は c より文字は少なくバイトは多い
+// 文字数の順に c・a・b・main なので、2 シャードなら [c, main] と [a, b]。a は c より文字は少なくバイトは多い
 const sizes: Record<string, string> = {
   "src/a.ts": "あいう",
   "src/b.ts": "bb",
@@ -681,7 +681,7 @@ function arrangeShard(fake: Fake & { env: Env }, more: Record<string, string> = 
   return a;
 }
 
-describe("台に分けて流す", () => {
+describe("シャードに分けて実行する", () => {
   it.each([
     { shard: "1/2", mine: "scripts/c.ts\nsrc/main.ts" },
     { shard: "2/2", mine: "src/a.ts\nsrc/b.ts" },
@@ -701,15 +701,15 @@ describe("台に分けて流す", () => {
     const a = arrangeShard({ env: { MUTATION_SHARD: "1/2" } });
     expect(main(["all", "npm"], a.deps)).toBe(0);
     expect(a.out).toStrictEqual([
-      "対象は 4 ファイル。台ごとの文字数: 5・5\n",
-      "1/2 台目の担当は 2 ファイル\n",
+      "対象は 4 ファイル。シャードごとの文字数: 5・5\n",
+      "シャード 1/2 の担当は 2 ファイル\n",
       "  scripts/c.ts (4)\n",
       "  src/main.ts (1)\n",
-      "[1/4] OK 対象のファイルを台に分ける\n",
+      "[1/4] OK 対象のファイルをシャードに分ける\n",
       "[2/4] OK 前のレポートを消す\n",
-      "[3/4] OK Stryker を流す\n",
-      "[4/4] OK ファイルごとの点を確かめる\n",
-      "OK web 全体（1/2 台目の担当）のミューテーションテストが通った\n",
+      "[3/4] OK Stryker を実行する\n",
+      "[4/4] OK ファイルごとのスコアを確かめる\n",
+      "OK web 全体（シャード 1/2 の担当）のミューテーションテストが通った\n",
     ]);
   });
 
@@ -739,7 +739,7 @@ describe("台に分けて流す", () => {
     });
   });
 
-  it("差分だけの回は、対象のすべてから決めた担当のうち、変えたものだけを渡す", () => {
+  it("差分だけのときは、対象のすべてから決めた担当のうち、変えたものだけを渡す", () => {
     const a = arrangeShard({
       env: { MUTATION_BASE: "main", MUTATION_SHARD: "2/2" },
       diff: ok("apps/web/src/b.ts\0apps/web/src/main.ts\0"),
@@ -747,8 +747,8 @@ describe("台に分けて流す", () => {
     expect(main(["diff", "npm"], a.deps)).toBe(0);
     expect(a.execCalls.map((c) => c.argv)).toStrictEqual([strykerArgv, perFileArgv]);
     expect(a.execCalls[0]?.env.STRYKER_MUTATE).toBe("src/b.ts");
-    expect(a.out.filter((l) => l.startsWith("流す: "))).toStrictEqual(["流す: src/b.ts\n"]);
-    expect(a.out.at(-1)).toBe("OK 差分（2/2 台目の担当）のミューテーションテストが通った\n");
+    expect(a.out.filter((l) => l.startsWith("実行対象: "))).toStrictEqual(["実行対象: src/b.ts\n"]);
+    expect(a.out.at(-1)).toBe("OK 差分（シャード 2/2 の担当）のミューテーションテストが通った\n");
   });
 
   it.each([
@@ -757,23 +757,23 @@ describe("台に分けて流す", () => {
       mode: "diff",
       shard: "1/2",
       diff: "apps/web/src/b.ts\0",
-      want: "OK 1/2 台目の担当に流すファイルがないので、残りの手順（5〜8: Stryker）は流さない\n",
+      want: "OK シャード 1/2 の担当に実行するファイルがないので、残りの手順（5〜8: Stryker）は実行しない\n",
     },
     {
       name: "差分に対象が無い",
       mode: "diff",
       shard: "1/2",
       diff: "",
-      want: "OK 差分に変異の対象の web のファイルがないので、残りの手順（5〜8: Stryker）は流さない\n",
+      want: "OK 差分に変異の対象の web のファイルがないので、残りの手順（5〜8: Stryker）は実行しない\n",
     },
     {
-      name: "対象が台数より少なくて担当が無い",
+      name: "対象がシャード数より少なくて担当が無い",
       mode: "all",
       shard: "5/5",
       diff: "",
-      want: "OK 5/5 台目の担当に流すファイルがないので、残りの手順（2〜5: Stryker）は流さない\n",
+      want: "OK シャード 5/5 の担当に実行するファイルがないので、残りの手順（2〜5: Stryker）は実行しない\n",
     },
-  ])("$name なら流さず、前の結果に触らずに 0 で終わる", ({ mode, shard, diff, want }) => {
+  ])("$name なら実行せず、前の結果に触らずに 0 で終わる", ({ mode, shard, diff, want }) => {
     const out = path.join(root, "out");
     const env = {
       MUTATION_BASE: "main",
@@ -786,7 +786,7 @@ describe("台に分けて流す", () => {
     expect(a.execCalls).toStrictEqual([]);
     expect(a.out.at(-1)).toBe(want);
     expect(readFileSync(path.join(root, resultsFile), "utf8")).toBe("x");
-    // 流さない台も、突き合わせのために結果を書く
+    // 実行しないシャードも、突き合わせのために結果を書く
     expect(existsSync(path.join(out, `web-shard-${shard[0]}.json`))).toBe(true);
   });
 
@@ -803,23 +803,27 @@ describe("台に分けて流す", () => {
   });
 
   it.each([
-    { name: "形が違う", env: { MUTATION_SHARD: "5/4" }, want: "MUTATION_SHARD は <何台目>/<台数>" },
+    {
+      name: "形が違う",
+      env: { MUTATION_SHARD: "5/4" },
+      want: "MUTATION_SHARD は <番号>/<シャード数>",
+    },
     {
       name: "MUTATION_OUT だけ",
       env: { MUTATION_OUT: "/out" },
-      want: "MUTATION_OUT は、MUTATION_SHARD で 2 台以上に分けたときだけ使える",
+      want: "MUTATION_OUT は、MUTATION_SHARD で 2 シャード以上に分けたときだけ使える",
     },
     {
       name: "1/1 で MUTATION_OUT",
       env: { MUTATION_SHARD: "1/1", MUTATION_OUT: "/out" },
-      want: "MUTATION_OUT は、MUTATION_SHARD で 2 台以上に分けたときだけ使える",
+      want: "MUTATION_OUT は、MUTATION_SHARD で 2 シャード以上に分けたときだけ使える",
     },
     {
       name: "MUTATION_OUT が相対パス",
       env: { MUTATION_SHARD: "1/2", MUTATION_OUT: "out" },
       want: 'MUTATION_OUT は絶対パスで渡す（渡された値は "out"）',
     },
-  ])("$name なら流さずに止める", ({ env, want }) => {
+  ])("$name なら実行せずに止める", ({ env, want }) => {
     const a = arrangeShard({ env });
     expect(main(["all", "npm"], a.deps)).toBe(1);
     expect(a.execCalls).toStrictEqual([]);
@@ -831,17 +835,17 @@ describe("台に分けて流す", () => {
     { name: "改行", file: "src/x\ny.ts", want: "改行や引用符を含むファイル名は扱えない" },
     { name: "glob の記号", file: "src/[id].ts", want: "glob の記号か . で始まる名前" },
     { name: "頭の .", file: "src/.x.ts", want: "glob の記号か . で始まる名前" },
-  ])("対象の名前に$name があれば、担当でない台でも流さずに止める", ({ file, want }) => {
+  ])("対象の名前に$name があれば、担当でないシャードでも実行せずに止める", ({ file, want }) => {
     for (const shard of ["1/2", "2/2"]) {
       const a = arrangeShard({ env: { MUTATION_SHARD: shard } }, { [file]: "" });
       expect(main(["all", "npm"], a.deps)).toBe(1);
       expect(a.execCalls).toStrictEqual([]);
-      expect(a.out).toStrictEqual(["[1/4] NG 対象のファイルを台に分ける\n"]);
+      expect(a.out).toStrictEqual(["[1/4] NG 対象のファイルをシャードに分ける\n"]);
       expect(a.err).toStrictEqual([expect.stringContaining(want)]);
     }
   });
 
-  it("結果を書けなければ、流さずに止める", () => {
+  it("結果を書けなければ、実行せずに止める", () => {
     const out = path.join(root, "apps/web/src/a.ts");
     const a = arrangeShard({ env: { MUTATION_SHARD: "1/2", MUTATION_OUT: out } });
     expect(main(["all", "npm"], a.deps)).toBe(1);
@@ -849,7 +853,7 @@ describe("台に分けて流す", () => {
     expect(a.err).toStrictEqual([expect.stringContaining("EEXIST")]);
   });
 
-  it("差分のファイルが対象に無ければ、どの台も流さないので止める", () => {
+  it("差分のファイルが対象に無ければ、どのシャードも実行しないので止める", () => {
     // 在るが、対象をたどったときの名前と違う
     const a = arrangeShard({
       env: { MUTATION_BASE: "main", MUTATION_SHARD: "2/2" },
@@ -857,11 +861,11 @@ describe("台に分けて流す", () => {
     });
     expect(main(["diff", "npm"], a.deps)).toBe(1);
     expect(a.execCalls).toStrictEqual([]);
-    expect(a.err).toStrictEqual(["NG 差分のファイルが、台に分けた対象に無い: src/./a.ts\n"]);
+    expect(a.err).toStrictEqual(["NG 差分のファイルが、シャードに分けた対象に無い: src/./a.ts\n"]);
   });
 });
 
-// 実際に流して書かせた結果を突き合わせる
+// 実際に実行して書かせた結果を突き合わせる
 function runShards(shards: string[]) {
   const out = path.join(root, "out");
   for (const shard of shards) {
@@ -871,24 +875,24 @@ function runShards(shards: string[]) {
   return arrange({ env: { MUTATION_OUT: out } });
 }
 
-describe("台の結果の突き合わせ", () => {
-  it("全台がそろい、担当を合わせて全体になれば通る", () => {
+describe("シャードの結果の突き合わせ", () => {
+  it("全シャードがそろい、担当を合わせて全体になれば通る", () => {
     const a = runShards(["1/2", "2/2"]);
     expect(main(["merge"], a.deps)).toBe(0);
     expect(a.execCalls).toStrictEqual([]);
     expect(a.out).toStrictEqual([
-      "[1/2] OK 台の結果を読む\n",
-      "[2/2] OK 台どうしの対象と担当を突き合わせる\n",
-      "OK 2 台の担当を合わせると、対象の 4 ファイルになる\n",
+      "[1/2] OK シャードの結果を読む\n",
+      "[2/2] OK シャードどうしの対象と担当を突き合わせる\n",
+      "OK 2 シャードの担当を合わせると、対象の 4 ファイルになる\n",
     ]);
   });
 
-  it("台が足りなければ落とす", () => {
+  it("シャードが足りなければ落とす", () => {
     const a = runShards(["1/2"]);
     expect(main(["merge"], a.deps)).toBe(1);
     expect(a.err).toStrictEqual([
-      "      2/2 台目の結果が 0 個ある\n",
-      "NG どの台も流していないファイルがありうる\n",
+      "      シャード 2/2 の結果が 0 個ある\n",
+      "NG どのシャードも実行していないファイルがありうる\n",
     ]);
   });
 
@@ -897,8 +901,8 @@ describe("台の結果の突き合わせ", () => {
     writeFileSync(path.join(root, "out/web-shard-3.json"), "[]");
     expect(main(["merge"], a.deps)).toBe(1);
     expect(a.out).toStrictEqual([
-      "[1/2] NG 台の結果を読む\n",
-      "[2/2] OK 台どうしの対象と担当を突き合わせる\n",
+      "[1/2] NG シャードの結果を読む\n",
+      "[2/2] OK シャードどうしの対象と担当を突き合わせる\n",
     ]);
   });
 

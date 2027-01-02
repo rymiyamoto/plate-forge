@@ -139,7 +139,7 @@ function loadLogo(saved: Record<string, unknown>): SavedLogo | undefined {
   return { name, lost: "halted" };
 }
 
-// 書き換えられたものや前の版のものもありうるので、項目ごとに確かめ、使えないものだけを既定値にする
+// 書き換えられたものや前のバージョンのものもありうるので、項目ごとに確かめ、使えないものだけを既定値にする
 export function loadInputs(): Inputs & { logo: SavedLogo | undefined } {
   const saved = parse(read(inputsKey));
   const params = fields(saved["params"]);

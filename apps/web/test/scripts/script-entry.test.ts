@@ -10,7 +10,7 @@ import { noMutants } from "../../scripts/mutation-per-file.ts";
 import type { Env } from "../../scripts/ui.ts";
 import { childTestTimeout, runChild } from "./child.ts";
 
-// make から呼ぶ入口として、別のプロセスで流したときの終了コードと出力を確かめる。
+// make から呼ぶ入口として、別のプロセスで実行したときの終了コードと出力を確かめる。
 // 標準出力・標準エラーはパイプなので、色と絵文字を外した形になる
 const script = (name: string) => fileURLToPath(new URL(`../../scripts/${name}`, import.meta.url));
 
@@ -67,7 +67,7 @@ const cases = [
     args: ["web-mutation.ts", "merge"],
     status: 1,
     out: "",
-    err: "NG MUTATION_OUT が空（make web-mutation-merge MUTATION_OUT=<台の結果を集めたディレクトリ>）\n",
+    err: "NG MUTATION_OUT が空（make web-mutation-merge MUTATION_OUT=<シャードの結果を集めたディレクトリ>）\n",
   },
   {
     name: "dev-install.ts に引数",
@@ -266,7 +266,7 @@ describe("mutation-per-file.ts の入口", () => {
       err: expect.stringMatching(/^変異が 0 件のファイルがある:\n {2}src\/b\.ts\n対象/u) as string,
     },
     {
-      name: "差分で、流したファイルがレポートに無い",
+      name: "差分で、実行したファイルがレポートに無い",
       files: { "src/main.ts": mutants("Killed") },
       listed: { STRYKER_MUTATE: "src/types.ts" },
       status: 1,
@@ -275,7 +275,7 @@ describe("mutation-per-file.ts の入口", () => {
       ) as string,
     },
     {
-      name: "差分で、変異が無くてよいファイルを流した",
+      name: "差分で、変異が無くてよいファイルを実行した",
       files: { "src/main.ts": mutants("Killed") },
       listed: { STRYKER_MUTATE: "src/core/protocol.ts" },
       status: 0,
@@ -289,18 +289,18 @@ describe("mutation-per-file.ts の入口", () => {
       },
       listed: { STRYKER_MUTATE: "src/a.ts", STRYKER_IGNORE_STATIC: "true" },
       status: 0,
-      err: "src/a.ts: static な変異 1 件は点に数えない（毎晩の全体で確かめる）。ほかの有効な変異は 1 件\n",
+      err: "src/a.ts: static な変異 1 件はスコアに数えない（毎晩の全体で確かめる）。ほかの有効な変異は 1 件\n",
     },
     {
-      name: "web 全体を流した差分で、引数の変えたファイルの変異をすべて外した",
+      name: "web 全体を実行した差分で、引数の変えたファイルの変異をすべて外した",
       files: { "src/a.ts": mutants("Killed"), "src/b.ts": mutants("Ignored") },
       changed: ["src/b.ts"],
       listed: { STRYKER_IGNORE_STATIC: "true" },
       status: 1,
-      err: "src/b.ts: 変異が 0 件（すべて無効）。差分のファイルの変異をすべて外すと門から外れるので、外す理由を見直す\n",
+      err: "src/b.ts: 変異が 0 件（すべて無効）。差分のファイルの変異をすべて外すとゲートの対象から外れるので、外す理由を見直す\n",
     },
     {
-      name: "台に分けた担当で、変えていないファイルの変異をすべて外した",
+      name: "シャードに分けた担当で、変えていないファイルの変異をすべて外した",
       files: { "src/main.ts": mutants("Killed"), "src/b.ts": mutants("Ignored") },
       changed: ["--whole", "src/a.ts"],
       listed: { STRYKER_MUTATE: "src/b.ts" },
@@ -308,12 +308,12 @@ describe("mutation-per-file.ts の入口", () => {
       err: "src/b.ts: 変異が 0 件（すべて無効）\n",
     },
     {
-      name: "台に分けた担当で、変えたファイルの変異をすべて外した",
+      name: "シャードに分けた担当で、変えたファイルの変異をすべて外した",
       files: { "src/main.ts": mutants("Killed"), "src/b.ts": mutants("Ignored") },
       changed: ["--whole", "src/b.ts"],
       listed: { STRYKER_MUTATE: "src/b.ts" },
       status: 1,
-      err: "src/b.ts: 変異が 0 件（すべて無効）。差分のファイルの変異をすべて外すと門から外れるので、外す理由を見直す\n",
+      err: "src/b.ts: 変異が 0 件（すべて無効）。差分のファイルの変異をすべて外すとゲートの対象から外れるので、外す理由を見直す\n",
     },
   ])("$name なら $status で終わる", async ({ files, changed = [], listed, status, err }) => {
     // レポートと src・scripts の場所はスクリプトからの相対で決まり、手元の本物と重なるので、読むところだけ差し替える
