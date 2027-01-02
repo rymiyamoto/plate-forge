@@ -1,10 +1,10 @@
 #!/bin/sh
-# PR check の needs（toJSON(needs)）を標準入力で受け、流すはずの検査がすべて通り、ほかは飛ばされたときだけ 0 で終わる
+# PR check の needs（toJSON(needs)）を標準入力で受け、実行するはずの検査がすべて通り、ほかは飛ばされたときだけ 0 で終わる
 set -eu
 
 result=$(jq -r '
 	.changes as $changes
-	| if $changes.result != "success" then "fail\t流す検査を選べていない（changes: \($changes.result)）"
+	| if $changes.result != "success" then "fail\t実行する検査を選べていない（changes: \($changes.result)）"
 		else (keys + ($changes.outputs | keys) | unique - ["changes"])[] as $name
 			| [$changes.outputs[$name], .[$name].result] as $state
 			| if $state == ["true", "success"] then "ok\t\($name)"
@@ -21,7 +21,7 @@ pick() {
 	printf '%s\n' "$result" | awk -F '\t' -v k="$1" '$1 == k { print "  " $2 }'
 }
 
-printf '通った:\n%s\n変更に関係しないので流していない:\n%s\n' "$(pick ok)" "$(pick skip)"
+printf '通った:\n%s\n変更に関係しないので実行していない:\n%s\n' "$(pick ok)" "$(pick skip)"
 failed=$(pick fail)
 if [ -n "$failed" ]; then
 	printf '通っていない:\n%s\n' "$failed"

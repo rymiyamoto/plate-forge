@@ -1,7 +1,7 @@
 name: Web e2e
 
 on:
-  # main では Web deploy から呼ばれて流れる
+  # main では Web deploy から呼ばれて実行される
   workflow_call:
 
 permissions:
@@ -17,7 +17,7 @@ jobs:
     name: Playwright (${{ matrix.project }})
     runs-on: ubuntu-latest
     strategy:
-      # 片方だけで落ちるのか、両方で落ちるのかが分かるように、どちらも最後まで流す
+      # 片方だけで落ちるのか、両方で落ちるのかが分かるように、どちらも最後まで実行する
       fail-fast: false
       matrix:
         # project は apps/web/playwright.config.ts の名前。browser はそれが使うもの

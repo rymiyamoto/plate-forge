@@ -1,4 +1,4 @@
-# commit・push の前の検査。中身は Makefile のターゲットだけにして、CI と同じものを流す。make は GNUmakefile・makefile を先に読むので -f Makefile で渡す
+# commit・push の前の検査。中身は Makefile のターゲットだけにして、CI と同じものを実行する。make は GNUmakefile・makefile を先に読むので -f Makefile で渡す
 # 入れるのは clone のあとに 1 回 `lefthook install`（docs/development/setup.md）。ミューテーション・e2e・WASM は重いので CI に任せる
 # PATH の古い lefthook が先に当たったときに止める。mise.toml の lefthook と揃える
 min_version: 2.3.3
@@ -44,7 +44,7 @@ commit-msg:
     - name: 📝 コミットの 1 行目
       run: COMMIT_MSG_FILE='{1}' make -s -f Makefile commit-msg-check
 
-# 絞らずに毎回すべて流す。lefthook の絞りは HEAD と @{push} の差で決まり、消したファイルも数えないので、
+# 絞らずに毎回すべて実行する。lefthook の絞りは HEAD と @{push} の差で決まり、消したファイルも数えないので、
 # 消すだけの push や別のブランチを名前で push したときに検査が飛ぶ。
 # lefthook 2.3.3 は glob が無くても push するファイルが無いジョブを飛ばし、run が {files} を含むときだけ飛ばさない。
 # そのため必ずある lefthook.yml を files で返し、run の `: {files}` はジョブを飛ばさせないための印として置く

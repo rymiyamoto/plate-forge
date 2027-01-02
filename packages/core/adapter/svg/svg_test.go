@@ -83,7 +83,7 @@ func TestParseLimits(t *testing.T) {
 	})
 }
 
-// 画面が文言に置き換えるときの鍵なので、変えると画面も直すことになる
+// 画面が文言に置き換えるときのキーなので、変えると画面も直すことになる
 func TestParseWarningCodes(t *testing.T) {
 	t.Parallel()
 	const shape = `<path d="M0 0H1V1Z"/>`
@@ -143,7 +143,7 @@ func startAt(r outline.Ring, p outline.Point) outline.Ring {
 	return slices.Concat(r[i:], r[:i])
 }
 
-// 書き出す道具の癖をまねた自作のもの。どれも同じ「四角に丸い穴」と四角を描く
+// 書き出すツールの癖をまねた自作のもの。どれも同じ「四角に丸い穴」と四角を描く
 func TestParseExports(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

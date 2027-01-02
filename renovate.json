@@ -28,7 +28,7 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "go install で入れる道具",
+      "description": "go install で入れるツール",
       "managerFilePatterns": ["/^tools/cmd/(mutation/gomu|gocheck/vuln)\\.go$/"],
       "matchStrings": ["\"(?<depName>[^\"\\s]+)/cmd/[^\"/\\s]+@(?<currentValue>v[^\"\\s]+)\""],
       "datasourceTemplate": "go"
@@ -106,7 +106,7 @@
       "groupName": "npm prod dependencies"
     },
     {
-      "description": "既定の versioning は 1.27 を 1.27.0 とみなし、1.27.x への更新を版が下がるものとして捨てる",
+      "description": "既定の versioning は 1.27 を 1.27.0 とみなし、1.27.x への更新をバージョンが下がるものとして捨てる",
       "matchManagers": ["mise"],
       "matchDepNames": ["go"],
       "versioning": "npm"

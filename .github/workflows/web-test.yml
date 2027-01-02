@@ -1,7 +1,7 @@
 name: Web test
 
 on:
-  # main では Web deploy から呼ばれて流れる
+  # main では Web deploy から呼ばれて実行される
   workflow_call:
 
 permissions:

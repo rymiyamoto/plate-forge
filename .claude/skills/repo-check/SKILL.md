@@ -34,7 +34,7 @@ argument-hint: "[ci|alerts|settings|docs|cleanup] [起点のコミット]"
 ## 3. GitHub の設定（settings）
 
 - OpenSSF Scorecard: `GITHUB_AUTH_TOKEN="$(gh auth token)" mise exec -- make scorecard | grep -vE '^\| +\|.*GitHubAction' | tr -s ' -'`
-  - `Aggregate score` が出なければ全体を、`internal error` の行があればその検査を「見られなかった」にする（落ちた検査があっても総合の点は出る）
+  - `Aggregate score` が出なければ全体を、`internal error` の行があればその検査を「見られなかった」にする（落ちた検査があっても総合スコアは出る）
   - 点数でなく `Warn` を見る。`uses:` は actions.lock で固定しているので、SHA でないという指摘は除く
   - 1 人の開発でリリース前なので、Code-Review と Branch-Protection のレビューの項目、Maintained、CII-Best-Practices、Packaging、Signed-Releases は「直すもの」にしない
 
@@ -51,7 +51,7 @@ Scorecard が見ないもの:
 
 - 直近の変更: `git log --first-parent --format='%n%h %s' --name-only <起点>..FETCH_HEAD`（起点が無ければ `-20 FETCH_HEAD`）
 - 変わった名前や値が残る文書: `git grep -nF '<名前か値>' FETCH_HEAD -- '*.md'`
-- README・CONTRIBUTING・docs の手順、コマンド、パス、数値を、`git show FETCH_HEAD:<パス>` で読んだコードと照らす
+- README・CONTRIBUTING・docs の手順、コマンド、パス、数値を、`git show FETCH_HEAD:<パス>` で読んだコードと照合する
 
 ## 5. 片付け（cleanup）
 

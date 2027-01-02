@@ -29,12 +29,12 @@ permissions:
   contents: read
 
 concurrency:
-  # 待っている run は同じ group の新しい run に取り消される。main 以外で手で流した run に取り消されないよう、ref で分ける
+  # 待っている run は同じ group の新しい run に取り消される。main 以外で手動で実行した run に取り消されないよう、ref で分ける
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  # concurrency は run の順番を保証しないので、古い run があとから流れて前の内容に戻すのを防ぐ
+  # concurrency は run の順番を保証しないので、古い run があとから実行されて前の内容に戻すのを防ぐ
   run-order:
     name: Check run order
     if: github.ref == 'refs/heads/main'
@@ -49,12 +49,12 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
-          # 取り消された run も数える。遅れて待ちに入った古い run は、待っている新しい run を取り消して流れるため
+          # 取り消された run も数える。遅れて待ちに入った古い run は、待っている新しい run を取り消して実行されるため
           newest="$(gh api "repos/$REPO/actions/workflows/web-deploy.yml/runs?branch=main&status=completed&per_page=100" \
             --jq '[.workflow_runs[].run_number] | max // 0')"
           # 数でない値のときも止まるよう、小さいと確かめられたときだけ通す
           [ "$newest" -lt "$RUN_NUMBER" ] || {
-            echo "::error title=Web deploy::新しい run（#${newest}）が先に終わっている。Run workflow から新しく流す"
+            echo "::error title=Web deploy::新しい run（#${newest}）が先に終わっている。Run workflow から新しく実行する"
             exit 1
           }
 
@@ -93,7 +93,7 @@ jobs:
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           if [ "$RUN_ATTEMPT" -gt 1 ]; then
-            echo "::error title=Web deploy::Re-run では公開できない。Run workflow から新しく流す"
+            echo "::error title=Web deploy::Re-run では公開できない。Run workflow から新しく実行する"
             exit 1
           fi
       # 値は渡さず、入っているかだけを見る

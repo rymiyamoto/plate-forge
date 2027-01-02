@@ -9,7 +9,7 @@ trap 'exit 1' HUP INT TERM
 # 手元の core.commentChar などで結果が変わらないようにする
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
-# 呼ぶ側のロケールで結果が変わらないことを見るため、どのケースもこれらのロケールで流す（pr-type-label_test.sh と同じ）
+# 呼ぶ側のロケールで結果が変わらないことを見るため、どのケースもこれらのロケールで実行する（pr-type-label_test.sh と同じ）
 locales='LC_ALL=C LC_ALL=C.UTF-8 LANG=C.UTF-8 LC_CTYPE=C.UTF-8'
 tab=$(printf '\t')
 sha=0123456789abcdef0123456789abcdef01234567

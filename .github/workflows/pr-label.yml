@@ -9,7 +9,7 @@ on:
 
 permissions: {}
 
-# 同じ PR の run が並ぶと、labeler のラベルの置き換えと type のラベルの付け外しが入れ違うので、PR ごとに 1 つずつ流す。
+# 同じ PR の run が並ぶと、labeler のラベルの置き換えと type のラベルの付け外しが入れ違うので、PR ごとに 1 つずつ実行する。
 # 待ちの run は後から来た run に置き換えられて消えるので、どの job もイベントで飛ばさず、その時点の PR から計算し直す
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
@@ -24,7 +24,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    # 設定が手元に無ければ labeler が API で github.sha の版を読むので checkout しない（contents: read はそのために要る）
+    # 設定が手元に無ければ labeler が API で github.sha の時点のものを読むので checkout しない（contents: read はそのために要る）
     steps:
       - uses: actions/labeler@v7.0.0
         with:

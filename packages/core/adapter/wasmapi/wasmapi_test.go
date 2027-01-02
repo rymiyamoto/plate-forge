@@ -538,7 +538,7 @@ func TestRecover(t *testing.T) {
 			},
 			want: "panic: internal error: assignment to entry in nil map",
 		},
-		// panic(nil) の文言は Go の版で変わる
+		// panic(nil) の文言は Go のバージョンで変わる
 		{
 			name:   "nil",
 			f:      func() string { panic(nil) }, //nolint:govet // recover できるかを見るため、わざと panic(nil) する

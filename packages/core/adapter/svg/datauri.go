@@ -20,7 +20,7 @@ func dataURI(uri string) []byte {
 	return decodeBase64(body)
 }
 
-// 書き出す道具によっては途中で改行するので、空白は捨てる。encoding/base64 は空白を捨てられず、
+// 書き出すツールによっては途中で改行するので、空白は捨てる。encoding/base64 は空白を捨てられず、
 // 先に捨てると写しがもう 1 つ要る
 func decodeBase64(body string) []byte {
 	const (

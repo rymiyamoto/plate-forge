@@ -1,5 +1,5 @@
 # CI も .github/scripts/mise-install.sh で、ここと mise.lock のとおりに入れる
-# lockfile_version 5 の mise.lock を読めて、locked が checksum を求める最初の版
+# lockfile_version 5 の mise.lock を読めて、locked が checksum を求める最初のバージョン
 min_version = "2026.11.15"
 
 [tools]
@@ -18,5 +18,5 @@ lychee = "0.24.2"
 
 [settings]
 lockfile = true
-# mise.lock に無い版は入れない（入れるものは mise.lock の sha256 と照らす）
+# mise.lock に無いバージョンは入れない（入れるものは mise.lock の sha256 と照合する）
 locked = true

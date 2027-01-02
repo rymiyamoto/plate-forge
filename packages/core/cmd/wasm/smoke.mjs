@@ -328,7 +328,7 @@ for (const { name, args, pattern } of setFontErrorCases) {
   check(`setFont のエラー: ${name}`, () => expectError(pf.setFont(...args), pattern));
 }
 
-// 以下は、上のエラーのあとも前のフォントが残っていることの確かめを兼ねる
+// 以下は、上のエラーのあとも前のフォントが残っていることの確認を兼ねる
 const flatBase = { name: "base", filament: 1, min: [-50, -50, 0], max: [50, 50, 2.6], volume: 100 * 100 * 2.6 };
 const textCases = [
   {
@@ -436,7 +436,7 @@ function readZip(data) {
     assert.equal(zip.readUInt32LE(entry + 42), local, "ローカルヘッダーの場所");
     assert.equal(zip.toString("latin1", local, local + 4), "PK\x03\x04");
     const nameLength = zip.readUInt16LE(entry + 28);
-    // 版から名前の長さまでは、どちらのヘッダーにも同じ並びで入る
+    // バージョンから名前の長さまでは、どちらのヘッダーにも同じ並びで入る
     assert.deepEqual(zip.subarray(local + 4, local + 30), zip.subarray(entry + 6, entry + 32));
     const name = zip.toString("latin1", entry + 46, entry + 46 + nameLength);
     assert.equal(zip.toString("latin1", local + 30, local + 30 + nameLength), name);

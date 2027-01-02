@@ -1,20 +1,20 @@
 name: PR check
 
-# edited や labeled では動かさない。一部だけ流した回の「通った」が、同じコミットで落ちたほかの検査を隠すため
+# edited や labeled では動かさない。一部だけ実行した run の「通った」が、同じコミットで落ちたほかの検査を隠すため
 on:
   pull_request:
 
 permissions:
   contents: read
 
-# workflow 全体には concurrency を付けない。付けると、前の回の always() の job が終わるまで新しい回が始まらない。
-# 前の回の検査は、呼ばれる側の group が検査ごとに取り消す。取り消すのは新しい回の changes が終わってからなので、
-# 枠が詰まって changes が待つ間は、前の回の検査が枠を使い続ける
+# workflow 全体には concurrency を付けない。付けると、前の run の always() の job が終わるまで新しい run が始まらない。
+# 前の run の検査は、呼ばれる側の group が検査ごとに取り消す。取り消すのは新しい run の changes が終わってからなので、
+# 枠が詰まって changes が待つ間は、前の run の検査が枠を使い続ける
 jobs:
   changes:
     name: Find changed targets
     concurrency:
-      # 前の回の changes が後から終わると、古い検査が新しい回の検査を取り消すので、先に取り消す
+      # 前の run の changes が後から終わると、古い検査が新しい run の検査を取り消すので、先に取り消す
       group: changes-${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: true
     runs-on: ubuntu-slim
@@ -73,13 +73,13 @@ jobs:
 
             [go-mutation]
             packages/core/**
-            # 門の道具（tools/cmd/mutation）も、tools/ の Go も門に掛けるので見る
+            # ゲートのツール（tools/cmd/mutation）も、tools/ の Go もゲートの対象にするので見る
             tools/**
             Makefile
-            # 外すファイルを変えると門に掛かるファイルが変わるので、packages/core の外の .gomuignore も見る
+            # 外すファイルを変えるとゲートの対象になるファイルが変わるので、packages/core の外の .gomuignore も見る
             .gomuignore
             **/.gomuignore
-            # ツールの入れ方が変わったら、導入とテストが通るかを見る。変異は対象の Go が変わらない限り流れず、毎晩の全体で見る
+            # ツールの入れ方が変わったら、導入とテストが通るかを見る。変異は対象の Go が変わらない限り実行されず、毎晩の全体で見る
             mise.toml
             mise.lock
             .github/scripts/mise-install.sh
@@ -102,7 +102,7 @@ jobs:
             **/go.mod
             **/go.sum
             Makefile
-            # 標準ライブラリの脆弱性は Go の版で決まる
+            # 標準ライブラリの脆弱性は Go のバージョンで決まる
             mise.toml
             mise.lock
             .github/scripts/mise-install.sh
