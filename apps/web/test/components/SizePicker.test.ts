@@ -49,7 +49,7 @@ describe("選ぶ", () => {
     { index: 0, mm: 100, like: "CD ケースよりひとまわり小さい" },
     { index: 1, mm: 130, like: "CD ケースと同じくらい" },
     { index: 2, mm: 160, like: "CD ケースよりひとまわり大きい" },
-  ])("$mm mm を選ぶと、横と縦だけを変えて比べを添える", async ({ index, mm, like }) => {
+  ])("$mm mm を選ぶと、横と縦だけを変えて比較を添える", async ({ index, mm, like }) => {
     const { wrapper, chosen, fields, choose } = setup({ widthMm: 50, heightMm: 60 });
     expect(chosen()).toBe(3);
     await choose(index);
@@ -101,7 +101,7 @@ describe("自由な寸法", () => {
   });
 });
 
-describe("大きさの比べ", () => {
+describe("大きさの比較", () => {
   it("描いたものを読み上げの名前で伝え、寸法を文字で添える", () => {
     const wrapper = mount(ScaleFigure, { props: { widthMm: 160, heightMm: 80 } });
     const svg = wrapper.get("svg");

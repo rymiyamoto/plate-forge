@@ -132,7 +132,7 @@ describe("明暗", () => {
 
   it.each([
     { how: "明るい方に変わったら", unmounts: false },
-    { how: "外したら", unmounts: true },
+    { how: "アンマウントしたら", unmounts: true },
   ])("$how、前の方眼・寸法・輪郭線を捨てる", async ({ unmounts }) => {
     applyStyle("dark");
     fakeText();
@@ -150,7 +150,7 @@ describe("明暗", () => {
       watch(`${name}の材質`, material);
     }
     for (const { material } of sprites as THREE.Sprite[]) {
-      watch("数字の絵", material.map);
+      watch("数字のテクスチャ", material.map);
       watch("数字の材質", material);
     }
     if (unmounts) {
@@ -168,7 +168,7 @@ describe("明暗", () => {
         "寸法線の材質",
         "輪郭線の形",
         "輪郭線の材質",
-        "数字の絵",
+        "数字のテクスチャ",
         "数字の材質",
       ]),
     );

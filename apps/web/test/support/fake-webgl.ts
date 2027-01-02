@@ -27,7 +27,7 @@ export const gl = {
   resize: undefined as (() => void) | undefined,
 };
 
-// happy-dom には WebGL がないので、描画するところだけ偽物にする
+// happy-dom には WebGL がないので、描画するところだけモックにする
 export function fakeThree(three: typeof THREE): typeof THREE {
   class WebGLRenderer {
     domElement = document.createElement("canvas");

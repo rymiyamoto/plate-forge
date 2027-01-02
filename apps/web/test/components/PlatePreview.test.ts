@@ -134,7 +134,7 @@ describe("WebGL のコンテキスト", () => {
     expect(wrapper.text()).toContain("復帰を待っています");
   });
 
-  it("外したあとはタイマーが残らない", () => {
+  it("アンマウントしたあとはタイマーが残らない", () => {
     const { wrapper, canvas } = setup();
     canvas.dispatchEvent(new Event("webglcontextlost"));
     wrapper.unmount();

@@ -29,7 +29,7 @@ function capture(deco: boolean) {
 describe(printer, () => {
   it.each([
     {
-      name: "素",
+      name: "飾りなし",
       deco: false,
       out: ["[1/3] OK 通る\n", "[2/3] NG 落ちる\n", "[3/3] OK 空の一覧は通る\n"],
       err: ["      1 行\n", "      2 行目の前\n", "      2 行目の後\n"],
@@ -49,7 +49,7 @@ describe(printer, () => {
       ],
     },
   ])(
-    "$name の手順は数と印を付け、理由を行ごとに字下げして標準エラーに出す",
+    "$name の手順は番号とマークを付け、理由を行ごとに字下げして標準エラーに出す",
     ({ deco, out, err }) => {
       const c = capture(deco);
       const steps = c.p.steps(3);
@@ -67,7 +67,7 @@ describe(printer, () => {
     { deco: false, ok: "OK 済んだ\n", ng: "NG 止めた\n" },
     { deco: true, ok: "\u001B[32m✅\u001B[0m 済んだ\n", ng: "\u001B[31m❌\u001B[0m 止めた\n" },
   ])(
-    "飾りが $deco なら、成功は標準出力に、失敗は標準エラーに印を付けて出す",
+    "飾りが $deco なら、成功は標準出力に、失敗は標準エラーにマークを付けて出す",
     ({ deco, ok, ng }) => {
       const c = capture(deco);
       c.p.succeed("済んだ");

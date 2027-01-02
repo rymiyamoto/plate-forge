@@ -496,7 +496,7 @@ describe.each([
     { at: "直前", elapsed: ms - 1, want: false },
     { at: "ちょうど", elapsed: ms, want: true },
     { at: "直後", elapsed: ms + 1, want: true },
-  ])("$at（$elapsed ms）で切れているのは $want", ({ elapsed, want }) => {
+  ])("$at（$elapsed ms）で期限切れになるのは $want", ({ elapsed, want }) => {
     const { core } = setup();
     arrange(core);
     advance(elapsed);
@@ -556,7 +556,7 @@ describe("メインスレッドが塞がったときのタイマー", () => {
     { delay: 100, reviewed: true },
     { delay: 7000, reviewed: true },
   ])(
-    "$delay ms 遅れたとき、見直して見直しのあいだの started を受けるのは $reviewed",
+    "$delay ms 遅れたとき、見直しのあいだに届いた started を受け付けるのは $reviewed",
     ({ delay, reviewed }) => {
       const { core } = setup();
       last().emit({ kind: "ready", version: "v" });
@@ -580,7 +580,7 @@ describe("メインスレッドが塞がったときのタイマー", () => {
     { wait: 199, cut: false },
     { wait: 200, cut: true },
     { wait: 201, cut: true },
-  ])("見直しを $wait ms 待って応答がなければ切るのは $cut", ({ wait, cut }) => {
+  ])("見直しを $wait ms 待って応答がなければ打ち切るのは $cut", ({ wait, cut }) => {
     const { core } = setup();
     last().emit({ kind: "ready", version: "v" });
     core.generate(params(1));
@@ -720,7 +720,7 @@ describe("済んだタイマー", () => {
 });
 
 describe("そのほかの応答", () => {
-  it("init-error のあと retry して ready になれば、5 分進めても前の起動の見張りで fatal にならない", () => {
+  it("init-error のあと retry して ready になれば、5 分進めても前の起動の監視で fatal にならない", () => {
     const { core } = setup();
     last().emit({ kind: "init-error", message: "読めない" });
     core.retry();
@@ -880,7 +880,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     expect(core.retrying.value).toBe(false);
   });
 
-  it("再試行のあと作り直しの初期化が止まったら、再試行中を下ろし、fatal と前の失敗の文を出す", () => {
+  it("再試行のあと作り直しの初期化が止まったら、再試行中を解除し、fatal と前の失敗の文を出す", () => {
     const { core } = retryBeforeReady();
     vi.advanceTimersByTime(15_000);
     expect(lines(core.fatal.value)).toContain("15 秒間進まなかった");
@@ -888,7 +888,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     expect(lines(core.error.value)).toBe(broken);
   });
 
-  it("再試行のあと ready の前に入力を変えたら、再試行中を下ろす", () => {
+  it("再試行のあと ready の前に入力を変えたら、再試行中を解除する", () => {
     const { core } = retryBeforeReady();
     core.generate(params(2));
     expect(core.retrying.value).toBe(false);
@@ -896,7 +896,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     expect(last().posted.map((m) => JSON.parse(m.paramsJSON).widthMm)).toStrictEqual([2]);
   });
 
-  it("再試行がまた panic になったら、再試行中を下ろしてまた再試行を出す", () => {
+  it("再試行がまた panic になったら、再試行中を解除してまた再試行を出す", () => {
     const { core } = retryBeforeReady();
     last().emit({ kind: "ready", version: "v" });
     last().emit({ kind: "panic", id: lastSent().id, message: "y" });
@@ -906,7 +906,7 @@ describe("panic やタイムアウトのあとの再試行", () => {
     expect(core.retryable.value).toBe(true);
   });
 
-  it("再試行が入力エラーになったら、再試行中を下ろす", () => {
+  it("再試行が入力エラーになったら、再試行中を解除する", () => {
     const { core } = retryBeforeReady();
     last().emit({ kind: "ready", version: "v" });
     last().emit({
@@ -1034,7 +1034,7 @@ describe("ロゴを含む入力", () => {
     expect(sent()).toStrictEqual(c.same ? [] : [[c.width, c.to]]);
   });
 
-  it("ロゴの入力エラーのあと、ロゴだけ替えると古い結果の印が消える", () => {
+  it("ロゴの入力エラーのあと、ロゴだけ替えると古い結果の扱いでなくなる", () => {
     const core = ready();
     core.generate(params(1));
     last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
@@ -1048,7 +1048,7 @@ describe("ロゴを含む入力", () => {
     expect(core.error.value).toBeUndefined();
   });
 
-  it("fatal のあいだにロゴだけ替えると古い結果になり、結果のロゴに戻すと消える", () => {
+  it("fatal のあいだにロゴだけ替えると古い結果の扱いになり、結果のロゴに戻すとそうでなくなる", () => {
     const core = ready();
     core.generate(params(1), logoA);
     last().emit({ kind: "result", id: lastSent().id, result, memoryBytes });
@@ -1091,7 +1091,7 @@ function failPost(times: number) {
   const post = vi.spyOn(FakeWorker.prototype, "postMessage");
   for (let i = 0; i < times; i++) {
     post.mockImplementationOnce(() => {
-      throw new DOMException("写しを作れません", "DataCloneError");
+      throw new DOMException("コピーを作れません", "DataCloneError");
     });
   }
   return post;
@@ -1175,7 +1175,7 @@ describe("送る要求と捨てる応答", () => {
   });
 
   it.each([{ kind: "result" }, { kind: "input-error" }] as const)(
-    "未着手が無ければ $kind で生成中を下ろす",
+    "未着手が無ければ $kind で生成中を解除する",
     ({ kind }) => {
       const { core } = setup();
       last().emit({ kind: "ready", version: "v" });

@@ -451,7 +451,7 @@ describe("ゲートの対象になるはずのファイル", () => {
   // 並び順はそのまま出力に出る。src/empty.ts は変異の無い一覧のファイル、src/gone.ts は消えた一覧のファイル
   it.each([
     {
-      name: "全体では、点・合計・一覧・抜け・消えたファイルの順",
+      name: "全体では、スコア・合計・一覧・抜け・消えたファイルの順",
       files: {
         "src/a.ts": file(1, 1),
         "src/c.ts": file(1, 3),
@@ -481,7 +481,7 @@ describe("ゲートの対象になるはずのファイル", () => {
       notes: [],
     },
     {
-      name: "差分では、点・合計・一覧・抜けの順",
+      name: "差分では、スコア・合計・一覧・抜けの順",
       files: {
         [canary]: { mutants: [...one.mutants, isStatic] },
         "src/a.ts": file(1, 2),
@@ -497,7 +497,7 @@ describe("ゲートの対象になるはずのファイル", () => {
       notes: [note(canary, 1, 1), "src/empty.ts: 変異が 0 件"],
     },
     {
-      name: "差分で canary が無ければ、点・合計・canary の順",
+      name: "差分で canary が無ければ、スコア・合計・canary の順",
       files: { "src/a.ts": file(1, 1) },
       mode: { files: ["src/a.ts", "src/b.ts", "src/empty.ts"] },
       errors: [

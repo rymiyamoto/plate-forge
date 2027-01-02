@@ -86,7 +86,7 @@ const cases = [
 ];
 
 // Stryker の変異は別のプロセスに届かないので、入口は同じプロセスで読み込んでも確かめる。
-// 入口は process だけを見て動くので、偽物に差し替えて終了コードと出力を受け取る
+// 入口は process だけを見て動くので、モックに差し替えて終了コードと出力を受け取る
 const modules = {
   "check-folders.ts": () => import("../../scripts/check-folders.ts"),
   "check-lockfile.ts": () => import("../../scripts/check-lockfile.ts"),

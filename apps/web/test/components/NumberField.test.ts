@@ -141,7 +141,7 @@ describe("パソコンの欄", () => {
     async ({ key, from, typed, kept, want }) => {
       const { input, changes, type, leave } = setup(from, key);
       for (let n = 1; n <= typed.length; n++) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- 打つ順に流す
+        // oxlint-disable-next-line eslint/no-await-in-loop -- 打つ順にイベントを起こす
         await type(typed.slice(0, n));
         expect(input.element.value).toBe(typed.slice(0, n));
       }

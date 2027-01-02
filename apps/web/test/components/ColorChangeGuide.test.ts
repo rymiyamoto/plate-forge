@@ -69,7 +69,7 @@ describe("案内", () => {
 });
 
 describe("コピー", () => {
-  it("行を写して知らせ、行が変わったら知らせを消す", async () => {
+  it("行をコピーしたと知らせ、行が変わったら知らせを消す", async () => {
     const wrapper = setup();
     expect(status(wrapper)).toBe("");
     await copyButton(wrapper).trigger("click");
@@ -84,7 +84,7 @@ describe("コピー", () => {
   it.each([
     { name: "断られた", arrange: () => writeText.mockRejectedValue(new Error("denied")) },
     { name: "使えない", arrange: () => vi.stubGlobal("navigator", {}) },
-  ])("$name ときは、行を選んで手で写せるようにする", async ({ arrange }) => {
+  ])("$name ときは、行を選んで手動でコピーできるようにする", async ({ arrange }) => {
     arrange();
     const wrapper = setup();
     await copyButton(wrapper).trigger("click");
@@ -96,7 +96,7 @@ describe("コピー", () => {
     wrapper.unmount();
   });
 
-  it("結果が古いあいだは写さない", async () => {
+  it("結果が古いあいだはコピーしない", async () => {
     const wrapper = setup({ ready: false });
     const button = copyButton(wrapper);
     expect(button.attributes("aria-disabled")).toBe("true");
@@ -107,7 +107,7 @@ describe("コピー", () => {
     wrapper.unmount();
   });
 
-  it("写し終わる前に行が変わったら、コピーしたとは言わない", async () => {
+  it("コピーが終わる前に行が変わったら、コピーしたとは言わない", async () => {
     const { promise, resolve } = Promise.withResolvers<string>();
     writeText.mockImplementation(async () => {
       await promise;

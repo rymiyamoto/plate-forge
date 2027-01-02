@@ -3,7 +3,7 @@ import { describe, expect, it, test } from "vitest";
 import { defaultParams } from "../../src/model/plate";
 import { fitsPrimeTower, initialSize, plateSizeOf, plateSizes } from "../../src/model/plateSize";
 
-test("小・中・大は 100・130・160 mm で、CD ケースとの比べを添える", () => {
+test("小・中・大は 100・130・160 mm で、CD ケースとの比較を添える", () => {
   expect(plateSizes).toStrictEqual([
     { label: "小", mm: 100, like: "CD ケースよりひとまわり小さい" },
     { label: "中", mm: 130, like: "CD ケースと同じくらい" },

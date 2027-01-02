@@ -44,7 +44,7 @@ const fire = async (target: EventTarget, event: Event) => {
 
 const down = () => new Event("pointerdown", { bubbles: true });
 
-// Element Plus もキーを見張り続けるので、この部品のものを名前で選ぶ
+// Element Plus もキーを監視し続けるので、この部品のものを名前で選ぶ
 const own = (listener: unknown) =>
   typeof listener === "function" && /^on(?:PointerDown|KeyDown)$/u.test(listener.name);
 
@@ -84,7 +84,7 @@ describe("吹き出し", () => {
     expect(isOpen()).toBe(open);
   });
 
-  // 3D の操作は、出来事をほかへ伝えない
+  // 3D の操作は、イベントを伝播させない
   it.each([
     { name: "押し始め", event: down },
     {
@@ -98,7 +98,7 @@ describe("吹き出し", () => {
     expect(isOpen()).toBe(false);
   });
 
-  it.each(["閉じた", "消えた"])("%sあとは、押した所もキーも見張らない", async (how) => {
+  it.each(["閉じた", "消えた"])("%sあとは、押した所もキーも監視しない", async (how) => {
     const live = new Map<unknown, string>();
     const { addEventListener, removeEventListener } = document;
     vi.spyOn(document, "addEventListener").mockImplementation((type, listener, capture) => {
@@ -108,7 +108,7 @@ describe("吹き出し", () => {
       addEventListener.call(document, type, listener, capture);
     });
     vi.spyOn(document, "removeEventListener").mockImplementation((type, listener, capture) => {
-      // ブラウザと同じく、capture まで同じものだけを外す
+      // ブラウザと同じく、capture まで一致するリスナーだけを外す
       if (live.get(listener) === `${type} ${String(capture)}`) {
         live.delete(listener);
       }

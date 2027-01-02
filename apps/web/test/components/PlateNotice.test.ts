@@ -32,7 +32,7 @@ function setup({ failures = [], warnings, params, filled = true, ams = false }: 
   const wrapper = mount(PlateNotice, {
     props: { failures, warnings, params: { ...defaultParams, ...params }, filled, ams },
     attachTo: document.body,
-    // 偽物だと、ElAlert に渡した role が中の要素に付かない
+    // モックだと、ElAlert に渡した role が中の要素に付かない
     global: { stubs: { transition: false } },
   });
   const titles = () => wrapper.findAll("li").map((li) => li.text());
@@ -147,7 +147,7 @@ describe("注意", () => {
     },
   );
 
-  it("すぐ直すを押すと変える値を知らせ、消えるボタンから入れ物へ位置を移す", async () => {
+  it("すぐ直すを押すと変える値を知らせ、消えるボタンから外側の要素へフォーカスを移す", async () => {
     const { wrapper, button } = setup({ warnings: ["base_too_thin"] });
     button("土台を 2.6 mm に変更").element.focus();
     await button("土台を 2.6 mm に変更").trigger("click");
@@ -165,7 +165,7 @@ async function folded() {
 }
 
 describe("たたむ", () => {
-  it("件数だけを残し、押すと開く。キーボードの位置は代わりのボタンに移す", async () => {
+  it("件数だけを残し、押すと開く。フォーカスは代わりのボタンに移す", async () => {
     const { wrapper, titles, button, buttons } = await folded();
     expect(titles()).toStrictEqual([]);
     expect(buttons()).toStrictEqual(["!注意 2 件"]);

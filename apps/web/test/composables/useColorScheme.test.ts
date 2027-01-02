@@ -223,7 +223,7 @@ describe("画面ごと重ねて替える", () => {
 
   beforeEach(() => {
     updates = [];
-    // ブラウザは、いまの画面を写し取ってから、後で update を呼ぶ
+    // ブラウザは、いまの画面をキャプチャしてから、後で update を呼ぶ
     Object.assign(document, {
       startViewTransition: (update: () => Promise<void>) => {
         updates.push(update);
@@ -236,7 +236,7 @@ describe("画面ごと重ねて替える", () => {
     Reflect.deleteProperty(document, "startViewTransition");
   });
 
-  it("押したら、写し取った後に替え、3D が描き直すまで待たせる", async () => {
+  it("押したら、画面をキャプチャした後に替え、3D が描き直すまで待たせる", async () => {
     const { dark, toggle, scope } = open();
     const drawn: boolean[] = [];
     scope.run(() => watch(dark, (value) => drawn.push(value)));
@@ -303,7 +303,7 @@ describe("途中で端末の設定が変わる", () => {
     expect(shown()).toBe(want);
   });
 
-  it("外したら、変化を聞かない", () => {
+  it("スコープを閉じたら、変化を監視しない", () => {
     const { scope } = open();
     expect(device.listeners.size).toBe(1);
     scope.stop();
