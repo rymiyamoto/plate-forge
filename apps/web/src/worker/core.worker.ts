@@ -50,7 +50,7 @@ async function discard(reader: ReadableStreamDefaultReader<Uint8Array>) {
   try {
     await reader.cancel();
   } catch {
-    // 取り消しの失敗は、上限を超えたことより先に知らせることがない
+    // 上限を超えたことを知らせるので、取り消しの失敗は知らせない
   }
 }
 
@@ -75,10 +75,10 @@ async function readWithProgress(res: Response): Promise<ArrayBuffer> {
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let loaded = 0;
-  // 最初のかたまりから送るため
+  // 最初のチャンクから送るため
   let lastPost = -Infinity;
   for (;;) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- ストリームは前のかたまりを受け取ってから次を読むしかない
+    // oxlint-disable-next-line eslint/no-await-in-loop -- ストリームは前のチャンクを受け取ってから次を読むしかない
     const { done, value } = await reader.read();
     if (done) {
       break;
@@ -95,7 +95,7 @@ async function readWithProgress(res: Response): Promise<ArrayBuffer> {
     }
   }
   if (loaded > limit) {
-    // 残りを捨てる。取り消しの決着は待たず（決着しないこともある）、失敗しても上限を超えたことをすぐ返す
+    // 残りを捨てる。取り消しの完了は待たず（完了しないこともある）、失敗しても上限を超えたことをすぐ返す
     discard(reader);
     throw tooLarge(limit);
   }
@@ -152,7 +152,7 @@ async function load(): Promise<string> {
     memory = mem;
   }
   // Go の main が select {} で終わらないので run の終わりは待たない。_start は同期で走り、投げたら run は
-  // reject 済みで返る。決着済みの約束は並べた順に先に決まるので、そのときだけ reject を受け取る
+  // reject 済みで返る。解決か拒否が済んだ Promise は並べた順に選ばれるので、そのときだけ reject を受け取る
   await Promise.race([go.run(instance), Promise.resolve()]);
   if (!self.plateForge) {
     throw new Error("コアが plateForge を置きませんでした");
@@ -210,7 +210,7 @@ function toFile(raw: unknown): Uint8Array<ArrayBuffer> {
     : new Uint8Array(data);
 }
 
-// コアの戻り値から入力エラーの文を取り出す。なければ undefined。panic の印があれば投げる
+// コアの戻り値から入力エラーの文を取り出す。なければ undefined。panic の接頭辞があれば投げる
 function inputError(raw: unknown): string | undefined {
   // 標準 Go では recover されなかった panic は投げずに戻り、go.exited が true になる
   if (go?.exited) {

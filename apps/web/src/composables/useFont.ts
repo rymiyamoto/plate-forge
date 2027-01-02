@@ -34,7 +34,7 @@ export function useFont(wanted: () => FontId | undefined): FontLoader {
     try {
       loaded.set(id, await fetchFont(font, cache, abort));
     } catch (error_) {
-      // 止めたときに投げるものは、ブラウザによっては理由にならない
+      // 中断したときに投げられる値は、ブラウザによっては中断の理由と違う
       const cause: unknown = abort.signal.aborted ? abort.signal.reason : error_;
       logFailure("フォントを読み込めませんでした", cause);
       errors.set(id, {

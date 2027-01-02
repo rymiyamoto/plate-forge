@@ -44,7 +44,7 @@ function onChange(ev: Event) {
   }
 }
 
-// 押したボタンは消えるので、キーボードの位置を選ぶボタンに残す
+// 押したボタンは消えるので、フォーカスを、ファイルを選ぶボタンに移す
 function focusChoose() {
   section.value?.querySelector("button")?.focus();
 }
@@ -74,7 +74,7 @@ function onDismiss() {
     />
     <div class="file" :class="{ chosen }">
       <span class="name" role="status">{{ status }}</span>
-      <!-- 選ぶ前と後で同じボタンのままにし、選んだあともキーボードの位置を失わせない -->
+      <!-- 選ぶ前と後で同じボタンのままにし、選んだあともフォーカスを失わせない -->
       <ElButton
         :aria-label="chosen ? '画像を変更' : undefined"
         :link="chosen"

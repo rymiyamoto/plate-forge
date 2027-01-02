@@ -72,7 +72,7 @@ export function execIn(root: string): Exec {
 }
 
 // root から rel までの途中（rel 自身も）にシンボリックリンクがあれば、その問題を返す。
-// 消したり書いたりする先がリンクだと、リンクの先（リポジトリの外のこともある）に手が届くため。
+// 消したり書いたりする先がリンクだと、リンクの先（リポジトリの外のこともある）を変えてしまうため。
 // 途中が通常のファイルなどで調べられないときも、その先を消せないので問題として返す
 export function linkProblem(root: string, rel: string): string | undefined {
   let p = "";

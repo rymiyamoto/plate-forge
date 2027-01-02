@@ -3,9 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- CSS が届く前の地の色を決める。script が、選ばれた方に書き換える -->
+    <!-- CSS が届く前の背景色を決める。script が、選ばれた方に書き換える -->
     <meta name="color-scheme" content="light dark" />
-    <!-- 違う色が光らないよう、描く前に明暗を決める。defer にせず、CSS より前に置く -->
+    <!-- 違う色が一瞬見えないよう、描く前に明暗を決める。defer にせず、CSS より前に置く -->
     <script src="/color-scheme.js"></script>
     <title>plate-forge</title>
     <meta name="description" content="ロゴと文字から、2色の3Dプリント用プレートを作れるツール" />
@@ -29,7 +29,7 @@
       property="og:image:alt"
       content="手描きの金床のアイコンと plate-forge の名前、金床のプレートを作っているアプリの画面"
     />
-    <!-- ほかの twitter:* は og:* で代わる -->
+    <!-- ほかの twitter:* は無くても og:* が使われる -->
     <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>

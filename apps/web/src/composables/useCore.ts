@@ -47,7 +47,7 @@ export function useCore(): Core {
   const failedLatest = computed(() => sameInput(failedInput.value, latestInput.value));
   // panic やタイムアウトによる失敗。同じ入力でも次は通りうるので、再試行を出す
   const crashed = ref(false);
-  // 再試行を押してから、その結果か失敗が届くまで。別の入力を送るか fatal になったら下ろす
+  // 再試行を押してから、その結果か失敗が届くまで。別の入力を送るか fatal になったら解除する
   const retrying = ref(false);
   // fatal のあいだは要求が送られず失敗の文が消えないので、別の入力に変えたら出さない
   const error = computed(() => {

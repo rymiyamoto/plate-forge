@@ -22,7 +22,7 @@ export interface Printer {
   steps: (total: number) => Steps;
   succeed: (msg: string) => void;
   fail: (msg: string) => void;
-  // 手順の合間の知らせ。印を付けずにそのまま出す
+  // 手順の合間の知らせ。マークを付けずにそのまま出す
   say: (msg: string) => void;
 }
 

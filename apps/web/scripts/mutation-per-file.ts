@@ -183,7 +183,7 @@ function checkFile(
 }
 
 // 無効化のコメントなどで、変異をすべて外したファイル。
-// 無効化の書式そのものをコメントの頭に書くと、Stryker が効かせてこのファイルの変異が外れる
+// 無効化の書式そのものをコメントの先頭に書くと、Stryker が指示とみなし、このファイルの変異が外れる
 function checkOff(file: string, mayBeOff: boolean): Checked {
   const invalid = `${file}: 変異が 0 件（すべて無効）`;
   if (mayBeOff) {
@@ -261,7 +261,7 @@ export function check(
 ): Checked {
   // 前の結果を使うと、対象の一覧に無いファイルの前の結果もレポートに載る
   const inScope = files && new Set([...files, canary]);
-  // 前は有効だったかは分からないので、変異をすべて外したファイルは、差分版で対象にしたものだけ落とす。
+  // 前に有効だったかは分からないので、変異をすべて外したファイルは、差分版で対象にしたものだけ落とす。
   // 担当を渡して実行したときの canary は、当たったかを見分けるのに使うので、差分版と同じく落とす
   const mayBeOff = (file: string) =>
     whole && !changed.includes(file) && !(file === canary && files !== undefined);

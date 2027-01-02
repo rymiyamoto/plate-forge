@@ -34,7 +34,7 @@ watch([() => warnings, contents], () => {
   }
 });
 
-// 押したボタンが消えるので、キーボードの位置を代わりのボタンに移す
+// 押したボタンが消えるので、フォーカスを代わりのボタンに移す
 async function fold(to: boolean) {
   folded.value = to;
   foldedContents = contents.value;

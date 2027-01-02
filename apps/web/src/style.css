@@ -361,7 +361,7 @@ code:focus-visible,
   line-height: 1.5;
 }
 
-/* 見出しが引き出しの幅いっぱいなので、外側に引くと切れる */
+/* 見出しがドロワーの幅いっぱいなので、外側に引くと切れる */
 .help-drawer .el-collapse-item__header:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;

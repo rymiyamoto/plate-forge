@@ -2,7 +2,7 @@ import type { PlateParams } from "./plate";
 import { tabMm } from "./plateRange";
 
 // 大は、タブの 10 mm を足しても A1 mini のベッド（180 mm）に余裕を残す。
-// like は CD ケース（横 142 × 縦 125 mm）との比べ
+// like は CD ケース（横 142 × 縦 125 mm）との比較
 export const plateSizes = [
   { label: "小", mm: 100, like: "CD ケースよりひとまわり小さい" },
   { label: "中", mm: 130, like: "CD ケースと同じくらい" },

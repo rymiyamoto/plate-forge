@@ -41,7 +41,7 @@ function save(format: ExportFormat) {
     <SmoothHeight>
       <div v-for="(file, i) in files" :key="file.format" class="output">
         <span><b>{{ file.name }}</b> <small>{{ file.what }}</small></span>
-        <!-- disabled だと、押した直後に押せなくなってキーボードの位置を失う -->
+        <!-- disabled だと、押した直後に押せなくなってフォーカスを失う -->
         <ElButton
           :aria-disabled="!ready"
           :aria-label="`${file.name} を保存`"

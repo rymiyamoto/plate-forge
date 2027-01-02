@@ -1,7 +1,7 @@
 import { setDeadline } from "../core/deadline";
 import type { Font } from "../model/font";
 
-// 進まない時間で見る。5 MB は 1 Mbit/s でも 40 秒かかり、全体の時間で切ると遅い回線で使えなくなる
+// 受信が進まない時間で判断する。5 MB は 1 Mbit/s でも 40 秒かかり、全体の時間で切ると遅い回線で使えなくなる
 const idleTimeoutMs = 15_000;
 
 // コアが読めるもの。TTF は 00 01 00 00、OTF は "OTTO"
@@ -31,7 +31,7 @@ export async function fetchFont(
     const bytes = new Uint8Array(size);
     let loaded = 0;
     for (;;) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- ストリームは前のかたまりを受け取ってから次を読むしかない
+      // oxlint-disable-next-line eslint/no-await-in-loop -- ストリームは前のチャンクを受け取ってから次を読むしかない
       const { done, value } = await reader.read();
       if (done) {
         break;

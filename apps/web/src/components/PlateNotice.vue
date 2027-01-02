@@ -43,7 +43,7 @@ watch(
 
 const root = useTemplateRef<HTMLElement>("root");
 
-// 直ると注意ごと消えるので、キーボードの位置は残る入れ物に置く
+// 直ると注意ごと消えるので、消えずに残る外側の要素にフォーカスを移す
 function press(run: () => void) {
   root.value?.focus();
   run();
