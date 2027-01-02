@@ -30,7 +30,7 @@ func readRepoFile(t *testing.T, name string) string {
 	return string(b)
 }
 
-// 呼ばれた引数を calls に書いて code で終わる偽物を bin に置く
+// 呼ばれた引数を calls に書いて code で終わるフェイクを bin に置く
 func fakeTool(t *testing.T, bin, name, code string) {
 	t.Helper()
 	writeFile(t, filepath.Join(bin, name), "#!/bin/sh\necho \""+name+" $*\" >>\"$CALLS\"\nexit "+code+"\n", 0o700)
@@ -161,7 +161,7 @@ func TestHookFromLinkedWorktree(t *testing.T) {
 	writeFile(t, filepath.Join(r.root(), "Makefile"), readRepoFile(t, "Makefile"), 0o600)
 	r.git("", "add", ".")
 	r.git("", "commit", "-q", "-m", "tools")
-	// used2 は、名前の前だけが同じ隣
+	// used2 は、名前の先頭が used と同じ、隣の worktree
 	for _, name := range []string{"used", "used2"} {
 		r.add(name)
 		r.age(name, time.Now().Add(-idle))

@@ -34,7 +34,7 @@ func (c Call) String() string {
 	return strings.Join(append([]string{c.Name}, c.Args...), " ")
 }
 
-// go・golangci-lint・tinygo・node を起動するところ。テストでは偽物に差し替えて、変異ごとに
+// go・golangci-lint・tinygo・node を起動するところ。テストではフェイクに差し替えて、変異ごとに
 // 数十のプロセスを起動しないようにする。Stream でないときは標準出力を返す
 type Func func(ctx context.Context, c Call) (string, error)
 
@@ -143,7 +143,7 @@ var (
 	// (using go version go1.27.5 and LLVM version 22.1.4)」
 	tinygoVersionOut = regexp.MustCompile(`^tinygo version [0-9][^\n]* [^\s/]+/[^\s/]+ \(using go version [^\n]*\)$`)
 	// 「v26.15.1」か、リリース前の「v26.0.0-rc.1」「v26.0.0-nightly2026…」
-	// 「v24.0.0-v8-canary2025…」（印の中の -・. は許し、印の先頭と末尾は英数字に限る）
+	// 「v24.0.0-v8-canary2025…」（識別子の中の -・. は許し、先頭と末尾は英数字に限る）
 	nodeVersionOut = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]([0-9A-Za-z.-]*[0-9A-Za-z])?)?$`)
 
 	errVersion = errors.New("バージョンの出力の形式が違う")

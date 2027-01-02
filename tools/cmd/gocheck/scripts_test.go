@@ -165,7 +165,7 @@ func TestPinnedVersion(t *testing.T) {
 		{name: "1 つ後のパッチ", version: "3.15.1\n"},
 		{name: "後ろに数が続く", version: "3.15.01\n"},
 		{name: "前に数が続く", version: "13.15.0\n"},
-		{name: "後ろに印", version: "3.15.0-rc1\n"},
+		{name: "後ろに識別子", version: "3.15.0-rc1\n"},
 		{name: "v が 2 つ", version: "vv3.15.0\n"},
 		{name: "空", version: ""},
 	}

@@ -12,7 +12,7 @@ import (
 const shell = "sh"
 
 // lsof はパスのリンクを解き、改行や ASCII でない文字をロケールに合わせて書き換えて出す。同じ書き方のものと比べられるよう、
-// 調べる worktree でシェルを動かして、そのシェルの行を手本にする。手本が無ければ lsof が動いていない。
+// 調べる worktree でシェルを動かして、そのシェルの行を比べる基準にする。基準が無ければ lsof が動いていない。
 // ほかの利用者のプロセスを読めないと 1 で終わることがあるので、1 までは通す。
 // macOS の lsof がある /usr/sbin は、PATH に無いことがある
 const cwdScript = `PATH="$PATH:/usr/sbin"; echo "$$"; lsof -a -d cwd -F pRn; echo "status $?"`

@@ -18,7 +18,7 @@ const lefthookConfig = "lefthook.yml"
 // どこにあっても落とす（大小文字を区別しないファイルシステムのため小文字で比べる）
 var lefthookConfigName = regexp.MustCompile(`^\.?lefthook(-local)?\.(ya?ml|jsonc?|toml)$`)
 
-// extends・remotes は別のファイルや取ってきた設定を重ね、<< は別の写像を混ぜるので、どれも min_version を上書きできる
+// extends・remotes は別のファイルや取ってきた設定を重ね、<< は別のマッピングを混ぜるので、どれも min_version を上書きできる
 func forbiddenLefthookKeys() []string { return []string{"extends", "remotes", "<<"} }
 
 func allowedLefthookHooks() []string { return []string{"pre-commit", "commit-msg", "pre-push"} }

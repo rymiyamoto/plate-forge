@@ -8,7 +8,7 @@ import (
 
 // CI のツール（pins.go の ciTools）のバージョンは mise から読むので、CI のファイル・Makefile・
 // tools/ の Go のコードにバージョン・sha256・URL を直書きしたものと、別の入れ方（go install・action・
-// GOTOOLCHAIN）で失敗させる。行ごとに見る網なので、変数に分けて書いたものや apt で入れるものまでは
+// GOTOOLCHAIN）で失敗させる。行ごとに見る検査なので、変数に分けて書いたものや apt で入れるものまでは
 // 追えない。Go のコードの GOTOOLCHAIN は構文木（gotoolchain.go）、setup-go・setup-node は YAML
 // （setupaction.go）で見る。misepin の lock.go は URL の形を持つので見ない
 var (
@@ -31,7 +31,7 @@ var (
 	otherInstall = regexp.MustCompile(`(golangci-lint|actionlint|shellcheck|shfmt|zizmor|lychee)([@]|[-]action)`)
 	toolchainEnv = regexp.MustCompile(`gotoolchai[n]`)
 	// local は go.mod による toolchain の取得を止める側の値なので、今使っている書き方に限って通す。
-	// 行で見る網なので、変数・$( ) を通して組み立てたものは追えない（意図して抜けるのは防げない）。
+	// 行ごとに見る検査なので、変数・$( ) を通して組み立てたものは追えない（意図して抜けるのは防げない）。
 	// 行末の # のコメントは先に取り除いてある
 	toolchainLocal = regexp.MustCompile(`gotoolchai[n]=local`)
 	// 引用符なしで、前は行頭か空白、後ろは空白と英字で始まるコマンドか、空白だけで行末

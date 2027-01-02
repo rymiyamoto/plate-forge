@@ -24,7 +24,7 @@ const (
 	// wasm_exec.js を置き換える間の一時ファイルの後ろに付ける
 	tmpSuffix = ".tmp"
 	// mkdir -p やシェルのリダイレクトと同じく umask に任せる（ふつうは 0755・0644）。core.wasm は TinyGo が
-	// 0644 で書き、vite build で dist にも写るので、wasm_exec.js と置き場所もほかの利用者が読めるようにそろえる
+	// 0644 で書き、vite build で dist にもコピーされるので、wasm_exec.js と置き場所もほかの利用者が読めるようにそろえる
 	dirPerm  = 0o777
 	filePerm = 0o666
 )
@@ -85,7 +85,7 @@ func (b *builder) build(ctx context.Context, o options) int {
 
 			return b.tinygoBuild(ctx, o.dir+"/core.wasm", nil)
 		}},
-		{title: "wasm_exec.js を写す（" + o.dir + "/wasm_exec.js）", do: func() error {
+		{title: "wasm_exec.js をコピーする（" + o.dir + "/wasm_exec.js）", do: func() error {
 			return putJS(js, b.abs(o.dir+"/wasm_exec.js"))
 		}},
 	}, o.dir+" に core.wasm と wasm_exec.js を作った")
@@ -157,7 +157,7 @@ func (b *builder) buildStd(ctx context.Context, _ options) int {
 
 			return err
 		}},
-		{title: "wasm_exec.js を写す（" + stdJS + "）", do: func() error { return putJS(js, b.abs(stdJS)) }},
+		{title: "wasm_exec.js をコピーする（" + stdJS + "）", do: func() error { return putJS(js, b.abs(stdJS)) }},
 	}, binDir+" に core-std.wasm と wasm_exec-std.js を作った")
 }
 
@@ -226,7 +226,7 @@ func removeFile(p string) error {
 	return nil
 }
 
-// 元が読み取り専用でも上書きできるようモードを写さず、失敗しても半端なものを dst に残さない
+// 元が読み取り専用でも上書きできるようモードはコピーせず、失敗しても半端なものを dst に残さない
 func putJS(src, dst string) error {
 	tmp := dst + tmpSuffix
 	if err := errors.Join(removeFile(dst), removeFile(tmp)); err != nil {
@@ -246,15 +246,15 @@ func putJS(src, dst string) error {
 func copyNew(src, dst string) error {
 	in, err := os.Open(filepath.Clean(src))
 	if err != nil {
-		return fmt.Errorf("写す元を読めない: %w", err)
+		return fmt.Errorf("コピー元を読めない: %w", err)
 	}
 	out, err := os.OpenFile(filepath.Clean(dst), os.O_WRONLY|os.O_CREATE|os.O_EXCL, filePerm)
 	if err != nil {
-		return errors.Join(fmt.Errorf("写す先を作れない: %w", err), in.Close())
+		return errors.Join(fmt.Errorf("コピー先を作れない: %w", err), in.Close())
 	}
 	_, copyErr := io.Copy(out, in)
 	if err := errors.Join(copyErr, out.Close(), in.Close()); err != nil {
-		return fmt.Errorf("写せない: %w", err)
+		return fmt.Errorf("コピーできない: %w", err)
 	}
 
 	return nil

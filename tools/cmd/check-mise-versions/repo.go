@@ -81,7 +81,7 @@ func (e *commandError) Error() string {
 
 func (e *commandError) Unwrap() error { return e.err }
 
-// git を起動するところ。テストでは偽物に差し替える
+// git を起動するところ。テストではフェイクに差し替える
 type commander func(ctx context.Context, dir, name string, args ...string) (string, error)
 
 // hook から渡る GIT_DIR などを引き継ぐと dir でなくそのリポジトリを読むので外す

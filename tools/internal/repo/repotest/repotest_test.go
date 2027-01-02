@@ -27,7 +27,7 @@ func TestNewRoot(t *testing.T) {
 	}
 }
 
-// 作れないときに止めることを、Fatal を覚えるだけの偽物で確かめる
+// 作れないときに止めることを、Fatal を覚えるだけのフェイクで確かめる
 type recordTB struct {
 	testing.TB
 

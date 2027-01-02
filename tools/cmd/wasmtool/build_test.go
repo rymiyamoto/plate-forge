@@ -25,11 +25,11 @@ const (
 
 	stageLinkBin  = "置き場所にシンボリックリンクが無い（bin/wasm）"
 	stageBuildTG  = "TinyGo でビルドする（bin/wasm/core.wasm）"
-	stageCopyTG   = "wasm_exec.js を写す（bin/wasm/wasm_exec.js）"
+	stageCopyTG   = "wasm_exec.js をコピーする（bin/wasm/wasm_exec.js）"
 	stageLinkStd  = "置き場所にシンボリックリンクが無い（bin）"
 	stageFindGo   = "Go の wasm_exec.js を探す"
 	stageBuildStd = "go build で js/wasm にする（bin/core-std.wasm）"
-	stageCopyStd  = "wasm_exec.js を写す（bin/wasm_exec-std.js）"
+	stageCopyStd  = "wasm_exec.js をコピーする（bin/wasm_exec-std.js）"
 )
 
 func ok(i int, title string) string { return fmt.Sprintf("[%d/4] OK %s\n", i, title) }
@@ -75,7 +75,7 @@ func TestBuild(t *testing.T) {
 			},
 			wantOut: ok(1, "置き場所にシンボリックリンクが無い（apps/web/public/wasm）") + ok(2, stageFindTG) +
 				ok(3, "TinyGo でビルドする（apps/web/public/wasm/core.wasm）") +
-				ok(4, "wasm_exec.js を写す（apps/web/public/wasm/wasm_exec.js）") +
+				ok(4, "wasm_exec.js をコピーする（apps/web/public/wasm/wasm_exec.js）") +
 				"OK apps/web/public/wasm に core.wasm と wasm_exec.js を作った\n",
 			wantFiles: []string{
 				"apps/", "apps/web/", "apps/web/public/", "apps/web/public/wasm/", "apps/web/public/wasm/wasm_exec.js=tinygo-js",
@@ -124,14 +124,14 @@ func TestBuild(t *testing.T) {
 			wantErr: "TinyGo の wasm_exec.js が見つからない", wantCode: 1,
 		},
 		{
-			name: "TinyGo のビルドが落ちたら写さない", args: binWasm, tree: map[string]string{"tg/targets/wasm_exec.js": "tinygo-js"},
+			name: "TinyGo のビルドが落ちたらコピーしない", args: binWasm, tree: map[string]string{"tg/targets/wasm_exec.js": "tinygo-js"},
 			replies:   map[string]reply{tinygoEnv: {Out: "{root}/tg\n"}, tinygoBuild: {Err: commandtest.ErrExit}},
 			wantCalls: []string{tinygoEnv, tinygoBuild},
 			wantOut:   ok(1, stageLinkBin) + ok(2, stageFindTG) + ng(3, stageBuildTG), wantErr: "exit status 1", wantCode: 1,
 			wantFiles: []string{"bin/", "bin/wasm/"},
 		},
 		{
-			name: "写す先がディレクトリ", args: binWasm,
+			name: "コピー先がディレクトリ", args: binWasm,
 			tree:      map[string]string{"tg/targets/wasm_exec.js": "tinygo-js", "bin/wasm/wasm_exec.js": "dir"},
 			replies:   map[string]reply{tinygoEnv: {Out: "{root}/tg\n"}},
 			wantCalls: []string{tinygoEnv, tinygoBuild},
@@ -169,7 +169,7 @@ func TestBuild(t *testing.T) {
 			wantErr: "Go の wasm_exec.js が見つからない: {root}/goroot/lib/wasm/wasm_exec.js", wantCode: 1,
 		},
 		{
-			name: "go build が落ちたら写さない", args: []string{"build-std"},
+			name: "go build が落ちたらコピーしない", args: []string{"build-std"},
 			tree:      map[string]string{"goroot/lib/wasm/wasm_exec.js": "go-js"},
 			replies:   map[string]reply{goEnv: {Out: "{root}/goroot\n"}, goBuild: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goEnv, goBuild},
@@ -194,7 +194,7 @@ func TestBuild(t *testing.T) {
 	}
 }
 
-// 写した wasm_exec.js は元のモードを写さず、umask に任せたモードで作る
+// コピーした wasm_exec.js は元のモードを引き継がず、umask に任せたモードで作る
 func TestPutJSMode(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -235,12 +235,12 @@ func TestPutJSFailure(t *testing.T) {
 		wantTree []string
 	}{
 		{
-			name: "元が無ければ一時ファイルも写す先も残さない", tree: map[string]string{"dst.js": "old", "dst.js.tmp": "half"},
-			src: "gone.js", want: "写す元を読めない: ", wantTree: nil,
+			name: "元が無ければ一時ファイルもコピー先も残さない", tree: map[string]string{"dst.js": "old", "dst.js.tmp": "half"},
+			src: "gone.js", want: "コピー元を読めない: ", wantTree: nil,
 		},
 		{
 			name: "元がディレクトリなら一時ファイルを消す", tree: map[string]string{"src.js": "dir"},
-			src: "src.js", want: "写せない: ", wantTree: []string{"src.js/"},
+			src: "src.js", want: "コピーできない: ", wantTree: []string{"src.js/"},
 		},
 		{
 			name: "一時ファイルの場所がディレクトリ", tree: map[string]string{"src.js": "js", "dst.js.tmp": "dir"},

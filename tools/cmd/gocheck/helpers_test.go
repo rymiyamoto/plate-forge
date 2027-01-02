@@ -96,7 +96,7 @@ func runCases(t *testing.T, tests []runCase) {
 			defer cancel()
 			d := testDeps(root, f)
 			d.command = func(c context.Context, call command.Call) (string, error) {
-				// 答えは偽物が覚えた呼び出しから引く（偽物の答えと同じもの）
+				// 答えはフェイクが覚えた呼び出しから引く（フェイクの答えと同じもの）
 				_, _ = f.Command(c, call)
 				calls := f.Calls()
 				key := calls[len(calls)-1]

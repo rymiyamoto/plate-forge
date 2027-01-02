@@ -12,10 +12,10 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// 写像はキーと値を交互に並べて持つので、2 つずつ読む
+// マッピングはキーと値を交互に並べて持つので、2 つずつ読む
 const keyValue = 2
 
-var errNotMapping = errors.New("最上位が写像（キー: 値）でない")
+var errNotMapping = errors.New("最上位がマッピング（キー: 値）でない")
 
 // 2 つ目の文書は、使う側のバージョンによっては読まれ、検査をすり抜けるので、文書は 1 つだけにする
 func yamlTopLevel(content string) (*yaml.Node, error) {
@@ -36,7 +36,7 @@ func yamlTopLevel(content string) (*yaml.Node, error) {
 	return doc.Content[0], nil
 }
 
-// 別名（*a）は、指す先の値にする
+// エイリアス（*a）は、指す先の値にする
 func resolveAlias(n *yaml.Node) *yaml.Node {
 	if n.Kind == yaml.AliasNode {
 		return n.Alias
@@ -45,7 +45,7 @@ func resolveAlias(n *yaml.Node) *yaml.Node {
 	return n
 }
 
-// 写像でなければ何も返さない
+// マッピングでなければ何も返さない
 func yamlPairs(n *yaml.Node) iter.Seq2[*yaml.Node, *yaml.Node] {
 	return func(yield func(key, value *yaml.Node) bool) {
 		if n.Kind != yaml.MappingNode {

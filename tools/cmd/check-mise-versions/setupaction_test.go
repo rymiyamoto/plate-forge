@@ -44,20 +44,20 @@ func TestCheckSetupActions(t *testing.T) {
 		{name: "大文字の owner/repo で正しく渡す", content: job + "      - uses: Actions/Setup-Go@v7\n" + with + goFile},
 		{name: "大文字の入力の名前で正しく渡す", content: job + goUses + with + "          Go-Version-File: tools/go.mod\n"},
 		{
-			name:    "with の別名",
+			name:    "with のエイリアス",
 			content: job + goUses + "        with: &w\n" + goFile + goUses + "        with: *w\n",
 		},
 		{
-			name:    "値の別名",
+			name:    "値のエイリアス",
 			content: "env:\n  F: &f tools/go.mod\n" + job + goUses + with + "          go-version-file: *f\n",
 		},
 		{
-			name:    "正しい step の別名",
+			name:    "正しい step のエイリアス",
 			content: job + "      - &s\n        uses: actions/setup-go@v7\n" + with + goFile + "      - *s\n",
 		},
 
 		{name: "with が無い", content: job + goUses, want: goAt4},
-		{name: "with が写像でない", content: job + goUses + "        with: [go-version-file]\n", want: goAt4},
+		{name: "with がマッピングでない", content: job + goUses + "        with: [go-version-file]\n", want: goAt4},
 		{name: "go-version-file が無い", content: job + goUses + with + "          cache: false\n", want: goAt4},
 		{
 			name:    "go-version-file がコメント",
@@ -97,7 +97,7 @@ func TestCheckSetupActions(t *testing.T) {
 			want:    goAt4,
 		},
 		{
-			name:    "go-version のキーが別名",
+			name:    "go-version のキーがエイリアス",
 			content: "env:\n  K: &k go-version\n" + job + goUses + with + goFile + "          *k : '1.27'\n",
 			want:    []string{"a.yml:6: " + reasonSetupGo},
 		},
@@ -112,7 +112,7 @@ func TestCheckSetupActions(t *testing.T) {
 			want:    []string{"a.yml:9: " + reasonSetupGo},
 		},
 		{
-			name:    "with の別名の中身が違う",
+			name:    "with のエイリアスの中身が違う",
 			content: "env: &w\n  go-version-file: mise.toml\n" + job + goUses + "        with: *w\n",
 			want:    []string{"a.yml:6: " + reasonSetupGo},
 		},
@@ -122,17 +122,17 @@ func TestCheckSetupActions(t *testing.T) {
 		{name: "引用符の setup-node", content: job + "      - uses: \"actions/setup-node@v7\"\n", want: nodeAt4},
 		{name: "1 行の step", content: job + "      - { uses: actions/setup-node@v7 }\n", want: nodeAt4},
 		{
-			name:    "uses の値の別名",
+			name:    "uses の値のエイリアス",
 			content: "env:\n  U: &u actions/setup-node@v7\n" + job + "      - uses: *u\n",
 			want:    []string{"a.yml:6: " + reasonSetupNode},
 		},
 		{
-			name:    "steps の別名",
+			name:    "steps のエイリアス",
 			content: "x: &s\n  - uses: actions/setup-node@v7\njobs:\n  a:\n    steps: *s\n",
 			want:    []string{"a.yml:2: " + reasonSetupNode},
 		},
 		{
-			name:    "step の別名",
+			name:    "step のエイリアス",
 			content: "x: &s\n  uses: actions/setup-node@v7\njobs:\n  a:\n    steps:\n      - *s\n",
 			want:    []string{"a.yml:1: " + reasonSetupNode},
 		},
@@ -144,7 +144,7 @@ func TestCheckSetupActions(t *testing.T) {
 
 		{name: "YAML の誤り", content: "a: [\n", want: []string{"a.yml を YAML として読めない: "}},
 		{name: "空", content: "", want: []string{"a.yml を YAML として読めない: "}},
-		{name: "写像でない", content: "x\n", want: []string{"a.yml を YAML として読めない: "}},
+		{name: "マッピングでない", content: "x\n", want: []string{"a.yml を YAML として読めない: "}},
 		{name: "2 つ目の文書", content: "on: push\n---\n" + job, want: []string{"a.yml を YAML として読めない: "}},
 	}
 	for _, tt := range tests {

@@ -55,7 +55,7 @@ func checkGolangciMinor(r *repo, all map[string]string) []string {
 	return nil
 }
 
-// go.mod は 1.26 とも 1.26.0 とも書けるので、上 2 つの数で比べる
+// go.mod は 1.26 とも 1.26.0 とも書けるので、メジャーとマイナーの 2 つの数で比べる
 func checkGoLines(r *repo, all map[string]string) []string {
 	series, ok := all["go"]
 	if !ok {
@@ -79,7 +79,7 @@ func checkGoLines(r *repo, all map[string]string) []string {
 	return problems
 }
 
-// 上 2 つの数で比べて、a が b より新しくなければ true。読めない数があれば false にして落とす
+// メジャーとマイナーの 2 つの数で比べて、a が b より新しくなければ true。読めない数があれば false にして落とす
 func notNewer(a, b string) bool {
 	x, okA := majorMinor(a)
 	y, okB := majorMinor(b)

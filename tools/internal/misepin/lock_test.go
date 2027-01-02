@@ -27,7 +27,7 @@ const (
 	noEntry  = "が 1 つでない"
 )
 
-// 本物の mise.toml と mise.lock をある時点で写したもの
+// 本物の mise.toml と mise.lock をある時点でコピーしたもの
 func readValid(t *testing.T) (string, map[string]string) {
 	t.Helper()
 	lock, err := os.ReadFile("testdata/valid.lock")
@@ -83,7 +83,7 @@ func TestCheckLock(t *testing.T) {
 			name: "[[tools.go]] が 2 つ", old: goX64, replacement: "[[tools.go]]\n" + goVersion + "\n" + goBackend + "\n" + goX64,
 			want: []string{"[[tools.go]] " + noEntry},
 		},
-		{name: "[tools.go] が表", old: "[[tools.go]]", replacement: "[tools.go]", want: []string{"[[tools.go]] " + noEntry}},
+		{name: "[tools.go] がテーブル", old: "[[tools.go]]", replacement: "[tools.go]", want: []string{"[[tools.go]] " + noEntry}},
 		{
 			name: "mise.toml に無いツール", old: "[[tools.go]]", replacement: "[[tools.jq]]\nversion = \"1\"\n\n[[tools.go]]",
 			want: []string{`mise.toml に無いツールが mise.lock にある: "jq"`},
@@ -240,7 +240,7 @@ func TestCheckLockEmpty(t *testing.T) {
 	}{
 		{name: "空"},
 		{name: "コメントだけ", content: "# x\n"},
-		{name: "tools が表でない", content: "tools = 1\n"},
+		{name: "tools がテーブルでない", content: "tools = 1\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

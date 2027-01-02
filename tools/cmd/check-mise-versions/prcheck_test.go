@@ -182,10 +182,10 @@ func TestCheckPRCheck(t *testing.T) {
 			workflowDir + "pr-label.yml が無いので、standaloneWorkflows から外す",
 		}},
 		{name: "入口を読めない", file: prCheckFile, before: prCheckYAML, after: "[]", want: []string{
-			prCheckFile + " を YAML として読めない: 最上位が写像（キー: 値）でない",
+			prCheckFile + " を YAML として読めない: 最上位がマッピング（キー: 値）でない",
 		}},
 		{name: "呼ぶものを読めない", file: goTestFile, before: goTestYAML, after: "[]", want: []string{
-			goTestFile + " を YAML として読めない: 最上位が写像（キー: 値）でない",
+			goTestFile + " を YAML として読めない: 最上位がマッピング（キー: 値）でない",
 		}},
 	})
 }

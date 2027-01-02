@@ -115,7 +115,7 @@ func TestVetBuildTest(t *testing.T) {
 			wantCode: 1,
 		},
 		{
-			name: "vet で手元の向けを読めない", args: []string{"vet"},
+			name: "vet で手元の OS・CPU を読めない", args: []string{"vet"},
 			replies:   map[string]reply{hostEnv: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goVersion, hostEnv},
 			wantErr:   "NG go env GOHOSTOS GOHOSTARCH を読めない: exit status 1\n",
@@ -128,14 +128,14 @@ func TestVetBuildTest(t *testing.T) {
 			wantOut:   "[1/1] OK go build（packages/core、darwin/arm64）\nOK go build は通った\n",
 		},
 		{
-			name: "build で手元の向けが 1 行", args: []string{"build"},
+			name: "build で手元の OS・CPU の出力が 1 行", args: []string{"build"},
 			replies:   map[string]reply{hostEnv: {Out: "darwin\n"}},
 			wantCalls: []string{goVersion, hostEnv},
 			wantErr:   "NG go env GOHOSTOS GOHOSTARCH を読めない: \"darwin\\n\"\n",
 			wantCode:  1,
 		},
 		{
-			name: "build で手元の向けが 3 行", args: []string{"build"},
+			name: "build で手元の OS・CPU の出力が 3 行", args: []string{"build"},
 			replies:   map[string]reply{hostEnv: {Out: "darwin\narm64\nx\n"}},
 			wantCalls: []string{goVersion, hostEnv},
 			wantErr:   "NG go env GOHOSTOS GOHOSTARCH を読めない: \"darwin\\narm64\\nx\\n\"\n",
@@ -273,7 +273,7 @@ func TestGolangci(t *testing.T) {
 			wantCode: 1,
 		},
 		{
-			name: "golangci で手元の向けを読めない", args: append([]string{"golangci"}, minor...),
+			name: "golangci で手元の OS・CPU を読めない", args: append([]string{"golangci"}, minor...),
 			replies: map[string]reply{
 				"packages/core: /p/golangci-lint version --short": {Out: "2.16.0\n"}, hostEnv: {Err: commandtest.ErrExit},
 			},
