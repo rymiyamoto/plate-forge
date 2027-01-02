@@ -27,7 +27,7 @@ async function openDrawer() {
   return { wrapper, sections, heads, opened, press };
 }
 
-describe("ヘルプの引き出し", () => {
+describe("ヘルプのドロワー", () => {
   it("すべての項目を畳んで並べ、このツールについてだけを開いておく", async () => {
     const { sections, heads, opened } = await openDrawer();
     expect(heads.map((h) => h?.textContent)).toStrictEqual(topics.map(({ title }) => title));
@@ -45,7 +45,7 @@ describe("ヘルプの引き出し", () => {
     { name: "最初の項目をもう一度押すと、すべて閉じる", presses: [about], want: [] },
     { name: "開いた項目をもう一度押すと、すべて閉じる", presses: [color, color], want: [] },
     { name: "閉じた項目も、また開ける", presses: [about, about], want: [about] },
-  ])("$name。引き出しを閉じて開き直しても変わらない", async ({ presses, want }) => {
+  ])("$name。ドロワーを閉じて開き直しても変わらない", async ({ presses, want }) => {
     const { wrapper, opened, press } = await openDrawer();
     for (const { title } of presses) {
       press(title);

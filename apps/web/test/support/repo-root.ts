@@ -2,7 +2,7 @@ import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { runInThisContext } from "node:vm";
 
-// Stryker はテストを apps/web/.stryker-tmp/sandbox-*/ に写して実行するので、相対の段数で最上位を決められない。
+// Stryker はテストを apps/web/.stryker-tmp/sandbox-*/ にコピーして実行するので、相対の段数で最上位を決められない。
 // 上へたどって、Makefile と packages/core/go.mod がそろう所を最上位とする
 function repoRoot(): string {
   let dir = import.meta.dirname;
@@ -22,7 +22,7 @@ export function readRepoFile(name: string): string {
   return readFileSync(path.join(repoRoot(), name), "utf8");
 }
 
-// 画面が <script> で読むものを、読み込んだときと同じく大域で動かす
+// 画面が <script> で読むものを、読み込んだときと同じくグローバルスコープで動かす
 export function runRepoScript(name: string): void {
   runInThisContext(readRepoFile(name), { filename: name });
 }

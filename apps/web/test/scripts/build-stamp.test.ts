@@ -64,7 +64,7 @@ describe(buildStamp, () => {
       change: (dir: string) => writeFileSync(path.join(dir, "a.txt"), "changed"),
       mark: "-dirty",
     },
-  ])("$name なら、SHA の後ろの印は「$mark」", ({ change, mark }) => {
+  ])("$name なら、SHA の後ろに付くのは「$mark」", ({ change, mark }) => {
     run(root, "init", "-q");
     commit(root);
     change(root);

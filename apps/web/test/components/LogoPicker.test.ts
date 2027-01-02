@@ -53,7 +53,7 @@ describe("表示", () => {
     wrapper.unmount();
   });
 
-  it("選んだあとも同じボタンのままで、キーボードの位置を失わない", async () => {
+  it("選んだあとも同じボタンのままで、フォーカスを失わない", async () => {
     const wrapper = setup();
     const { element } = wrapper.get("button");
     element.focus();
@@ -92,7 +92,7 @@ describe("操作", () => {
     wrapper.unmount();
   });
 
-  it("外すと知らせ、消えるボタンの代わりに選ぶボタンへ位置を移す", async () => {
+  it("外すと知らせ、消えるボタンの代わりに選ぶボタンへフォーカスを移す", async () => {
     const wrapper = setup({ name: "a.svg" });
     const [choose, clear] = wrapper.findAll("button");
     clear?.element.focus();
@@ -103,7 +103,7 @@ describe("操作", () => {
   });
 
   it.each([{ name: undefined }, { name: "a.svg" }])(
-    "ロゴが $name のときにお知らせを閉じると、選ぶボタンへ位置を移し、次のエラーはまた出す",
+    "ロゴが $name のときにお知らせを閉じると、選ぶボタンへフォーカスを移し、次のエラーはまた出す",
     async ({ name }) => {
       const error = { title: "読めません", details: [] };
       const wrapper = setup({ name, error });

@@ -49,13 +49,13 @@ function scroll(row: number) {
   wheel().dispatchEvent(new Event("scroll"));
 }
 
-// 指で送る
+// 指でスクロールする
 function swipe(row: number) {
   wheel().dispatchEvent(new Event("touchstart"));
   scroll(row);
 }
 
-// 押した行へは、ブラウザがなめらかに送る。通り過ぎる行の位置で止めて見る
+// 押した行へは、ブラウザがなめらかにスクロールする。通り過ぎる行の位置で止めて見る
 function glide(row: number) {
   scroll(row);
   vi.advanceTimersByTime(200);
@@ -130,7 +130,7 @@ describe("一覧", () => {
   });
 
   it.each(["touchstart", "wheel"])(
-    "開ききる前に %s で送ったら、開ききっても位置を戻さず、送った値にする",
+    "開ききる前に %s が起きてスクロールしたら、開ききっても位置を戻さず、止まった所の値にする",
     async (event) => {
       const { changes, settleOpen } = await setup(2.6);
       wheel().dispatchEvent(new Event(event));
@@ -206,7 +206,7 @@ describe("一覧", () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 2 * rowPx, behavior: "smooth" });
   });
 
-  it("開ききる前に押した値は、なめらかに送らず、開ききっても残る", async () => {
+  it("開ききる前に押した値は、なめらかにスクロールさせず、開ききっても残る", async () => {
     const { changes, settleOpen } = await setup(2.6);
     const scrollTo = vi.spyOn(wheel(), "scrollTo").mockReturnValue();
     options()[10]?.click();
@@ -259,12 +259,12 @@ describe("一覧", () => {
   });
 
   it.each(["完了", "キーボードで入力"])(
-    "押した行へ送っている途中に「%s」を押しても、押した値のまま",
+    "押した行へスクロールしている途中に「%s」を押しても、押した値のまま",
     async (text) => {
       const { changes, settleOpen, drawer } = await setup(2.6);
       await settleOpen();
       vi.spyOn(wheel(), "scrollTo").mockReturnValue();
-      // 指で送った勢いが残っているうちに押す
+      // 指でスクロールした勢いが残っているうちに押す
       swipe(7);
       options()[20]?.click();
       await nextTick();
@@ -278,7 +278,7 @@ describe("一覧", () => {
   );
 
   it.each(["touchstart", "wheel"])(
-    "送っている途中でも、%s のあとは止まった所を選ぶ",
+    "スクロールしている途中でも、%s のあとは止まった所を選ぶ",
     async (event) => {
       const { changes, settleOpen } = await setup(2.6);
       await settleOpen();
@@ -352,7 +352,7 @@ describe("一覧", () => {
       },
     },
   ])("$name で閉じ始めたあとは、スクロールしても、触れても、値を変えない", async ({ close }) => {
-    // 閉じる動きの出来事は、transition を差し替えたままだと起きない
+    // 閉じる動きのイベントは、transition を差し替えたままだと起きない
     config.global.stubs.transition = false;
     const { changes, settleOpen, drawer } = await setup(2.6);
     await settleOpen();

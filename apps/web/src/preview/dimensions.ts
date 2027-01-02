@@ -100,7 +100,7 @@ export function createDimensions(parts: PlatePart[], colors: SceneColors): Dimen
   return { group, box, dispose };
 }
 
-// 文字の絵の大きさ（画素）
+// 文字のテクスチャの大きさ（画素）
 const canvasHeight = 96;
 const fontSize = 72;
 const haloWidth = 12;

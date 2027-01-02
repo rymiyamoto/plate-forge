@@ -406,8 +406,8 @@
       }
     },
     {
-      // importScripts を使うクラシックな Worker（vite.config.ts）として、自分だけの大域スコープで動く。
-      // export を持たない入口と、大域の宣言（go.d.ts）はモジュールにできない
+      // importScripts を使うクラシックな Worker（vite.config.ts）として、専用のグローバルスコープで動く。
+      // export を持たない入口と、グローバルの宣言（go.d.ts）はモジュールにできない
       "files": ["src/worker/**"],
       "rules": {
         "eslint/no-implicit-globals": "off",
@@ -460,7 +460,7 @@
       "rules": { "import/no-default-export": "off" }
     },
     {
-      // テストでないファイルの最上位の処理を、hook の外の準備と誤って咎める
+      // テストでないファイルの最上位の処理を、hook の外の準備と誤って指摘する
       "files": ["src/**"],
       "rules": { "vitest/require-hook": "off" }
     },
@@ -468,13 +468,13 @@
       "files": ["test/**"],
       "rules": {
         "eslint/no-bitwise": "off", // バイト列を作るのに使う
-        "eslint/no-empty-function": "off", // 偽物は何もしない関数で足りる
+        "eslint/no-empty-function": "off", // モックは何もしない関数で足りる
         "eslint/class-methods-use-this": "off", // 同上
-        "eslint/require-await": "off", // fetch などの偽物は Promise を返すために async にする
+        "eslint/require-await": "off", // fetch などのモックは Promise を返すために async にする
         "vitest/no-importing-vitest-globals": "off", // globals を有効にせず、import して使う
         "vitest/prefer-called-once": "off", // prefer-called-times と相容れない
         "vitest/valid-title": ["error", { "allowArguments": true }], // describe に関数を渡す（prefer-describe-function-title）
-        "vitest/no-hooks": "off", // 一時ディレクトリや偽物の差し替えを beforeEach・afterEach で戻す
+        "vitest/no-hooks": "off", // 一時ディレクトリやモックの差し替えを beforeEach・afterEach で戻す
         "vitest/require-top-level-describe": "off",
         "vitest/prefer-lowercase-title": "off", // 名前は日本語や型の名前で始まる
         "vitest/prefer-expect-assertions": "off", // 非同期の確認は await で待つ

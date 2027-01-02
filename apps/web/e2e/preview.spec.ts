@@ -128,7 +128,7 @@ test("低い画面でも、開いた直後と、3D が上に貼り付いたあ�
   const top = () => preview(page).evaluate((e) => Math.round(e.getBoundingClientRect().top));
   const bar = await top();
   expect(bar).toBeGreaterThan(0);
-  // click は見える所まで送ってから押すので、押せるかでは確かめられない
+  // click は見える所までスクロールしてから押すので、押せるかでは確かめられない
   await expect(reset).toBeInViewport({ ratio: 1 });
   await page.evaluate((y) => {
     window.scrollTo(0, y);

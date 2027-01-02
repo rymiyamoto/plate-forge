@@ -148,7 +148,7 @@ for (const { name, file, drawing, want } of [
     want: [],
   },
   {
-    name: "黄色い地に黒の PNG",
+    name: "黄色い背景に黒の PNG",
     file: "a.png",
     drawing: {
       type: "image/png",
@@ -191,7 +191,7 @@ for (const { name, file, drawing, want } of [
   });
 }
 
-test("紺の地の多色の絵は、背景と違う色を盛り上げ、見方を切り替えられる", async ({ page }) => {
+test("紺の背景の多色の絵は、背景と違う色を盛り上げ、見方を切り替えられる", async ({ page }) => {
   await page.goto("/");
   const group = "ロゴにする部分";
   const area = page.getByRole("radiogroup", { name: group, exact: true });

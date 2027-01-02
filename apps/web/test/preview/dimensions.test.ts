@@ -93,7 +93,7 @@ describe(createDimensions, () => {
     { size: { width: 40, height: 100, tab: true }, right: 40, unit: 1 },
     { size: { width: 320, height: 100 }, right: 160, unit: 2 },
     { size: { width: 100, height: 320 }, right: 50, unit: 2 },
-  ])("$size の奥と右に、端の印の付いた線を引く", ({ size, right, unit }) => {
+  ])("$size の奥と右に、両端に短い線の付いた寸法線を引く", ({ size, right, unit }) => {
     fakeText();
     const { group } = must(createDimensions([base(size)], colors));
     const [x, y, top] = [size.width / 2, size.height / 2, Math.fround(2.6)];
@@ -175,7 +175,7 @@ describe(createDimensions, () => {
     expect(dispose).not.toThrow();
   });
 
-  it("線と数字の、形・材質・絵をすべて捨てる", () => {
+  it("線と数字の、形・材質・テクスチャをすべて捨てる", () => {
     fakeText();
     const { group, dispose } = must(createDimensions([base({ width: 160, height: 100 })], colors));
     const disposed: string[] = [];
@@ -183,16 +183,16 @@ describe(createDimensions, () => {
     lines.geometry.addEventListener("dispose", () => disposed.push("線の形"));
     (lines.material as THREE.Material).addEventListener("dispose", () => disposed.push("線の材質"));
     for (const { material } of spritesOf(group)) {
-      material.map?.addEventListener("dispose", () => disposed.push("数字の絵"));
+      material.map?.addEventListener("dispose", () => disposed.push("数字のテクスチャ"));
       material.addEventListener("dispose", () => disposed.push("数字の材質"));
     }
     dispose();
     expect(disposed).toStrictEqual([
       "線の形",
       "線の材質",
-      "数字の絵",
+      "数字のテクスチャ",
       "数字の材質",
-      "数字の絵",
+      "数字のテクスチャ",
       "数字の材質",
     ]);
   });

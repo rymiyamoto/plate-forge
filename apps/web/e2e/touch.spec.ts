@@ -23,7 +23,7 @@ test("数字は下からのシートで選び、3D は上に残る", async ({ pa
   await expect(page.getByRole("button", { name: "土台の厚さ 3 mm を変更" })).toBeVisible();
 });
 
-test("シートが開ききる前や、送っている途中に押しても、押した値になる", async ({ page }) => {
+test("シートが開ききる前や、スクロールしている途中に押しても、押した値になる", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
   await page.getByRole("button", { name: "厚さ (mm)" }).tap();
@@ -44,7 +44,7 @@ test("シートが開ききる前や、送っている途中に押しても、�
   await expectReady(page, { ...defaultPlate, baseMm: 6 });
 });
 
-// 開く動きは 300 ms。終わる直前に押すと、押した行への送りと位置合わせが重なりやすい
+// 開く動きは 300 ms。終わる直前に押すと、押した行へのスクロールと位置合わせが重なりやすい
 for (const ms of [250, 270, 285, 300, 320]) {
   test(`シートを開いて ${ms} ms で行を押しても、押した値のまま`, async ({ page }) => {
     await page.goto("/");
@@ -72,12 +72,12 @@ for (const ms of [250, 270, 285, 300, 320]) {
   });
 }
 
-test("シートを指で送っても選べる", async ({ page }) => {
+test("シートを指でスクロールしても選べる", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
   await page.getByRole("button", { name: "厚さ (mm)" }).tap();
   await openSheet(page, "土台の厚さ");
-  // 2 行（88 px）送る
+  // 2 行（88 px）スクロールする
   await list(page).dispatchEvent("touchstart");
   await list(page).evaluate((e) => e.scrollBy(0, 88));
   await expect(list(page).getByRole("option", { selected: true })).toHaveText("3.0");
@@ -111,7 +111,7 @@ test("シートでも打ち込め、範囲の外は断り、外を押して閉�
   await expect(warnings(page)).toHaveCount(0);
 });
 
-test("3D は、下まで送っても上に残る", async ({ page }) => {
+test("3D は、下までスクロールしても上に残る", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
   await page.getByRole("region", { name: "出力" }).scrollIntoViewIfNeeded();

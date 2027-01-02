@@ -46,7 +46,7 @@ const isBare = (marker: number) => marker <= 0x01 || (marker >= 0xd0 && marker <
 const startOfScan = 0xda;
 
 // 画素のデータ（SOS）より前にある SOF の寸法。読む場所がブラウザとずれると上限をすり抜けるので、
-// 区切りの間のごみは libjpeg と同じく読み飛ばし、読み方の割れる次の 2 つは断る。
+// セグメントの間のごみは libjpeg と同じく読み飛ばし、ブラウザによって読み方が違う次の 2 つは断る。
 // - 2 つ目の SOF: ImageIO（macOS）は後のほうを使う
 // - 0、TEM、RST0〜7: Chromium は長さなしで、ImageIO は長さがあるものとして読む
 export function jpegSize(jpeg: Uint8Array<ArrayBuffer>): Size | undefined {

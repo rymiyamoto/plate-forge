@@ -69,7 +69,7 @@ async function setup(
   return track(
     mount(App, {
       attachTo: document.body,
-      // 偽物の transition だと、ElAlert に渡した role が中の要素に付かない
+      // モックの transition だと、ElAlert に渡した role が中の要素に付かない
       global: { stubs: { PlatePreview, transition: false } },
     }),
   );
@@ -384,7 +384,7 @@ describe("ロゴにする部分", () => {
     { name: "外したら", file: undefined, want: undefined },
   ])("$name、自動に戻して 1 回だけ作り直す", async ({ file, want }) => {
     const wrapper = await setup(false);
-    // 渡す寸法は同じ入れ物なので、呼んだ時点の値を残す
+    // 渡す params は毎回同じオブジェクトなので、呼んだ時点の値を残す
     const areas: string[] = [];
     generate().mockImplementation((params) => {
       areas.push(params.logoArea);
@@ -675,10 +675,10 @@ describe("再読み込み", () => {
     const wrapper = await setup(false);
     await choose(wrapper, svgFile("<svg/>"));
     expect(sessionStorage.getItem("logo")).toBe("<svg/>");
-    sessionStorage.setItem("logo", "書き直していない印");
+    sessionStorage.setItem("logo", "書き直す前の値");
     await change(wrapper, { widthMm: 120 });
     expect(saved()).toMatchObject({ params: { widthMm: 120 }, logoName: "a.svg" });
-    expect(sessionStorage.getItem("logo")).toBe("書き直していない印");
+    expect(sessionStorage.getItem("logo")).toBe("書き直す前の値");
     // 名前が同じでも、選び直したら書く
     await choose(wrapper, svgFile("<svg></svg>"));
     expect(sessionStorage.getItem("logo")).toBe("<svg></svg>");
@@ -813,7 +813,7 @@ describe("色替えの案内", () => {
     expect(part(wrapper, "ColorChangeGuide").props("thin")).toBe(thin);
   });
 
-  it.each([true, false])("写せるかは、結果が最新か（%s）で決める", async (current) => {
+  it.each([true, false])("コピーできるかは、結果が最新か（%s）で決める", async (current) => {
     const wrapper = await setup(false, { result: ref(withLogo), current: ref(current) });
     expect(part(wrapper, "ColorChangeGuide").props()).toStrictEqual({
       change: colorChange,
@@ -833,7 +833,7 @@ describe("明暗のスイッチ", () => {
     document.documentElement.className = "";
   });
 
-  it("押すたびに、画面と 3D の明暗と、入り切りと記号が替わる", async () => {
+  it("押すたびに、画面と 3D の明暗と、オン・オフと記号が替わる", async () => {
     const wrapper = await setup(false);
     const button = wrapper.get("header [role=switch]");
     const look = () => [

@@ -18,7 +18,7 @@ const projects: Project[] = [
   // 画面の細かい確認は、すべてこちらで実行する
   { name: "chromium", use: { ...devices["Desktop Chrome"] } },
   // iPhone の Safari で崩れやすい、指の操作と保存までの流れだけを、同じエンジンの WebKit で確かめる。
-  // 本物の iPhone ではないので、下から出るキーボードや、伸び縮みする上下の帯は確かめられない
+  // 本物の iPhone ではないので、下から出るキーボードや、伸び縮みする上下のバーは確かめられない
   {
     name: "iphone",
     use: { ...devices["iPhone 17"] },

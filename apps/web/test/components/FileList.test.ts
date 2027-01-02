@@ -47,7 +47,7 @@ describe("保存", () => {
     wrapper.unmount();
   });
 
-  it("書き出せないあいだは、押しても頼まず、キーボードの位置も失わない", async () => {
+  it("書き出せないあいだは、押しても頼まず、フォーカスも失わない", async () => {
     const wrapper = setup();
     const button = wrapper.get<HTMLButtonElement>(".output button");
     button.element.focus();

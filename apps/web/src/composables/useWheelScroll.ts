@@ -27,7 +27,7 @@ export function useWheelScroll(wheel: {
   // opening は開く動きの途中、closed は閉じ始めてから。隠れると scrollTop が 0 に戻るので、ready のときだけスクロールを見る
   let phase: "opening" | "ready" | "closed" = "closed";
   // 画面の側で動かしたスクロールの行き先。値を変えるのは利用者の操作だけにし、どこで止まっても値にしない。
-  // 送りが重なると、ブラウザは行き過ぎて止まることがある。指かホイールで触れたら消す
+  // スクロールが重なると、ブラウザは行き過ぎて止まることがある。指かホイールで触れたら消す
   let aim: number | undefined;
 
   function start() {
@@ -51,7 +51,7 @@ export function useWheelScroll(wheel: {
   }
 
   async function ready() {
-    // 開ききる前に触れていれば、送っている位置を戻さない
+    // 開ききる前に触れていれば、スクロールした位置を戻さない
     if (phase === "opening") {
       await place();
       phase = "ready";

@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { test as base, expect, preview } from "./support";
 
-// スマホの画面で開く。iPhone の project は、Safari の上下の帯を除いた device の広さをそのまま使う
+// スマホの画面で開く。iPhone の project は、Safari の上下のバーを除いた device の広さをそのまま使う
 export const test = base.extend({
   hasTouch: true,
   isMobile: true,
@@ -27,7 +27,7 @@ interface Size {
   height: number;
 }
 
-// 3D に写った赤い土台の幅と高さ（CSS の px）
+// 3D に映った赤い土台の幅と高さ（CSS の px）
 export async function redSize(page: Page): Promise<Size> {
   const png = [...(await preview(page).screenshot({ scale: "css" }))];
   return page.evaluate(async (bytes) => {
@@ -54,7 +54,7 @@ export async function redSize(page: Page): Promise<Size> {
   }, png);
 }
 
-// 土台を赤くし、3D に赤が写ったときの大きさを返す
+// 土台を赤くし、3D に赤が映ったときの大きさを返す
 export async function showRed(page: Page): Promise<Size> {
   await page.getByRole("radiogroup", { name: "土台の色" }).getByTitle("赤").tap();
   let size: Size = { width: 0, height: 0 };

@@ -73,7 +73,7 @@ describe(staleReason, () => {
     expect(staleReason(root)).toBe(want);
   });
 
-  it("入れた印がディレクトリなら入れていないとみなす", () => {
+  it("npm ci が入れ終えたときに書くファイルがディレクトリなら入れていないとみなす", () => {
     arrange(1000);
     mkdirSync(path.join(root, installed));
     expect(staleReason(root)).toBe(`${installed} が無い（まだ入れていない）`);
@@ -142,8 +142,8 @@ describe(main, () => {
     },
   );
 
-  // Makefile の dev のレシピから終了コードで分ける所を取り出し、dev-install.ts と make を偽物にして実行する。
-  // 偽物の make は web-install のときだけ install で終わる
+  // Makefile の dev のレシピから終了コードで分ける所を取り出し、dev-install.ts と make をモックに差し替えて実行する。
+  // モックの make は web-install のときだけ install で終わる
   it.each([
     { code: 0, install: 0, status: 0, out: "make web-dev\n" },
     { code: 1, install: 0, status: 1, out: "" },
@@ -152,7 +152,7 @@ describe(main, () => {
     { code: exitStale, install: 5, status: 5, out: "make web-install\n" },
     { code: 4, install: 0, status: 4, out: "" },
   ])(
-    "Makefile の dev は、dev-install.ts が $code で、web-install が $install で終わると $status で終わり、$out を流す",
+    "Makefile の dev は、dev-install.ts が $code で、web-install が $install で終わると $status で終わり、$out を出力する",
     ({ code, install, status, out }) => {
       const recipe =
         /^dev:\n(?<body>(?:\t.*\n)+)/mu.exec(readRepoFile("Makefile"))?.groups?.body ?? "";

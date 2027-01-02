@@ -153,7 +153,7 @@ describe("描画", () => {
     expect(gl.render).toHaveBeenCalledTimes(1);
   });
 
-  it("入れ物の大きさに合わせ、大きさが変わったら合わせ直す", () => {
+  it("コンテナの大きさに合わせ、大きさが変わったら合わせ直す", () => {
     const { wrapper } = setup();
     const el = wrapper.element as HTMLElement;
     expect(gl.observed).toStrictEqual([el]);
@@ -170,7 +170,7 @@ describe("描画", () => {
     expect(gl.render).toHaveBeenCalledTimes(1);
   });
 
-  it("外したらメッシュ・ベッド・操作・監視・描画を片付け、そのあとの知らせでは何もしない", () => {
+  it("アンマウントしたらメッシュ・ベッド・操作・監視・描画を片付け、そのあとの知らせでは何もしない", () => {
     const { wrapper, canvas } = setup([part("base", 1)]);
     const disposed: string[] = [];
     const [mesh] = meshes();
@@ -183,7 +183,7 @@ describe("描画", () => {
     expect(controlsDispose).toHaveBeenCalledTimes(1);
     expect(gl.disconnected).toBe(1);
     expect(gl.dispose).toHaveBeenCalledTimes(1);
-    // 外したあとはコンテキストの知らせを受けない
+    // アンマウントしたあとはコンテキストの知らせを受けない
     canvas.dispatchEvent(new Event("webglcontextlost"));
     expect(vi.getTimerCount()).toBe(0);
     gl.render.mockClear();
@@ -286,7 +286,7 @@ describe("大きさの変化", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("途中で外したら止める", async () => {
+  it("途中でアンマウントしたら止める", async () => {
     const { wrapper } = setup([part("base", 1, 100)]);
     await wrapper.setProps({ parts: [part("base", 1, 50)] });
     wrapper.unmount();
@@ -395,7 +395,7 @@ describe("寸法の表示", () => {
     expect(dimensions()).toHaveLength(0);
   });
 
-  it("外したら捨てる", () => {
+  it("アンマウントしたら捨てる", () => {
     fakeText();
     const { wrapper } = setup([part("base", 1)]);
     const disposed = vi.fn<() => void>();

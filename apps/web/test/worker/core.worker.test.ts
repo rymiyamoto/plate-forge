@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { WorkerResponse } from "../../src/core/protocol";
 
-// import も export もないスクリプトなので、Worker のグローバルを偽物にしてから core.worker.ts を読み込んで動かす。
+// import も export もないスクリプトなので、Worker のグローバルをモックにしてから core.worker.ts を読み込んで動かす。
 // 型の検査は tsconfig.worker.json でするので、ここでは文字列で import する
 const workerPath = "../../src/worker/core.worker.ts";
 
 const magic = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
-// memory を 1 ページ持って "memory" の名前で書き出すだけのモジュール。バイト列はセクション（memory、export）ごとに 1 行にする
+// memory を 1 ページ持って "memory" の名前でエクスポートするだけのモジュール。バイト列はセクション（memory、export）ごとに 1 行にする
 // oxfmt-ignore
 const withMemory = new Uint8Array([
   ...magic,
@@ -236,8 +236,8 @@ describe("読み込み", () => {
   });
 
   it.each([
-    { name: "すぐ決着する", cancel: async () => {} },
-    { name: "決着しない", cancel: () => Promise.withResolvers<never>().promise },
+    { name: "すぐ完了する", cancel: async () => {} },
+    { name: "完了しない", cancel: () => Promise.withResolvers<never>().promise },
     {
       name: "失敗する",
       cancel: async () => {
@@ -337,7 +337,7 @@ describe("読み込み", () => {
     const body = new Uint8Array(17);
     body.set(magic);
     let cancels = 0;
-    // 閉じずに置き、取り消さなければ次のかたまりを待ち続けるかたちにする
+    // 閉じずに置き、取り消さなければ次のチャンクを待ち続ける形にする
     const stream = new ReadableStream<Uint8Array>({
       start: (c) => c.enqueue(body),
       cancel: () => {
@@ -366,14 +366,14 @@ describe("読み込み", () => {
     },
   );
 
-  // 2 つ目のかたまりが 1 つ目から gap ms 後に届く。最後の 1 回は読み終わりに必ず送る
+  // 2 つ目のチャンクが 1 つ目から gap ms 後に届く。最後の 1 回は読み終わりに必ず送る
   it.each([
     { gap: 0, sent: false },
     { gap: 125, sent: false },
     { gap: 249, sent: false },
     { gap: 250, sent: true },
     { gap: 251, sent: true },
-  ])("2 つ目のかたまりが $gap ms 後なら progress を送るのは $sent", async ({ gap, sent }) => {
+  ])("2 つ目のチャンクが $gap ms 後なら progress を送るのは $sent", async ({ gap, sent }) => {
     vi.spyOn(performance, "now").mockReturnValueOnce(0).mockReturnValue(gap);
     let n = 0;
     env.fetch = async () =>
@@ -393,7 +393,7 @@ describe("読み込み", () => {
     expect(loaded).toStrictEqual(sent ? [8, 18, 18] : [8, 18]);
   });
 
-  it("最初のかたまりから progress を送る", async () => {
+  it("最初のチャンクから progress を送る", async () => {
     let calls = 0;
     vi.spyOn(performance, "now").mockImplementation(() => calls++);
     let n = 0;
@@ -481,7 +481,7 @@ describe("生成", () => {
   });
 
   it.each([
-    { name: "あれば写す", colorChange: { heightMm: 2.8, gcode: "G" }, extra: { x: 1 } },
+    { name: "あればコピーする", colorChange: { heightMm: 2.8, gcode: "G" }, extra: { x: 1 } },
     { name: "なければ付けない", colorChange: undefined, extra: {} },
   ])("色替えが$name", async ({ colorChange, extra }) => {
     await load();
@@ -611,7 +611,7 @@ describe("生成", () => {
     expect(env.posted[1]?.transfer).not.toContain(memoryBuffer());
   });
 
-  // 書き出す名前は TinyGo が memory、標準 Go が mem
+  // エクスポートする名前は TinyGo が memory、標準 Go が mem
   // oxfmt-ignore
   const withMem = new Uint8Array([
     ...magic,
@@ -630,7 +630,7 @@ describe("生成", () => {
       { ...c, kind: "input-error", ret: { error: "generate: x" } },
     ]),
   )(
-    "書き出したメモリの名前が $name のとき、$kind に生成のあとのメモリの大きさを付ける",
+    "エクスポートしたメモリの名前が $name のとき、$kind に生成のあとのメモリの大きさを付ける",
     async ({ wasm, before, after, kind, ret }) => {
       env.fetch = async () => new Response(wasm);
       await load();
@@ -655,7 +655,7 @@ function sendExport(logo?: Uint8Array) {
 describe("書き出し", () => {
   const wrongShape = "TypeError: 書き出したファイルが Uint8Array ではありません";
 
-  it("形式と入力をコアに渡し、バイト列を写さずに転送する", async () => {
+  it("形式と入力をコアに渡し、バイト列をコピーせずに転送する", async () => {
     await load();
     const data = new Uint8Array([1, 2, 3]);
     const logo = new Uint8Array([9]);

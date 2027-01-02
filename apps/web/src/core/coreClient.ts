@@ -296,11 +296,11 @@ export function createCoreClient(events: CoreEvents): CoreClient {
     } else {
       return;
     }
-    // 寸法だけの変更や再試行、Worker の作り直しでまた送るので、ロゴとフォントは転送（transfer）せずに写しを渡す
+    // 寸法だけの変更や再試行、Worker の作り直しでまた送るので、ロゴとフォントは転送（transfer）せずにコピーを渡す
     try {
       session.post(msg);
     } catch (error_) {
-      // 大きいロゴやフォントの写しを確保できないなど
+      // 大きいロゴやフォントのコピーを確保できないなど
       breakDown(error_);
       return;
     }

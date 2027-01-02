@@ -4,7 +4,7 @@ import { done, list, openSheet, redSize, sheet, showRed, test } from "./phone";
 import { expect, expectReady, preview } from "./support";
 
 // 本物の指の動きを送れるのは CDP だけなので、Chromium でだけ実行する。
-// 作り物のイベントでは、慣性も、ブラウザのスクロールや拡大も起きない
+// 合成したイベントでは、慣性も、ブラウザのスクロールや拡大も起きない
 interface Point {
   x: number;
   y: number;
@@ -43,7 +43,7 @@ for (const { name, point } of closers) {
     const opener = page.getByRole("button", { name: /^土台の厚さ .* を変更$/u });
     await expect(sheet(page)).toBeHidden();
     const closed = await opener.getAttribute("aria-label");
-    // 送れていなければ、このテストは何も確かめていない
+    // スクロールできていなければ、このテストは何も確かめていない
     expect(closed).not.toBe("土台の厚さ 2.6 mm を変更");
     expect(closed).not.toBe("土台の厚さ 1 mm を変更");
     await page.waitForTimeout(1000);
@@ -88,7 +88,7 @@ const gestures = [
     height: [1.1, 1.6],
   },
   {
-    // 下になぞる向きでは、ページの先頭にいるので、送られても気づけない
+    // ページの先頭では下になぞってもスクロールしないので、ページが動く不具合に気づけるよう上になぞる
     name: "1 本の指で上になぞると、真横から見る向きに近づく",
     from: [{ x: 0, y: 12 }],
     to: [{ x: 0, y: -12 }],
@@ -150,7 +150,7 @@ for (const { name, from, to, width, height } of gestures) {
   });
 }
 
-test("3D の外を上へなぞるとページが送られ、3D は上に残る", async ({ page }) => {
+test("3D の外を上へなぞるとページがスクロールし、3D は上に残る", async ({ page }) => {
   await page.goto("/");
   await expectReady(page);
   const from = await middle(page.getByRole("heading", { name: "画像" }));

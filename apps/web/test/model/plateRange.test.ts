@@ -68,7 +68,7 @@ describe(isGood, () => {
     expect(isGood(rangeOf("baseMm", false), mm)).toBe(want);
   });
 
-  it("おすすめのない項目では、どれも違う", () => {
+  it("おすすめのない項目では、どの値もおすすめにしない", () => {
     expect(isGood(rangeOf("widthMm", false), 160)).toBe(false);
   });
 });

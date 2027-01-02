@@ -145,7 +145,7 @@ onBeforeUnmount(() => {
   opacity: var(--stale-opacity);
   filter: grayscale(1);
 }
-/* 重なりのない所は、下の 3D を回せるように通す */
+/* 何も重ねていない所では、下の 3D を回せるように操作を通す */
 .overlay {
   position: absolute;
   inset: 12px;

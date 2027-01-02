@@ -158,7 +158,7 @@ describe.each(schemes)("$scheme の文字は 4.5:1 以上", ({ scheme }) => {
   it.each(
     seenIn(scheme, [
       { what: "本文", front: "--ink", back: "--panel" },
-      { what: "本文（3D の地）", front: "--ink", back: "--view" },
+      { what: "本文（3D の背景）", front: "--ink", back: "--view" },
       { what: "補足", front: "--sub", back: "--panel" },
       { what: "G-code", front: "--ink", back: "--field" },
       { what: "リンク", front: "--accent", back: "--panel" },
@@ -170,7 +170,7 @@ describe.each(schemes)("$scheme の文字は 4.5:1 以上", ({ scheme }) => {
       { what: "注意の直し方", front: "--ink", back: "--el-color-warning-light-9" },
       { what: "注意の見出し", front: "--warn-ink", back: "--el-color-warning-light-9" },
       { what: "注意のボタン", front: "--warn-ink", back: "--panel" },
-      { what: "注意の数の印", front: "--panel", back: "--el-color-warning" },
+      { what: "注意の数のバッジ", front: "--panel", back: "--el-color-warning" },
       { what: "エラー", front: "--error-ink", back: "--error-bg" },
       { what: "エラーの見出し", front: "--error-ink", back: "--el-color-error-light-9" },
       { what: "エラーの直し方", front: "--ink", back: "--el-color-error-light-9" },
@@ -281,8 +281,8 @@ describe.each(schemes)("$scheme の文字は 4.5:1 以上", ({ scheme }) => {
         back: "--el-fill-color-light",
         scope: select,
       },
-      { what: "引き出し", front: "--ink", back: "--el-drawer-bg-color", scope: drawer },
-      { what: "引き出しの補足", front: "--sub", back: "--el-drawer-bg-color", scope: drawer },
+      { what: "ドロワー", front: "--ink", back: "--el-drawer-bg-color", scope: drawer },
+      { what: "ドロワーの補足", front: "--sub", back: "--el-drawer-bg-color", scope: drawer },
       { what: "吹き出し", front: "--ink", back: "--el-popover-bg-color", scope: popover },
       { what: "吹き出しの補足", front: "--sub", back: "--el-popover-bg-color", scope: popover },
       {
@@ -322,14 +322,14 @@ describe.each(schemes)("$scheme の枠と記号は 3:1 以上", ({ scheme }) => 
     seenIn(scheme, [
       { what: "ヘルプのボタンの枠", front: "--control-line", back: "--panel" },
       { what: "視点をリセットするボタンの枠", front: "--sub", back: "--panel" },
-      { what: "視点をリセットするボタンの枠（3D の地）", front: "--sub", back: "--view" },
+      { what: "視点をリセットするボタンの枠（3D の背景）", front: "--sub", back: "--view" },
       { what: "明暗のスイッチの枠", front: "--control-line", back: "--panel" },
-      { what: "明暗のスイッチの記号（切）", front: "--ink", back: "--panel" },
+      { what: "明暗のスイッチの記号（オフ）", front: "--ink", back: "--panel" },
       {
-        what: "明暗のスイッチの記号（入）",
+        what: "明暗のスイッチの記号（オン）",
         front: "--ink",
         back: "--thumb-on",
-        darkOnly: "入になるのは暗い方だけ",
+        darkOnly: "オンになるのは暗い方だけ",
       },
       { what: "「?」の枠", front: "--line-strong", back: "--panel" },
       { what: "入力の誤りの枠", front: "--error-line", back: "--panel" },
@@ -340,11 +340,11 @@ describe.each(schemes)("$scheme の枠と記号は 3:1 以上", ({ scheme }) => 
         back: "--el-collapse-header-bg-color",
         scope: collapse,
       },
-      { what: "フォーカスの枠（3D の地）", front: "--accent", back: "--view" },
-      { what: "色の選択の印", front: "--accent", back: "--panel" },
+      { what: "フォーカスの枠（3D の背景）", front: "--accent", back: "--view" },
+      { what: "色の選択のマーク", front: "--accent", back: "--panel" },
       { what: "色の丸の枠", front: "--swatch-line", back: "--panel" },
-      { what: "大きさ比べの図", front: "--sub", back: "--field" },
-      { what: "大きさ比べの図のプレート", front: "--accent", back: "--picked-bg" },
+      { what: "大きさの比較図", front: "--sub", back: "--field" },
+      { what: "大きさの比較図のプレート", front: "--accent", back: "--picked-bg" },
       {
         what: "注意の枠",
         front: "--el-color-warning-light-5",
@@ -414,28 +414,28 @@ describe.each(schemes)("$scheme の枠と記号は 3:1 以上", ({ scheme }) => 
         scope: primary,
       },
       {
-        what: "選択の印",
+        what: "選択のマーク",
         front: "--el-segmented-item-selected-bg-color",
         back: "--el-segmented-bg-color",
         scope: segmented,
       },
-      // 線は選択肢の並びの地からはみ出し、外の面にも掛かる
+      // 線は選択肢の並びの背景からはみ出し、外の面にも掛かる
       {
         what: "選択肢のフォーカスの線",
         front: "--el-segmented-item-selected-bg-color",
         back: "--panel",
         scope: segmented,
       },
-      { what: "入の切り替え", front: "--el-switch-on-color", back: "--panel", scope: switches },
+      { what: "オンのスイッチ", front: "--el-switch-on-color", back: "--panel", scope: switches },
       {
-        what: "入の切り替えのつまみ",
+        what: "オンのスイッチのつまみ",
         front: "--el-color-white",
         back: "--el-switch-on-color",
         scope: switches,
       },
-      { what: "切の切り替え", front: "--el-switch-off-color", back: "--panel", scope: switches },
+      { what: "オフのスイッチ", front: "--el-switch-off-color", back: "--panel", scope: switches },
       {
-        what: "切の切り替えのつまみ",
+        what: "オフのスイッチのつまみ",
         front: "--el-color-white",
         back: "--el-switch-off-color",
         scope: switches,
@@ -465,7 +465,7 @@ describe.each(schemes)("$scheme の枠と記号は 3:1 以上", ({ scheme }) => 
   });
 });
 
-// 明るい方は、地が明るく黒そのものが見える
+// 明るい方は、背景が明るく黒そのものが見える
 describe("暗い方の、黒いフィラメントに重なる線は 3:1 以上", () => {
   it.each(["--base-edge", "--swatch-line"])("%s", (line) => {
     expect(contrast(varsOf("dark"), `var(${line})`, black)).toBeGreaterThanOrEqual(3);
