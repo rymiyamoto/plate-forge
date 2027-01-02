@@ -27,8 +27,8 @@
 package main
 
 import (
-	// 消すと WASM が約 0.12 MB 増える（TinyGo 0.42.0）。初期化は import をたどる順で決まり、fmt より先に unicode に
-	// 着かないと、unicode の表の初期化がビルド時に済まず、表が WASM に残る
+	// 消すと WASM が約 0.12 MB 増える（TinyGo 0.42.0）。初期化は import をたどる順で決まり、fmt より先に unicode が
+	// 読み込まれないと、unicode の表の初期化がビルド時に済まず、表が WASM に残る
 	_ "bytes"
 	"errors"
 	"syscall/js"
