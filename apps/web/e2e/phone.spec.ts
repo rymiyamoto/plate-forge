@@ -70,7 +70,7 @@ test("指だけで、ロゴと文字を入れて寸法を変え、STL と 3MF �
   await expectFits(page);
 });
 
-test("指で選んだ色が、3D に写る", async ({ page, browserName, expectedErrors }) => {
+test("指で選んだ色が、3D に反映される", async ({ page, browserName, expectedErrors }) => {
   if (browserName === "webkit") {
     // Playwright は WebKit の画面を撮る前に style 要素を差し込み（1.66）、CSP に止められる
     expectedErrors.push(/^Refused to apply a stylesheet/u, /^CSP: style-src-elem inline @/u);

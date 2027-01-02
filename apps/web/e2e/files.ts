@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { expect, pick, press } from "./support";
 
-// プレートの名前はロゴのファイルに追う
+// プレートの名前はロゴのファイル名に合わせて変わる
 const labels = {
   stl: /^(?!stand\.).*\.stl を保存$/u,
   "3mf": /\.3mf を保存$/u,

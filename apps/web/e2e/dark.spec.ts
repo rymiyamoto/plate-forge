@@ -31,7 +31,7 @@ const looks = {
   },
 } as const;
 
-// 3D の右下の隅の色。形も寸法も掛からない
+// 3D の右下の隅の色。形も寸法も重ならない
 async function corner(page: Page): Promise<number[]> {
   const png = [...(await preview(page).screenshot())];
   return page.evaluate(async (bytes) => {
@@ -108,7 +108,7 @@ for (const { scheme, opacity } of [
 test.describe("暗い方のヘルプ", () => {
   test.use({ colorScheme: "dark" });
 
-  test("body の直下に出る引き出しと吹き出しも暗い", async ({ page }) => {
+  test("body の直下に出るドロワーと吹き出しも暗い", async ({ page }) => {
     await page.goto("/");
     await expectReady(page);
     await page.getByRole("button", { name: "サイズのヘルプ" }).click();
@@ -185,7 +185,7 @@ for (const { device, other } of [
   });
 }
 
-// 待つ確かめ方だと、遅れて替わっても通ってしまうので、押した直後から、明暗が替わって 3 回描くまでのあいだ、
+// 待ってから確かめると、遅れて替わっても通ってしまうので、押した直後から、明暗が替わって 3 回描くまでのあいだ、
 // 動いているものをページの中で集める。明暗は View Transitions で替わるので、押してから何コマか後になる
 async function transitionsAfterPress(page: Page): Promise<string[]> {
   // 押す前からの動きを数えない
@@ -313,7 +313,7 @@ test.describe("スイッチの置き場所と大きさ", () => {
   test.describe("タッチ端末", () => {
     test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
 
-    test("44px 四方より広く押せて、帯の大きさは変わらない", async ({ page }) => {
+    test("44px 四方より広く押せて、見た目の大きさは変わらない", async ({ page }) => {
       await page.goto("/");
       expect(await schemeSwitch(page).boundingBox()).toMatchObject({ width: 52, height: 44 });
       expect(await schemeSwitch(page).locator(".track").boundingBox()).toMatchObject({

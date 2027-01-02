@@ -253,7 +253,7 @@ test("今の入力の結果でないあいだは保存できず、直すと保�
   expect(downloads).toBe(1);
 });
 
-test("色替えの行は、土台・積層ピッチ・1層目の高さに追う", async ({ page }) => {
+test("色替えの行は、土台・積層ピッチ・1層目の高さに合わせて変わる", async ({ page }) => {
   await page.goto("/");
   await chooseLogo(page, "ring.svg", goodSvg);
   await expectReady(page, defaultPlate, logoSize);
@@ -288,8 +288,12 @@ test("色替えの行は、土台・積層ピッチ・1層目の高さに追う"
 
 test.describe("行のコピー", () => {
   for (const { name, permissions, message } of [
-    { name: "許されていれば写す", permissions: ["clipboard-write"], message: "コピーしました" },
-    { name: "断られたら行を選ぶ", permissions: [], message: "コピーできませんでした" },
+    {
+      name: "許可されていればコピーする",
+      permissions: ["clipboard-write"],
+      message: "コピーしました",
+    },
+    { name: "拒否されたら行を選ぶ", permissions: [], message: "コピーできませんでした" },
   ]) {
     test(name, async ({ page, context }) => {
       await context.grantPermissions(permissions);
