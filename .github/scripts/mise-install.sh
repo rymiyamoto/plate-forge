@@ -22,9 +22,9 @@ tar -xzf "$archive" -C "$RUNNER_TEMP"
 mise=$RUNNER_TEMP/mise/bin/mise
 
 # mise は install でも、.tool-versions や mise.<env>.toml などの設定に書かれたコマンドを実行する。リポジトリのほかの
-# 設定が読まれないよう、mise.toml と mise.lock だけを写した場所で動かす（mise は親も探すが、checkout の先は
+# 設定が読まれないよう、mise.toml と mise.lock だけをコピーした場所で動かす（mise は親も探すが、checkout の先は
 # RUNNER_TEMP の親ではない）。
-# 写した mise.toml の [env]・[hooks] は環境変数で止める。[tools] の postinstall と [vars] の exec() は止められず、
+# コピーした mise.toml の [env]・[hooks] は環境変数で止める。[tools] の postinstall と [vars] の exec() は止められず、
 # check-mise-versions の検査だけが頼り
 config=$(mktemp -d "$RUNNER_TEMP/mise-config.XXXXXX")
 cp mise.toml mise.lock "$config"

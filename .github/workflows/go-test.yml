@@ -10,7 +10,7 @@ on:
       - 'mise.toml'
       - 'mise.lock'
       - '.github/scripts/*.sh'
-      # tools/ のテストはリポジトリの本物のファイルを写して検査を実行するので、それらが変わっても実行する
+      # tools/ のテストはリポジトリの本物のファイルをコピーして検査を実行するので、それらが変わっても実行する
       - 'lefthook.yml'
       - '.github/workflows/*.yml'
       - '.github/workflows/actions.lock'

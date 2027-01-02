@@ -66,7 +66,7 @@ jobs:
         run: |
           reviewed=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq 'any(.labels[]; .name == "mutation-ignore-reviewed")')
           echo "reviewed=$reviewed" >> "$GITHUB_OUTPUT"
-      # .gomuignore や生成コードの印で外すファイルを増やすには、tools/cmd/mutation/scope.go の noMutantFiles への
+      # .gomuignore や生成コードの目印で外すファイルを増やすには、tools/cmd/mutation/scope.go の noMutantFiles への
       # 追記と、mutation-ignore-reviewed のラベルの両方が要る。ラベルは後の push でも効くので、
       # 外すファイルを増やすときは一覧の差分をレビューで見る
       - run: make mutation-diff MUTATION_BASE=HEAD^1
