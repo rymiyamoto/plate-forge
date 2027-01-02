@@ -41,7 +41,7 @@ export MUTATION_INCREMENTAL
 # web-e2e で実行する Playwright の project（chromium か iphone）。渡さなければ両方を実行する。
 # これも環境変数として渡し、値は apps/web/playwright.config.ts が確かめる
 export E2E_PROJECT
-# 外から渡ると web-mutation が全体でなくその一覧だけを実行したり、static な変異を外したり、前の結果を使ったりするので、
+# 外から渡ると web-mutation が全体でなくその一覧だけを対象にしたり、static な変異を外したり、前の結果を使ったりするので、
 # web-mutation・web-mutation-diff の中でだけ置く
 unexport STRYKER_MUTATE STRYKER_IGNORE_STATIC STRYKER_INCREMENTAL
 
@@ -356,7 +356,7 @@ web-mutation:
 	$(need_installed) && \
 	$(NODE) apps/web/scripts/web-mutation.ts all $(NPM)
 
-# MUTATION_BASE と HEAD の分かれ目からのコミット済みの差分にある apps/web/src の .ts・.vue を実行する。
+# MUTATION_BASE と HEAD の分かれ目からのコミット済みの差分にある apps/web/src の .ts・.vue を変異の対象にする。
 # ファイルの選び方と、web 全体を実行する条件は apps/web/scripts/web-mutation.ts にある
 web-mutation-diff:
 	$(call require,NPM)
