@@ -131,7 +131,7 @@ func (r *runner) expectedTargets(ctx context.Context, names []string) ([]string,
 var errNotTargets = errors.New("差分のファイルが、最上位から実行すると gomu の対象に無い")
 
 // gomu は .gomuignore を実行した場所からの相対パスで比べ、git が引用する名前は --base-sha のときだけ飛ばすので、
-// モジュールの場所で実行して対象にあっても、最上位から差分だけを実行すると抜けることがある
+// モジュールの場所で実行して対象にあっても、最上位から差分だけを対象にすると抜けることがある
 func checkWanted(want []string, counts map[string]int) error {
 	var missing []string
 	for _, n := range want {

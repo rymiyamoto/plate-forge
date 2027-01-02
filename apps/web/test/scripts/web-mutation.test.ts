@@ -463,7 +463,7 @@ describe(main, () => {
     ]);
   });
 
-  it("途中が通常のファイルになった名前は実行しない", () => {
+  it("途中が通常のファイルになった名前は対象にしない", () => {
     const a = arrange({ diff: { ok: true, out: "apps/web/src/f/x.ts\0" } }, ["apps/web/src/f"]);
     expect(main(["diff", "npm"], a.deps)).toBe(0);
     expect(a.execCalls).toStrictEqual([]);
@@ -490,7 +490,7 @@ describe(main, () => {
     ]);
   });
 
-  it("ディレクトリになった名前は実行しない", () => {
+  it("ディレクトリになった名前は対象にしない", () => {
     const a = arrange({ diff: { ok: true, out: "apps/web/src/d.ts\0" } }, [
       "apps/web/src/d.ts/inner",
     ]);
@@ -616,7 +616,7 @@ describe("前の結果", () => {
     expect(r.out).toContain("[5/7] OK 前の結果のうち使えるものを残す\n");
   });
 
-  it("実行するものが無ければ、増えた手順も省いたと言う", () => {
+  it("対象が無ければ、増えた手順も省いたと言う", () => {
     const a = arrange({ env: { MUTATION_BASE: "main", MUTATION_INCREMENTAL: "true" } });
     expect(main(["diff", "npm"], a.deps)).toBe(0);
     expect(a.out.at(-1)).toContain("残りの手順（4〜7: Stryker）");
@@ -757,7 +757,7 @@ describe("シャードに分けて実行する", () => {
       mode: "diff",
       shard: "1/2",
       diff: "apps/web/src/b.ts\0",
-      want: "OK シャード 1/2 の担当に実行するファイルがないので、残りの手順（5〜8: Stryker）は実行しない\n",
+      want: "OK シャード 1/2 の担当に変異の対象のファイルがないので、残りの手順（5〜8: Stryker）は実行しない\n",
     },
     {
       name: "差分に対象が無い",
@@ -771,7 +771,7 @@ describe("シャードに分けて実行する", () => {
       mode: "all",
       shard: "5/5",
       diff: "",
-      want: "OK シャード 5/5 の担当に実行するファイルがないので、残りの手順（2〜5: Stryker）は実行しない\n",
+      want: "OK シャード 5/5 の担当に変異の対象のファイルがないので、残りの手順（2〜5: Stryker）は実行しない\n",
     },
   ])("$name なら実行せず、前の結果に触らずに 0 で終わる", ({ mode, shard, diff, want }) => {
     const out = path.join(root, "out");
@@ -853,7 +853,7 @@ describe("シャードに分けて実行する", () => {
     expect(a.err).toStrictEqual([expect.stringContaining("EEXIST")]);
   });
 
-  it("差分のファイルが対象に無ければ、どのシャードも実行しないので止める", () => {
+  it("差分のファイルが対象に無ければ、どのシャードも担当しないので止める", () => {
     // 在るが、対象をたどったときの名前と違う
     const a = arrangeShard({
       env: { MUTATION_BASE: "main", MUTATION_SHARD: "2/2" },
@@ -892,7 +892,7 @@ describe("シャードの結果の突き合わせ", () => {
     expect(main(["merge"], a.deps)).toBe(1);
     expect(a.err).toStrictEqual([
       "      シャード 2/2 の結果が 0 個ある\n",
-      "NG どのシャードも実行していないファイルがありうる\n",
+      "NG どのシャードも担当していないファイルがありうる\n",
     ]);
   });
 

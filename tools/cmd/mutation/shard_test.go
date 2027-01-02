@@ -199,7 +199,7 @@ func TestCheckRan(t *testing.T) {
 		{name: "担当と同じ", report: reportJSON(fileJSON(a, 2, 0, 1), fileJSON(b, 3, 3, 0))},
 		{name: "リンクを通したパス", report: reportJSON(fileJSON("{link}/packages/core/a.go", 2, 0, 1), fileJSON(b, 3, 3, 0))},
 		{
-			name: "実行していないファイル", report: reportJSON(fileJSON(a, 2, 2, 0)),
+			name: "対象にならなかったファイル", report: reportJSON(fileJSON(a, 2, 2, 0)),
 			wantErr: mismatch + "  tools/b.go: 担当 3 件・実行した 0 件",
 		},
 		{
@@ -215,8 +215,8 @@ func TestCheckRan(t *testing.T) {
 			name: "最上位の外のファイル", report: reportJSON(fileJSON(a, 2, 2, 0), fileJSON(b, 3, 3, 0), fileJSON("/gone/x.go", 1, 1, 0)),
 			wantErr: mismatch + "  /gone/x.go: 担当 0 件・実行した 1 件",
 		},
-		{name: "レポートが無い", wantErr: "実行したファイルを確かめられない: open mutation-report.json: "},
-		{name: "レポートを読めない", report: "{}", wantErr: "実行したファイルを確かめられない: files が無い"},
+		{name: "レポートが無い", wantErr: "対象になったファイルを確かめられない: open mutation-report.json: "},
+		{name: "レポートを読めない", report: "{}", wantErr: "対象になったファイルを確かめられない: files が無い"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -255,7 +255,7 @@ func checkScores(t *testing.T, err error, got, want map[string]record) {
 	}
 }
 
-// すべてのシャードを実行すると、分けないときの対象をちょうど 1 度ずつ実行する
+// すべてのシャードを実行すると、分けないときの対象が、ちょうど 1 度ずつ担当される
 func TestShardsCoverAll(t *testing.T) {
 	t.Parallel()
 	everything := map[string]int{"packages/core/a.go": 1, "packages/core/b/b.go": 1, "tools/c.go": 1, "tools/d/d.go": 1}
@@ -277,7 +277,7 @@ func TestShardsCoverAll(t *testing.T) {
 			},
 		},
 		{
-			name: "消したファイルは実行しない", total: 2, want: map[string]int{"tools/c.go": 1},
+			name: "消したファイルは対象にしない", total: 2, want: map[string]int{"tools/c.go": 1},
 			head: map[string]string{"packages/core/b/b.go": "", "tools/c.go": "package y // 1\n"},
 		},
 		{name: "差分に Go が無い", total: 2, head: map[string]string{"README.md": "x\n"}, want: map[string]int{}},
@@ -315,7 +315,7 @@ func TestShardsCoverAll(t *testing.T) {
 				}
 			}
 			if !maps.Equal(g.ran, tt.want) {
-				t.Errorf("実行したもの = %v, want %v", g.ran, tt.want)
+				t.Errorf("対象にしたもの = %v, want %v", g.ran, tt.want)
 			}
 			if !r.merge(t.Context()) {
 				t.Errorf("突き合わせで落ちた: %s", out)
@@ -444,7 +444,7 @@ func TestShardCanceledBeforeRun(t *testing.T) {
 		return g.command(ctx, c)
 	}
 	if failed := r.gomuShard(ctx, r.p.Steps(shardSteps), moduleRuns()); failed != 0 || len(g.ran) != 0 {
-		t.Errorf("gomuShard() = %d, 実行したもの %v\n%s", failed, g.ran, out)
+		t.Errorf("gomuShard() = %d, 対象にしたもの %v\n%s", failed, g.ran, out)
 	}
 	if !strings.HasSuffix(out.String(), "[1/2] OK "+splitTitle+"\n") {
 		t.Errorf("出力 %q", out)

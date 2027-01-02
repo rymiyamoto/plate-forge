@@ -16,14 +16,14 @@ import (
 )
 
 // MUTATION_OUT に 1 シャードにつき 1 つ書く。どのシャードも自分の担当しか実行せず、担当は自分で数えた対象から決めるので、
-// 数えた対象がシャードによって違うと、どのシャードも実行しないファイルが出る。merge が全シャード分を突き合わせて見つける
+// 数えた対象がシャードによって違うと、どのシャードも担当しないファイルが出る。merge が全シャード分を突き合わせて見つける
 type shardResult struct {
 	Index int `json:"index"`
 	Total int `json:"total"`
 	// 分ける前の対象のすべてと、その変異の数
 	Targets map[string]int `json:"targets"`
 	Mine    []string       `json:"mine"`
-	// 担当のうち、記録で済ませたものと実行したもの。MUTATION_RECORDS を渡したときだけ書く
+	// 担当のうち、記録で済ませたものと変異の対象にしたもの。MUTATION_RECORDS を渡したときだけ書く
 	Records map[string]record `json:"records,omitempty"`
 }
 
@@ -74,7 +74,7 @@ const (
 	keepTitle  = "次回のために記録をまとめる"
 )
 
-// 全シャードの結果から、対象のすべてをちょうど 1 シャードずつが担当したかを確かめる。担当が通ったかは各シャードが決める
+// 全シャードの結果から、対象の各ファイルを、ちょうど 1 つのシャードが担当したかを確かめる。担当が通ったかは各シャードが決める
 func (r *runner) merge(ctx context.Context) bool {
 	if r.outDir == "" {
 		return r.stop(ctx, errNoOut.Error())
@@ -90,7 +90,7 @@ func (r *runner) merge(ctx context.Context) bool {
 	// 落ちたシャードがあっても、ほかのシャードの記録は次回に使えるので残す
 	kept := r.recordsFile == "" || progress.Report(keepTitle, r.keepRecords(shards))
 	if !read || !crossed {
-		return r.stop(ctx, "どのシャードも実行していないファイルがありうる")
+		return r.stop(ctx, "どのシャードも担当していないファイルがありうる")
 	}
 	if !kept {
 		return r.stop(ctx, "記録を残せない")

@@ -208,19 +208,19 @@ scorecard:
 	scorecard --repo=github.com/rymiyamoto/plate-forge --show-details
 
 # 実行方法（gomu を一時ディレクトリに入れる・先にテストを実行する・ファイルごとのスコアを確かめる）は tools/cmd/mutation にある。
-# packages/core と tools/ の Go を実行する。MUTATION_SHARD=1/4 のように渡すと、分けた 1 シャード分だけを実行する（mutation-diff も）
+# packages/core と tools/ の Go を変異の対象にする。MUTATION_SHARD=1/4 のように渡すと、分けた 1 シャード分だけを実行する（mutation-diff も）
 mutation:
 	$(call require,GO)
 	@$(MUTATION_TOOL) all -go $(call sq,$(GO))
 
-# MUTATION_BASE からの差分を実行する。実行するファイルの選び方と、ゲートの対象から外れるファイルが増えていないかの
+# MUTATION_BASE からの差分を変異の対象にする。ファイルの選び方と、ゲートの対象から外れるファイルが増えていないかの
 # 確認（MUTATION_ALLOW_IGNORE=true で通す）は tools/cmd/mutation にある
 mutation-diff:
 	$(call require,GO)
 	$(call require,MUTATION_BASE)
 	@$(MUTATION_TOOL) diff -go $(call sq,$(GO))
 
-# 全シャードの結果を MUTATION_OUT に集めてから実行し、どのシャードも実行していないファイルが無いかを確かめる
+# 全シャードの結果を MUTATION_OUT に集めてから実行する。どのシャードも担当していないファイルが無いかを確かめる
 mutation-merge:
 	$(call require,GO)
 	$(call require,MUTATION_OUT)
@@ -368,7 +368,7 @@ web-mutation-diff:
 	$(need_installed) && \
 	$(NODE) apps/web/scripts/web-mutation.ts diff $(NPM)
 
-# 全シャードの結果を MUTATION_OUT に集めてから実行し、どのシャードも実行していないファイルが無いかを確かめる
+# 全シャードの結果を MUTATION_OUT に集めてから実行する。どのシャードも担当していないファイルが無いかを確かめる
 web-mutation-merge:
 	$(call require,NODE)
 	$(call require,MUTATION_OUT)

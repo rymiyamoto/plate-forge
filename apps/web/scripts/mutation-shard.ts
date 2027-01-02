@@ -54,7 +54,7 @@ export function assign(targets: Targets, total: number): Part[] {
 }
 
 // シャードごとに 1 つ書く。担当は自分で数えた対象から決めるので、数えた対象がシャードによって違うと、
-// どのシャードも実行しないファイルが出る。全シャード分を突き合わせて見つける
+// どのシャードも担当しないファイルが出る。全シャード分を突き合わせて見つける
 export interface ShardResult extends Shard {
   // 分ける前の対象のすべて
   targets: Targets;
@@ -115,7 +115,7 @@ function differing(a: Targets, b: Targets): string[] {
   return Object.keys({ ...a, ...b }).filter((name) => a[name] !== b[name]);
 }
 
-// 対象のすべてを、ちょうど 1 シャードずつが担当したかを確かめる。担当が通ったかは見ない
+// 対象の各ファイルを、ちょうど 1 つのシャードが担当したかを確かめる。担当が通ったかは見ない
 export function checkShards(shards: ShardResult[]): string[] {
   const [first] = shards;
   if (first === undefined) {

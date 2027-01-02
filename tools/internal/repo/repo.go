@@ -9,7 +9,7 @@ import (
 
 var errNotRoot = errors.New("リポジトリの最上位で実行する（make -C <repo>）")
 
-// make でも手動で実行する go -C tools run でも tools/ で動くので、今いる tools/ の親を最上位とみなし、
+// make 経由でも、手動の go -C tools run でも、tools/ で動くので、今いる tools/ の親を最上位とみなし、
 // Makefile（シンボリックリンクでないもの）と 2 つの go.mod があることで確かめる
 func Root(cwd string) (string, error) {
 	root := filepath.Dir(cwd)

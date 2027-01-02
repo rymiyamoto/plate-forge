@@ -111,7 +111,7 @@ func (r *runner) gomuShard(ctx context.Context, progress *ui.Steps, runs []gomuR
 	return 0
 }
 
-// 担当のうち記録で済まないものを実行し、次回に使える記録と、落ちた理由を返す
+// 担当のうち記録で済まないものを変異の対象にし、次回に使える記録と、落ちた理由を返す
 func (r *runner) runMine(ctx context.Context, mine []target) (map[string]record, []string) {
 	rest, records, keys := r.fromRecords(ctx, mine)
 	if len(rest) == 0 && len(mine) > 0 {
@@ -172,7 +172,7 @@ var (
 	dryRunTotal  = regexp.MustCompile(`(?m)^Total: ([0-9]+) mutant\(s\) across ([0-9]+) file\(s\)$`)
 )
 
-// g の対象のうち変異のあるファイルと、その数を返す（変異が 0 件のファイルは gomu が出さず、実行するものも無い）
+// g の対象のうち変異のあるファイルと、その数を返す（変異が 0 件のファイルは gomu が出さず、対象にするものも無い）
 func (r *runner) mutantCounts(ctx context.Context, g gomuRun) (map[string]int, error) {
 	dir := r.abs(g.rel)
 	// 前の履歴が残っていると、--base-sha の dry-run が変わっていないファイルを飛ばす
@@ -201,7 +201,7 @@ func (r *runner) mutantCounts(ctx context.Context, g gomuRun) (map[string]int, e
 	return counts, nil
 }
 
-// 読み落としたファイルはどのシャードでも実行されないので、gomu が出す合計と合わなければ止める
+// 読み落としたファイルはどのシャードの対象にもならないので、gomu が出す合計と合わなければ止める
 func parseCounts(out string) (map[string]int, error) {
 	if broken := dryRunBroken.FindAllString(out, -1); len(broken) > 0 {
 		return nil, fmt.Errorf("%w:\n%s", errUncounted, strings.Join(broken, "\n"))
@@ -250,16 +250,16 @@ func (r *runner) gomuTargets(ctx context.Context, mine []target) (map[string]rec
 
 var errRan = errors.New("実行した変異が担当と違う")
 
-// gomu は対象が無いときも、変異を作れない・実行できないファイルを飛ばしたときも 0 で終わるので、
+// gomu は対象が無いときも、変異を作れないか実行できずにファイルを飛ばしたときも 0 で終わるので、
 // レポートに載ったファイルと変異の数が担当と同じかを確かめる
 func (r *runner) checkRan(mine []target) (map[string]record, error) {
 	report, err := fs.ReadFile(os.DirFS(r.root), jsonReportFile)
 	if err != nil {
-		return nil, fmt.Errorf("実行したファイルを確かめられない: %w", err)
+		return nil, fmt.Errorf("対象になったファイルを確かめられない: %w", err)
 	}
 	files, err := parseReport(report)
 	if err != nil {
-		return nil, fmt.Errorf("実行したファイルを確かめられない: %w", err)
+		return nil, fmt.Errorf("対象になったファイルを確かめられない: %w", err)
 	}
 	want, ran, scores := map[string]int{}, map[string]int{}, map[string]record{}
 	for _, t := range mine {

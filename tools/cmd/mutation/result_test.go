@@ -54,7 +54,7 @@ func TestMerge(t *testing.T) {
 		readNG  = "[1/2] NG " + readTitle + "\n"
 		crossOK = "[2/2] OK " + crossTitle + "\n"
 		crossNG = "[2/2] NG " + crossTitle + "\n"
-		failed  = "NG どのシャードも実行していないファイルがありうる\n"
+		failed  = "NG どのシャードも担当していないファイルがありうる\n"
 	)
 	tests := []struct {
 		name string

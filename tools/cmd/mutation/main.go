@@ -1,6 +1,6 @@
 // make mutation・mutation-diff の中身。packages/core と tools/ の Go を gomu にかけ、
 // ファイルごとのスコアとしきい値、対象から抜けたファイルが無いか、ゲートの対象から外れるファイルが増えていないかを確かめる。
-// make でも手動で実行する go -C tools run でも tools/ で動くので、
+// make 経由でも、手動の go -C tools run でも、tools/ で動くので、
 // tools/ の親をリポジトリの最上位として扱う
 package main
 
@@ -70,7 +70,7 @@ const usageLine = "使い方: go -C tools run ./cmd/mutation <all|diff|merge> [-
 	"（ふだんは make mutation・make mutation-diff・make mutation-merge から呼ぶ。diff は環境変数 MUTATION_BASE で比べるコミットを渡す。" +
 	"複数のシャードに分けて実行するときは環境変数 MUTATION_SHARD に 1/4 のように渡し、" +
 	"MUTATION_OUT にシャードごとの結果を書かせると、merge が突き合わせる。" +
-	"MUTATION_RECORDS のファイルに前回の記録があれば、変わっていないファイルは実行しない。" +
+	"MUTATION_RECORDS のファイルに前回の記録があれば、変わっていないファイルは記録で済ませる。" +
 	"どちらも分けて実行するときだけ使える）\n"
 
 func parse(sub string, args []string, usage io.Writer) (string, int, bool) {

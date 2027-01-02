@@ -1,6 +1,6 @@
 // make wasm・wasm-std・wasm-gc・smoke・smoke-std・check-gc・wasm-size・clean の中身。
 // packages/core を WASM にし、入口を Node で、大きさを上限と比べて確かめる。
-// make でも手動で実行する go -C tools run でも tools/ で動くので、
+// make 経由でも、手動の go -C tools run でも、tools/ で動くので、
 // tools/ の親をリポジトリの最上位として扱う
 package main
 

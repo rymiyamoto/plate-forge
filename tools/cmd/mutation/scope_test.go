@@ -232,7 +232,7 @@ func TestExpectedTargets(t *testing.T) {
 	}
 }
 
-// モジュールの場所では対象にあるのに、最上位から差分だけを実行すると外れるファイル
+// モジュールの場所では対象にあるのに、最上位から差分だけを対象にすると外れるファイル
 func TestDiffNotTargets(t *testing.T) {
 	t.Parallel()
 	const lost = "tools/lost.go"

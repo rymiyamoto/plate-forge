@@ -40,7 +40,7 @@ func (rec record) usable(key string, mutants int) bool {
 		viable > 0 && reaches(rec.Killed, viable)
 }
 
-// 読めない記録は無いものとして実行する
+// 読めない記録は無いものとみなす
 func (r *runner) loadRecords() map[string]record {
 	data, err := fs.ReadFile(os.DirFS(filepath.Dir(r.recordsFile)), filepath.Base(r.recordsFile))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -59,7 +59,7 @@ func (r *runner) loadRecords() map[string]record {
 	return records
 }
 
-// 担当のうち実行するものと、記録で済ませるものの記録、担当のキーを返す
+// 担当のうち変異の対象にするものと、記録で済ませるものの記録、担当のキーを返す
 func (r *runner) fromRecords(ctx context.Context, mine []target) ([]target, map[string]record, map[string]string) {
 	if r.recordsFile == "" {
 		return mine, nil, nil

@@ -1,4 +1,4 @@
-// Stryker の break は実行した範囲の合計で判定し、変異が 0 件だとスコアが NaN のまま通るので、
+// Stryker の break は対象の範囲の合計で判定し、変異が 0 件だとスコアが NaN のまま通るので、
 // 0 件でないこと・ファイルごとにも break を下回らないことを確かめる。
 // スコアの式は Stryker と同じ（検出 / (検出 + 生き残り + 未到達)、Ignored と型・実行のエラーは数えない）
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
@@ -95,7 +95,7 @@ function belowMin(name: string, { detected, valid }: Counts, min: number): strin
 const sum = (ns: number[]): number => ns.reduce((a, b) => a + b, 0);
 
 export interface Mode {
-  // 差分版で実行したファイルの一覧。全体を実行したときは渡さない
+  // 差分版で対象にしたファイルの一覧。全体を実行したときは渡さない
   files?: string[] | undefined;
   // files は web 全体をシャードに分けたうちの担当。無効化した変異や一覧の扱いは、全体を実行したときと同じにする
   whole?: boolean;
@@ -259,9 +259,9 @@ export function check(
     reused = false,
   }: Mode = {},
 ): Checked {
-  // 前の結果を使うと、実行する一覧に無いファイルの前の結果もレポートに載る
+  // 前の結果を使うと、対象の一覧に無いファイルの前の結果もレポートに載る
   const inScope = files && new Set([...files, canary]);
-  // 前は有効だったかは分からないので、変異をすべて外したファイルは、差分版で実行したものだけ落とす。
+  // 前は有効だったかは分からないので、変異をすべて外したファイルは、差分版で対象にしたものだけ落とす。
   // 担当を渡して実行したときの canary は、当たったかを見分けるのに使うので、差分版と同じく落とす
   const mayBeOff = (file: string) =>
     whole && !changed.includes(file) && !(file === canary && files !== undefined);

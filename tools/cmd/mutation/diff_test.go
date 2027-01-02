@@ -28,17 +28,17 @@ func TestPlanDiff(t *testing.T) {
 		{name: "モジュールの外の Go のファイル", names: []string{"apps/a.go"}, want: plan{diff: true}},
 		{name: "テストと testdata だけなら実行しない", names: []string{"packages/core/a_test.go", "tools/x/testdata/a.txt"}},
 		{
-			name: "テストも変えたら変えた Go のファイルだけを実行する", names: []string{"packages/core/a/b_test.go", "packages/core/c.go"},
+			name: "テストも変えたら変えた Go のファイルだけを対象にする", names: []string{"packages/core/a/b_test.go", "packages/core/c.go"},
 			want: plan{diff: true},
 		},
-		{name: "最上位の .gomuignore はモジュールごと実行する", names: []string{".gomuignore"}, want: plan{modules: true}},
+		{name: "最上位の .gomuignore はモジュール全体を対象にする", names: []string{".gomuignore"}, want: plan{modules: true}},
 		{name: "名前が .gomuignore で終わるだけ", names: []string{"packages/core/x.gomuignore"}},
 		{
-			name: "モジュールの中の Go はモジュールごと実行するものに入る", names: []string{".gomuignore", "packages/core/a.go", "tools/a.go"},
+			name: "モジュールの中の Go はモジュール全体の対象に入る", names: []string{".gomuignore", "packages/core/a.go", "tools/a.go"},
 			want: plan{modules: true},
 		},
 		{
-			name: "モジュールの外の Go はモジュールごと実行しても差分で実行する", names: []string{".gomuignore", "packages/coreX/a.go"},
+			name: "モジュールの外の Go はモジュール全体を対象にしても差分で対象にする", names: []string{".gomuignore", "packages/coreX/a.go"},
 			want: plan{diff: true, modules: true},
 		},
 		{
@@ -67,7 +67,7 @@ func TestGomuRuns(t *testing.T) {
 		pl   plan
 		want []gomuRun
 	}{
-		{name: "実行するものが無い"},
+		{name: "対象が無い"},
 		{name: "差分", pl: plan{diff: true}, want: []gomuRun{diffRun}},
 		{
 			name: "対象にあるはずのファイル", pl: plan{diff: true, targets: []string{"tools/a.go"}},
@@ -108,7 +108,7 @@ func TestDiffPlan(t *testing.T) {
 	}{
 		{name: "差分を読む", base: "main", replies: ok, want: plan{diff: true, targets: []string{"packages/core/a.go"}}},
 		{name: "MUTATION_BASE が空", wantErr: "MUTATION_BASE が空（make mutation-diff MUTATION_BASE=<ref>）"},
-		{name: ".git が無い", base: "main", noGit: true, wantErr: ".git が無いと gomu が差分でなくすべてを実行する"},
+		{name: ".git が無い", base: "main", noGit: true, wantErr: ".git が無いと gomu が差分でなくすべてを対象にする"},
 		{
 			name: "コミットでない", base: "main", replies: with(revParse, reply{Err: commandtest.ErrExit}),
 			wantErr: "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: main",
@@ -122,7 +122,7 @@ func TestDiffPlan(t *testing.T) {
 			wantErr: "HEAD のツリーを読めない: exit status 1",
 		},
 		{
-			name: ".gomuignore も変えたらモジュールごと実行するので、最上位からの対象は見ない", base: "main",
+			name: ".gomuignore も変えたらモジュール全体を対象にするので、最上位からの対象は見ない", base: "main",
 			replies: with(diffKey, reply{Out: ".gomuignore\x00packages/core/a.go\x00x.go\x00"}),
 			want:    plan{diff: true, modules: true},
 		},
@@ -227,7 +227,7 @@ func TestDiffRuns(t *testing.T) {
 		wantCode int
 	}{
 		{
-			name: "テストを変えても差分のファイルだけを実行する",
+			name: "テストを変えても差分のファイルだけを対象にする",
 			head: map[string]string{"packages/core/a.go": "package x // 1\n", "tools/b/b_test.go": "package b\n"},
 			effects: func(base string) map[string]effect {
 				return map[string]effect{
@@ -247,7 +247,7 @@ func TestDiffRuns(t *testing.T) {
 			},
 		},
 		{
-			name: ".gomuignore を変えたらモジュールごと実行する",
+			name: ".gomuignore を変えたらモジュール全体を対象にする",
 			head: map[string]string{".gomuignore": "x\n", "packages/core/a.go": "package x // 1\n"},
 			effects: func(string) map[string]effect {
 				return map[string]effect{

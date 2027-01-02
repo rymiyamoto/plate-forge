@@ -12,7 +12,7 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 )
 
-// 古いときに実行させる make のターゲット
+// 古いときに実行を促す make のターゲット
 const (
 	makeWasm    = "wasm"
 	makeWasmStd = "wasm-std"

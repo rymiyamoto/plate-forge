@@ -14,11 +14,11 @@ import (
 const diffSteps = prepareSteps + 1
 
 // MUTATION_BASE からの差分を gomu にかける。
-// gomu は渡した場所の直下に .git が無いと黙ってすべてを実行し、git diff のパスを
-// その場所からの相対で読むので、差分だけを実行するときはリポジトリの最上位で動かす。
-// PR を待たせないよう、実行するのは変えた Go ファイル（_test.go を除く）だけにする。テストか testdata だけを
+// gomu は渡した場所の直下に .git が無いと黙ってすべてを対象にし、git diff のパスを
+// その場所からの相対で読むので、差分だけを対象にするときはリポジトリの最上位で動かす。
+// PR を待たせないよう、変異の対象は変えた Go ファイル（_test.go を除く）だけにする。テストか testdata だけを
 // 弱めた変更はここでは見えず、毎晩の全体で見つける。外れるファイルが増えていないかは毎回確かめ、
-// .gomuignore を変えたときは、外すのをやめたファイルもゲートの対象になるよう、ゲートの対象にするモジュールごと実行する
+// .gomuignore を変えたときは、外すのをやめたファイルもゲートの対象になるよう、対象のモジュールをまるごと実行する
 func (r *runner) diff(ctx context.Context) bool {
 	base, pl, err := r.diffPlan(ctx)
 	if err != nil {
@@ -42,7 +42,7 @@ func (r *runner) diff(ctx context.Context) bool {
 
 var (
 	errNoBase = errors.New("MUTATION_BASE が空（make mutation-diff MUTATION_BASE=<ref>）")
-	errNoGit  = errors.New(".git が無いと gomu が差分でなくすべてを実行する")
+	errNoGit  = errors.New(".git が無いと gomu が差分でなくすべてを対象にする")
 )
 
 func (r *runner) diffPlan(ctx context.Context) (string, plan, error) {
@@ -66,7 +66,7 @@ func (r *runner) diffPlan(ctx context.Context) (string, plan, error) {
 	}
 
 	pl := planDiff(names)
-	// モジュールごと実行するなら、scopeCheck と同じ場所で実行するので確認済み
+	// モジュール全体を対象にするなら、scopeCheck と同じ場所で実行するので確認済み
 	if pl.diff && !pl.modules {
 		if pl.targets, err = r.expectedTargets(ctx, names); err != nil {
 			return "", plan{}, err
@@ -91,9 +91,9 @@ func gomuRuns(pl plan, base string) []gomuRun {
 }
 
 type plan struct {
-	// 差分の Go ファイル（_test.go を除く）に、モジュールごと実行するものの外のものがある
+	// 差分の Go ファイル（_test.go を除く）に、まるごと対象にするモジュールの外のものがある
 	diff bool
-	// .gomuignore を変えたので、ゲートの対象にするモジュールごと実行する
+	// .gomuignore を変えたので、対象のモジュールをまるごと実行する
 	modules bool
 	// 変えた .gomuignore のある、ゲートの対象にするモジュールの中のディレクトリ
 	ignoreDirs []string

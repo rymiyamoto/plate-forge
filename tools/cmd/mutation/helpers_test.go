@@ -230,11 +230,11 @@ type fakeGomu struct {
 	mutants map[string]int
 	// 実行するときだけ黙って飛ばすファイル
 	skip string
-	// 最上位から差分だけを実行するときに、対象から外れるファイル
+	// 最上位から差分だけを対象にするときに、対象から外れるファイル
 	lostAtRoot string
 	// 生き残らせる変異の数
 	survived map[string]int
-	// 実行したファイルごとの回数
+	// 対象にしたファイルごとの回数
 	ran map[string]int
 	// dry-run と実行するのを落とす
 	dryErr, runErr error

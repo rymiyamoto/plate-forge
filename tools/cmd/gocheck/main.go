@@ -1,7 +1,7 @@
 // make fmt・vet・golangci・go-build・test・govulncheck と、
 // make ci-lint・sh-fmt・lychee の中身。packages/core と tools/ の Go、
 // GitHub Actions の workflow、シェルスクリプト、Markdown のリンクを検査する。
-// make でも手動で実行する go -C tools run でも tools/ で動くので、
+// make 経由でも、手動の go -C tools run でも、tools/ で動くので、
 // tools/ の親をリポジトリの最上位として扱う
 package main
 

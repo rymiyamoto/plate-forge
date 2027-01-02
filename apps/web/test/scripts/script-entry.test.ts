@@ -266,7 +266,7 @@ describe("mutation-per-file.ts の入口", () => {
       err: expect.stringMatching(/^変異が 0 件のファイルがある:\n {2}src\/b\.ts\n対象/u) as string,
     },
     {
-      name: "差分で、実行したファイルがレポートに無い",
+      name: "差分で、対象にしたファイルがレポートに無い",
       files: { "src/main.ts": mutants("Killed") },
       listed: { STRYKER_MUTATE: "src/types.ts" },
       status: 1,
@@ -275,7 +275,7 @@ describe("mutation-per-file.ts の入口", () => {
       ) as string,
     },
     {
-      name: "差分で、変異が無くてよいファイルを実行した",
+      name: "差分で、変異が無くてよいファイルを対象にした",
       files: { "src/main.ts": mutants("Killed") },
       listed: { STRYKER_MUTATE: "src/core/protocol.ts" },
       status: 0,

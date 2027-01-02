@@ -302,7 +302,7 @@ func (f *fixture) runShards(t *testing.T, g *fakeGomu, records string) (string, 
 	return out.String(), r.merge(t.Context()) && passed
 }
 
-// 1 回目のあとに edit してから 2 回目を実行し、2 回目に実行したファイルを見る
+// 1 回目のあとに edit してから 2 回目を実行し、2 回目に対象にしたファイルを見る
 func TestRecordsReuse(t *testing.T) {
 	t.Parallel()
 	const c, d = "tools/c.go", "tools/d/d.go"
@@ -337,14 +337,14 @@ func TestRecordsReuse(t *testing.T) {
 	}{
 		{name: "変えなければ実行しない", edit: keep},
 		{
-			name: "テストを変えた package だけを実行する", want: []string{d},
+			name: "テストを変えた package だけを対象にする", want: []string{d},
 			edit: func(t *testing.T, f *fixture, _ *fakeGomu, _ string) {
 				t.Helper()
 				commit(t, f.root, map[string]string{"tools/d/d_test.go": "package d // 1\n"})
 			},
 		},
 		{
-			name: "記録が消えていれば全部実行する", want: everything,
+			name: "記録が消えていれば全部を対象にする", want: everything,
 			edit: func(t *testing.T, _ *fixture, _ *fakeGomu, records string) {
 				t.Helper()
 				if err := os.Remove(records); err != nil {
@@ -353,7 +353,7 @@ func TestRecordsReuse(t *testing.T) {
 			},
 		},
 		{
-			name: "記録が壊れていれば全部実行する", want: everything,
+			name: "記録が壊れていれば全部を対象にする", want: everything,
 			edit: func(t *testing.T, _ *fixture, _ *fakeGomu, records string) {
 				t.Helper()
 				writeFile(t, records, "{", 0o600)
@@ -378,7 +378,7 @@ func TestRecordsReuse(t *testing.T) {
 			g.mutants[c], g.survived = 100, map[string]int{c: tt.survived}
 			records := filepath.Join(t.TempDir(), "records.json")
 			if out, passed := f.runShards(t, g, records); passed != (tt.survived == 0) || len(g.ran) != len(everything) {
-				t.Fatalf("1 回目 = %v, 実行したもの %v\n%s", passed, g.ran, out)
+				t.Fatalf("1 回目 = %v, 対象にしたもの %v\n%s", passed, g.ran, out)
 			}
 			tt.edit(t, f, g, records)
 			clear(g.ran)
@@ -386,7 +386,7 @@ func TestRecordsReuse(t *testing.T) {
 			if passed == tt.wantFail {
 				t.Errorf("2 回目 = %v\n%s", passed, out)
 			}
-			checkList(t, "2 回目に実行したもの", slices.Sorted(maps.Keys(g.ran)), tt.want)
+			checkList(t, "2 回目に対象にしたもの", slices.Sorted(maps.Keys(g.ran)), tt.want)
 			if got := strings.Count(out, "前の記録で済ませる: "); got != len(everything)-len(tt.want) {
 				t.Errorf("記録で済ませたとログに出した数 = %d\n%s", got, out)
 			}
@@ -466,7 +466,7 @@ func TestRecordsAfterFailure(t *testing.T) {
 	}
 }
 
-// 毎晩の全体は MUTATION_RECORDS を渡さず、go のバージョンもキーも調べずに全部実行する
+// 毎晩の全体は MUTATION_RECORDS を渡さず、go のバージョンもキーも調べずに全部を対象にする
 func TestNoRecords(t *testing.T) {
 	t.Parallel()
 	f, g, _ := shardFixture(t, nil)
@@ -482,6 +482,6 @@ func TestNoRecords(t *testing.T) {
 		}
 	}
 	if len(g.ran) != 4 {
-		t.Errorf("実行したもの = %v", g.ran)
+		t.Errorf("対象にしたもの = %v", g.ran)
 	}
 }

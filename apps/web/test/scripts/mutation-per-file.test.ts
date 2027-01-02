@@ -114,7 +114,7 @@ describe(check, () => {
     });
   });
 
-  it("差分で実行したファイルの変異がすべて無効なら、ゲートの対象から外れたとして落とす", () => {
+  it("差分で対象にしたファイルの変異がすべて無効なら、ゲートの対象から外れたとして落とす", () => {
     const { errors } = check(
       report({ [canary]: file(1, 0), "src/b.ts": file(0, 0, ["Ignored"]) }),
       85,
@@ -418,7 +418,7 @@ describe("ゲートの対象になるはずのファイル", () => {
       errors: [missing("src/a.ts", "src/b.ts")],
     },
     {
-      name: "一覧にあるファイルを実行した",
+      name: "一覧にあるファイルを対象にした",
       listed: [types],
       files: {},
       errors: [],
@@ -431,7 +431,7 @@ describe("ゲートの対象になるはずのファイル", () => {
       errors: [hasSome(types)],
     },
     {
-      name: "実行していない一覧のファイルに前の結果がある",
+      name: "対象にしていない一覧のファイルに前の結果がある",
       listed: ["src/a.ts"],
       files: { "src/a.ts": one, [types]: one },
       errors: [],
@@ -443,7 +443,7 @@ describe("ゲートの対象になるはずのファイル", () => {
     errors: string[];
     notes?: string[];
   }[])("差分で$name", ({ listed, files, errors, notes = [] }) => {
-    // src/other.ts は実行していないので、レポートに無くてもよい
+    // src/other.ts は対象にしていないので、レポートに無くてもよい
     const mode = { files: listed, sources: [...listed, "src/other.ts"], exempt: [types] };
     expect(check(report({ [canary]: one, ...files }), 85, mode)).toStrictEqual({ errors, notes });
   });
@@ -720,7 +720,7 @@ describe("前の結果を使って実行したとき", () => {
 
   it.each([
     {
-      name: "差分では、実行する一覧に無いファイルの前の結果を数えない",
+      name: "差分では、対象の一覧に無いファイルの前の結果を数えない",
       files: { [canary]: file(1, 0), "src/a.ts": file(1, 0), "src/old.ts": weak },
       mode: { files: ["src/a.ts"] },
       errors: [],
@@ -753,7 +753,7 @@ describe("前の結果を使って実行したとき", () => {
     },
   );
 
-  it("差分の合計にも、実行する一覧に無いファイルを入れない", () => {
+  it("差分の合計にも、対象の一覧に無いファイルを入れない", () => {
     const files = { [canary]: file(1, 0), "src/a.ts": file(90, 10), "src/old.ts": file(0, 100) };
     const mode = { files: ["src/a.ts"], ignoreStatic: true, reused: true };
     expect(check(report(files), 85, mode)).toStrictEqual({ errors: [], notes: [] });
