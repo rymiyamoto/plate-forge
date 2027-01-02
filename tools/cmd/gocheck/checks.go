@@ -48,7 +48,7 @@ func (c *checker) gofmt(ctx context.Context, mod string) []string {
 	return nil
 }
 
-// コアは WASM にもするので、js/wasm 向けでも vet する。tools/ は手元と CI で動かすだけなので手元の向けだけ
+// コアは WASM にもするので、js/wasm 向けでも vet する。tools/ は手元と CI で動かすだけなので手元の OS・CPU 向けだけ
 func (c *checker) vet(ctx context.Context, _ options) int {
 	host, err := c.host(ctx)
 	if err != nil {

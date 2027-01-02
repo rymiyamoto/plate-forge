@@ -142,7 +142,7 @@ func TestSeparate(t *testing.T) {
 
 // 目盛りほどの細かさで重なり合い、離した角がまた別の点に接する
 func crowdedTriangles() [][]grid {
-	//nolint:gosec // 同じ種から同じ形を作り直すためで、秘密の値には使わない
+	//nolint:gosec // 同じシードから同じ形を作り直すためで、秘密の値には使わない
 	rng := rand.New(rand.NewPCG(0, 20))
 	rings := make([][]grid, 60)
 	for i := range rings {
@@ -230,7 +230,7 @@ func TestPull(t *testing.T) {
 		want       grid
 		dropped    bool
 	}{
-		// 寄せる距離がちょうど 5.5 目盛りで、計算の順によって丸めが割れる
+		// 寄せる距離がちょうど 5.5 目盛りで、計算の順によって丸めの結果が変わる
 		{name: "halfway between units", prev: grid{X: -11, Y: -2}, next: grid{X: -11, Y: 2}, want: grid{X: -6}},
 		{name: "halfway to the other side", prev: grid{X: 11, Y: 2}, next: grid{X: 11, Y: -2}, want: grid{X: 6}},
 		// 途中の幅が 2 目盛りに届くか届かないか
@@ -273,7 +273,7 @@ func TestSeparateRandom(t *testing.T) {
 		t.Run(strconv.FormatInt(size, 10), func(t *testing.T) {
 			t.Parallel()
 			for seed := range uint64(rounds) {
-				//nolint:gosec // 同じ種から同じ形を作り直すためで、秘密の値には使わない
+				//nolint:gosec // 同じシードから同じ形を作り直すためで、秘密の値には使わない
 				rng := rand.New(rand.NewPCG(seed, uint64(size)))
 				height := size
 				// 平たくつぶして、細い角を増やす

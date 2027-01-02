@@ -1,8 +1,8 @@
 name: PR label
 
 # pull_request_target はフォークの PR に書き込みの権限を渡すので使わない（公開リポジトリでは既定で止められる）。
-# フォークの PR はトークンが読み取りだけになるので、ラベルの job はこのリポジトリのブランチの PR だけで回す。
-# Dependabot の PR もこのリポジトリのブランチなので回り、job の permissions で pull-requests: write に上がる
+# フォークの PR はトークンが読み取りだけになるので、ラベルの job はこのリポジトリのブランチの PR だけで実行する。
+# Dependabot の PR もこのリポジトリのブランチなので実行され、job の permissions で pull-requests: write に上がる
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]

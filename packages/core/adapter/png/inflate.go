@@ -10,7 +10,7 @@ import (
 var errDeflate = errors.New("png data is not a valid zlib stream")
 
 const (
-	// 遡って写せる距離の上限
+	// 遡ってコピーできる距離の上限
 	windowSize = 1 << 15
 	maxCodeLen = 15
 	byteBits   = 8
@@ -37,7 +37,7 @@ type inflater struct {
 	final bool
 	// 非圧縮のブロックの残り
 	stored int
-	// 写している途中の残りと、遡る距離
+	// コピーの残りの長さと、遡る距離
 	length, distance int
 	literals, pairs  huffman
 }
@@ -108,7 +108,7 @@ func (z *inflater) fill(out []byte) (int, error) {
 
 func (z *inflater) ended() bool { return z.length == 0 && z.block == blockNone && z.final }
 
-// ブロックの始まりや終わりを読んだだけで、出てくるバイトがなかった
+// ブロックの始まりや終わりを読んだだけで、出力するバイトがなかった
 const noByte = -1
 
 func (z *inflater) next() (int, error) {
@@ -264,7 +264,7 @@ func (z *inflater) dynamicCodes() error {
 	return nil
 }
 
-// 符号の長さそのものを表す符号
+// 符号の長さを表すための符号
 func (z *inflater) lengthCodes(count int) (*huffman, error) {
 	const (
 		lengthBits = 3
@@ -316,7 +316,7 @@ func (z *inflater) codeLengths(codes *huffman, out []byte) error {
 	return nil
 }
 
-// ブロックの終わりか、写す長さと距離
+// ブロックの終わりか、コピーする長さと距離
 func (z *inflater) command(symbol int) error {
 	if symbol == endOfBlock {
 		z.block = blockNone

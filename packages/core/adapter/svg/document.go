@@ -43,7 +43,7 @@ type document struct {
 	rules      [propCount]propertyRule
 	frames     []frame
 	namespaces []namespace
-	// 最上位の要素の名前空間。実体の参照のまま（&ns_svg;）でも SVG とみなす
+	// ルート要素の名前空間。実体の参照のまま（&ns_svg;）でも SVG とみなす
 	rootURI string
 	view    viewport
 	viewBox *outline.Rect
@@ -54,7 +54,7 @@ type document struct {
 	warnings  []string
 
 	images *imageStore
-	// 最上位の要素までに宣言した namespaces の数
+	// ルート要素までに宣言した namespaces の数
 	rootNamespaces int
 	// pattern の中身を読んでいる。画像は、読めないものも含めて、描かずに rasters に貯める
 	content bool

@@ -46,7 +46,7 @@ func TestBuildGC(t *testing.T) {
 	stages := []string{
 		"置き場所にシンボリックリンクが無い（bin/tinygo-gc）", stageFindTG,
 		"GC の実装だけを差し替えた TinyGo を組み立てる（bin/tinygo-gc）",
-		"TinyGo でビルドする（bin/core-gc.wasm）", "wasm_exec.js を写す（bin/wasm_exec-gc.js）",
+		"TinyGo でビルドする（bin/core-gc.wasm）", "wasm_exec.js をコピーする（bin/wasm_exec-gc.js）",
 	}
 	const changed = "TinyGo の src/runtime/gc_blocks.go が変わっていて書き換えられない。" +
 		"tools/cmd/wasmtool/gc.go の editGC を今のバージョンに合わせる: "

@@ -228,7 +228,7 @@ func TestPlaceCutoutCells(t *testing.T) {
 		t.Run(fmt.Sprintf("%d fills", count), func(t *testing.T) {
 			t.Parallel()
 			for seed := range uint64(rounds) {
-				//nolint:gosec // 同じ種から同じ形を作り直すためで、秘密の値には使わない
+				//nolint:gosec // 同じシードから同じ形を作り直すためで、秘密の値には使わない
 				rng := rand.New(rand.NewPCG(seed, uint64(count)))
 				fills := make([]outline.Fill, count)
 				for i := range fills {
@@ -333,7 +333,7 @@ func TestPlaceCutoutPolygons(t *testing.T) {
 	// 残る範囲が決まるよう、両端の角に最後に描く
 	corners := plain(rect(0, 0, 1, 1), rect(size-1, size-1, size, size))
 	for seed := range uint64(rounds) {
-		//nolint:gosec // 同じ種から同じ形を作り直すためで、秘密の値には使わない
+		//nolint:gosec // 同じシードから同じ形を作り直すためで、秘密の値には使わない
 		rng := rand.New(rand.NewPCG(seed, rounds))
 		count := 2 + rng.IntN(12)
 		fills := make([]outline.Fill, 0, count+1)
@@ -347,7 +347,7 @@ func TestPlaceCutoutPolygons(t *testing.T) {
 			})
 		}
 		fills = append(fills, corners)
-		// 別の層の頂点に寄せる種も混ぜる
+		// 別の層の頂点に寄せるシードも混ぜる
 		tolerance := float64(seed%3) * 0.2 / perMM
 		fills[0].Tolerance = tolerance
 		region, err := outline.Place(fills, nil, size, size)

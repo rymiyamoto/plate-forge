@@ -28,7 +28,7 @@ func archive(files []file) []byte {
 	table := checksum.NewTable()
 	var out, central []byte
 	for _, f := range files {
-		// ローカルヘッダーと中央の一覧で共通の部分
+		// ローカルヘッダーとセントラルディレクトリで共通の部分
 		var common []byte
 		common = appendUint16(common, version, 0, 0, 0, date)
 		common = binary.LittleEndian.AppendUint32(common, table.Sum(f.data))

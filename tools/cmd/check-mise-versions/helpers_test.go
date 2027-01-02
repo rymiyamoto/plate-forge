@@ -39,7 +39,7 @@ func writeTree(t *testing.T, files map[string]string) string {
 	return root
 }
 
-// git の偽物。dir で git rev-parse に root を答え、root で git ls-files に files を答える。
+// git のフェイク。dir で git rev-parse に root を答え、root で git ls-files に files を答える。
 // ほかの呼び出しは落とし、引数や実行する場所の誤りを見つける
 func fakeCommander(dir, root string, files []string) commander {
 	return func(_ context.Context, d, name string, args ...string) (string, error) {
@@ -55,7 +55,7 @@ func fakeCommander(dir, root string, files []string) commander {
 	}
 }
 
-var errFakeCommand = errors.New("偽物が知らない呼び出し")
+var errFakeCommand = errors.New("フェイクが知らない呼び出し")
 
 func consistentFiles() map[string]string {
 	return map[string]string{

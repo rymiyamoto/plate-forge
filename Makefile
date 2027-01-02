@@ -235,7 +235,7 @@ wasm-std:
 	$(call require,GO)
 	@$(WASM_TOOL) build-std -go $(call sq,$(GO))
 
-# GC を頻繁に走らせ、解放したメモリをすぐ潰すコアを作る（check-gc 用）。TinyGo のソースは書き換えない
+# GC を頻繁に走らせ、解放したメモリをすぐ上書きするコアを作る（check-gc 用）。TinyGo のソースは書き換えない
 wasm-gc:
 	$(call require,TINYGO)
 	@$(WASM_TOOL) build-gc -tinygo $(call sq,$(TINYGO))
@@ -421,10 +421,10 @@ web-e2e-install:
 	$(need_installed) && \
 	$(NPM) run e2e:install --prefix ./apps/web
 
-# Playwright が結果を左右する環境変数として読むものは引き継がない。報告の差し替え（PW_TEST_REPORTER）は
+# Playwright が結果を左右する環境変数として読むものは引き継がない。レポーターの差し替え（PW_TEST_REPORTER）は
 # 失敗しても終了コードを 0 にでき、ソースの変換（PW_TEST_SOURCE_TRANSFORM*）はテストの中身を、
 # 接続先（PW_TEST_CONNECT_*・SELENIUM_REMOTE_URL）は試すブラウザを、PW_TEST_REUSE_CONTEXT・PWDEBUG は動かし方を、
-# PLAYWRIGHT_HTML_*・PW_TEST_HTML_REPORT_OPEN・PWTEST_WATCH は報告の置き場所を変えるか、終わらずに待ち続けさせる
+# PLAYWRIGHT_HTML_*・PW_TEST_HTML_REPORT_OPEN・PWTEST_WATCH はレポートの置き場所を変えるか、終わらずに待ち続けさせる
 unexport PW_TEST_REPORTER PW_TEST_SOURCE_TRANSFORM PW_TEST_SOURCE_TRANSFORM_SCOPE \
 	PW_TEST_CONNECT_WS_ENDPOINT PW_TEST_CONNECT_HEADERS PW_TEST_CONNECT_EXPOSE_NETWORK \
 	PW_TEST_REUSE_CONTEXT PWDEBUG PLAYWRIGHT_HTML_REPORT PLAYWRIGHT_HTML_OUTPUT_DIR \

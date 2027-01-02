@@ -175,7 +175,7 @@ func TestCanceled(t *testing.T) {
 			wantErr:   "NG 止められた\n", wantCode: 1,
 		},
 		{
-			name: "手元の向けを調べるところで止められる", args: []string{"vet"}, cancelAt: hostEnv,
+			name: "手元の OS・CPU を調べるところで止められる", args: []string{"vet"}, cancelAt: hostEnv,
 			replies:   map[string]reply{hostEnv: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goVersion, hostEnv},
 			wantErr:   "NG 止められた\n", wantCode: 1,

@@ -15,8 +15,8 @@ func TestCheckLefthookKeys(t *testing.T) {
 		{name: "今の形", content: "# c\nmin_version: 2.3.3\npre-commit:\n  jobs:\n    - run: make fmt\n"},
 		{name: "空", content: "", want: []string{"YAML として読めない: 1 つ目の文書: EOF"}},
 		{name: "YAML でない", content: "min_version: 2.3.3\n\tx: [\n", want: []string{"YAML として読めない"}},
-		{name: "最上位が配列", content: "- min_version: 2.3.3\n", want: []string{"最上位が写像（キー: 値）でない"}},
-		{name: "最上位が値", content: "2.3.3\n", want: []string{"最上位が写像"}},
+		{name: "最上位が配列", content: "- min_version: 2.3.3\n", want: []string{"最上位がマッピング（キー: 値）でない"}},
+		{name: "最上位が値", content: "2.3.3\n", want: []string{"最上位がマッピング"}},
 		{name: "文書が 2 つ", content: "min_version: 2.3.3\n---\nmin_version: 0.1.0\n", want: []string{"文書（---）が 2 つ以上ある"}},
 		{name: "文書の区切りだけ先にある", content: "---\nmin_version: 2.3.3\n"},
 		{
@@ -52,7 +52,7 @@ func TestCheckLefthookKeys(t *testing.T) {
 				"フックでない設定なら、確かめてから lefthook.go の lefthookSettings に足す"},
 		},
 		{
-			name:    "別名で書いたフック",
+			name:    "エイリアスで書いたフック",
 			content: "output: &k post-merge\nmin_version: 2.3.3\n*k : {}\n",
 			want:    []string{"3 行目: post-merge は使わない"},
 		},
@@ -69,7 +69,7 @@ func TestCheckLefthookKeys(t *testing.T) {
 		},
 		{name: "引用符で囲んだ extends", content: "min_version: 2.3.3\n\"extends\": [a.yml]\n", want: []string{"extends は"}},
 		{
-			name:    "別名で書いた extends",
+			name:    "エイリアスで書いた extends",
 			content: "output: &k extends\nmin_version: 2.3.3\n*k : [a.yml]\n",
 			want:    []string{"3 行目: extends は"},
 		},

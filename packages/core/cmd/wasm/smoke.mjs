@@ -142,7 +142,7 @@ const okCases = [
   { name: "警告", args: [small({ widthMm: 200, baseMm: 2 })], warnings: ["exceeds_bed", "base_too_thin"], first: [-100, -50, 0] },
   { name: "ロゴに null", args: [small(), null], warnings: [], first: [-50, -50, 0] },
   { name: "ロゴに長さ 0 の Uint8Array", args: [small(), new Uint8Array(0)], warnings: [], first: [-50, -50, 0] },
-  { name: "ロゴに送り出し済みの Uint8Array", args: [small(), transferred()], warnings: [], first: [-50, -50, 0] },
+  { name: "ロゴに転送済みの Uint8Array", args: [small(), transferred()], warnings: [], first: [-50, -50, 0] },
   { name: "ロゴに undefined", args: [small(), undefined], warnings: [], first: [-50, -50, 0] },
   { name: "塗りの四角", args: [small(), svgOf(square)], warnings: [], first: [-50, -50, 0], logo: squareLogo },
   {
@@ -420,14 +420,14 @@ function readSTL(data) {
   );
 }
 
-// 無圧縮の zip を終端と中央の一覧からたどり、一覧とローカルヘッダーが中身に合うかを確かめる
+// 無圧縮の zip を終端とセントラルディレクトリからたどり、セントラルディレクトリとローカルヘッダーが中身に合うかを確かめる
 function readZip(data) {
   const zip = Buffer.from(data.buffer);
   const end = zip.length - 22;
   assert.equal(zip.toString("latin1", end, end + 4), "PK\x05\x06");
   const count = zip.readUInt16LE(end + 10);
   const start = zip.readUInt32LE(end + 16);
-  assert.equal(start + zip.readUInt32LE(end + 12), end, "中央の一覧の長さと場所");
+  assert.equal(start + zip.readUInt32LE(end + 12), end, "セントラルディレクトリの長さと場所");
   const files = new Map();
   let entry = start;
   let local = 0;

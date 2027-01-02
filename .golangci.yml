@@ -110,7 +110,7 @@ linters:
         linters:
           - gosmopolitan
       # make wasm が置く wasm_exec.js と置き場所は、mkdir -p やシェルのリダイレクトと同じく umask に任せたモード
-      # （ふつうは 0755・0644）で作る。TinyGo が 0644 で書く core.wasm と並べて vite build が dist に写し、配信するので、
+      # （ふつうは 0755・0644）で作る。TinyGo が 0644 で書く core.wasm と並べて vite build が dist にコピーし、配信するので、
       # ほかの利用者が読めないモードにはしない
       - path: ^tools/cmd/wasmtool/build\.go$
         linters:

@@ -71,7 +71,7 @@ func placeWithin(fills []Fill, clip *Rect, scaleMM, widthMM, heightMM float64) (
 	return region, scaleMM, nil
 }
 
-// 中心を格子にのせたままはみ出さないよう、半端は切り捨てる
+// 中心を格子にのせたままはみ出さないよう、端数は切り捨てる
 func halfGrid(mm float64) (int64, bool) {
 	const maxMM = 2 * MaxGrid / GridPerMM
 	if !(mm > 0 && mm <= maxMM) {

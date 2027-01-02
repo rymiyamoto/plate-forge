@@ -39,7 +39,7 @@ func Loft(outer, pocket []Level) ([]float32, error) {
 	}
 	bottom, top := outer[0], outer[len(outer)-1]
 	floor, mouth := pocket[0], pocket[len(pocket)-1]
-	// 床の輪は時計回りなので、外周にするには向きを返す
+	// 床の輪は時計回りなので、外周にするには向きを逆にする
 	floorRing := distinct(floor.Ring)
 	slices.Reverse(floorRing)
 	for _, face := range []struct {
@@ -152,7 +152,7 @@ func appendShelf(out []float32, lower, upper []outline.GridPoint, z float32) ([]
 	return out, nil
 }
 
-// 続けて並ぶ同じ点を 1 つにした写し。終わりと始めも続いているとみなす
+// 続けて並ぶ同じ点を 1 つにまとめたコピー。終わりと始めも続いているとみなす
 func distinct(ring []outline.GridPoint) []outline.GridPoint {
 	var out []outline.GridPoint
 	for i, p := range ring {

@@ -146,7 +146,7 @@ func TestExtrudeRandom(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			for seed := range uint64(rounds) {
-				//nolint:gosec // 同じ種から同じ形を作り直すためで、秘密の値には使わない
+				//nolint:gosec // 同じシードから同じ形を作り直すためで、秘密の値には使わない
 				rng := rand.New(rand.NewPCG(seed, uint64(rounds)))
 				region, err := outline.Place(tt.draw(rng), nil, tt.size, tt.size)
 				if err != nil {

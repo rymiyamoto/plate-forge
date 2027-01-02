@@ -21,7 +21,7 @@ func dataURI(uri string) []byte {
 }
 
 // 書き出すツールによっては途中で改行するので、空白は捨てる。encoding/base64 は空白を捨てられず、
-// 先に捨てると写しがもう 1 つ要る
+// 先に捨てるとコピーがもう 1 つ要る
 func decodeBase64(body string) []byte {
 	const (
 		digitBits = 6

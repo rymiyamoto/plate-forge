@@ -16,13 +16,13 @@ func TestProcessInside(t *testing.T) {
 		{name: "いない", out: self, status: "0"},
 		{name: "同じ場所", out: self + entry("20", "1", `/r/w a\nb`), status: "0", want: "20"},
 		{name: "下", out: entry("20", "1", `/r/w a\nb/c`) + self, status: "0", want: "20"},
-		{name: "名前の前だけが同じ隣", out: self + entry("20", "1", `/r/w a\nb2`), status: "0"},
+		{name: "名前の先頭だけが同じ、隣のディレクトリ", out: self + entry("20", "1", `/r/w a\nb2`), status: "0"},
 		{name: "上", out: self + entry("20", "1", "/r"), status: "0"},
 		{name: "調べるための子と孫", out: self + entry("11", "10", `/r/w a\nb`) + entry("12", "11", `/r/w a\nb`), status: "0"},
 		{name: "一部を読めない", out: self + entry("20", "1", `/r/w a\nb`), status: "1", want: "20"},
 		{name: "途中で落ちた", out: self, status: "2", wantErr: noLsof + "status 2"},
-		{name: "手本が無い", out: entry("20", "1", "/r"), status: "0", wantErr: noLsof + noBase},
-		{name: "手本の場所を読めない", out: "p10\nR1\nfcwd\n", status: "1", wantErr: noLsof + noBase},
+		{name: "基準が無い", out: entry("20", "1", "/r"), status: "0", wantErr: noLsof + noBase},
+		{name: "基準の場所を読めない", out: "p10\nR1\nfcwd\n", status: "1", wantErr: noLsof + noBase},
 		{name: "プロセスの前の項目", out: "n/x\n" + self, status: "0"},
 	}
 	for _, tt := range tests {

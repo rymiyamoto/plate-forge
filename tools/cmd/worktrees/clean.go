@@ -124,7 +124,7 @@ func (c *cleaner) changedReason(ctx context.Context, w worktree) string {
 	return c.keepReason(ctx, w)
 }
 
-// worktree を消したあとにこのツールだけが止められても、ブランチが残らないよう、1 つの子でまとめて消す
+// worktree を消したあとにこのツールだけが止められても、ブランチが残らないよう、1 つの子プロセスでまとめて消す
 const removeScript = `git worktree remove -- "$1" || exit
 [ "$(git rev-parse --verify "refs/heads/$2")" = "$3" ] || { echo "ブランチの指すコミットが変わった" >&2; exit 1; }
 git branch -q -D -- "$2"`

@@ -26,7 +26,7 @@ type format struct {
 	depth      int
 	color      byte
 	interlaced bool
-	// 色の表。表にない番号は黒にする
+	// パレット。範囲外の番号は黒にする
 	entries             int
 	light, paletteAlpha [256]uint8
 	paletteColors       [256]trace.Color
@@ -37,7 +37,7 @@ type format struct {
 
 func (f *format) valid() bool {
 	switch f.depth {
-	case 1, 2, 4: //nolint:mnd // PNG の仕様にある深さ
+	case 1, 2, 4: //nolint:mnd // PNG の仕様にあるビット深度
 		return f.color == colorGray || f.color == colorPalette
 	case byteBits:
 		return f.channels() > 0
@@ -80,7 +80,7 @@ func (f *format) passes() []pass {
 
 func (f *format) readPalette(data []byte) error {
 	if f.color != colorPalette {
-		return nil // ほかの形式では、色を減らすときの勧め
+		return nil // ほかの形式では、減色するときの推奨の色なので読まない
 	}
 	if f.entries > 0 || len(data) == 0 || len(data)%rgb != 0 || len(data)/rgb > 1<<f.depth {
 		return errors.New("png has a bad palette")

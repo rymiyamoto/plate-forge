@@ -38,7 +38,7 @@ func TestReadTOML(t *testing.T) {
 			series: golang, want: []string{`min_version が "2026.11.15" でない: "2026.11.14"`},
 		},
 		{
-			name: "min_version が表", content: "min_version = { soft = \"2026.11.15\" }\n[tools]\ngo = \"1.27\"\n" + settings,
+			name: "min_version がテーブル", content: "min_version = { soft = \"2026.11.15\" }\n[tools]\ngo = \"1.27\"\n" + settings,
 			series: golang, want: []string{`min_version が "2026.11.15" でない: map`},
 		},
 		{
@@ -49,7 +49,7 @@ func TestReadTOML(t *testing.T) {
 			name: "大文字の節は別のキー", content: "[Tools]\ngo = \"1.27\"\n" + settings,
 			want: []string{`知らないキーがある: "Tools"`, "[tools] が無い"},
 		},
-		{name: "[tools] が表でない", content: "tools = 1\n" + settings, want: []string{"[tools] が無い"}},
+		{name: "[tools] がテーブルでない", content: "tools = 1\n" + settings, want: []string{"[tools] が無い"}},
 		{
 			name: "設定を緩める", content: "[tools]\ngo = \"1.27\"\n[settings]\nlockfile = true\nlocked = false\n",
 			series: golang, want: []string{"[settings] が lockfile"},

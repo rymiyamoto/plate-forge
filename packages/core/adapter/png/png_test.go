@@ -40,7 +40,7 @@ func header(w, h uint32, rest ...byte) string {
 	return signature + chunk("IHDR", append(b, rest...)...)
 }
 
-// 深さ、色、縞の順に並べた 1 枚。rows はフィルターの種類から始まる行
+// ビット深度、カラータイプ、インターレースの順に渡して作る 1 枚。rows はフィルターの種類から始まる行
 func file(w, h uint32, depth, kind, interlace byte, extra string, rows ...byte) string {
 	return header(w, h, depth, kind, 0, 0, interlace) + extra + chunk("IDAT", deflate(rows)...) + chunk("IEND")
 }
@@ -385,7 +385,7 @@ func TestFits(t *testing.T) {
 	}
 }
 
-// 仕様にある深さと色の組
+// 仕様にあるビット深度とカラータイプの組
 func TestOpenFormats(t *testing.T) {
 	t.Parallel()
 	valid := map[byte][]byte{0: {1, 2, 4, 8, 16}, 2: {8, 16}, 3: {1, 2, 4, 8}, 4: {8, 16}, 6: {8, 16}}
@@ -399,7 +399,7 @@ func TestOpenFormats(t *testing.T) {
 	}
 }
 
-// 縞の並びが 2 度めに回る大きさまで
+// インターレースの並びが 2 周目に入る大きさまで
 func TestDecodeInterlaced(t *testing.T) {
 	t.Parallel()
 	for _, size := range []uint32{2, 3, 4, 8, 9, 17} {
@@ -434,7 +434,7 @@ type canvas interface {
 // 標準ライブラリが書いたものを読む
 func TestDecodeEncoded(t *testing.T) {
 	t.Parallel()
-	//nolint:gosec // 同じ種から同じ形を作り直すためで、秘密の値には使わない
+	//nolint:gosec // 同じシードから同じ形を作り直すためで、秘密の値には使わない
 	random := rand.New(rand.NewPCG(1, 2))
 	value := func() uint8 { return uint8(random.UintN(256) & 0xff) }
 	bounds := image.Rect(0, 0, 37, 23)

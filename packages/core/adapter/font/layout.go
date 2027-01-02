@@ -55,7 +55,7 @@ type glyph struct {
 // 字形の番号 0 は、字形のない文字の代わりに出す箱（.notdef）
 const notdef = sfnt.GlyphIndex(0)
 
-// i 行目の文字を並べる線の高さ（em）
+// i 行目のベースラインの高さ（em）
 func baseline(i int) float64 {
 	const pitch = 1.25 // 行送り
 	return -pitch * float64(i)

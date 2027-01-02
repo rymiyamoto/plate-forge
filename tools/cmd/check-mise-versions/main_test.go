@@ -19,7 +19,7 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
-// 検査が読むファイルを、本物のリポジトリから一時ディレクトリへ写して git に載せる
+// 検査が読むファイルを、本物のリポジトリから一時ディレクトリへコピーして git に載せる
 func copyRepo(t *testing.T, env []string) string {
 	t.Helper()
 	src, err := os.OpenRoot(repoRoot)
@@ -78,7 +78,7 @@ func git(t *testing.T, env []string, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
 	cmd.Dir = dir
-	// 手元の除外の設定（core.excludesFile など）で写したファイルが載らないことの無いようにする
+	// 手元の除外の設定（core.excludesFile など）があっても、コピーしたファイルがすべて載るようにする
 	cmd.Env = append(command.WithoutGitEnv(env), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
@@ -95,7 +95,7 @@ func writeFile(t *testing.T, dir *os.Root, name, content string) {
 	}
 }
 
-// git を本物で実行するのはここだけにし、壊し方ごとの確認は偽物を差し込んだテストに任せる。
+// git を本物で実行するのはここだけにし、壊し方ごとの確認はフェイクを差し込んだテストに任せる。
 // linked worktree の hook は GIT_DIR などを渡してくるので、別のリポジトリを指させたまま実行する
 func TestRunWithRealGit(t *testing.T) {
 	t.Parallel()

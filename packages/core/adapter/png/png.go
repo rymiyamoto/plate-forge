@@ -141,7 +141,7 @@ func (f *File) Decode() (trace.Image, error) {
 	return img, z.finish()
 }
 
-// 色の表を読み、画素のデータをつなげて返す
+// パレットを読み、画素のデータをつなげて返す
 func (f *File) chunks() ([]byte, error) {
 	var data []byte
 	r := newChunkReader()
@@ -158,7 +158,7 @@ func (f *File) chunks() ([]byte, error) {
 			err = f.format.readTransparency(c.data)
 		case "IDAT":
 			if data == nil {
-				// 1 つだけのことが多いので、写さない。後ろに足すときは写しになる
+				// 1 つだけのことが多いので、コピーしない。後ろに足すときにコピーする
 				data = slices.Clip(c.data)
 			} else {
 				data = append(data, c.data...)

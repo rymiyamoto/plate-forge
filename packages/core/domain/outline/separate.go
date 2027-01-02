@@ -77,7 +77,7 @@ func pull(prev, at, next GridPoint) (GridPoint, bool) {
 	if cross <= 0 {
 		return at, true
 	}
-	// 端数がちょうど半分のとき CPU で丸めが割れないよう、積和を 1 度に丸める命令（FMA）になる式と math.Hypot を避ける。
+	// 端数がちょうど半分のとき CPU によって丸めの結果が変わらないよう、積和を 1 度に丸める命令（FMA）になる式と math.Hypot を避ける。
 	// 座標が MaxGrid 以内なら 2 乗の和は 2^49 までで、float64 にしても誤差が出ない
 	squareA, squareB := float64(a.dot(a)), float64(b.dot(b))
 	product := math.Sqrt(squareA * squareB)
