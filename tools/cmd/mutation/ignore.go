@@ -15,19 +15,19 @@ import (
 
 const (
 	ignoreFile  = ".gomuignore"
-	ignoreTitle = "門から外れるファイル（.gomuignore・生成コード）が増えていない"
+	ignoreTitle = "ゲートの対象から外れるファイル（.gomuignore・生成コード）が増えていない"
 )
 
 // .gomuignore で外したファイルと、先頭に「// Code generated ... DO NOT EDIT.」がある生成コードは
-// 門に掛からないので、モジュールごと流しても外れたことは見えない。そこで HEAD の木を、HEAD の
+// ゲートの対象にならないので、モジュールごと実行しても外れたことは見えない。そこで HEAD のツリーを、HEAD の
 // .gomuignore のまま gomu --dry-run にかけたもの（h）と、base の .gomuignore にして生成コードも含めて
 // （--include-generated）かけたもの（b）とで比べ、HEAD 側でだけ外れるファイルがあれば落とす。
 // 生成コードの印は .gomuignore を変えなくても付けられるので、差分版では毎回確かめる。
 // 生成コードを足すときも、外れるファイルとして出るのでレビューで認める。
 // base の時点ですでに生成コードだったファイルは、認めて入れたものなので比べない
-// （base の木（g）を、生成コードを含めた dry-run と含めない dry-run にかけ、その差を除く）。
-// 比べるのは、最上位（差分だけを流す所）・門に掛けるモジュール（ごと流す所）・変えた .gomuignore のある
-// モジュールの下のディレクトリ（gomu は近いほうの .gomuignore だけを読み、パスも流した場所からの相対で
+// （base のツリー（g）を、生成コードを含めた dry-run と含めない dry-run にかけ、その差を除く）。
+// 比べるのは、最上位（差分だけを実行する所）・ゲートの対象にするモジュール（ごと実行する所）・変えた .gomuignore のある
+// モジュールの下のディレクトリ（gomu は近いほうの .gomuignore だけを読み、パスも実行した場所からの相対で
 // 比べるので、場所ごとに当たり方が変わる）。
 // レビューで認めたときは環境変数 MUTATION_ALLOW_IGNORE=true で通す（CI は PR のラベルから渡す）
 func (r *runner) ignoreCheck(ctx context.Context, base string, ignoreDirs []string) []string {
@@ -48,7 +48,7 @@ func (r *runner) ignoreCheck(ctx context.Context, base string, ignoreDirs []stri
 		}
 		if len(gone) > 0 {
 			problems = append(problems, fmt.Sprintf(
-				"HEAD で、%s で流すときに門から外れるファイル（.gomuignore か生成コードの印）が増えた（外すならレビューで認めてから）:\n%s",
+				"HEAD で、%s で実行するときにゲートの対象から外れるファイル（.gomuignore か生成コードの印）が増えた（外すならレビューで認めてから）:\n%s",
 				d, strings.Join(gone, "\n")))
 		}
 	}
@@ -73,7 +73,7 @@ func compareDirs(ignoreDirs []string) []string {
 	return dirs
 }
 
-// 比べる 4 つの木: HEAD（h）、HEAD の .gomuignore を base のものに替えたもの（b）、base（g）、
+// 比べる 4 つのツリー: HEAD（h）、HEAD の .gomuignore を base のものに替えたもの（b）、base（g）、
 // base から .gomuignore を除いたもの（g0）
 type trees struct {
 	h, b, g, g0 string
@@ -93,7 +93,7 @@ func (r *runner) checkoutTrees(ctx context.Context, base string) (trees, error) 
 	for _, tree := range []string{t.h, t.b} {
 		for _, m := range modules() {
 			if !isRegular(os.Stat, filepath.Join(tree, m, goMod)) {
-				return t, fmt.Errorf("HEAD の木に %s/go.mod が無い", m)
+				return t, fmt.Errorf("HEAD のツリーに %s/go.mod が無い", m)
 			}
 		}
 	}
@@ -114,30 +114,30 @@ func (r *runner) checkoutTrees(ctx context.Context, base string) (trees, error) 
 	return t, r.copyBaseIgnores(ctx, base, t.b)
 }
 
-// 木は一時の index から checkout-index で取り出す。git archive は .gitattributes の
+// ツリーは一時的な index から checkout-index で取り出す。git archive は .gitattributes の
 // export-ignore で .gomuignore を落とせてしまい、比べる前に外れ方が変わるため
 func (r *runner) checkout(ctx context.Context, commit, index string, dirs ...string) error {
 	env := []string{"GIT_INDEX_FILE=" + index}
 	if _, err := r.git(ctx, env, "read-tree", commit); err != nil {
-		return fmt.Errorf("%s の木を読めない: %w", commit, err)
+		return fmt.Errorf("%s のツリーを読めない: %w", commit, err)
 	}
 	for _, dir := range dirs {
 		if err := os.Mkdir(dir, dirPerm); err != nil {
-			return fmt.Errorf("木を置く場所を作れない: %w", err)
+			return fmt.Errorf("ツリーを置く場所を作れない: %w", err)
 		}
 		if _, err := r.git(ctx, env, "checkout-index", "-a", "-f", "--prefix="+dir+"/"); err != nil {
-			return fmt.Errorf("%s の木を取り出せない: %w", commit, err)
+			return fmt.Errorf("%s のツリーを取り出せない: %w", commit, err)
 		}
 	}
 
 	return nil
 }
 
-// base の .gomuignore を、HEAD の木の同じ場所に置く（その場所が HEAD に無ければ置かない）
+// base の .gomuignore を、HEAD のツリーの同じ場所に置く（その場所が HEAD に無ければ置かない）
 func (r *runner) copyBaseIgnores(ctx context.Context, base, tree string) error {
 	out, err := r.git(ctx, nil, lsTreeCmd, "-r", "-z", base)
 	if err != nil {
-		return fmt.Errorf("base の木を読めない: %w", err)
+		return fmt.Errorf("base のツリーを読めない: %w", err)
 	}
 	ignores, err := baseIgnores(out)
 	if err != nil {
@@ -163,7 +163,7 @@ func (r *runner) copyBaseIgnores(ctx context.Context, base, tree string) error {
 	return nil
 }
 
-var errBaseTree = errors.New("base の木を読めない")
+var errBaseTree = errors.New("base のツリーを読めない")
 
 // git ls-tree -r -z の「<mode> <type> <sha>\t<パス>」から .gomuignore を選ぶ。
 // 通常のファイルでないもの（シンボリックリンクなど）は、中身を写しても同じものにならないので止める
@@ -204,7 +204,7 @@ func walkIgnores(tree string, match func(fs.DirEntry) bool) ([]string, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("木の .gomuignore を探せない: %w", err)
+		return nil, fmt.Errorf("ツリーの .gomuignore を探せない: %w", err)
 	}
 
 	return found, nil
@@ -225,7 +225,7 @@ func removeIgnores(tree string) error {
 }
 
 // tree の下の rel までの途中にシンボリックリンクがあれば止める。リンクの先に書いたり読んだりすると、
-// 比べる 2 つの木が同じものを見てしまうため
+// 比べる 2 つのツリーが同じものを見てしまうため
 func noLinkUnder(tree, rel string) error {
 	p := tree
 	for part := range strings.SplitSeq(rel, "/") {
@@ -258,7 +258,7 @@ func exists(p string) bool {
 	return !errors.Is(err, fs.ErrNotExist)
 }
 
-// base の木のある場所で流したときに、門に掛かるファイル（in）と、.gomuignore も生成コードの印も
+// base のツリーのある場所で実行したときに、ゲートの対象になるファイル（in）と、.gomuignore も生成コードの印も
 // 効かせないときのファイル（all）
 type baseList struct {
 	all, in map[string]bool
@@ -268,11 +268,11 @@ type ignoreChecker struct {
 	r     *runner
 	t     trees
 	moved map[string]string
-	// base の木の場所ごとの dry-run の結果。移したファイルごとに流し直さないよう覚えておく
+	// base のツリーの場所ごとの dry-run の結果。移したファイルごとに再実行しないよう覚えておく
 	baseLists map[string]baseList
 }
 
-// HEAD の木を d で流すときに、base の .gomuignore なら門に掛かるのに HEAD では外れるファイル
+// HEAD のツリーの d で実行するときに、base の .gomuignore ならゲートの対象になるのに HEAD では外れるファイル
 func (c *ignoreChecker) gone(ctx context.Context, d string) ([]string, error) {
 	if err := noLinkUnder(c.t.h, d); err != nil {
 		return nil, err
@@ -340,10 +340,10 @@ func (r *runner) listIn(ctx context.Context, tree, d string, flags ...string) (m
 	return r.dryRun(ctx, dir, flags...)
 }
 
-// 移したファイルは、base を流しても外れていたなら数えない。base は同じ場所で流すか、
-// モジュールの根を移したとき（移る前の根は HEAD に無く、移った先の根は HEAD にあり base に無い）だけ、
-// 根からのパスが同じ移る前の場所で流す。gomu は流した場所から上へたどって最初の .gomuignore だけを
-// 読むので、ほかの場所で流した結果では判断できない
+// 移したファイルは、base で実行しても外れていたなら数えない。base は同じ場所で実行するか、
+// モジュールのルートを移したとき（移る前のルートは HEAD に無く、移った先のルートは HEAD にあり base に無い）だけ、
+// ルートからのパスが同じ移る前の場所で実行する。gomu は実行した場所から上へたどって最初の .gomuignore だけを
+// 読むので、ほかの場所で実行した結果では判断できない
 func (c *ignoreChecker) excludedBeforeMove(ctx context.Context, d, x string) (bool, error) {
 	t := x
 	if d != "." {
@@ -369,7 +369,7 @@ func (c *ignoreChecker) excludedBeforeMove(ctx context.Context, d, x string) (bo
 	return false, nil
 }
 
-// d で流したときの p の相対パス。d の外なら空
+// d で実行したときの p の相対パス。d の外なら空
 func relTo(d, p string) string {
 	if d == "." {
 		return p
@@ -382,7 +382,7 @@ func relTo(d, p string) string {
 	return rel
 }
 
-// モジュールの根を移したときに、base で同じ相対パス x になる流す場所。そうでなければ空
+// モジュールのルートを移したときに、base で同じ相対パス x になる実行する場所。そうでなければ空
 func (c *ignoreChecker) movedRootDir(d, x, o string) string {
 	db, ok := strings.CutSuffix("/"+o, "/"+x)
 	if !ok {
@@ -404,7 +404,7 @@ func (c *ignoreChecker) movedRootDir(d, x, o string) string {
 	return db
 }
 
-// d で流すときのモジュールの根と、根から d への相対パス（根なら空）
+// d で実行するときのモジュールのルートと、ルートから d への相対パス（ルートなら空）
 type runDir struct {
 	root, sub string
 }
@@ -422,7 +422,7 @@ func moduleRoot(d string) (runDir, bool) {
 	return runDir{}, false
 }
 
-// base で db で流すときの、移る前のモジュールの根（db から根からの相対パス u を除いたもの）
+// base で db で実行するときの、移る前のモジュールのルート（db からルートからの相対パス u を除いたもの）
 func baseModuleRoot(db, u string) (string, bool) {
 	switch {
 	case u == "":
@@ -434,7 +434,7 @@ func baseModuleRoot(db, u string) (string, bool) {
 	}
 }
 
-// 移る前の根 mb は base にだけあり、移った先の根 mh は HEAD にだけある
+// 移る前のルート mb は base にだけあり、移った先のルート mh は HEAD にだけある
 func (c *ignoreChecker) rootMoved(mb, mh string) bool {
 	goMod := func(tree, dir string) string { return filepath.Join(tree, filepath.FromSlash(dir), "go.mod") }
 

@@ -76,10 +76,10 @@ func TestScripts(t *testing.T) {
 			wantErr:   "NG /p/actionlint を動かせない: exit status 1\n", wantCode: 1,
 		},
 		{
-			name: "actionlint から使う shellcheck の版が違う", args: []string{subActionlint},
+			name: "actionlint から使う shellcheck のバージョンが違う", args: []string{subActionlint},
 			replies:   scriptReplies(map[string]reply{shellcheckVersion: {Out: "version: 0.11.0\n"}}),
 			wantCalls: actionlintReady,
-			wantErr: "NG mise.toml の版と違う（mise install で入れ、mise exec -- を付けて流す）: 0.12.0 を使う: " +
+			wantErr: "NG mise.toml のバージョンと違う（mise install で入れ、mise exec -- を付けて実行する）: 0.12.0 を使う: " +
 				"/p/shellcheck は \"version: 0.11.0\"\n",
 			wantCode: 1,
 		},
@@ -108,7 +108,7 @@ func TestScripts(t *testing.T) {
 		{
 			name: "git が落ちる", args: []string{subShfmt}, replies: scriptReplies(map[string]reply{listShell: failed}),
 			wantCalls: append(shfmtReady, listShell),
-			wantErr:   "NG git ls-files を流せない: exit status 1\n", wantCode: 1,
+			wantErr:   "NG git ls-files を実行できない: exit status 1\n", wantCode: 1,
 		},
 		{
 			name: "shfmt は差分を出して落ちる", args: []string{subShfmt}, replies: scriptReplies(map[string]reply{runShfmt: failed}),
@@ -143,7 +143,7 @@ func TestScripts(t *testing.T) {
 			wantErr:   "NG git が追っているファイルが無い: *.md\n", wantCode: 1,
 		},
 		{
-			name: "zizmor の版を読むところで止められる", args: []string{subZizmor}, cancelAt: zizmorVersion,
+			name: "zizmor のバージョンを読むところで止められる", args: []string{subZizmor}, cancelAt: zizmorVersion,
 			replies:   scriptReplies(map[string]reply{zizmorVersion: failed}),
 			wantCalls: zizmorCalls[:2],
 			wantErr:   "NG 止められた\n", wantCode: 1,
@@ -151,14 +151,14 @@ func TestScripts(t *testing.T) {
 	})
 }
 
-// 版は、空白で区切った語の頭の v を 1 つ落として、全体が同じかを見る
+// バージョンは、空白で区切った語の頭の v を 1 つ落として、全体が同じかを見る
 func TestPinnedVersion(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name, version string
 		ok            bool
 	}{
-		{name: "版だけ", version: "3.15.0\n", ok: true},
+		{name: "バージョンだけ", version: "3.15.0\n", ok: true},
 		{name: "前に v", version: "v3.15.0\n", ok: true},
 		{name: "前と後ろに語", version: "shfmt 3.15.0 x\n", ok: true},
 		{name: "1 つ前のパッチ", version: "3.14.9\n"},
@@ -201,7 +201,7 @@ func TestPinnedNotFound(t *testing.T) {
 	d := testDeps(root, newFake(root, nil))
 	c := &checker{root: root, lookPath: d.lookPath, command: d.command}
 	_, err := c.pinned(t.Context(), "missing")
-	if got, want := errString(err), "mise で入れる道具を使えない: 見つからない: missing: not found"; got != want {
+	if got, want := errString(err), "mise で入れるツールを使えない: 見つからない: missing: not found"; got != want {
 		t.Errorf("pinned() = %q, want %q", got, want)
 	}
 }

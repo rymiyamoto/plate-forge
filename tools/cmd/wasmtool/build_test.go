@@ -278,7 +278,7 @@ func TestMkdirFailure(t *testing.T) {
 	}
 }
 
-// 止められたら残りの手順を流さず、手順が通っていても止められたことを出す
+// 止められたら残りの手順を実行せず、手順が通っていても止められたことを出す
 func TestStagesCanceled(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -336,7 +336,7 @@ func TestStagesCanceled(t *testing.T) {
 			}
 			code := b.stages(ctx, all, "通った")
 			if code != tt.wantCode || ran != tt.wantRan || out.String() != tt.wantOut || errOut.String() != tt.wantErr {
-				t.Errorf("stages() = %d, %d 個流した, 標準出力 %q, 標準エラー %q\nwant %d, %d, %q, %q",
+				t.Errorf("stages() = %d, %d 個実行した, 標準出力 %q, 標準エラー %q\nwant %d, %d, %q, %q",
 					code, ran, out.String(), errOut.String(), tt.wantCode, tt.wantRan, tt.wantOut, tt.wantErr)
 			}
 		})

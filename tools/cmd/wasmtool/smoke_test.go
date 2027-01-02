@@ -32,7 +32,7 @@ func TestSmoke(t *testing.T) {
 		stageFresh = "packages/core のソースより新しい"
 		stageNode  = "Node で入口を確かめる"
 	)
-	stale := "bin/wasm/core.wasm が packages/core のソースより古い。先に make wasm を流す。新しいもの:\n      "
+	stale := "bin/wasm/core.wasm が packages/core のソースより古い。先に make wasm を実行する。新しいもの:\n      "
 	tests := []struct {
 		name  string
 		args  []string
@@ -110,17 +110,17 @@ func TestSmoke(t *testing.T) {
 		{
 			name: "core.wasm が無い", args: []string{"smoke", "-dir", "bin/wasm"},
 			tree:    map[string]string{"bin/wasm/wasm_exec.js": "js"},
-			wantOut: ng3(1, stageBuilt), wantErr: "成果物が無い: bin/wasm/core.wasm。先に make wasm を流す", wantCode: 1,
+			wantOut: ng3(1, stageBuilt), wantErr: "成果物が無い: bin/wasm/core.wasm。先に make wasm を実行する", wantCode: 1,
 		},
 		{
 			name: "wasm_exec.js が無い", args: []string{"smoke", "-dir", "bin/wasm"},
 			tree:    map[string]string{"bin/wasm/core.wasm": "w"},
-			wantOut: ng3(1, stageBuilt), wantErr: "成果物が無い: bin/wasm/wasm_exec.js。先に make wasm を流す", wantCode: 1,
+			wantOut: ng3(1, stageBuilt), wantErr: "成果物が無い: bin/wasm/wasm_exec.js。先に make wasm を実行する", wantCode: 1,
 		},
 		{
 			name: "core.wasm がディレクトリ", args: []string{"smoke", "-dir", "bin/wasm"},
 			tree:    map[string]string{"bin/wasm/core.wasm": "dir", "bin/wasm/wasm_exec.js": "js"},
-			wantOut: ng3(1, stageBuilt), wantErr: "成果物が無い: bin/wasm/core.wasm。先に make wasm を流す", wantCode: 1,
+			wantOut: ng3(1, stageBuilt), wantErr: "成果物が無い: bin/wasm/core.wasm。先に make wasm を実行する", wantCode: 1,
 		},
 		{
 			name: "Node が落ちる", args: []string{"smoke", "-dir", "bin/wasm"}, tree: built, artifact: "bin/wasm/core.wasm",
@@ -148,13 +148,13 @@ func TestSmoke(t *testing.T) {
 		{
 			name: "Go の成果物が無い", args: []string{"smoke-std"}, tree: built,
 			wantOut: ng3(1, "成果物がある（bin/core-std.wasm・bin/wasm_exec-std.js）"),
-			wantErr: "成果物が無い: bin/core-std.wasm。先に make wasm-std を流す", wantCode: 1,
+			wantErr: "成果物が無い: bin/core-std.wasm。先に make wasm-std を実行する", wantCode: 1,
 		},
 		{
 			name: "Go の成果物が古い", args: []string{"smoke-std"}, tree: builtStd, artifact: "bin/core-std.wasm",
 			newer:   map[string]time.Duration{"packages/core/a.go": time.Second},
 			wantOut: ok3(1, "成果物がある（bin/core-std.wasm・bin/wasm_exec-std.js）") + ng3(2, stageFresh),
-			wantErr: "bin/core-std.wasm が packages/core のソースより古い。先に make wasm-std を流す。新しいもの:\n" +
+			wantErr: "bin/core-std.wasm が packages/core のソースより古い。先に make wasm-std を実行する。新しいもの:\n" +
 				"      packages/core/a.go",
 			wantCode: 1,
 		},
@@ -214,7 +214,7 @@ func TestNewerSourcesUnreadable(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.ReadDir(filepath.Join(root, "packages/core/x")); err == nil {
-		t.Skip("権限を外しても読める（root で流している）")
+		t.Skip("権限を外しても読める（root で実行している）")
 	}
 	_, err := (&builder{root: root}).newerSources("bin/core-std.wasm")
 	if err == nil || !strings.HasPrefix(err.Error(), "packages/core を読めない: ") {

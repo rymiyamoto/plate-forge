@@ -7,9 +7,9 @@ import (
 )
 
 const (
-	reasonVariable = "版を変数に直書きしている"
-	reasonVersion  = "mise で入れる道具の近くに版がある"
-	reasonSHA      = "mise で入れる道具の近くに sha256 がある"
+	reasonVariable = "バージョンを変数に直書きしている"
+	reasonVersion  = "mise で入れるツールの近くにバージョンがある"
+	reasonSHA      = "mise で入れるツールの近くに sha256 がある"
 	reasonURL      = "URL を直書きしている"
 )
 
@@ -25,12 +25,12 @@ func TestHardcodeReason(t *testing.T) {
 	}{
 		{name: "空の行", line: "", want: ""},
 		{name: "関係のない行", line: "      - run: make test", want: ""},
-		{name: "版の変数", line: "TINYGO_VERSION=0.42.0", want: reasonVersion},
-		{name: "版の変数（値なし）", line: "env: golangci_lint_sha256", want: reasonVariable},
-		{name: "版の変数は Makefile でも落とす", line: "TINYGO_VERSION ?= x", file: "Makefile", want: reasonVariable},
-		{name: "近くに版", line: "tinygo 0.42.0 を入れる", want: reasonVersion},
-		{name: "版が 2 つの数だけなら通す", line: "golangci 2.16", want: ""},
-		{name: "近くに無い版は通す", line: "node 24.1.0", want: ""},
+		{name: "バージョンの変数", line: "TINYGO_VERSION=0.42.0", want: reasonVersion},
+		{name: "バージョンの変数（値なし）", line: "env: golangci_lint_sha256", want: reasonVariable},
+		{name: "バージョンの変数は Makefile でも落とす", line: "TINYGO_VERSION ?= x", file: "Makefile", want: reasonVariable},
+		{name: "近くにバージョン", line: "tinygo 0.42.0 を入れる", want: reasonVersion},
+		{name: "バージョンが 2 つの数だけなら通す", line: "golangci 2.16", want: ""},
+		{name: "近くに無いバージョンは通す", line: "node 24.1.0", want: ""},
 		{name: "63 桁の 16 進は通す", line: "tinygo " + hex63, want: ""},
 		{name: "64 桁の 16 進は sha256", line: "tinygo " + hex64, want: reasonSHA},
 		{name: "大文字の 16 進も小文字にして数える", line: "TinyGo " + strings.ToUpper(hex64), want: reasonSHA},
@@ -38,16 +38,16 @@ func TestHardcodeReason(t *testing.T) {
 		{name: "URL（golangci）", line: "x golangci/golangci-lint y", want: reasonURL},
 		{name: "go install", line: "go install github.com/x/golangci-lint@v2", want: reasonInstall},
 		{name: "action", line: "uses: golangci/golangci-lint-action@v9", want: reasonInstall},
-		{name: "版の変数（actionlint）", line: "env: ACTIONLINT_VERSION", want: reasonVariable},
-		{name: "版の変数（shellcheck）", line: "env: SHELLCHECK_SHA256", want: reasonVariable},
-		{name: "版の変数（shfmt）", line: "env: SHFMT_VERSION", want: reasonVariable},
-		{name: "版の変数（zizmor）", line: "env: ZIZMOR_SHA256", want: reasonVariable},
-		{name: "版の変数（lychee）", line: "env: LYCHEE_VERSION", want: reasonVariable},
-		{name: "近くに版（actionlint）", line: "run: get actionlint 1.7.12", want: reasonVersion},
-		{name: "近くに版（shellcheck）", line: "run: get shellcheck v0.12.0", want: reasonVersion},
-		{name: "近くに版（shfmt）", line: "run: get shfmt 3.15.0", want: reasonVersion},
-		{name: "近くに版（zizmor）", line: "run: pipx install zizmor==1.33.1", want: reasonVersion},
-		{name: "近くに版（lychee）", line: "run: cargo install lychee --version 0.24.2", want: reasonVersion},
+		{name: "バージョンの変数（actionlint）", line: "env: ACTIONLINT_VERSION", want: reasonVariable},
+		{name: "バージョンの変数（shellcheck）", line: "env: SHELLCHECK_SHA256", want: reasonVariable},
+		{name: "バージョンの変数（shfmt）", line: "env: SHFMT_VERSION", want: reasonVariable},
+		{name: "バージョンの変数（zizmor）", line: "env: ZIZMOR_SHA256", want: reasonVariable},
+		{name: "バージョンの変数（lychee）", line: "env: LYCHEE_VERSION", want: reasonVariable},
+		{name: "近くにバージョン（actionlint）", line: "run: get actionlint 1.7.12", want: reasonVersion},
+		{name: "近くにバージョン（shellcheck）", line: "run: get shellcheck v0.12.0", want: reasonVersion},
+		{name: "近くにバージョン（shfmt）", line: "run: get shfmt 3.15.0", want: reasonVersion},
+		{name: "近くにバージョン（zizmor）", line: "run: pipx install zizmor==1.33.1", want: reasonVersion},
+		{name: "近くにバージョン（lychee）", line: "run: cargo install lychee --version 0.24.2", want: reasonVersion},
 		{name: "近くに sha256（shfmt）", line: "shfmt " + hex64, want: reasonSHA},
 		{name: "URL（actionlint）", line: "x rhysd/actionlint:latest", want: reasonURL},
 		{name: "URL（shellcheck）", line: "x koalaman/shellcheck:stable", want: reasonURL},
@@ -207,7 +207,7 @@ func TestCheckHardcoded(t *testing.T) {
 				".github/workflows/a.yml": "on: push\n", "packages/core/go.mod": "module m\n\ngo 1.26\ntoolchain go1.27.0\n",
 				"tools/go.mod": "go 1.26\n toolchain go1.27.0\n",
 			},
-			want: []string{"packages/core/go.mod:4: toolchain を書かない（Go の版は mise.toml と go 行で決める）"},
+			want: []string{"packages/core/go.mod:4: toolchain を書かない（Go のバージョンは mise.toml と go 行で決める）"},
 		},
 		{
 			name:  "go.mod が無い",

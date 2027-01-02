@@ -6,24 +6,24 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
-// 両方の版で gomu の前に流す手順（gomu を入れる・テスト・対象の抜けの確かめ）の数
+// 全体と差分版のどちらでも gomu の前に実行する手順（gomu を入れる・テスト・対象の抜けの確認）の数
 const prepareSteps = 3
 
 const (
-	installTitle = "gomu を一時の場所に入れる（sum.golang.org と照らす）"
+	installTitle = "gomu を一時ディレクトリに入れる（sum.golang.org と照合する）"
 	testTitle    = "go test（packages/core・tools）"
 )
 
-// gomu を入れてテストを流し、対象が抜けていないかを確かめる。どれかで落ちたら gomu は流さない
+// gomu を入れてテストを実行し、対象が抜けていないかを確かめる。どれかで落ちたら gomu は実行しない
 func (r *runner) prepare(ctx context.Context, progress *ui.Steps) bool {
 	if !progress.Report(installTitle, r.installGomu(ctx)) {
 		return r.stop(ctx, "gomu を入れられないので止めた")
 	}
 	if !progress.Report(testTitle, r.testModules(ctx)) {
-		return r.stop(ctx, "テストが落ちたので gomu は流さない")
+		return r.stop(ctx, "テストが落ちたので gomu は実行しない")
 	}
 	if !progress.Report(scopeTitle, r.scopeCheck(ctx)) {
-		return r.stop(ctx, "門に掛かるファイルを確かめられないので gomu は流さない")
+		return r.stop(ctx, "ゲートの対象になるファイルを確かめられないので gomu は実行しない")
 	}
 
 	return true
@@ -66,7 +66,7 @@ func (r *runner) gateSteps(runs []gomuRun) int {
 }
 
 // 落ちた回の数と、どれかの回がレポートを書いたか（分けたときは担当の有無を自分で出すので true）を返す。
-// 止められたら残りは流さない
+// 止められたら残りは実行しない
 func (r *runner) gomuEach(ctx context.Context, progress *ui.Steps, runs []gomuRun) (int, bool) {
 	if r.shard.split() {
 		return r.gomuShard(ctx, progress, runs), true
@@ -100,13 +100,13 @@ func (r *runner) finish(ctx context.Context, failed int) bool {
 		return false
 	}
 	if failed > 0 {
-		r.p.Fail("ミューテーションテストの門で落ちた")
+		r.p.Fail("ミューテーションテストのゲートで落ちた")
 
 		return false
 	}
-	msg := "ミューテーションテストの門を通った"
+	msg := "ミューテーションテストのゲートを通った"
 	if r.shard.split() {
-		msg += "（" + r.shard.String() + " 台目の担当だけ）"
+		msg += "（シャード " + r.shard.String() + " の担当だけ）"
 	}
 	r.p.Succeed(msg)
 

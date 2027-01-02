@@ -173,7 +173,7 @@ func TestHookFromLinkedWorktree(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(bin, "gh"), "#!/bin/sh\ncat <<'E'\n"+string(pulls)+"\nE\n", 0o700)
 	r.git("", "init", "-q", "--bare", r.path("remote"))
-	// lefthook の代わりに、lefthook.yml の run をそのまま流す
+	// lefthook の代わりに、lefthook.yml の run をそのまま実行する
 	hook := "#!/bin/sh\n" + prePushRun(t) + "\n"
 	writeFile(t, filepath.Join(r.root(), ".git", "hooks", "pre-push"), hook, 0o700)
 	link := filepath.Join(bin, "link")

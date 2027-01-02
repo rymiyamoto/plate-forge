@@ -31,8 +31,8 @@ func TestUsable(t *testing.T) {
 		{name: "ビルドできないものを除いて 84", rec: record{"k", 110, 84, 10}, key: "k", mutants: 110},
 		{name: "1 件を殺した", rec: record{"k", 1, 1, 0}, key: "k", mutants: 1, want: true},
 		{name: "すべてビルドできない", rec: record{"k", 2, 0, 2}, key: "k", mutants: 2},
-		{name: "鍵が違う", rec: record{"k", 1, 1, 0}, key: "l", mutants: 1},
-		{name: "鍵を作れなかった", rec: record{"", 1, 1, 0}, mutants: 1},
+		{name: "キーが違う", rec: record{"k", 1, 1, 0}, key: "l", mutants: 1},
+		{name: "キーを作れなかった", rec: record{"", 1, 1, 0}, mutants: 1},
 		{name: "変異が増えた", rec: record{"k", 1, 1, 0}, key: "k", mutants: 2},
 		{name: "変異が減った", rec: record{"k", 2, 2, 0}, key: "k", mutants: 1},
 		{name: "殺した数が多すぎる", rec: record{"k", 2, 2, 1}, key: "k", mutants: 2},
@@ -49,8 +49,8 @@ func TestUsable(t *testing.T) {
 	}
 }
 
-// go list の代わりに、流した場所の package だけを使うと答える。本物を何度も起こすと、
-// このテストを変異ごとに流すときの上限（testTimeout）に近づく
+// go list の代わりに、実行した場所の package だけを使うと答える。本物を何度も起動すると、
+// このテストを変異ごとに実行するときの上限（testTimeout）に近づく
 func (g *fakeGomu) withList(f *fixture) command.Func {
 	mixed := g.mixed(f)
 
@@ -69,7 +69,7 @@ func (g *fakeGomu) withList(f *fixture) command.Func {
 
 const keyTarget = "tools/a/a.go"
 
-// 鍵を確かめるモジュール。a は dep を、a のテストは testdep を使い、other はどちらからも使わない
+// キーを確かめるモジュール。a は dep を、a のテストは testdep を使い、other はどちらからも使わない
 func keyModule() map[string]string {
 	return map[string]string{
 		"tools/go.mod":      "module m\n\ngo 1.26\n",
@@ -114,15 +114,15 @@ func TestRecordKeys(t *testing.T) {
 		r.userGoFlags = flags
 		got := r.recordKeys(t.Context(), []target{{name: keyTarget}, {name: "tools/a/same.go"}})
 		if len(got) != 2 {
-			t.Fatalf("鍵 = %v\n%s", got, out)
+			t.Fatalf("キー = %v\n%s", got, out)
 		}
 
 		return got
 	}
-	// 鍵にはモジュールからの相対パスを入れるので、別の場所に作ったものと比べられる
+	// キーにはモジュールからの相対パスを入れるので、別の場所に作ったものと比べられる
 	before := keys(t, nil, "", "")
 	if before[keyTarget] == before["tools/a/same.go"] {
-		t.Errorf("同じ package のファイルの鍵が同じ: %v", before)
+		t.Errorf("同じ package のファイルのキーが同じ: %v", before)
 	}
 	tests := []struct {
 		name string
@@ -150,7 +150,7 @@ func TestRecordKeys(t *testing.T) {
 		{name: "テストだけが使う package", files: map[string]string{"tools/testdep/t.go": "package testdep // 1\n"}},
 		{name: "go.mod", files: map[string]string{"tools/go.mod": "module m\n\ngo 1.26 // 1\n"}},
 		{name: "go.sum を足す", files: map[string]string{"tools/go.sum": "\n"}},
-		{name: "go の版", env: "go1.26.1\n"},
+		{name: "go のバージョン", env: "go1.26.1\n"},
 		{name: "手元の GOFLAGS", flags: "-race"},
 		{name: "使わない package", files: map[string]string{"tools/other/o.go": "package other // 1\n"}, same: true},
 		{name: "埋め込まないファイル", files: map[string]string{"tools/a/asset/not.txt": "m\n"}, same: true},
@@ -161,7 +161,7 @@ func TestRecordKeys(t *testing.T) {
 			t.Parallel()
 			after := keys(t, tt.files, tt.env, tt.flags)
 			if (after[keyTarget] == before[keyTarget]) != tt.same {
-				t.Errorf("鍵 = %q（前は %q）, want 同じ %v", after[keyTarget], before[keyTarget], tt.same)
+				t.Errorf("キー = %q（前は %q）, want 同じ %v", after[keyTarget], before[keyTarget], tt.same)
 			}
 		})
 	}
@@ -179,24 +179,24 @@ func put(t *testing.T, root string, files map[string]string) {
 	}
 }
 
-// 流し方は定数で、変えて試せないので、鍵の元に入っているかを見る
+// 実行方法は定数で、変えて試せないので、キーの材料に入っているかを見る
 func TestRecordIngredients(t *testing.T) {
 	t.Parallel()
 	r, _ := newFixture(t, nil, nil).runner()
 	r.userGoFlags = "-user"
-	checkList(t, "鍵の元", r.recordIngredients("env"), []string{
+	checkList(t, "キーの材料", r.recordIngredients("env"), []string{
 		recordVersion, "env", gomuPackage, "run . --ci-mode --threshold 85 --workers 4 --output text", "-user",
 		testTimeout, limitScript, "-failfast",
 	})
 }
 
-// 鍵を作れないときは、落とさずに記録を使わない
+// キーを作れないときは、落とさずに記録を使わない
 func TestRecordKeysFail(t *testing.T) {
 	t.Parallel()
 	const envKey = ": " + gomuEnvKey + " go env GOVERSION GOOS GOARCH CGO_ENABLED GOEXPERIMENT"
 	const listKey = "tools: " + gomuEnvKey +
 		" go list -deps -test -json=Dir,EmbedFiles,Module ."
-	const cannot = "tools の鍵を作れないので、前の記録を使わない: "
+	const cannot = "tools のキーを作れないので、前の記録を使わない: "
 	tests := []struct {
 		name    string
 		replies map[string]reply
@@ -204,8 +204,8 @@ func TestRecordKeysFail(t *testing.T) {
 		list, wantOut string
 	}{
 		{
-			name: "go の版を読めない", replies: map[string]reply{envKey: {Err: commandtest.ErrExit}},
-			wantOut: "go の版を読めないので、前の記録を使わない: exit status 1\n",
+			name: "go のバージョンを読めない", replies: map[string]reply{envKey: {Err: commandtest.ErrExit}},
+			wantOut: "go のバージョンを読めないので、前の記録を使わない: exit status 1\n",
 		},
 		{
 			name: "go list が落ちる", replies: map[string]reply{listKey: {Err: commandtest.ErrExit}},
@@ -286,7 +286,7 @@ func TestLoadRecords(t *testing.T) {
 	}
 }
 
-// PR の 1 回分: すべての台を流して、記録をまとめる
+// PR の 1 回分: すべてのシャードを実行して、記録をまとめる
 func (f *fixture) runShards(t *testing.T, g *fakeGomu, records string) (string, bool) {
 	t.Helper()
 	const total = 2
@@ -302,7 +302,7 @@ func (f *fixture) runShards(t *testing.T, g *fakeGomu, records string) (string, 
 	return out.String(), r.merge(t.Context()) && passed
 }
 
-// 1 回目のあとに edit してから 2 回目を流し、2 回目に流したファイルを見る
+// 1 回目のあとに edit してから 2 回目を実行し、2 回目に実行したファイルを見る
 func TestRecordsReuse(t *testing.T) {
 	t.Parallel()
 	const c, d = "tools/c.go", "tools/d/d.go"
@@ -335,16 +335,16 @@ func TestRecordsReuse(t *testing.T) {
 		want     []string
 		wantFail bool
 	}{
-		{name: "変えなければ流さない", edit: keep},
+		{name: "変えなければ実行しない", edit: keep},
 		{
-			name: "テストを変えた package だけを流す", want: []string{d},
+			name: "テストを変えた package だけを実行する", want: []string{d},
 			edit: func(t *testing.T, f *fixture, _ *fakeGomu, _ string) {
 				t.Helper()
 				commit(t, f.root, map[string]string{"tools/d/d_test.go": "package d // 1\n"})
 			},
 		},
 		{
-			name: "記録が消えていれば全部流す", want: everything,
+			name: "記録が消えていれば全部実行する", want: everything,
 			edit: func(t *testing.T, _ *fixture, _ *fakeGomu, records string) {
 				t.Helper()
 				if err := os.Remove(records); err != nil {
@@ -353,21 +353,21 @@ func TestRecordsReuse(t *testing.T) {
 			},
 		},
 		{
-			name: "記録が壊れていれば全部流す", want: everything,
+			name: "記録が壊れていれば全部実行する", want: everything,
 			edit: func(t *testing.T, _ *fixture, _ *fakeGomu, records string) {
 				t.Helper()
 				writeFile(t, records, "{", 0o600)
 			},
 		},
-		{name: "記録の点がちょうど 85", edit: setRecords(killed(85))},
-		{name: "記録の点が 84 なら流し直す", edit: setRecords(killed(84)), want: []string{c}},
-		{name: "生き残りが減らなければ、流し直してまた落ちる", survived: 16, edit: keep, want: []string{c}, wantFail: true},
+		{name: "記録のスコアがちょうど 85", edit: setRecords(killed(85))},
+		{name: "記録のスコアが 84 なら再実行する", edit: setRecords(killed(84)), want: []string{c}},
+		{name: "生き残りが減らなければ、再実行してまた落ちる", survived: 16, edit: keep, want: []string{c}, wantFail: true},
 		{
-			name: "生き残りが減れば、流し直して通る", survived: 16, want: []string{c},
+			name: "生き残りが減れば、再実行して通る", survived: 16, want: []string{c},
 			edit: func(_ *testing.T, _ *fixture, g *fakeGomu, _ string) { g.survived = nil },
 		},
 		{
-			name: "変異の数が変わったら流す", want: []string{c},
+			name: "変異の数が変わったら実行する", want: []string{c},
 			edit: func(_ *testing.T, _ *fixture, g *fakeGomu, _ string) { g.mutants[c]++ },
 		},
 	}
@@ -378,7 +378,7 @@ func TestRecordsReuse(t *testing.T) {
 			g.mutants[c], g.survived = 100, map[string]int{c: tt.survived}
 			records := filepath.Join(t.TempDir(), "records.json")
 			if out, passed := f.runShards(t, g, records); passed != (tt.survived == 0) || len(g.ran) != len(everything) {
-				t.Fatalf("1 回目 = %v, 流したもの %v\n%s", passed, g.ran, out)
+				t.Fatalf("1 回目 = %v, 実行したもの %v\n%s", passed, g.ran, out)
 			}
 			tt.edit(t, f, g, records)
 			clear(g.ran)
@@ -386,7 +386,7 @@ func TestRecordsReuse(t *testing.T) {
 			if passed == tt.wantFail {
 				t.Errorf("2 回目 = %v\n%s", passed, out)
 			}
-			checkList(t, "2 回目に流したもの", slices.Sorted(maps.Keys(g.ran)), tt.want)
+			checkList(t, "2 回目に実行したもの", slices.Sorted(maps.Keys(g.ran)), tt.want)
 			if got := strings.Count(out, "前の記録で済ませる: "); got != len(everything)-len(tt.want) {
 				t.Errorf("記録で済ませたとログに出した数 = %d\n%s", got, out)
 			}
@@ -411,10 +411,10 @@ func readRecords(t *testing.T, p string) map[string]record {
 	return records
 }
 
-// 流し切れなかった担当は記録せず、流せた台の記録と前の記録は残す
+// 実行しきれなかった担当は記録せず、実行できたシャードの記録と前の記録は残す
 func TestRecordsAfterFailure(t *testing.T) {
 	t.Parallel()
-	// 1 台目は a.go（5）と d.go（1）、2 台目は c.go（4）と b.go（3）
+	// 1 番目のシャードは a.go（5）と d.go（1）、2 番目のシャードは c.go（4）と b.go（3）
 	const old = `{"packages/core/a.go":{"key":"old"},"tools/c.go":{"key":"old"}}`
 	tests := []struct {
 		name string
@@ -423,15 +423,15 @@ func TestRecordsAfterFailure(t *testing.T) {
 		want, wantOld []string
 	}{
 		{
-			name: "どちらも流せた", edit: func(*fakeGomu, context.CancelFunc) {},
+			name: "どちらも実行できた", edit: func(*fakeGomu, context.CancelFunc) {},
 			want: []string{"packages/core/a.go", "packages/core/b/b.go", "tools/c.go", "tools/d/d.go"},
 		},
 		{
-			name: "2 台目で黙って飛ばした", edit: func(g *fakeGomu, _ context.CancelFunc) { g.skip = "tools/c.go" },
+			name: "2 番目のシャードで黙って飛ばした", edit: func(g *fakeGomu, _ context.CancelFunc) { g.skip = "tools/c.go" },
 			want: []string{"packages/core/a.go", "tools/d/d.go"}, wantOld: []string{"tools/c.go"},
 		},
 		{
-			name: "流している間に止められた", edit: func(g *fakeGomu, cancel context.CancelFunc) { g.beforeRun = cancel },
+			name: "実行している間に止められた", edit: func(g *fakeGomu, cancel context.CancelFunc) { g.beforeRun = cancel },
 			wantOld: []string{"packages/core/a.go", "tools/c.go"},
 		},
 	}
@@ -466,7 +466,7 @@ func TestRecordsAfterFailure(t *testing.T) {
 	}
 }
 
-// 毎晩の全体は MUTATION_RECORDS を渡さず、go の版も鍵も調べずに全部流す
+// 毎晩の全体は MUTATION_RECORDS を渡さず、go のバージョンもキーも調べずに全部実行する
 func TestNoRecords(t *testing.T) {
 	t.Parallel()
 	f, g, _ := shardFixture(t, nil)
@@ -478,10 +478,10 @@ func TestNoRecords(t *testing.T) {
 	}
 	for name, n := range g.ran {
 		if n != 2 {
-			t.Errorf("%s を流した回数 = %d, want 2", name, n)
+			t.Errorf("%s を実行した回数 = %d, want 2", name, n)
 		}
 	}
 	if len(g.ran) != 4 {
-		t.Errorf("流したもの = %v", g.ran)
+		t.Errorf("実行したもの = %v", g.ran)
 	}
 }

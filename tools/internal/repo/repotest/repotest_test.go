@@ -46,7 +46,7 @@ func TestNewRootFailure(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		// 一時の場所に先に置くファイル
+		// 一時ディレクトリに先に置くファイル
 		file       string
 		wantFatals int
 	}{

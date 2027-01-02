@@ -18,12 +18,12 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/ui"
 )
 
-// 分けて流すときの手順（台に分ける・担当を流す）の数
+// 分けて実行するときの手順（シャードに分ける・担当を実行する）の数
 const shardSteps = 2
 
-const splitTitle = "対象のファイルを台に分ける"
+const splitTitle = "対象のファイルをシャードに分ける"
 
-// total 台に分けたうちの index 台目（1 始まり）。1/1 は分けない
+// total シャードに分けたうちの index 番目（1 始まり）。1/1 は分けない
 type shard struct {
 	index, total int
 }
@@ -33,7 +33,7 @@ func (s shard) String() string { return strconv.Itoa(s.index) + "/" + strconv.It
 func (s shard) split() bool { return s.total > 1 }
 
 var (
-	errShard     = errors.New("MUTATION_SHARD は <何台目>/<台数>（1/4 など、1 始まり）で渡す")
+	errShard     = errors.New("MUTATION_SHARD は <番号>/<シャード数>（1/4 など、1 始まり）で渡す")
 	shardPattern = regexp.MustCompile(`^([1-9][0-9]*)/([1-9][0-9]*)$`)
 )
 
@@ -67,8 +67,8 @@ func sumMutants(targets []target) int {
 	return sum
 }
 
-// gomu の時間は変異の数にほぼ比例するので、数の多いファイルから順に、いちばん軽い台へ割り当てる。
-// 台どうしは割り当てを伝え合わないので、同じ対象からはどの台でも同じ割り当てになるようにする
+// gomu の時間は変異の数にほぼ比例するので、数の多いファイルから順に、いちばん軽いシャードへ割り当てる。
+// シャードどうしは割り当てを伝え合わないので、同じ対象からはどのシャードでも同じ割り当てになるようにする
 func assign(counts map[string]int, total int) [][]target {
 	targets := make([]target, 0, len(counts))
 	for name, n := range counts {
@@ -87,7 +87,7 @@ func assign(counts map[string]int, total int) [][]target {
 	return parts
 }
 
-// runs の対象のうち、この台の担当だけを 1 回で流し、落ちた手順の数を返す
+// runs の対象のうち、このシャードの担当だけを 1 回で実行し、落ちた手順の数を返す
 func (r *runner) gomuShard(ctx context.Context, progress *ui.Steps, runs []gomuRun) int {
 	d, err := r.divide(ctx, runs)
 	var problems []string
@@ -104,18 +104,18 @@ func (r *runner) gomuShard(ctx context.Context, progress *ui.Steps, runs []gomuR
 	if err := r.writeShard(d, records); err != nil {
 		problems = append(problems, err.Error())
 	}
-	if !progress.Report("gomu（"+r.shard.String()+" 台目の担当）", problems) {
+	if !progress.Report("gomu（シャード "+r.shard.String()+" の担当）", problems) {
 		return 1
 	}
 
 	return 0
 }
 
-// 担当のうち記録で済まないものを流し、次の回に使える記録と、落ちた理由を返す
+// 担当のうち記録で済まないものを実行し、次回に使える記録と、落ちた理由を返す
 func (r *runner) runMine(ctx context.Context, mine []target) (map[string]record, []string) {
 	rest, records, keys := r.fromRecords(ctx, mine)
 	if len(rest) == 0 && len(mine) > 0 {
-		_, _ = fmt.Fprintln(r.out, "この台の担当はすべて前の記録で済んだので流さない")
+		_, _ = fmt.Fprintln(r.out, "このシャードの担当はすべて前の記録で済んだので実行しない")
 
 		return records, nil
 	}
@@ -154,7 +154,7 @@ func (r *runner) divide(ctx context.Context, runs []gomuRun) (division, error) {
 		loads[i] = strconv.Itoa(sumMutants(p))
 	}
 	mine := parts[r.shard.index-1]
-	_, _ = fmt.Fprintf(r.out, "対象は %d ファイル。台ごとの変異の数: %s\n%s 台目の担当は %d ファイル\n",
+	_, _ = fmt.Fprintf(r.out, "対象は %d ファイル。シャードごとの変異の数: %s\nシャード %s の担当は %d ファイル\n",
 		len(counts), strings.Join(loads, "・"), r.shard, len(mine))
 	for _, t := range mine {
 		_, _ = fmt.Fprintf(r.out, "  %s (%d)\n", t.name, t.mutants)
@@ -172,7 +172,7 @@ var (
 	dryRunTotal  = regexp.MustCompile(`(?m)^Total: ([0-9]+) mutant\(s\) across ([0-9]+) file\(s\)$`)
 )
 
-// g の対象のうち変異のあるファイルと、その数を返す（変異が 0 件のファイルは gomu が出さず、流すものも無い）
+// g の対象のうち変異のあるファイルと、その数を返す（変異が 0 件のファイルは gomu が出さず、実行するものも無い）
 func (r *runner) mutantCounts(ctx context.Context, g gomuRun) (map[string]int, error) {
 	dir := r.abs(g.rel)
 	// 前の履歴が残っていると、--base-sha の dry-run が変わっていないファイルを飛ばす
@@ -201,7 +201,7 @@ func (r *runner) mutantCounts(ctx context.Context, g gomuRun) (map[string]int, e
 	return counts, nil
 }
 
-// 読み落としたファイルはどの台でも流れないので、gomu が出す合計と合わなければ止める
+// 読み落としたファイルはどのシャードでも実行されないので、gomu が出す合計と合わなければ止める
 func parseCounts(out string) (map[string]int, error) {
 	if broken := dryRunBroken.FindAllString(out, -1); len(broken) > 0 {
 		return nil, fmt.Errorf("%w:\n%s", errUncounted, strings.Join(broken, "\n"))
@@ -227,11 +227,11 @@ func parseCounts(out string) (map[string]int, error) {
 	return counts, nil
 }
 
-// gomu にはファイルを指定する口が無いので、HEAD から担当のファイルを除いた木を --base-sha に渡し、
-// 差分がちょうど担当のファイルになるようにする。担当をちょうど流せたときだけ、流した数も返す
+// gomu にはファイルを指定する方法が無いので、HEAD から担当のファイルを除いたツリーを --base-sha に渡し、
+// 差分がちょうど担当のファイルになるようにする。担当をちょうど実行できたときだけ、実行した数も返す
 func (r *runner) gomuTargets(ctx context.Context, mine []target) (map[string]record, []string) {
 	if len(mine) == 0 {
-		_, _ = fmt.Fprintln(r.out, "この台の担当は無いので流さない")
+		_, _ = fmt.Fprintln(r.out, "このシャードの担当は無いので実行しない")
 
 		return nil, nil
 	}
@@ -248,18 +248,18 @@ func (r *runner) gomuTargets(ctx context.Context, mine []target) (map[string]rec
 	return ran, problems
 }
 
-var errRan = errors.New("流した変異が担当と違う")
+var errRan = errors.New("実行した変異が担当と違う")
 
-// gomu は対象が無いときも、変異を作れない・流せないファイルを飛ばしたときも 0 で終わるので、
+// gomu は対象が無いときも、変異を作れない・実行できないファイルを飛ばしたときも 0 で終わるので、
 // レポートに載ったファイルと変異の数が担当と同じかを確かめる
 func (r *runner) checkRan(mine []target) (map[string]record, error) {
 	report, err := fs.ReadFile(os.DirFS(r.root), jsonReportFile)
 	if err != nil {
-		return nil, fmt.Errorf("流したファイルを確かめられない: %w", err)
+		return nil, fmt.Errorf("実行したファイルを確かめられない: %w", err)
 	}
 	files, err := parseReport(report)
 	if err != nil {
-		return nil, fmt.Errorf("流したファイルを確かめられない: %w", err)
+		return nil, fmt.Errorf("実行したファイルを確かめられない: %w", err)
 	}
 	want, ran, scores := map[string]int{}, map[string]int{}, map[string]record{}
 	for _, t := range mine {
@@ -272,10 +272,10 @@ func (r *runner) checkRan(mine []target) (map[string]record, error) {
 	}
 	wrong := differing(want, ran)
 	for i, name := range wrong {
-		wrong[i] = fmt.Sprintf("  %s: 担当 %d 件・流した %d 件", name, want[name], ran[name])
+		wrong[i] = fmt.Sprintf("  %s: 担当 %d 件・実行した %d 件", name, want[name], ran[name])
 	}
 	if len(wrong) > 0 {
-		return nil, fmt.Errorf("%w（gomu が変異を作れずに飛ばした、最上位から流したときのパスが .gomuignore の行に当たる、"+
+		return nil, fmt.Errorf("%w（gomu が変異を作れずに飛ばした、最上位から実行したときのパスが .gomuignore の行に当たる、"+
 			`git が引用する文字（" や \ など）が名前にある、`+"コミットしていない変更がある、のどれか）:\n%s", errRan, strings.Join(wrong, "\n"))
 	}
 

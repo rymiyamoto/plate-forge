@@ -29,8 +29,8 @@ const (
 	nodeVersionOut   = "v26.0.0\n"
 )
 
-// 既定の道具（PATH の go・tinygo・node）の版だけを答えに入れておく。フラグで渡した道具の版はテストごとに
-// 答えを書き、書き忘れたら空の出力になって版の確かめで落ちるようにする
+// 既定のツール（PATH の go・tinygo・node）のバージョンだけを答えに入れておく。フラグで渡したツールのバージョンはテストごとに
+// 答えを書き、書き忘れたら空の出力になってバージョンの確認で落ちるようにする
 func newFake(root string, replies map[string]reply) *commandtest.Fake {
 	all := map[string]reply{
 		": /p/go version":     {Out: goVersionOut},
@@ -42,7 +42,7 @@ func newFake(root string, replies map[string]reply) *commandtest.Fake {
 	return &commandtest.Fake{Root: root, Replies: all}
 }
 
-// 道具を決めたら手順の前に版を確かめるので、呼ぶものの先頭にそれを足す。道具はフラグで渡したものか既定のもの
+// ツールを決めたら手順の前にバージョンを確かめるので、呼ぶものの先頭にそれを足す。ツールはフラグで渡したものか既定のもの
 func withVersion(args, calls []string) []string {
 	tool := map[string]struct{ flag, name, version string }{
 		"build":     {flag: "-tinygo", name: "/p/tinygo", version: "version"},

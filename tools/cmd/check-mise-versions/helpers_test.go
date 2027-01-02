@@ -40,7 +40,7 @@ func writeTree(t *testing.T, files map[string]string) string {
 }
 
 // git の偽物。dir で git rev-parse に root を答え、root で git ls-files に files を答える。
-// ほかの呼び出しは落とし、引数や流す場所の誤りを見つける
+// ほかの呼び出しは落とし、引数や実行する場所の誤りを見つける
 func fakeCommander(dir, root string, files []string) commander {
 	return func(_ context.Context, d, name string, args ...string) (string, error) {
 		call := strings.Join(append([]string{d, name}, args...), " ")

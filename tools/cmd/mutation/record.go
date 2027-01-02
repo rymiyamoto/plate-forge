@@ -20,7 +20,7 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 )
 
-// 前に流したときの数。Key が今と同じなら、流し直しても同じ数になるとみなす
+// 前に実行したときの数。Key が今と同じなら、再実行しても同じ数になるとみなす
 type record struct {
 	Key       string `json:"key"`
 	Total     int    `json:"total"`
@@ -28,11 +28,11 @@ type record struct {
 	NotViable int    `json:"notViable"`
 }
 
-// 鍵に入れるものか記録の形を変えたら上げる
+// キーに入れるものか記録の形を変えたら上げる
 const recordVersion = "1"
 
-// しきい値を下回る記録は、生き残った変異がログに出るよう使わずに流す。
-// ビルドできた変異が 1 つも無い記録は、機械の都合でビルドが落ちただけのことがあるので使わない
+// しきい値を下回る記録は、生き残った変異がログに出るよう使わずに実行する。
+// ビルドできた変異が 1 つも無い記録は、実行環境の都合でビルドが落ちただけのことがあるので使わない
 func (rec record) usable(key string, mutants int) bool {
 	viable := rec.Total - rec.NotViable
 
@@ -40,7 +40,7 @@ func (rec record) usable(key string, mutants int) bool {
 		viable > 0 && reaches(rec.Killed, viable)
 }
 
-// 読めない記録は無いものとして流す
+// 読めない記録は無いものとして実行する
 func (r *runner) loadRecords() map[string]record {
 	data, err := fs.ReadFile(os.DirFS(filepath.Dir(r.recordsFile)), filepath.Base(r.recordsFile))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -59,7 +59,7 @@ func (r *runner) loadRecords() map[string]record {
 	return records
 }
 
-// 担当のうち流すものと、記録で済ませるものの記録、担当の鍵を返す
+// 担当のうち実行するものと、記録で済ませるものの記録、担当のキーを返す
 func (r *runner) fromRecords(ctx context.Context, mine []target) ([]target, map[string]record, map[string]string) {
 	if r.recordsFile == "" {
 		return mine, nil, nil
@@ -81,10 +81,10 @@ func (r *runner) fromRecords(ctx context.Context, mine []target) ([]target, map[
 	return rest, done, keys
 }
 
-// gomu は PATH の go で変異をビルドして流すので、鍵も同じ go に聞く
+// gomu は PATH の go で変異をビルドして実行するので、キーも同じ go に聞く
 const pathGo = "go"
 
-// 鍵を作れないファイルは載せない（記録を使わず、残しもしない）
+// キーを作れないファイルは載せない（記録を使わず、残しもしない）
 func (r *runner) recordKeys(ctx context.Context, mine []target) map[string]string {
 	keys := map[string]string{}
 	env, err := r.command(ctx, command.Call{
@@ -92,7 +92,7 @@ func (r *runner) recordKeys(ctx context.Context, mine []target) map[string]strin
 		Args: []string{"env", "GOVERSION", "GOOS", "GOARCH", "CGO_ENABLED", "GOEXPERIMENT"},
 	})
 	if err != nil {
-		_, _ = fmt.Fprintf(r.out, "go の版を読めないので、前の記録を使わない: %v\n", err)
+		_, _ = fmt.Fprintf(r.out, "go のバージョンを読めないので、前の記録を使わない: %v\n", err)
 
 		return keys
 	}
@@ -103,7 +103,7 @@ func (r *runner) recordKeys(ctx context.Context, mine []target) map[string]strin
 		if _, ok := digests[dir]; !ok {
 			digests[dir], err = r.packageDigest(ctx, dir)
 			if err != nil {
-				_, _ = fmt.Fprintf(r.out, "%s の鍵を作れないので、前の記録を使わない: %v\n", dir, err)
+				_, _ = fmt.Fprintf(r.out, "%s のキーを作れないので、前の記録を使わない: %v\n", dir, err)
 			}
 		}
 		if digests[dir] != "" {
@@ -114,8 +114,8 @@ func (r *runner) recordKeys(ctx context.Context, mine []target) map[string]strin
 	return keys
 }
 
-// 鍵の元のうち、どのファイルでも同じもの。
-// GOFLAGS には一時の場所のパスが入り毎回変わるので、組み立てる前のものを入れる
+// キーの材料のうち、どのファイルでも同じもの。
+// GOFLAGS には一時ディレクトリのパスが入り毎回変わるので、組み立てる前のものを入れる
 func (r *runner) recordIngredients(goEnv string) []string {
 	return []string{
 		recordVersion, goEnv, gomuPackage, strings.Join(gomuArgs(), " "), r.userGoFlags, testTimeout, limitScript,
@@ -173,7 +173,7 @@ func (r *runner) modulePackages(ctx context.Context, rel string) ([]goPackage, e
 }
 
 // rel の package のテストが読みうるファイル（モジュール内の依存の package と、go.mod・go.sum）の中身をまとめる。
-// 標準ライブラリとほかのモジュールの中身は、go の版と go.mod・go.sum で決まる
+// 標準ライブラリとほかのモジュールの中身は、go のバージョンと go.mod・go.sum で決まる
 func (r *runner) packageDigest(ctx context.Context, rel string) (string, error) {
 	packages, err := r.modulePackages(ctx, rel)
 	if err != nil {

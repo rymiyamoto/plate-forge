@@ -107,7 +107,7 @@ func TestClean(t *testing.T) {
 				wantCode = 1
 			}
 			checkStages(t, got, wantCode, tt.wantOut, strings.ReplaceAll(tt.wantErr, "{root}", root))
-			checkList(t, "clean が起こしたもの", got.calls, nil)
+			checkList(t, "clean が起動したもの", got.calls, nil)
 			checkList(t, "残ったもの", outputs(t, root), tt.wantFiles)
 		})
 	}
@@ -163,7 +163,7 @@ func TestRemoveEmptyDirUnreadable(t *testing.T) {
 	}
 	// 空のまま残るので、権限を戻さなくても後で消せる
 	if _, err := os.ReadDir(filepath.Join(root, "bin")); err == nil {
-		t.Skip("権限を外しても読める（root で流している）")
+		t.Skip("権限を外しても読める（root で実行している）")
 	}
 	err := (&builder{root: root}).removeEmptyDir("bin")
 	if err == nil || !strings.HasPrefix(err.Error(), "置き場所を読めない: ") {

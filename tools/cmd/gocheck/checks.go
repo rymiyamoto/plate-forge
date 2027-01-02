@@ -78,8 +78,8 @@ func (c *checker) build(ctx context.Context, _ options) int {
 
 func (c *checker) test(ctx context.Context, o options) int {
 	args := append(append([]string{subTest}, o.testFlags...), allPackages)
-	// lefthook.yml や mise.toml は tools/ の外なのでテストのキャッシュの鍵に入らず、変えても前の結果が返る。
-	// -coverprofile などの出力は後の job が上書きするので、全体の分が残るよう全体より先に流す
+	// lefthook.yml や mise.toml は tools/ の外なのでテストのキャッシュのキーに入らず、変えても前の結果が返る。
+	// -coverprofile などの出力は後の job が上書きするので、全体の分が残るよう全体より先に実行する
 	fresh := append(append([]string{subTest, "-count=1"}, o.testFlags...), "./cmd/check-mise-versions")
 
 	return c.jobs(ctx, []job{
@@ -91,8 +91,8 @@ func (c *checker) test(ctx context.Context, o options) int {
 
 var (
 	errPathGo          = errors.New("GO と PATH の go を揃える")
-	errGolangciVersion = errors.New("golangci-lint の版が違う")
-	// 版は数字と . だけの 1 行で比べる（後ろに別の行が続く出力を通さない）
+	errGolangciVersion = errors.New("golangci-lint のバージョンが違う")
+	// バージョンは数字と . だけの 1 行で比べる（後ろに別の行が続く出力を通さない）
 	versionShort = regexp.MustCompile(`^[0-9.]*$`)
 )
 
@@ -125,14 +125,14 @@ func (c *checker) golangci(ctx context.Context, o options) int {
 	if err != nil {
 		progress.Report(verifyTitle, []string{err.Error()})
 
-		return fail(ctx, c.p, "設定を確かめられないので、検査は流さない")
+		return fail(ctx, c.p, "設定を確かめられないので、検査は実行しない")
 	}
 	progress.Report(verifyTitle, nil)
 
 	return c.finish(ctx, c.runJobs(ctx, progress, runs), "golangci-lint は通った")
 }
 
-// 版を確かめたものと同じものを流すよう、最初に絶対パスに決める
+// バージョンを確かめたものと同じものを実行するよう、最初に絶対パスに決める
 func (c *checker) golangciReady(ctx context.Context, o options) (string, error) {
 	gl, err := command.Resolve(o.golangciLint, c.home, c.lookPath)
 	if err != nil {
@@ -156,7 +156,7 @@ func (c *checker) golangciReady(ctx context.Context, o options) (string, error) 
 	return gl, nil
 }
 
-// tool は GO を渡せず PATH の go を呼ぶ道具
+// tool は GO を渡せず PATH の go を呼ぶツール
 func (c *checker) samePathGo(tool string) error {
 	pathGo, err := c.lookPath("go")
 	if err != nil {

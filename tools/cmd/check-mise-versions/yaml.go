@@ -17,7 +17,7 @@ const keyValue = 2
 
 var errNotMapping = errors.New("最上位が写像（キー: 値）でない")
 
-// 2 つ目の文書は使う側が読まないかもしれないが、読む版があると検査をすり抜けるので、文書は 1 つだけにする
+// 2 つ目の文書は使う側が読まないかもしれないが、読むバージョンがあると検査をすり抜けるので、文書は 1 つだけにする
 func yamlTopLevel(content string) (*yaml.Node, error) {
 	dec := yaml.NewDecoder(strings.NewReader(content))
 	var doc yaml.Node

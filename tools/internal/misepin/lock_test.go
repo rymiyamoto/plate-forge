@@ -293,7 +293,7 @@ func TestCheckLockEveryTool(t *testing.T) {
 	}
 }
 
-// url の中のバージョンもそろえて書き換え、version の確かめだけで失敗するようにする
+// url の中のバージョンもそろえて書き換え、version の確認だけで失敗するようにする
 func TestCheckLockVersion(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

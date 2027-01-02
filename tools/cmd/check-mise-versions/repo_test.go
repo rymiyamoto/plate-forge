@@ -87,8 +87,8 @@ func TestOpenRepoLsFilesFails(t *testing.T) {
 	const dir = "/start"
 	errLsFiles := errors.New("ls-files が落ちた")
 	_, err := openRepo(t.Context(), dir, lsFilesAnswers(dir, dir, "", errLsFiles))
-	if !errors.Is(err, errLsFiles) || err.Error() != "git ls-files を流せない: ls-files が落ちた" {
-		t.Errorf("openRepo() = %v, want ls-files を流せないこと", err)
+	if !errors.Is(err, errLsFiles) || err.Error() != "git ls-files を実行できない: ls-files が落ちた" {
+		t.Errorf("openRepo() = %v, want ls-files を実行できないこと", err)
 	}
 }
 

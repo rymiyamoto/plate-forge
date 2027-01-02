@@ -26,7 +26,7 @@ type Call struct {
 	Stream bool
 	// true なら、終了コードが 0 でも標準エラーに何か出ていれば失敗にする。Stream とは一緒に使えない
 	FailOnStderr bool
-	// true なら別のセッションで起こし、端末の Ctrl-C や、呼び出し元がプロセスグループを止めるシグナルを届かせない
+	// true なら別のセッションで起動し、端末の Ctrl-C や、呼び出し元がプロセスグループを止めるシグナルを届かせない
 	Detach bool
 }
 
@@ -34,8 +34,8 @@ func (c Call) String() string {
 	return strings.Join(append([]string{c.Name}, c.Args...), " ")
 }
 
-// go・golangci-lint・tinygo・node を起こすところ。テストでは偽物に差し替えて、変異ごとに
-// 数十のプロセスを起こさないようにする。Stream でないときは標準出力を返す
+// go・golangci-lint・tinygo・node を起動するところ。テストでは偽物に差し替えて、変異ごとに
+// 数十のプロセスを起動しないようにする。Stream でないときは標準出力を返す
 type Func func(ctx context.Context, c Call) (string, error)
 
 // 落ちた理由は標準エラーに出るので、受け取っていればそれを「exit status 1」より先に見せる
@@ -58,14 +58,14 @@ func (e *Error) Unwrap() error { return e.Err }
 const waitDelay = 10 * time.Second
 
 // make から受け継いだ環境はそのまま渡す（GOFLAGS・GOPATH などは手元の go の設定として効かせる）。
-// Detach でない子は道具と同じプロセスグループで起こし、端末の Ctrl-C などはこれまでどおり子にも届かせる。
-// 道具だけにシグナルが来て ctx が取り消されたときは、子に SIGINT を送る。go は SIGINT なら
+// Detach でない子はツールと同じプロセスグループで起動し、端末の Ctrl-C などはこれまでどおり子にも届かせる。
+// ツールだけにシグナルが来て ctx が取り消されたときは、子に SIGINT を送る。go は SIGINT なら
 // 作業場所（$TMPDIR/go-build*）を消してから終わるが、SIGTERM では消さずに終わるため。
 // ただし go は SIGINT を test バイナリや compile に伝えず終わるのを待つので、それらが waitDelay の
 // うちに終わらなければ go は SIGKILL され、作業場所（go-build*・test バイナリ）は残る。
 // gomu はシグナルを扱わず自分の子へ伝えないので、SIGINT で gomu が終わると、
-// gomu の中の go test は孤児になって走り切るまで残りうる。孤児は一時の場所の下の TMPDIR を使い続けるので、
-// 後片付けが「一時の場所を消せない」で落ちたり、消したあとにファイルが残ったりしうる
+// gomu の中の go test は孤児になって走り切るまで残りうる。孤児は一時ディレクトリの下の TMPDIR を使い続けるので、
+// 後片付けが「一時ディレクトリを消せない」で落ちたり、消したあとにファイルが残ったりしうる
 func New(environ []string, stdout, stderr io.Writer) Func {
 	return newFunc(environ, stdout, stderr, waitDelay)
 }
@@ -100,12 +100,12 @@ var errWarned = errors.New("標準エラーに出力がある")
 
 var (
 	errEmpty    = errors.New("空")
-	errRelative = errors.New("流す場所がリポジトリの最上位と違うので、絶対パスか PATH 上のコマンド名で渡す")
+	errRelative = errors.New("実行する場所がリポジトリの最上位と違うので、絶対パスか PATH 上のコマンド名で渡す")
 	errNotFound = errors.New("見つからない")
 )
 
-// make の変数で渡した道具を絶対パスに決める。make のシェルは引用符なしの先頭の ~/ を展開していたので、
-// それだけはここで展開する。道具は packages/core などに移ってから流すので、相対パスは受けない
+// make の変数で渡したツールを絶対パスに決める。make のシェルは引用符なしの先頭の ~/ を展開していたので、
+// それだけはここで展開する。ツールは packages/core などに移ってから実行するので、相対パスは受けない
 func Resolve(name, home string, lookPath func(string) (string, error)) (string, error) {
 	if name == "" {
 		return "", errEmpty
@@ -128,7 +128,7 @@ func Resolve(name, home string, lookPath func(string) (string, error)) (string, 
 	return p, nil
 }
 
-// GO=true のように、何もせずに 0 で終わるものを渡すと何も確かめずに通るので、版の出力の形で見分ける
+// GO=true のように、何もせずに 0 で終わるものを渡すと何も確かめずに通るので、バージョンの出力の形式で見分ける
 type Probe struct {
 	Args []string
 	// 末尾の改行を落とした出力の全体に合わせる（後ろに別の行が続くものは通さない）
@@ -146,7 +146,7 @@ var (
 	// 「v24.0.0-v8-canary2025…」（印の中の -・. は許し、印の先頭と末尾は英数字に限る）
 	nodeVersionOut = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]([0-9A-Za-z.-]*[0-9A-Za-z])?)?$`)
 
-	errVersion = errors.New("版の出力の形が違う")
+	errVersion = errors.New("バージョンの出力の形式が違う")
 )
 
 func GoVersion() Probe     { return Probe{Args: []string{"version"}, Want: goVersionOut} }
@@ -157,7 +157,7 @@ func CheckVersion(ctx context.Context, run Func, dir, bin string, p Probe) error
 	c := Call{Dir: dir, Name: bin, Args: p.Args}
 	out, err := run(ctx, c)
 	if err != nil {
-		return fmt.Errorf("版を読めない: %w", err)
+		return fmt.Errorf("バージョンを読めない: %w", err)
 	}
 	if v := TrimOutput(out); !p.Want.MatchString(v) {
 		return fmt.Errorf("%w: %s: %q", errVersion, c, v)
@@ -171,8 +171,8 @@ func TrimOutput(s string) string {
 	return strings.TrimRight(s, "\n")
 }
 
-// git は hook に GIT_DIR・GIT_INDEX_FILE などを渡す。引き継ぐと流す場所でなくそのリポジトリを読み書きし、
-// GIT_DIR だけがあると今いるディレクトリを最上位と取り違えるので外す。どれが効くかは git の版で増えるので
+// git は hook に GIT_DIR・GIT_INDEX_FILE などを渡す。引き継ぐと実行する場所でなくそのリポジトリを読み書きし、
+// GIT_DIR だけがあると今いるディレクトリを最上位と取り違えるので外す。どれが効くかは git のバージョンで増えるので
 // GIT_ で始まるものはすべて外す。親の環境をそのまま渡さないよう、空でも nil にしない
 // （[exec.Cmd] の Env は nil なら親の環境を使う）
 func WithoutGitEnv(environ []string) []string {

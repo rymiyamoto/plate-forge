@@ -53,7 +53,7 @@ func openRepo(ctx context.Context, dir string, run commander) (*repo, error) {
 	// 日本語などの名前が "\346..." と引用されて名前で比べられない
 	list, err := run(ctx, root, "git", "-c", "core.quotePath=false", "ls-files", "-z")
 	if err != nil {
-		return nil, fmt.Errorf("git ls-files を流せない: %w", err)
+		return nil, fmt.Errorf("git ls-files を実行できない: %w", err)
 	}
 	var files []string
 	for f := range strings.SplitSeq(list, "\x00") {
@@ -81,7 +81,7 @@ func (e *commandError) Error() string {
 
 func (e *commandError) Unwrap() error { return e.err }
 
-// git を起こすところ。テストでは偽物に差し替える
+// git を起動するところ。テストでは偽物に差し替える
 type commander func(ctx context.Context, dir, name string, args ...string) (string, error)
 
 // hook から渡る GIT_DIR などを引き継ぐと dir でなくそのリポジトリを読むので外す

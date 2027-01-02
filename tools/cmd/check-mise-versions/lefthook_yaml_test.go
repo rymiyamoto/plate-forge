@@ -57,12 +57,12 @@ func TestLefthookYAMLMajor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// mise.toml の版と同じことは checkLefthookMinVersion が見る
+	// mise.toml のバージョンと同じことは checkLefthookMinVersion が見る
 	version, ok := lefthookMinVersion(content)
 	if !ok {
 		t.Fatal("lefthook.yml の min_version を読めない")
 	}
-	// PATH の lefthook は mise の shim や別の版のことがあるので、版を指定して mise に聞く
+	// PATH の lefthook は mise の shim や別のバージョンのことがあるので、バージョンを指定して mise に聞く
 	bin, err := newCommander(os.Environ())(t.Context(), repoRoot, "mise", "which", "-t", "lefthook@"+version, "lefthook")
 	if err != nil {
 		t.Skipf("mise で入れた lefthook %s が見つからない: %v", version, err)

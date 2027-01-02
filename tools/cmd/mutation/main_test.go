@@ -16,7 +16,7 @@ import (
 
 func TestRunArgs(t *testing.T) {
 	t.Parallel()
-	const notSplit = "NG MUTATION_OUT と MUTATION_RECORDS は、MUTATION_SHARD で 2 台以上に分けたときだけ使える\n"
+	const notSplit = "NG MUTATION_OUT と MUTATION_RECORDS は、MUTATION_SHARD で 2 シャード以上に分けたときだけ使える\n"
 	tests := []struct {
 		name     string
 		args     []string
@@ -43,18 +43,18 @@ func TestRunArgs(t *testing.T) {
 			wantOut: "NG 今いるディレクトリを読めない: not found\n"},
 		{name: "最上位でない", args: []string{"all"}, notRoot: true, wantCode: 1,
 			wantOut: "NG 最上位を決められない: リポジトリの最上位で実行する（make -C <repo>）: "},
-		{name: "台の指定の形が違う", args: []string{"all"}, shard: "0/4", wantCode: 1,
-			wantOut: "NG MUTATION_SHARD は <何台目>/<台数>（1/4 など、1 始まり）で渡す（渡された値は \"0/4\"）\n"},
+		{name: "シャードの指定の形が違う", args: []string{"all"}, shard: "0/4", wantCode: 1,
+			wantOut: "NG MUTATION_SHARD は <番号>/<シャード数>（1/4 など、1 始まり）で渡す（渡された値は \"0/4\"）\n"},
 		{name: "相対パスの結果の置き場所", args: []string{"merge"}, outDir: "out", wantCode: 1,
-			wantOut: "NG MUTATION_OUT と MUTATION_RECORDS は、道具が tools/ で動くので絶対パスで渡す（渡された値は \"out\"）\n"},
+			wantOut: "NG MUTATION_OUT と MUTATION_RECORDS は、ツールが tools/ で動くので絶対パスで渡す（渡された値は \"out\"）\n"},
 		{name: "相対パスの記録", args: []string{"all"}, outDir: "/out", records: "r.json", wantCode: 1,
-			wantOut: "NG MUTATION_OUT と MUTATION_RECORDS は、道具が tools/ で動くので絶対パスで渡す（渡された値は \"r.json\"）\n"},
+			wantOut: "NG MUTATION_OUT と MUTATION_RECORDS は、ツールが tools/ で動くので絶対パスで渡す（渡された値は \"r.json\"）\n"},
 		{name: "分けないのに結果の置き場所", args: []string{"all"}, outDir: "/out", wantCode: 1, wantOut: notSplit},
 		{name: "分けないのに記録", args: []string{"diff"}, records: "/r.json", wantCode: 1, wantOut: notSplit},
-		{name: "1 台なのに結果の置き場所", args: []string{"all"}, shard: "1/1", outDir: "/out", wantCode: 1, wantOut: notSplit},
+		{name: "1 シャードなのに結果の置き場所", args: []string{"all"}, shard: "1/1", outDir: "/out", wantCode: 1, wantOut: notSplit},
 		{name: "空の go", args: []string{"all", "-go", ""}, wantCode: 1, wantOut: "NG GO: 空\n"},
 		{name: "相対パスの go", args: []string{"diff", "-go", "bin/go"}, wantCode: 1,
-			wantOut: "NG GO: 流す場所がリポジトリの最上位と違うので、絶対パスか PATH 上のコマンド名で渡す: bin/go\n"},
+			wantOut: "NG GO: 実行する場所がリポジトリの最上位と違うので、絶対パスか PATH 上のコマンド名で渡す: bin/go\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,10 +89,10 @@ func TestGoVersion(t *testing.T) {
 		{
 			name: "GO が go でない（GO=true）", args: []string{"all", "-go", "true"},
 			replies: map[string]reply{": /p/true version": {}},
-			wantErr: "NG GO: 版の出力の形が違う: /p/true version: \"\"\n",
+			wantErr: "NG GO: バージョンの出力の形式が違う: /p/true version: \"\"\n",
 		},
 		{name: "GO が動かない", args: []string{"all"}, replies: map[string]reply{goVersion: {Err: commandtest.ErrExit}},
-			wantErr: "NG GO: 版を読めない: exit status 1\n"},
+			wantErr: "NG GO: バージョンを読めない: exit status 1\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -110,14 +110,14 @@ func TestWithTempCannotCreate(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		// 一時の場所の下の t を作れないようにするか（でなければ一時の場所そのものを作れない）
+		// 一時ディレクトリの下の t を作れないようにするか（でなければ一時ディレクトリそのものを作れない）
 		under    bool
 		canceled bool
 		want     string
 	}{
-		{name: "作れない", want: "NG 一時の場所を作れない: not found\n"},
+		{name: "作れない", want: "NG 一時ディレクトリを作れない: not found\n"},
 		{name: "作れずに止められた", canceled: true, want: "NG 止められた\n"},
-		{name: "下に作れない", under: true, want: "NG 一時の場所を作れない: "},
+		{name: "下に作れない", under: true, want: "NG 一時ディレクトリを作れない: "},
 		{name: "下に作れずに止められた", under: true, canceled: true, want: "NG 止められた\n"},
 	}
 	for _, tt := range tests {
@@ -145,7 +145,7 @@ func TestWithTempCannotCreate(t *testing.T) {
 				t.Errorf("run() = %d, %q, want 1, %q で始まる一行", code, out.String(), tt.want)
 			}
 			if _, err := os.Stat(p); err == nil {
-				t.Error("一時の場所が残っている")
+				t.Error("一時ディレクトリが残っている")
 			}
 		})
 	}
@@ -169,8 +169,8 @@ func TestWithTempCannotRemove(t *testing.T) {
 
 		return true
 	})
-	if passed || !ran || removed != tmp || out.String() != "NG 一時の場所を消せない: not found\n" {
-		t.Errorf("withTemp() = %v, 手順で一時の場所を使えた %v, %q を消した, %q", passed, ran, removed, out.String())
+	if passed || !ran || removed != tmp || out.String() != "NG 一時ディレクトリを消せない: not found\n" {
+		t.Errorf("withTemp() = %v, 手順で一時ディレクトリを使えた %v, %q を消した, %q", passed, ran, removed, out.String())
 	}
 }
 
@@ -187,8 +187,8 @@ func TestFailedOrCanceled(t *testing.T) {
 		wantOut  string
 		wantErr  string
 	}{
-		{name: "go の版の確かめで落ちる", sub: "all", failAt: goVersion, wantErr: "NG GO: 版を読めない: exit status 1\n"},
-		{name: "go の版の確かめで止められる", sub: "all", failAt: goVersion, canceled: true, wantErr: "NG 止められた\n"},
+		{name: "go のバージョンの確認で落ちる", sub: "all", failAt: goVersion, wantErr: "NG GO: バージョンを読めない: exit status 1\n"},
+		{name: "go のバージョンの確認で止められる", sub: "all", failAt: goVersion, canceled: true, wantErr: "NG 止められた\n"},
 		{
 			name: "gomu を入れるところで落ちる", sub: "all", failAt: installKey, wantOut: "[1/5] NG " + installTitle + "\n",
 			wantErr: "      exit status 1\nNG gomu を入れられないので止めた\n",
@@ -200,12 +200,12 @@ func TestFailedOrCanceled(t *testing.T) {
 		{
 			name: "GOFLAGS を読むところで落ちる", sub: "all", failAt: goFlagsKey,
 			wantOut: "[1/5] OK " + installTitle + "\n[2/5] NG " + testTitle + "\n",
-			wantErr: "      GOFLAGS を読めない: exit status 1\nNG テストが落ちたので gomu は流さない\n",
+			wantErr: "      GOFLAGS を読めない: exit status 1\nNG テストが落ちたので gomu は実行しない\n",
 		},
 		{
 			name: "テストで落ちる", sub: "all", failAt: testToolsKey,
 			wantOut: "[1/5] OK " + installTitle + "\n[2/5] NG " + testTitle + "\n",
-			wantErr: "      tools: exit status 1\nNG テストが落ちたので gomu は流さない\n",
+			wantErr: "      tools: exit status 1\nNG テストが落ちたので gomu は実行しない\n",
 		},
 		{
 			name: "テストで止められる", sub: "all", failAt: testToolsKey, canceled: true,
@@ -213,7 +213,7 @@ func TestFailedOrCanceled(t *testing.T) {
 			wantErr: "      tools: exit status 1\nNG 止められた\n",
 		},
 		{
-			name: "対象の抜けの確かめで止められる", sub: "all", failAt: scopeKey("tools"), canceled: true,
+			name: "対象の抜けの確認で止められる", sub: "all", failAt: scopeKey("tools"), canceled: true,
 			wantOut: "[1/5] OK " + installTitle + "\n[2/5] OK " + testTitle + "\n[3/5] NG " + scopeTitle + "\n",
 			wantErr: "      gomu --dry-run: exit status 1\nNG 止められた\n",
 		},
@@ -223,12 +223,12 @@ func TestFailedOrCanceled(t *testing.T) {
 		},
 		{name: "差分を読むところで止められる", sub: subDiff, failAt: revParse, canceled: true, wantErr: "NG 止められた\n"},
 		{
-			name: "外れるファイルの確かめで落ちる", sub: subDiff, failAt: renKey, wantOut: preparedOut + "[4/5] NG " + ignoreTitle + "\n",
+			name: "外れるファイルの確認で落ちる", sub: subDiff, failAt: renKey, wantOut: preparedOut + "[4/5] NG " + ignoreTitle + "\n",
 			wantErr: "      MUTATION_BASE から HEAD への移動を読めない: exit status 1\n" +
-				"NG 門から外れるファイルが増えたので gomu は流さない\n",
+				"NG ゲートの対象から外れるファイルが増えたので gomu は実行しない\n",
 		},
 		{
-			name: "外れるファイルの確かめで止められる", sub: subDiff, failAt: renKey, canceled: true,
+			name: "外れるファイルの確認で止められる", sub: subDiff, failAt: renKey, canceled: true,
 			wantOut: preparedOut + "[4/5] NG " + ignoreTitle + "\n",
 			wantErr: "      MUTATION_BASE から HEAD への移動を読めない: exit status 1\nNG 止められた\n",
 		},
@@ -279,14 +279,14 @@ func TestCanceled(t *testing.T) {
 // 止められるのは手順の途中か、手順のあとの後片付けの間
 func TestRunSteps(t *testing.T) {
 	t.Parallel()
-	const cannotRemove = "NG 一時の場所を消せない: not found\n"
+	const cannotRemove = "NG 一時ディレクトリを消せない: not found\n"
 	tests := []struct {
 		name string
 		// 手順が通ったか
 		passed bool
 		// 手順の途中で止められたか・後片付けの間に止められたか
 		canceledInStep, canceledInCleanup bool
-		// 一時の場所を消せないか
+		// 一時ディレクトリを消せないか
 		removeFails bool
 		wantCode    int
 		wantOut     string
@@ -295,12 +295,12 @@ func TestRunSteps(t *testing.T) {
 		{name: "落ちた", wantCode: 1},
 		{name: "手順の途中で止められた", canceledInStep: true, wantCode: 1, wantOut: "NG 止められた\n"},
 		{
-			name: "門を通ったあと後片付けの間に止められた", passed: true, canceledInCleanup: true, wantCode: 1,
+			name: "ゲートを通ったあと後片付けの間に止められた", passed: true, canceledInCleanup: true, wantCode: 1,
 			wantOut: "NG 後片付けの間に止められた\n",
 		},
 		{name: "落ちたあと後片付けの間に止められた", canceledInCleanup: true, wantCode: 1, wantOut: "NG 止められた\n"},
 		{
-			name: "手順の最後で止められても門を通ったなら後片付けの間に止められたとみなす", passed: true, canceledInStep: true,
+			name: "手順の最後で止められてもゲートを通ったなら後片付けの間に止められたとみなす", passed: true, canceledInStep: true,
 			wantCode: 1, wantOut: "NG 後片付けの間に止められた\n",
 		},
 		{name: "通ったが消せない", passed: true, removeFails: true, wantCode: 1, wantOut: cannotRemove},
@@ -310,7 +310,7 @@ func TestRunSteps(t *testing.T) {
 			wantOut: cannotRemove + "NG 止められた\n",
 		},
 		{
-			name: "門を通ったあと後片付けの間に止められて消せない", passed: true, canceledInCleanup: true, removeFails: true,
+			name: "ゲートを通ったあと後片付けの間に止められて消せない", passed: true, canceledInCleanup: true, removeFails: true,
 			wantCode: 1, wantOut: cannotRemove + "NG 後片付けの間に止められた\n",
 		},
 	}
@@ -397,7 +397,7 @@ func TestCLI(t *testing.T) {
 	}
 }
 
-// 分けて流すときと merge では、結果の置き場所と記録を受け取る
+// 分けて実行するときと merge では、結果の置き場所と記録を受け取る
 func TestNewRunnerResultFiles(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ sub, shard string }{

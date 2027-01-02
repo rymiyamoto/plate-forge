@@ -10,15 +10,15 @@ import (
 	"strings"
 )
 
-// 差分版で gomu の前に流す手順（prepare の手順・外れるファイルの確かめ）の数
+// 差分版で gomu の前に実行する手順（prepare の手順・外れるファイルの確認）の数
 const diffSteps = prepareSteps + 1
 
 // MUTATION_BASE からの差分を gomu にかける。
-// gomu は渡した場所の直下に .git が無いと黙ってすべてを流し、git diff のパスを
-// その場所からの相対で読むので、差分だけを流す回はリポジトリの最上位で動かす。
-// PR を待たせないよう、流すのは変えた Go ファイル（_test.go を除く）だけにする。テストか testdata だけを
+// gomu は渡した場所の直下に .git が無いと黙ってすべてを実行し、git diff のパスを
+// その場所からの相対で読むので、差分だけを実行するときはリポジトリの最上位で動かす。
+// PR を待たせないよう、実行するのは変えた Go ファイル（_test.go を除く）だけにする。テストか testdata だけを
 // 弱めた変更はここでは見えず、毎晩の全体で見つける。外れるファイルが増えていないかは毎回確かめ、
-// .gomuignore を変えたときは、外すのをやめたファイルも門に掛かるよう、門に掛けるモジュールごと流す
+// .gomuignore を変えたときは、外すのをやめたファイルもゲートの対象になるよう、ゲートの対象にするモジュールごと実行する
 func (r *runner) diff(ctx context.Context) bool {
 	base, pl, err := r.diffPlan(ctx)
 	if err != nil {
@@ -30,11 +30,11 @@ func (r *runner) diff(ctx context.Context) bool {
 		return false
 	}
 	if !progress.Report(ignoreTitle, r.ignoreCheck(ctx, base, pl.ignoreDirs)) {
-		return r.stop(ctx, "門から外れるファイルが増えたので gomu は流さない")
+		return r.stop(ctx, "ゲートの対象から外れるファイルが増えたので gomu は実行しない")
 	}
 	failed, ran := r.gomuEach(ctx, progress, runs)
 	if !ran && failed == 0 && ctx.Err() == nil {
-		_, _ = fmt.Fprintln(r.out, "差分に変異の対象の Go ファイルがないので流さない")
+		_, _ = fmt.Fprintln(r.out, "差分に変異の対象の Go ファイルがないので実行しない")
 	}
 
 	return r.finish(ctx, failed)
@@ -42,7 +42,7 @@ func (r *runner) diff(ctx context.Context) bool {
 
 var (
 	errNoBase = errors.New("MUTATION_BASE が空（make mutation-diff MUTATION_BASE=<ref>）")
-	errNoGit  = errors.New(".git が無いと gomu が差分でなくすべてを流す")
+	errNoGit  = errors.New(".git が無いと gomu が差分でなくすべてを実行する")
 )
 
 func (r *runner) diffPlan(ctx context.Context) (string, plan, error) {
@@ -66,7 +66,7 @@ func (r *runner) diffPlan(ctx context.Context) (string, plan, error) {
 	}
 
 	pl := planDiff(names)
-	// モジュールごと流すなら、scopeCheck と同じ場所で流すので確かめ済み
+	// モジュールごと実行するなら、scopeCheck と同じ場所で実行するので確認済み
 	if pl.diff && !pl.modules {
 		if pl.targets, err = r.expectedTargets(ctx, names); err != nil {
 			return "", plan{}, err
@@ -91,13 +91,13 @@ func gomuRuns(pl plan, base string) []gomuRun {
 }
 
 type plan struct {
-	// 差分の Go ファイル（_test.go を除く）に、モジュールごと流すものの外のものがある
+	// 差分の Go ファイル（_test.go を除く）に、モジュールごと実行するものの外のものがある
 	diff bool
-	// .gomuignore を変えたので、門に掛けるモジュールごと流す
+	// .gomuignore を変えたので、ゲートの対象にするモジュールごと実行する
 	modules bool
-	// 変えた .gomuignore のある、門に掛けるモジュールの中のディレクトリ
+	// 変えた .gomuignore のある、ゲートの対象にするモジュールの中のディレクトリ
 	ignoreDirs []string
-	// 差分のうち、最上位から流しても対象にあるはずのファイル
+	// 差分のうち、最上位から実行しても対象にあるはずのファイル
 	targets []string
 }
 

@@ -52,7 +52,7 @@ func TestParseReport(t *testing.T) {
 	tests := []struct {
 		name, report string
 		wantFiles    int
-		// 理由の始まり（json の文言は Go の版で変わるので後ろは見ない）。空なら成功を求める
+		// 理由の始まり（json の文言は Go のバージョンで変わるので後ろは見ない）。空なら成功を求める
 		wantErr string
 	}{
 		{name: "files が 0 件", report: `{"files":{}}`},
@@ -104,7 +104,7 @@ func TestGomuIn(t *testing.T) {
 		text, report string
 		// gomu の終了
 		gomuErr error
-		// 流す前に残っている前の結果
+		// 実行する前に残っている前の結果
 		stale     bool
 		wantWrote bool
 		wantOut   string
@@ -117,34 +117,34 @@ func TestGomuIn(t *testing.T) {
 		},
 		{
 			name: "変異が 0 件", text: "report\n", report: `{"files":{}}`,
-			wantWrote: true, wantOut: "report\n変異が 0 件だったので、ファイルごとの点は確かめない\n",
+			wantWrote: true, wantOut: "report\n変異が 0 件だったので、ファイルごとのスコアは確かめない\n",
 		},
 		{
-			name: "ファイルごとの点が下回る", text: "report\n", report: low,
+			name: "ファイルごとのスコアが下回る", text: "report\n", report: low,
 			wantWrote: true, wantOut: "report\n",
-			wantProbs: []string{"ファイルごとの点がしきい値 85% を下回る（killed/viable）:\n  a.go: 1/10"},
+			wantProbs: []string{"ファイルごとのスコアがしきい値 85% を下回る（killed/viable）:\n  a.go: 1/10"},
 		},
 		{
 			name: "gomu が落ちてもレポートを出して点も確かめる", text: "report\n", report: low, gomuErr: commandtest.ErrExit,
 			wantWrote: true, wantOut: "report\n",
-			wantProbs: []string{"exit status 1", "ファイルごとの点がしきい値 85% を下回る（killed/viable）:\n  a.go: 1/10"},
+			wantProbs: []string{"exit status 1", "ファイルごとのスコアがしきい値 85% を下回る（killed/viable）:\n  a.go: 1/10"},
 		},
 		{
 			name: "json が無い", text: "report\n",
 			wantWrote: true, wantOut: "report\n",
-			wantProbs: []string{"mutation-report.json が無く、ファイルごとの点を確かめられない"},
+			wantProbs: []string{"mutation-report.json が無く、ファイルごとのスコアを確かめられない"},
 		},
 		{
 			name: "json だけ", report: low,
-			wantProbs: []string{"ファイルごとの点がしきい値 85% を下回る（killed/viable）:\n  a.go: 1/10"},
+			wantProbs: []string{"ファイルごとのスコアがしきい値 85% を下回る（killed/viable）:\n  a.go: 1/10"},
 		},
 		{
 			name: "json を読めない", text: "report\n", report: "{}",
 			wantWrote: true, wantOut: "report\n",
-			wantProbs: []string{"mutation-report.json からファイルごとの点を読めない: files が無い"},
+			wantProbs: []string{"mutation-report.json からファイルごとのスコアを読めない: files が無い"},
 		},
 		{name: "gomu が落ちてレポートが無い", gomuErr: commandtest.ErrExit, wantProbs: []string{"exit status 1"}},
-		{name: "前の結果は消してから流す", stale: true},
+		{name: "前の結果は消してから実行する", stale: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -179,7 +179,7 @@ func writeReports(text, report string) effect {
 	}
 }
 
-// 前の結果を消せないと gomu を流さない
+// 前の結果を消せないと gomu を実行しない
 func TestGomuInCannotRemove(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, nil, nil)
@@ -251,7 +251,7 @@ func TestTestModules(t *testing.T) {
 	}{
 		{name: "通る"},
 		{
-			name:    "落ちても両方流す",
+			name:    "落ちても両方実行する",
 			replies: map[string]reply{testCoreKey: {Err: commandtest.ErrExit}, testToolsKey: {Err: commandtest.ErrExit}},
 			want:    []string{"packages/core: exit status 1", "tools: exit status 1"},
 		},
@@ -307,7 +307,7 @@ func TestLimitTests(t *testing.T) {
 	}
 }
 
-// -exec で渡されたテストを、引数と終わり方を変えずに起こす
+// -exec で渡されたテストを、引数と終わり方を変えずに起動する
 func TestLimitScript(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, nil, nil)

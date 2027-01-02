@@ -15,15 +15,15 @@ import (
 	"strings"
 )
 
-// MUTATION_OUT に 1 台につき 1 つ書く。どの台も自分の担当しか流さず、担当は自分で数えた対象から決めるので、
-// 数えた対象が台によって違うと、どの台も流さないファイルが出る。merge が全台分を突き合わせて見つける
+// MUTATION_OUT に 1 シャードにつき 1 つ書く。どのシャードも自分の担当しか実行せず、担当は自分で数えた対象から決めるので、
+// 数えた対象がシャードによって違うと、どのシャードも実行しないファイルが出る。merge が全シャード分を突き合わせて見つける
 type shardResult struct {
 	Index int `json:"index"`
 	Total int `json:"total"`
 	// 分ける前の対象のすべてと、その変異の数
 	Targets map[string]int `json:"targets"`
 	Mine    []string       `json:"mine"`
-	// 担当のうち、記録で済ませたものと流したもの。MUTATION_RECORDS を渡したときだけ書く
+	// 担当のうち、記録で済ませたものと実行したもの。MUTATION_RECORDS を渡したときだけ書く
 	Records map[string]record `json:"records,omitempty"`
 }
 
@@ -44,7 +44,7 @@ func (r *runner) writeShard(d division, records map[string]record) error {
 		Index: r.shard.index, Total: r.shard.total, Targets: d.counts, Mine: mine, Records: records,
 	})
 	if err != nil {
-		return fmt.Errorf("台の結果を書けない: %w", err)
+		return fmt.Errorf("シャードの結果を書けない: %w", err)
 	}
 
 	return nil
@@ -65,16 +65,16 @@ func writeJSON(p string, v any) error {
 	return nil
 }
 
-var errNoOut = errors.New("MUTATION_OUT が空（make mutation-merge MUTATION_OUT=<台の結果を集めたディレクトリ>）")
+var errNoOut = errors.New("MUTATION_OUT が空（make mutation-merge MUTATION_OUT=<シャードの結果を集めたディレクトリ>）")
 
 const (
 	mergeSteps = 2
-	readTitle  = "台の結果を読む"
-	crossTitle = "台どうしの対象と担当を突き合わせる"
-	keepTitle  = "次の回のために記録をまとめる"
+	readTitle  = "シャードの結果を読む"
+	crossTitle = "シャードどうしの対象と担当を突き合わせる"
+	keepTitle  = "次回のために記録をまとめる"
 )
 
-// 全台の結果から、対象のすべてをちょうど 1 台ずつが受け持ったかを確かめる。担当が通ったかは各台が決める
+// 全シャードの結果から、対象のすべてをちょうど 1 シャードずつが担当したかを確かめる。担当が通ったかは各シャードが決める
 func (r *runner) merge(ctx context.Context) bool {
 	if r.outDir == "" {
 		return r.stop(ctx, errNoOut.Error())
@@ -87,20 +87,20 @@ func (r *runner) merge(ctx context.Context) bool {
 	shards, problems := readShards(r.outDir)
 	read := progress.Report(readTitle, problems)
 	crossed := progress.Report(crossTitle, checkShards(shards))
-	// 落ちた台があっても、ほかの台の記録は次の回で使えるので残す
+	// 落ちたシャードがあっても、ほかのシャードの記録は次回に使えるので残す
 	kept := r.recordsFile == "" || progress.Report(keepTitle, r.keepRecords(shards))
 	if !read || !crossed {
-		return r.stop(ctx, "どの台も流していないファイルがありうる")
+		return r.stop(ctx, "どのシャードも実行していないファイルがありうる")
 	}
 	if !kept {
 		return r.stop(ctx, "記録を残せない")
 	}
-	r.p.Succeed(fmt.Sprintf("%d 台の担当を合わせると、対象の %d ファイルになる", len(shards), len(shards[0].Targets)))
+	r.p.Succeed(fmt.Sprintf("%d シャードの担当を合わせると、対象の %d ファイルになる", len(shards), len(shards[0].Targets)))
 
 	return true
 }
 
-// 結果を出せなかった台の担当は、前の記録のまま残す
+// 結果を出せなかったシャードの担当は、前の記録のまま残す
 func (r *runner) keepRecords(shards []shardResult) []string {
 	records := r.loadRecords()
 	for _, s := range shards {
@@ -113,7 +113,7 @@ func (r *runner) keepRecords(shards []shardResult) []string {
 	return nil
 }
 
-// 読めない台があっても残りは返す
+// 読めないシャードがあっても残りは返す
 func readShards(dir string) ([]shardResult, []string) {
 	files := os.DirFS(dir)
 	names, err := fs.Glob(files, shardFiles)
@@ -139,26 +139,26 @@ func readShards(dir string) ([]shardResult, []string) {
 
 func checkShards(shards []shardResult) []string {
 	if len(shards) == 0 {
-		return []string{"台の結果が 1 つも無い"}
+		return []string{"シャードの結果が 1 つも無い"}
 	}
 	first := shards[0]
 	var problems []string
 	seen := map[int]int{}
 	for _, s := range shards {
 		if s.Index < 1 || s.Index > s.Total || s.Total != first.Total {
-			problems = append(problems, fmt.Sprintf("台の番号か台数が合わない: %s（1 つ目は %s）", s, first))
+			problems = append(problems, fmt.Sprintf("シャードの番号か総数が合わない: %s（1 つ目は %s）", s, first))
 		}
 		seen[s.Index]++
 		if wrong := differing(first.Targets, s.Targets); len(wrong) > 0 {
-			problems = append(problems, fmt.Sprintf("%s 台目の対象が %s 台目と違う: %s", s, first, strings.Join(wrong, "・")))
+			problems = append(problems, fmt.Sprintf("シャード %s の対象がシャード %s と違う: %s", s, first, strings.Join(wrong, "・")))
 		}
 	}
 	for i := range first.Total {
 		if n := seen[i+1]; n != 1 {
-			problems = append(problems, fmt.Sprintf("%d/%d 台目の結果が %d 個ある", i+1, first.Total, n))
+			problems = append(problems, fmt.Sprintf("シャード %d/%d の結果が %d 個ある", i+1, first.Total, n))
 		}
 	}
-	// 台が足りないなど、上で落ちたときの担当の過不足はその結果なので出さない
+	// シャードが足りないなど、上で落ちたときの担当の過不足はその結果なので出さない
 	if len(problems) > 0 {
 		return problems
 	}
@@ -178,7 +178,7 @@ func checkCover(targets map[string]int, shards []shardResult) []string {
 	}
 	wrong := differing(want, got)
 	for i, name := range wrong {
-		wrong[i] = fmt.Sprintf("%s: %d 台が受け持った（%d 台のはず）", name, got[name], want[name])
+		wrong[i] = fmt.Sprintf("%s: %d シャードが担当した（%d シャードのはず）", name, got[name], want[name])
 	}
 
 	return wrong

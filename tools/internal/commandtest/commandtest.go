@@ -1,4 +1,4 @@
-// tools/cmd の道具のテストで、go・golangci-lint・tinygo・node を起こす代わりに使う偽物
+// tools/cmd のツールのテストで、go・golangci-lint・tinygo・node を起動する代わりに使う偽物
 // （net/http/httptest と同じく、テストのための部品を別のパッケージに置く）
 package commandtest
 

@@ -96,7 +96,7 @@ func TestVetBuildTest(t *testing.T) {
 				"[3/3] OK go vet（tools、linux/amd64）\nOK go vet は通った\n",
 		},
 		{
-			name: "vet は落ちても残りを流す", args: []string{"vet"},
+			name: "vet は落ちても残りを実行する", args: []string{"vet"},
 			replies: map[string]reply{
 				hostEnv: {Out: darwin},
 				"> packages/core: GOOS=darwin GOARCH=arm64 /p/go vet ./...": {Err: commandtest.ErrExit},
@@ -178,7 +178,7 @@ func TestVetBuildTest(t *testing.T) {
 				"OK go test は通った\n",
 		},
 		{
-			name: "test は -- の後ろが空でも流す", args: []string{"test", "--"},
+			name: "test は -- の後ろが空でも実行する", args: []string{"test", "--"},
 			replies: map[string]reply{"> packages/core: /p/go test ./...": {Err: commandtest.ErrExit}},
 			wantCalls: []string{
 				goVersion, "> packages/core: /p/go test ./...",
@@ -193,11 +193,11 @@ func TestVetBuildTest(t *testing.T) {
 			name: "GO が go でない（GO=true）", args: []string{"test", "-go", "true"},
 			replies:   map[string]reply{": /p/true version": {}},
 			wantCalls: []string{": /p/true version"},
-			wantErr:   "NG GO: 版の出力の形が違う: /p/true version: \"\"\n", wantCode: 1,
+			wantErr:   "NG GO: バージョンの出力の形式が違う: /p/true version: \"\"\n", wantCode: 1,
 		},
 		{
 			name: "GO が動かない", args: []string{"fmt"}, replies: map[string]reply{goVersion: {Err: commandtest.ErrExit}},
-			wantCalls: []string{goVersion}, wantErr: "NG GO: 版を読めない: exit status 1\n", wantCode: 1,
+			wantCalls: []string{goVersion}, wantErr: "NG GO: バージョンを読めない: exit status 1\n", wantCode: 1,
 		},
 		{
 			name: "空の go", args: []string{"vet", "-go", ""},
@@ -205,7 +205,7 @@ func TestVetBuildTest(t *testing.T) {
 		},
 		{
 			name: "相対パスの go", args: []string{"test", "-go", "bin/go"},
-			wantErr:  "NG GO: 流す場所がリポジトリの最上位と違うので、絶対パスか PATH 上のコマンド名で渡す: bin/go\n",
+			wantErr:  "NG GO: 実行する場所がリポジトリの最上位と違うので、絶対パスか PATH 上のコマンド名で渡す: bin/go\n",
 			wantCode: 1,
 		},
 	})
@@ -235,7 +235,7 @@ func TestGolangci(t *testing.T) {
 				"[4/4] OK golangci-lint（tools、darwin/arm64）\nOK golangci-lint は通った\n",
 		},
 		{
-			name: "golangci で run が 1 つ落ちても残りを流す", args: append([]string{"golangci", "-golangci-lint", "/gl"}, minor...),
+			name: "golangci で run が 1 つ落ちても残りを実行する", args: append([]string{"golangci", "-golangci-lint", "/gl"}, minor...),
 			replies: map[string]reply{
 				"packages/core: /gl version --short": {Out: "2.16.10\n"}, hostEnv: {Out: darwin},
 				"> packages/core: GOOS=js GOARCH=wasm /gl run --config ../../.golangci.yml ./...": {Err: commandtest.ErrExit},
@@ -257,7 +257,7 @@ func TestGolangci(t *testing.T) {
 			wantCode: 1,
 		},
 		{
-			name: "golangci で config verify が落ちたら run は流さない", args: append([]string{"golangci"}, minor...),
+			name: "golangci で config verify が落ちたら run は実行しない", args: append([]string{"golangci"}, minor...),
 			replies: map[string]reply{
 				"packages/core: /p/golangci-lint version --short": {Out: "2.16.0\n"},
 				hostEnv: {Out: darwin},
@@ -269,7 +269,7 @@ func TestGolangci(t *testing.T) {
 				"> packages/core: /p/golangci-lint config verify --config ../../.golangci.yml",
 			},
 			wantOut:  "[1/4] NG golangci-lint の設定（config verify）\n",
-			wantErr:  "      exit status 1\nNG 設定を確かめられないので、検査は流さない\n",
+			wantErr:  "      exit status 1\nNG 設定を確かめられないので、検査は実行しない\n",
 			wantCode: 1,
 		},
 		{
@@ -301,7 +301,7 @@ func TestGolangci(t *testing.T) {
 	})
 }
 
-// 版は golangci-lint version --short の出力を末尾の改行だけ落として比べる
+// バージョンは golangci-lint version --short の出力を末尾の改行だけ落として比べる
 func TestGolangciVersion(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -332,7 +332,7 @@ func TestGolangciVersion(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err = c.golangciReady(t.Context(), options{goName: "go", golangciLint: "golangci-lint", golangciMinor: tt.minor})
-			want := "golangci-lint の版が違う: 2.16.x を使う（いまは " + command.TrimOutput(tt.version) + "）: /p/golangci-lint"
+			want := "golangci-lint のバージョンが違う: 2.16.x を使う（いまは " + command.TrimOutput(tt.version) + "）: /p/golangci-lint"
 			if tt.ok && err != nil || !tt.ok && (err == nil || err.Error() != want) {
 				t.Errorf("golangciReady(%q) = %v, want ok=%v", tt.version, err, tt.ok)
 			}
@@ -427,7 +427,7 @@ func TestGolangciSameGo(t *testing.T) {
 	}
 }
 
-// go を本物で流すのはここだけにする（ミューテーションテストでは変異ごとに流れる）。
+// go を本物で実行するのはここだけにする（ミューテーションテストでは変異ごとに実行される）。
 // 手元の go の GOROOT の gofmt で、整形していないファイルを見つけられることを確かめる
 func TestFmtWithRealGo(t *testing.T) {
 	t.Parallel()
