@@ -22,7 +22,7 @@ async function load(execJs, wasmPath) {
   return { core: globalThis.plateForge, exports: instance.exports };
 }
 
-// 流すたびに同じ形になるよう、種を決めた乱数を使う
+// 実行するたびに同じ形になるよう、種を決めた乱数を使う
 function svgOf(n, shape) {
   let seed = n;
   const at = (max) => (((seed = (seed * 48271) % 2147483647) / 2147483647) * max).toFixed(1);

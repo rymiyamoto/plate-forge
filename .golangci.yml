@@ -6,8 +6,8 @@ run:
     - gccheck
 
 linters:
-  # 基本は全部有効にして、合わないものだけ理由付きで外す。golangci-lint の版を上げて増えた
-  # linter も黙って有効になるので、新しい指摘に気づける（版は Makefile と CI で止めている）
+  # 基本は全部有効にして、合わないものだけ理由付きで外す。golangci-lint のバージョンを上げて増えた
+  # linter も黙って有効になるので、新しい指摘に気づける（バージョンは Makefile と CI で止めている）
   default: all
   disable:
     - err113 # 呼び出し側が区別しないエラーまで sentinel にさせる（Google Go Style Guide と合わない）
@@ -105,7 +105,7 @@ linters:
         linters:
           - funlen
           - goconst
-      # tools/ は手元と CI で人が読む検査の道具で、出力もテストの名前も日本語で書く（packages/core には効かせたまま）
+      # tools/ は手元と CI で人が読む検査のツールで、出力もテストの名前も日本語で書く（packages/core には効かせたまま）
       - path: ^tools/
         linters:
           - gosmopolitan

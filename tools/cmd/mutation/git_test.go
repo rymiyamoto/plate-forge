@@ -53,7 +53,7 @@ func TestParseRenames(t *testing.T) {
 			wantErr: "MUTATION_BASE から HEAD への移動を読めない: \":100644 100644 aa bb M\"",
 		},
 		{
-			name: "点が無い", out: ":100644 100644 aa bb R\x00a\x00b\x00",
+			name: "類似度が無い", out: ":100644 100644 aa bb R\x00a\x00b\x00",
 			wantErr: "MUTATION_BASE から HEAD への移動を読めない: \":100644 100644 aa bb R\"",
 		},
 		{
@@ -122,20 +122,20 @@ func TestNoNewlineNamesFake(t *testing.T) {
 		{
 			name: "base にある", replies: map[string]reply{lsBase: {Out: "a\x00b\nc\x00"}},
 			wantCalls: []string{lsBase},
-			wantErr:   "abc の木に改行を含むファイル名があり、移動や門から外れたファイルを名前で突き合わせられない: \"b\\nc\"",
+			wantErr:   "abc のツリーに改行を含むファイル名があり、移動やゲートの対象から外れたファイルを名前で突き合わせられない: \"b\\nc\"",
 		},
 		{
 			name: "HEAD にある", replies: map[string]reply{lsHead: {Out: "\n\x00"}},
 			wantCalls: []string{lsBase, lsHead},
-			wantErr:   "HEAD の木に改行を含むファイル名があり、移動や門から外れたファイルを名前で突き合わせられない: \"\\n\"",
+			wantErr:   "HEAD のツリーに改行を含むファイル名があり、移動やゲートの対象から外れたファイルを名前で突き合わせられない: \"\\n\"",
 		},
 		{
 			name: "base を読めない", replies: map[string]reply{lsBase: {Err: commandtest.ErrExit}},
-			wantCalls: []string{lsBase}, wantErr: "abc の木のファイル名を読めない: exit status 1",
+			wantCalls: []string{lsBase}, wantErr: "abc のツリーのファイル名を読めない: exit status 1",
 		},
 		{
 			name: "HEAD を読めない", replies: map[string]reply{lsHead: {Err: commandtest.ErrExit}},
-			wantCalls: []string{lsBase, lsHead}, wantErr: "HEAD の木のファイル名を読めない: exit status 1",
+			wantCalls: []string{lsBase, lsHead}, wantErr: "HEAD のツリーのファイル名を読めない: exit status 1",
 		},
 	}
 	for _, tt := range tests {
@@ -164,7 +164,7 @@ func TestDiffNamesAndRenamesFail(t *testing.T) {
 	}
 }
 
-// 最上位に本物の git のリポジトリを作り、runner は git だけを本物で起こす
+// 最上位に本物の git のリポジトリを作り、runner は git だけを本物で起動する
 func gitRunner(t *testing.T) (*runner, string) {
 	t.Helper()
 	f := newFixture(t, nil, nil)
@@ -219,7 +219,7 @@ func TestRenamesWithGit(t *testing.T) {
 	}
 }
 
-// 改行を含む名前は base か HEAD の木のどちらにあっても止める。改行でない制御文字は通す
+// 改行を含む名前は base か HEAD のツリーのどちらにあっても止める。改行でない制御文字は通す
 func TestNoNewlineNamesWithGit(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -231,15 +231,15 @@ func TestNoNewlineNamesWithGit(t *testing.T) {
 		{name: "復帰とタブは通す", base: map[string]string{"a\r.go": "x"}, head: map[string]string{"b\t.go": "x"}},
 		{
 			name: "base にだけある", base: map[string]string{"a\n.go": "x"}, head: map[string]string{"a\n.go": ""},
-			wantErr: "{base} の木に改行を含むファイル名があり、移動や門から外れたファイルを名前で突き合わせられない: \"a\\n.go\"",
+			wantErr: "{base} のツリーに改行を含むファイル名があり、移動やゲートの対象から外れたファイルを名前で突き合わせられない: \"a\\n.go\"",
 		},
 		{
 			name: "HEAD にだけある", base: map[string]string{"a.go": "x"}, head: map[string]string{"d\n/a.go": "x"},
-			wantErr: "HEAD の木に改行を含むファイル名があり、移動や門から外れたファイルを名前で突き合わせられない: \"d\\n/a.go\"",
+			wantErr: "HEAD のツリーに改行を含むファイル名があり、移動やゲートの対象から外れたファイルを名前で突き合わせられない: \"d\\n/a.go\"",
 		},
 		{
 			name: "末尾が改行", base: map[string]string{"a.go": "x"}, head: map[string]string{"a.go\n": "x"},
-			wantErr: "HEAD の木に改行を含むファイル名があり、移動や門から外れたファイルを名前で突き合わせられない: \"a.go\\n\"",
+			wantErr: "HEAD のツリーに改行を含むファイル名があり、移動やゲートの対象から外れたファイルを名前で突き合わせられない: \"a.go\\n\"",
 		},
 	}
 	for _, tt := range tests {
@@ -256,7 +256,7 @@ func TestNoNewlineNamesWithGit(t *testing.T) {
 	}
 }
 
-// 手元の index と作業ツリーを変えずに、HEAD との差がちょうど渡したファイルになる木を作る
+// 手元の index と作業ツリーを変えずに、HEAD との差がちょうど渡したファイルになるツリーを作る
 func TestTreeWithout(t *testing.T) {
 	t.Parallel()
 	r, root := gitRunner(t)
@@ -281,7 +281,7 @@ func TestTreeWithoutFail(t *testing.T) {
 	t.Parallel()
 	r, _ := gitRunner(t)
 	if tree, err := r.treeWithout(t.Context(), []target{{name: "a.go"}}); tree != "" ||
-		!strings.HasPrefix(errString(err), "HEAD から担当のファイルを除いた木を作れない: ") {
+		!strings.HasPrefix(errString(err), "HEAD から担当のファイルを除いたツリーを作れない: ") {
 		t.Errorf("コミットが無いときの treeWithout() = %q, %v", tree, err)
 	}
 }

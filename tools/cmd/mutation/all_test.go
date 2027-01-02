@@ -33,24 +33,24 @@ func TestAll(t *testing.T) {
 			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, scopeCore, scopeTools,
 				core, tools},
 			wantOut: preparedOut + "core report\n[4/5] OK gomu（packages/core）\n" +
-				"tools report\n[5/5] OK gomu（tools）\nOK ミューテーションテストの門を通った\n",
+				"tools report\n[5/5] OK gomu（tools）\nOK ミューテーションテストのゲートを通った\n",
 		},
 		{
-			name: "gomu が落ちても残りを流す", effects: effects, replies: map[string]reply{core: {Err: commandtest.ErrExit}},
+			name: "gomu が落ちても残りを実行する", effects: effects, replies: map[string]reply{core: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, scopeCore, scopeTools,
 				core, tools},
 			wantOut: preparedOut + "core report\n[4/5] NG gomu（packages/core）\n" +
 				"tools report\n[5/5] OK gomu（tools）\n",
-			wantErr: "      exit status 1\nNG ミューテーションテストの門で落ちた\n", wantCode: 1,
+			wantErr: "      exit status 1\nNG ミューテーションテストのゲートで落ちた\n", wantCode: 1,
 		},
 		{
-			name: "テストが落ちたら gomu は流さない", effects: effects, replies: map[string]reply{testToolsKey: {Err: commandtest.ErrExit}},
+			name: "テストが落ちたら gomu は実行しない", effects: effects, replies: map[string]reply{testToolsKey: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey},
 			wantOut:   "[1/5] OK " + installTitle + "\n[2/5] NG " + testTitle + "\n",
-			wantErr:   "      tools: exit status 1\nNG テストが落ちたので gomu は流さない\n", wantCode: 1,
+			wantErr:   "      tools: exit status 1\nNG テストが落ちたので gomu は実行しない\n", wantCode: 1,
 		},
 		{
-			name: "1 つ目の gomu で止められたら残りを流さない", effects: effects, cancelAt: core,
+			name: "1 つ目の gomu で止められたら残りを実行しない", effects: effects, cancelAt: core,
 			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, scopeCore, scopeTools,
 				core},
 			wantOut: preparedOut + "core report\n[4/5] OK gomu（packages/core）\n",
@@ -65,7 +65,7 @@ func TestAll(t *testing.T) {
 			wantErr: "NG 止められた\n", wantCode: 1,
 		},
 		{
-			name: "止められた gomu が落ちたら、その手順の理由は残し門で落ちたとは出さない", effects: effects, cancelAt: core,
+			name: "止められた gomu が落ちたら、その手順の理由は残しゲートで落ちたとは出さない", effects: effects, cancelAt: core,
 			replies: map[string]reply{core: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goVersion, installKey, goFlagsKey, testCoreKey, testToolsKey, scopeCore, scopeTools,
 				core},
@@ -73,7 +73,7 @@ func TestAll(t *testing.T) {
 			wantErr: "      exit status 1\nNG 止められた\n", wantCode: 1,
 		},
 		{
-			name: "gomu を入れられなければテストも流さない", replies: map[string]reply{installKey: {Err: commandtest.ErrExit}},
+			name: "gomu を入れられなければテストも実行しない", replies: map[string]reply{installKey: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goVersion, installKey},
 			wantOut:   "[1/5] NG " + installTitle + "\n",
 			wantErr:   "      exit status 1\nNG gomu を入れられないので止めた\n", wantCode: 1,
@@ -91,7 +91,7 @@ func TestAll(t *testing.T) {
 			}
 			checkList(t, "呼んだもの", got.calls, tt.wantCalls)
 			if _, err := os.Stat(filepath.Join(f.root, "tmp")); err == nil {
-				t.Error("一時の場所が残っている")
+				t.Error("一時ディレクトリが残っている")
 			}
 		})
 	}

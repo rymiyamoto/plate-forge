@@ -1,6 +1,6 @@
 // make mutation・mutation-diff の中身。packages/core と tools/ の Go を gomu にかけ、
-// ファイルごとの点としきい値、対象から抜けたファイルが無いか、門から外れるファイルが増えていないかを確かめる。
-// make でも手で流す go -C tools run でも tools/ で動くので、
+// ファイルごとのスコアとしきい値、対象から抜けたファイルが無いか、ゲートの対象から外れるファイルが増えていないかを確かめる。
+// make 経由でも、手動の go -C tools run でも、tools/ で動くので、
 // tools/ の親をリポジトリの最上位として扱う
 package main
 
@@ -22,7 +22,7 @@ import (
 )
 
 func main() {
-	// 止められても一時の場所を消してから終わるよう、シグナルで ctx を取り消して手順の外へ戻す
+	// 止められても一時ディレクトリを消してから終わるよう、シグナルで ctx を取り消して手順の外へ戻す
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	home, _ := os.UserHomeDir()
 	code := cli(ctx, os.Args, os.Stdout, os.Stderr, deps{
@@ -68,10 +68,10 @@ const exitUsage = 2
 
 const usageLine = "使い方: go -C tools run ./cmd/mutation <all|diff|merge> [-go go]" +
 	"（ふだんは make mutation・make mutation-diff・make mutation-merge から呼ぶ。diff は環境変数 MUTATION_BASE で比べるコミットを渡す。" +
-	"複数台で分けて流すときは環境変数 MUTATION_SHARD に 1/4 のように渡し、" +
-	"MUTATION_OUT に台ごとの結果を書かせると、merge が突き合わせる。" +
-	"MUTATION_RECORDS のファイルに前の回の記録があれば、変わっていないファイルは流さない。" +
-	"どちらも分けて流すときだけ使える）\n"
+	"複数のシャードに分けて実行するときは環境変数 MUTATION_SHARD に 1/4 のように渡し、" +
+	"MUTATION_OUT にシャードごとの結果を書かせると、merge が突き合わせる。" +
+	"MUTATION_RECORDS のファイルに前回の記録があれば、変わっていないファイルは記録で済ませる。" +
+	"どちらも分けて実行するときだけ使える）\n"
 
 func parse(sub string, args []string, usage io.Writer) (string, int, bool) {
 	var goName string
@@ -128,8 +128,8 @@ func run(ctx context.Context, args []string, d deps, p *ui.Printer, out, usage i
 }
 
 // 手順の途中で止められると、どこで止まっても落ちたことにする。
-// 門を通ったと出したあと後片付けの間に止められたときは、門の結果と食い違わないよう、後片付けの間だと書く
-// （後片付けで落ちたならその理由は withTemp が出し、門を通っても落ちたことにしている）
+// ゲートを通ったと出したあと後片付けの間に止められたときは、ゲートの結果と食い違わないよう、後片付けの間だと書く
+// （後片付けで落ちたならその理由は withTemp が出し、ゲートを通っても落ちたことにしている）
 func (r *runner) runSteps(ctx context.Context, do func(*runner, context.Context) bool) int {
 	var gate bool
 	passed := r.withTemp(ctx, func(r *runner, ctx context.Context) bool {
@@ -185,18 +185,18 @@ type runner struct {
 	p         *ui.Printer
 	// 手順の見出しでない説明（gomu のレポートや、数えなかったファイル）を書く先
 	out io.Writer
-	// withTemp で決める一時の場所と、そこに入れた gomu
+	// withTemp で決める一時ディレクトリと、そこに入れた gomu
 	tmp, gomu string
-	// 先に流すテストに渡す GOFLAGS（gomu には stopAtFirst を足す）と、その元の手元の値（limitTests で決める）
+	// 先に実行するテストに渡す GOFLAGS（gomu には stopAtFirst を足す）と、その元の手元の値（limitTests で決める）
 	goFlags, userGoFlags string
 	shard                shard
 	noMutants            []string
 }
 
 type resultFiles struct {
-	// 分けて流したときに台ごとの結果を書き、merge が読むディレクトリ。空なら書かない
+	// 分けて実行したときにシャードごとの結果を書き、merge が読むディレクトリ。空なら書かない
 	outDir string
-	// 前の回の記録。空なら使わず、残しもしない
+	// 前回の記録。空なら使わず、残しもしない
 	recordsFile string
 }
 
@@ -246,20 +246,20 @@ func newRunner(ctx context.Context, d deps, p *ui.Printer, out io.Writer, sub, g
 }
 
 var (
-	errRelativePath = errors.New("MUTATION_OUT と MUTATION_RECORDS は、道具が tools/ で動くので絶対パスで渡す")
-	errNotSplit     = errors.New("MUTATION_OUT と MUTATION_RECORDS は、MUTATION_SHARD で 2 台以上に分けたときだけ使える")
+	errRelativePath = errors.New("MUTATION_OUT と MUTATION_RECORDS は、ツールが tools/ で動くので絶対パスで渡す")
+	errNotSplit     = errors.New("MUTATION_OUT と MUTATION_RECORDS は、MUTATION_SHARD で 2 シャード以上に分けたときだけ使える")
 )
 
 // gomu（gomu_overlay_*）と go（go-build*）は TMPDIR に作業場所を作り、止められると残すので、
-// 一時の場所の下の t を TMPDIR にして、終わったら一時の場所ごと消す
+// 一時ディレクトリの下の t を TMPDIR にして、終わったら一時ディレクトリごと消す
 func (r *runner) withTemp(ctx context.Context, do func(*runner, context.Context) bool) bool {
 	tmp, err := r.mkdir("", "plate-forge-mutation-")
 	if err != nil {
-		return r.stop(ctx, "一時の場所を作れない: "+err.Error())
+		return r.stop(ctx, "一時ディレクトリを作れない: "+err.Error())
 	}
 	passed := r.inTemp(ctx, tmp, do)
 	if err := r.removeAll(tmp); err != nil {
-		r.p.Fail("一時の場所を消せない: " + err.Error())
+		r.p.Fail("一時ディレクトリを消せない: " + err.Error())
 
 		return false
 	}
@@ -269,7 +269,7 @@ func (r *runner) withTemp(ctx context.Context, do func(*runner, context.Context)
 
 func (r *runner) inTemp(ctx context.Context, tmp string, do func(*runner, context.Context) bool) bool {
 	if err := os.Mkdir(r.tmpDir(tmp), dirPerm); err != nil {
-		return r.stop(ctx, "一時の場所を作れない: "+err.Error())
+		return r.stop(ctx, "一時ディレクトリを作れない: "+err.Error())
 	}
 	r.tmp = tmp
 

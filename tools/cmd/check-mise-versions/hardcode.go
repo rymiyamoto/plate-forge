@@ -78,14 +78,14 @@ func hardcodeReason(file, line string) string {
 func pinReason(l string) string {
 	reason := ""
 	if pinVariable.MatchString(l) {
-		reason = "版を変数に直書きしている"
+		reason = "バージョンを変数に直書きしている"
 	}
 	near := pinnedTool.MatchString(l)
 	if near && semver.MatchString(l) {
-		reason = "mise で入れる道具の近くに版がある"
+		reason = "mise で入れるツールの近くにバージョンがある"
 	}
 	if near && hasSHA256(l) {
-		reason = "mise で入れる道具の近くに sha256 がある"
+		reason = "mise で入れるツールの近くに sha256 がある"
 	}
 	if releaseURL.MatchString(l) {
 		reason = "URL を直書きしている"
@@ -146,7 +146,7 @@ func checkHardcoded(r *repo) []string {
 	return append(problems, checkToolchain(r)...)
 }
 
-// Go の版は mise.toml と go 行で決める。toolchain 行があると go コマンドが別の版を取ってきて使う
+// Go のバージョンは mise.toml と go 行で決める。toolchain 行があると go コマンドが別のバージョンを取ってきて使う
 func checkToolchain(r *repo) []string {
 	var problems []string
 	for _, mod := range goModules() {
@@ -158,7 +158,7 @@ func checkToolchain(r *repo) []string {
 		}
 		for i, line := range strings.Split(content, "\n") {
 			if strings.HasPrefix(line, "toolchain") {
-				problems = append(problems, fmt.Sprintf("%s:%d: toolchain を書かない（Go の版は mise.toml と go 行で決める）", mod, i+1))
+				problems = append(problems, fmt.Sprintf("%s:%d: toolchain を書かない（Go のバージョンは mise.toml と go 行で決める）", mod, i+1))
 			}
 		}
 	}

@@ -17,7 +17,7 @@ const (
 	resultJob   = "result"
 	webFiles    = "apps/web/**"
 	coreFiles   = "packages/core/**"
-	// 一覧の中の、変わったら全部を流すパスの区画
+	// 一覧の中の、変わったら全部を実行するパスの区画
 	allSection = "*"
 
 	prCheckScripts = ".github/scripts/pr-check-"
@@ -40,7 +40,7 @@ func standaloneWorkflows() []string {
 	return []string{
 		// job の名前がそのまま ruleset の必須のチェックになっている
 		"pins-verify.yml",
-		// 上と同じ。タイトルを直したときも流れ直す
+		// 上と同じ。タイトルを直したときも再実行される
 		"pr-lint.yml",
 		// 検査ではない
 		"pr-label.yml",
@@ -272,7 +272,7 @@ func calledFileProblems(r *repo, name string, paths []string) []string {
 	return problems
 }
 
-// パスを絞らないものはいつも流れるので見ない
+// パスを絞らないものはいつも実行されるので見ない
 func missingPathProblems(name, file string, paths []string) []string {
 	if len(paths) == 0 {
 		return nil
@@ -306,7 +306,7 @@ func uncalledProblems(files, called []string) []string {
 	for _, f := range files {
 		if workflowFile.MatchString(f) && !known[f] {
 			problems = append(problems, oneLine(f)+" を "+prCheckFile+" から呼んでいない。"+
-				"PR で流さないものなら、tools/cmd/check-mise-versions/prcheck.go の standaloneWorkflows に理由を付けて足す")
+				"PR で実行しないものなら、tools/cmd/check-mise-versions/prcheck.go の standaloneWorkflows に理由を付けて足す")
 		}
 	}
 

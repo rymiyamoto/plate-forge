@@ -1,6 +1,6 @@
 // make wasm・wasm-std・wasm-gc・smoke・smoke-std・check-gc・wasm-size・clean の中身。
 // packages/core を WASM にし、入口を Node で、大きさを上限と比べて確かめる。
-// make でも手で流す go -C tools run でも tools/ で動くので、
+// make 経由でも、手動の go -C tools run でも、tools/ で動くので、
 // tools/ の親をリポジトリの最上位として扱う
 package main
 
@@ -22,7 +22,7 @@ import (
 )
 
 func main() {
-	// 道具だけにシグナルが来たときも子を止めるよう、ctx を取り消す（子へは command.New が SIGINT を送る）
+	// ツールだけにシグナルが来たときも子を止めるよう、ctx を取り消す（子へは command.New が SIGINT を送る）
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	home, _ := os.UserHomeDir()
 	code := cli(ctx, os.Args, os.Stdout, os.Stderr, os.Getenv, deps{
@@ -70,7 +70,7 @@ type options struct {
 
 type action struct {
 	do func(*builder, context.Context, options) int
-	// 道具のフラグの名前と、Makefile の変数の名前。空なら道具を使わない
+	// ツールのフラグの名前と、Makefile の変数の名前。空ならツールを使わない
 	toolFlag, toolVar string
 	probe             command.Probe
 	needDir           bool

@@ -14,10 +14,10 @@ func TestRemoveAll(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		// 一時の場所の中の、権限を落とすディレクトリ（深い順）。無ければ一時の場所を作らない
+		// 一時ディレクトリの中の、権限を落とすディレクトリ（深い順）。無ければ一時ディレクトリを作らない
 		dirs []string
 		perm os.FileMode
-		// 一時の場所を置くディレクトリの権限
+		// 一時ディレクトリを置くディレクトリの権限
 		parent os.FileMode
 		// エラーに入る文。無ければ消せる
 		wantErr []string
@@ -28,11 +28,11 @@ func TestRemoveAll(t *testing.T) {
 		{name: "もう無い", parent: 0o700},
 		{name: "それでも消せない", dirs: []string{"a"}, perm: 0, parent: 0o500, wantErr: []string{"parent/tmp: permission denied"}},
 		{
-			name: "一時の場所を開けない", dirs: []string{"."}, perm: 0, parent: 0o700,
+			name: "一時ディレクトリを開けない", dirs: []string{"."}, perm: 0, parent: 0o700,
 			wantErr: []string{"parent/tmp: permission denied\n", "権限を付けられない: open"},
 		},
 		{
-			name: "一時の場所を開けても中をたどれない", dirs: []string{"."}, perm: 0o400, parent: 0o700,
+			name: "一時ディレクトリを開けても中をたどれない", dirs: []string{"."}, perm: 0o400, parent: 0o700,
 			wantErr: []string{"parent/tmp", "\nstatat .: permission denied"},
 		},
 	}
@@ -60,7 +60,7 @@ func TestRemoveAll(t *testing.T) {
 				}
 			}
 			if _, err := os.Lstat(tmp); errors.Is(err, fs.ErrNotExist) != (tt.wantErr == nil) {
-				t.Errorf("一時の場所の Lstat = %v", err)
+				t.Errorf("一時ディレクトリの Lstat = %v", err)
 			}
 		})
 	}

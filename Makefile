@@ -1,10 +1,10 @@
-# PATH 上のコマンド名か絶対パスで渡す（道具は packages/core などに移ってから流すので相対パスは不可）。
-# Go の検査・ミューテーションテストと WASM のターゲット（clean も）は、道具を動かすのに PATH の go と
+# PATH 上のコマンド名か絶対パスで渡す（ツールは packages/core などに移ってから実行するので相対パスは不可）。
+# Go の検査・ミューテーションテストと WASM のターゲット（clean も）は、ツールを動かすのに PATH の go と
 # tools/ の依存の取得（初回）も要る
 GO ?= go
 GO_TEST_FLAGS ?=
 GOLANGCI_LINT ?= golangci-lint
-# 版ごとに検査の結果が変わるので、手元の版をここで止める。mise.toml の golangci-lint（CI も同じ版を入れる）は
+# バージョンごとに検査の結果が変わるので、手元のバージョンをここで止める。mise.toml の golangci-lint（CI も同じバージョンを入れる）は
 # この系列に入れる（CI も make golangci を通るので、ずれると CI が落ちる）
 override GOLANGCI_LINT_MINOR := 2.16
 TINYGO ?= tinygo
@@ -27,25 +27,25 @@ endif
 ifneq ($(findstring $$,$(value GO)$(value GO_TEST_FLAGS)$(value GOLANGCI_LINT)$(value TINYGO)$(value NODE)$(value NPM)$(value MUTATION_BASE)$(value MUTATION_SHARD)$(value MUTATION_OUT)$(value MUTATION_RECORDS)$(value MUTATION_INCREMENTAL)$(value MUTATION_ALLOW_IGNORE)$(value DEPLOY_FORCE)$(value E2E_PROJECT)),)
 $(error GO・GO_TEST_FLAGS・GOLANGCI_LINT・TINYGO・NODE・NPM・MUTATION_BASE・MUTATION_SHARD・MUTATION_OUT・MUTATION_RECORDS・MUTATION_INCREMENTAL・MUTATION_ALLOW_IGNORE・DEPLOY_FORCE・E2E_PROJECT に $$ は使えない)
 endif
-# 差分版で比べるコミット。値をレシピに展開せず、環境変数として道具（tools/cmd/mutation）に渡す
+# 差分版で比べるコミット。値をレシピに展開せず、環境変数としてツール（tools/cmd/mutation）に渡す
 export MUTATION_BASE
-# 複数台で分けて流すときの「何台目/台数」（web-mutation・web-mutation-diff も）。MUTATION_BASE と同じく環境変数として渡す
+# 複数のシャードに分けて実行するときの「番号/シャード数」（web-mutation・web-mutation-diff も）。MUTATION_BASE と同じく環境変数として渡す
 export MUTATION_SHARD
-# 分けて流した台ごとの結果を書き、mutation-merge・web-mutation-merge が読むディレクトリ（絶対パス）。これも環境変数として渡す
+# 分けて実行したシャードごとの結果を書き、mutation-merge・web-mutation-merge が読むディレクトリ（絶対パス）。これも環境変数として渡す
 export MUTATION_OUT
-# 分けて流すときに読む、前の回の記録のファイル（絶対パス）。渡さなければ前の結果は使わない。
-# mutation-merge に渡すと、台ごとの結果の記録をここにまとめる
+# 分けて実行するときに読む、前回の記録のファイル（絶対パス）。渡さなければ前の結果は使わない。
+# mutation-merge に渡すと、シャードごとの結果の記録をここにまとめる
 export MUTATION_RECORDS
-# true なら web-mutation-diff は前の結果を使い、web-mutation はすべて流して次に使う結果を残す。これも環境変数として渡す
+# true なら web-mutation-diff は前の結果を使い、web-mutation はすべて実行して次に使う結果を残す。これも環境変数として渡す
 export MUTATION_INCREMENTAL
-# web-e2e で流す Playwright の project（chromium か iphone）。渡さなければ両方を流す。
+# web-e2e で実行する Playwright の project（chromium か iphone）。渡さなければ両方を実行する。
 # これも環境変数として渡し、値は apps/web/playwright.config.ts が確かめる
 export E2E_PROJECT
-# 外から渡ると web-mutation が全体でなくその一覧だけを流したり、static な変異を外したり、前の結果を使ったりするので、
+# 外から渡ると web-mutation が全体でなくその一覧だけを対象にしたり、static な変異を外したり、前の結果を使ったりするので、
 # web-mutation・web-mutation-diff の中でだけ置く
 unexport STRYKER_MUTATE STRYKER_IGNORE_STATIC STRYKER_INCREMENTAL
 
-# 守りの補助は引数や make -e で差し替えられないよう override にする
+# 安全確認用の変数は引数や make -e で差し替えられないよう override にする
 ifneq ($(strip $(MAKEFILE_LIST)),Makefile)
 $(error リポジトリの最上位で make か make -C <repo> として実行する（別の Makefile を先に読ませない）)
 endif
@@ -60,7 +60,7 @@ override require_wasm_dir = \
 override no_link = p= && for c in $(subst /, ,$(1)); do p="$${p:+$$p/}$$c"; \
 	[ ! -L "$$p" ] || { echo "$$p がシンボリックリンク" >&2; exit 1; }; done
 
-# make 3.81 は -e を付けられないので、書き込む処理は守りの検査と && でつなぐ
+# make 3.81 は -e を付けられないので、書き込む処理は安全確認と && でつなぐ
 override SHELL := /bin/sh
 override .SHELLFLAGS := -c
 unexport CDPATH
@@ -75,22 +75,22 @@ unexport CDPATH
 
 lint: fmt vet golangci
 
-# Go・workflow・シェルの検査、ミューテーションテスト、WASM のビルド・確かめは tools/ の Go に書いている
+# Go・workflow・シェルの検査、ミューテーションテスト、WASM のビルド・確認は tools/ の Go に書いている
 # （tools/cmd/gocheck・tools/cmd/mutation・tools/cmd/wasmtool）。
-# 道具は PATH の go で一時の場所にビルドし（初回は tools/ の依存を取ってくる）、tools/ に移ってから動かす
-# （道具は tools/ の親を最上位とみなす）。最上位かはビルドの前に確かめる（別の場所の tools/ を作って動かさないため）。
+# ツールは PATH の go で一時ディレクトリにビルドし（初回は tools/ の依存を取ってくる）、tools/ に移ってから動かす
+# （ツールは tools/ の親を最上位とみなす）。最上位かはビルドの前に確かめる（別の場所の tools/ を作って動かさないため）。
 # 呼ぶ行は長いので @ でエコーを抑える（make -n では見える）。
-# GO はフラグで渡す（GO で道具を作ると、GO=true のようなものでは何も確かめずに通る）。
+# GO はフラグで渡す（GO でツールを作ると、GO=true のようなものでは何も確かめずに通る）。
 # ビルドには手元の GOFLAGS・GOOS・GOARCH（環境変数でも go env -w でも）を効かせない。GOFLAGS=-n や -exec=true では
-# 道具が動かずに 0 で終わり、GOOS=js GOARCH=wasm では道具が js/wasm 向けになって動かないため。
+# ツールが動かずに 0 で終わり、GOOS=js GOARCH=wasm ではツールが js/wasm 向けになって動かないため。
 # go は環境変数が空だと go env -w の値に戻るので、空でない値で上書きする。GOENV=off にはしない
 # （GOTOOLCHAIN=local や GOPROXY・GOPRIVATE などの go env -w の設定まで消えるため）。
 # GOHOSTOS・GOHOSTARCH は go 自身の OS・CPU で、GOOS・GOARCH や go env -w の値に左右されない。
 # -buildvcs=false は、git が落ちる環境（所有者の違うリポジトリなど）でもビルドできるようにするため。
 # go env は値ごとに 1 行出す（空の値も空行）。$(...) が末尾の空行を落とさないよう最後に . の行を足し、
 # go env の出力が 3 行でないもの（値に改行がある・出力が足りない）と、GOHOSTOS・GOHOSTARCH が空のものは止める。
-# 道具を置く場所は、noexec の /tmp を GOTMPDIR で避けている環境でも動かせるよう、GOTMPDIR があればその下に作る（絶対パスに限る）。
-# 道具そのものは元の環境のまま動かすので、道具が起こす go などには手元の設定が元どおり効く。
+# ツールを置く場所は、noexec の /tmp を GOTMPDIR で避けている環境でも動かせるよう、GOTMPDIR があればその下に作る（絶対パスに限る）。
+# ツールそのものは元の環境のまま動かすので、ツールが起動する go などには手元の設定が元どおり効く。
 # 値は単一引用符で囲んで 1 つの引数として渡す（中の ' は '\'' に置き換える）
 override sq = '$(subst ','\'',$(1))'
 override run_tool = $(IN_ROOT) && \
@@ -200,27 +200,27 @@ renovate-check:
 	$(NPM) rebuild --prefix "$$tmp" re2 && \
 	"$$tmp/node_modules/.bin/renovate-config-validator" --strict
 
-# 点が低くても 0 で終わる。API の枠が尽きると戻るまで待つ。トークンが無いと枠が小さく、すぐ尽きるので先に止める
+# スコアが低くても 0 で終わる。API の枠が尽きると戻るまで待つ。トークンが無いと枠が小さく、すぐ尽きるので先に止める
 scorecard:
 	@$(IN_ROOT) && \
 	$(call have,scorecard) && \
 	{ [ -n "$$GITHUB_AUTH_TOKEN" ] || { echo "GITHUB_AUTH_TOKEN が要る" >&2; exit 1; }; } && \
 	scorecard --repo=github.com/rymiyamoto/plate-forge --show-details
 
-# 流し方（gomu を一時の場所に入れる・先にテストを流す・ファイルごとの点を確かめる）は tools/cmd/mutation にある。
-# packages/core と tools/ の Go を流す。MUTATION_SHARD=1/4 のように渡すと、分けた 1 台分だけを流す（mutation-diff も）
+# 実行方法（gomu を一時ディレクトリに入れる・先にテストを実行する・ファイルごとのスコアを確かめる）は tools/cmd/mutation にある。
+# packages/core と tools/ の Go を変異の対象にする。MUTATION_SHARD=1/4 のように渡すと、分けた 1 シャード分だけを実行する（mutation-diff も）
 mutation:
 	$(call require,GO)
 	@$(MUTATION_TOOL) all -go $(call sq,$(GO))
 
-# MUTATION_BASE からの差分を流す。流すファイルの選び方と、門から外れるファイルが増えていないかの
-# 確かめ（MUTATION_ALLOW_IGNORE=true で通す）は tools/cmd/mutation にある
+# MUTATION_BASE からの差分を変異の対象にする。ファイルの選び方と、ゲートの対象から外れるファイルが増えていないかの
+# 確認（MUTATION_ALLOW_IGNORE=true で通す）は tools/cmd/mutation にある
 mutation-diff:
 	$(call require,GO)
 	$(call require,MUTATION_BASE)
 	@$(MUTATION_TOOL) diff -go $(call sq,$(GO))
 
-# 全台の結果を MUTATION_OUT に集めてから流し、どの台も流していないファイルが無いかを確かめる
+# 全シャードの結果を MUTATION_OUT に集めてから実行する。どのシャードも担当していないファイルが無いかを確かめる
 mutation-merge:
 	$(call require,GO)
 	$(call require,MUTATION_OUT)
@@ -287,7 +287,7 @@ web-dev: web-wasm
 	$(NPM) run dev --prefix ./apps/web
 
 # 依存が無いか、入れた後に package-lock.json が変わっていれば、dev-install.ts が 3 で終わるので
-# make web-install で入れ直す。make はシェルから起こす（Node を挟むと jobserver が切れる）
+# make web-install で入れ直す。make はシェルから起動する（Node を挟むと jobserver が切れる）
 dev:
 	$(call require,NPM)
 	$(call require,NODE)
@@ -346,7 +346,7 @@ web-test:
 	$(need_installed) && \
 	$(NPM) run test --prefix ./apps/web
 
-# 流し方（前のレポートを消す・ファイルごとの点を確かめる）は apps/web/scripts/web-mutation.ts にある
+# 実行方法（前のレポートを消す・ファイルごとのスコアを確かめる）は apps/web/scripts/web-mutation.ts にある
 web-mutation:
 	$(call require,NPM)
 	$(call require,NODE)
@@ -356,8 +356,8 @@ web-mutation:
 	$(need_installed) && \
 	$(NODE) apps/web/scripts/web-mutation.ts all $(NPM)
 
-# MUTATION_BASE と HEAD の分かれ目からのコミット済みの差分にある apps/web/src の .ts・.vue を流す。
-# ファイルの選び方と、web 全体を流す条件は apps/web/scripts/web-mutation.ts にある
+# MUTATION_BASE と HEAD の分かれ目からのコミット済みの差分にある apps/web/src の .ts・.vue を変異の対象にする。
+# ファイルの選び方と、web 全体を実行する条件は apps/web/scripts/web-mutation.ts にある
 web-mutation-diff:
 	$(call require,NPM)
 	$(call require,NODE)
@@ -368,7 +368,7 @@ web-mutation-diff:
 	$(need_installed) && \
 	$(NODE) apps/web/scripts/web-mutation.ts diff $(NPM)
 
-# 全台の結果を MUTATION_OUT に集めてから流し、どの台も流していないファイルが無いかを確かめる
+# 全シャードの結果を MUTATION_OUT に集めてから実行する。どのシャードも担当していないファイルが無いかを確かめる
 web-mutation-merge:
 	$(call require,NODE)
 	$(call require,MUTATION_OUT)
@@ -376,7 +376,7 @@ web-mutation-merge:
 	$(call have,$(NODE)) && \
 	$(NODE) apps/web/scripts/web-mutation.ts merge
 
-# 型検査は web-typecheck で別に流す
+# 型検査は web-typecheck で別に実行する
 build: web-wasm
 	$(call require,NPM)
 	$(IN_ROOT) && \
@@ -439,7 +439,7 @@ web-e2e: build
 	$(need_installed) && \
 	E2E_NPM="$(NPM)" $(NPM) run e2e --prefix ./apps/web
 
-# 消すものとその守りは apps/web/scripts/web-clean.ts にある
+# 消すものとその前の安全確認は apps/web/scripts/web-clean.ts にある
 web-clean:
 	$(call require,NODE)
 	$(IN_ROOT) && \

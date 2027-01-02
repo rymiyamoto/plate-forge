@@ -1,5 +1,5 @@
 // make web-clean の中身。web の成果物と Stryker・Playwright の結果を消す。
-// 使い方: node apps/web/scripts/web-clean.ts（リポジトリの最上位で流す）。
+// 使い方: node apps/web/scripts/web-clean.ts（リポジトリの最上位で実行する）。
 // 開発サーバーのローカルのデータ（apps/web/.cloudflare/state）は作り直せないことがあるので残す
 import { realpathSync, rmSync } from "node:fs";
 import path from "node:path";

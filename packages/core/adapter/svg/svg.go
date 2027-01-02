@@ -28,7 +28,7 @@ const (
 )
 
 const (
-	// Illustrator は編集用のデータを、ほかの道具は写真を base64 で埋め込み、数 MiB になることがある
+	// Illustrator は編集用のデータを、ほかのツールは写真を base64 で埋め込み、数 MiB になることがある
 	maxBytes = 10 << 20
 	// ふつうのロゴは数百〜数千点。数バイトで 1 点を書けるので、バイト数だけでは後段の量を抑えられない
 	maxPoints = curve.MaxPoints

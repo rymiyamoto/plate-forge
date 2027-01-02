@@ -256,7 +256,7 @@ describe(checkTsconfig, () => {
       arrange(files);
       expect(checkTsconfig(root, tsc)).toStrictEqual(want);
     },
-    // 1 行で tsc を 3 回まで流すので、既定の 5 秒では足りないことがある
+    // 1 行で tsc を 3 回まで実行するので、既定の 5 秒では足りないことがある
     30_000,
   );
 
@@ -269,8 +269,8 @@ describe(checkTsconfig, () => {
     ]);
   });
 
-  // 0 は spawnSync では期限なしの意味になるので、ちょうど 0 も流さずに止める
-  it.each([-1, 0])("残りの時間が %d ミリ秒なら tsc を流さずに止める", (budgetMs) => {
+  // 0 は spawnSync では期限なしの意味になるので、ちょうど 0 も実行せずに止める
+  it.each([-1, 0])("残りの時間が %d ミリ秒なら tsc を実行せずに止める", (budgetMs) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     arrange(app({ include: ["src/**/*.ts"] }));
     expect(checkTsconfig(root, tsc, budgetMs)).toStrictEqual([
@@ -278,7 +278,7 @@ describe(checkTsconfig, () => {
     ]);
   });
 
-  it("tsc を起こせなければ理由を出して止める", () => {
+  it("tsc を起動できなければ理由を出して止める", () => {
     arrange(app({ include: ["src/**/*.ts"] }));
     expect(checkTsconfig(root, path.join(root, "no-tsc"))).toStrictEqual([
       expect.stringMatching(/^tsconfig\.json を読めない: .*ENOENT/u),

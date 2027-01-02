@@ -10,7 +10,7 @@ import (
 
 const subGovulncheck = "govulncheck"
 
-// 版はここだけで決め、Renovate が上げる（renovate.json の customManagers）。
+// バージョンはここだけで決め、Renovate が上げる（renovate.json の customManagers）。
 // tools/go.mod の tool 行に置くと、x/vuln に合わせて go 行が 1.26.0 になり、
 // CI の setup-go がその古いパッチを入れる
 const govulncheckPackage = "golang.org/x/vuln/cmd/govulncheck@v1.11.0"
@@ -29,7 +29,7 @@ func (c *checker) govulncheck(ctx context.Context, o options) int {
 	}
 	tmp, err := c.mkdirTemp()
 	if err != nil {
-		return fail(ctx, c.p, "一時の場所を作れない: "+err.Error())
+		return fail(ctx, c.p, "一時ディレクトリを作れない: "+err.Error())
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	bin, err := c.installGovulncheck(ctx, tmp, host)
@@ -45,7 +45,7 @@ func (c *checker) govulncheck(ctx context.Context, o options) int {
 	}, "知られている脆弱性は無い")
 }
 
-// 取ってくるものを sum.golang.org の記録と照らすよう、照合を外せる手元の設定を効かせない
+// 取ってくるものを sum.golang.org の記録と照合するよう、照合を外せる手元の設定を効かせない
 func (c *checker) installGovulncheck(ctx context.Context, tmp string, host target) (string, error) {
 	env := append([]string{
 		"GOENV=off", "GOSUMDB=sum.golang.org", "GONOSUMDB=", "GOPRIVATE=", "GOINSECURE=", "GOFLAGS=", "GOBIN=" + tmp,

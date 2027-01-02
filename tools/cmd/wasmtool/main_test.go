@@ -42,11 +42,11 @@ func TestRunArgs(t *testing.T) {
 			wantOut: "flag provided but not defined: -tinygo\n" + usage,
 		},
 		{
-			name: "clean は道具を取らない", args: []string{"clean", "-node", "node", "-dir", "bin/wasm"}, wantCode: 2,
+			name: "clean はツールを取らない", args: []string{"clean", "-node", "node", "-dir", "bin/wasm"}, wantCode: 2,
 			wantOut: "flag provided but not defined: -node\n" + usage,
 		},
 		{
-			name: "size は道具を取らない", args: []string{"size", "-node", "node", "-dir", "bin/wasm"}, wantCode: 2,
+			name: "size はツールを取らない", args: []string{"size", "-node", "node", "-dir", "bin/wasm"}, wantCode: 2,
 			wantOut: "flag provided but not defined: -node\n" + usage,
 		},
 		{
@@ -72,11 +72,11 @@ func TestRunArgs(t *testing.T) {
 			wantOut: "NG 今いるディレクトリを読めない: not found\n"},
 		{name: "最上位でない", args: []string{"smoke-std"}, notRoot: true, wantCode: 1,
 			wantOut: "NG 最上位を決められない: リポジトリの最上位で実行する（make -C <repo>）: "},
-		{name: "道具が見つからない", args: []string{"smoke-std", "-node", "missing"}, wantCode: 1,
+		{name: "ツールが見つからない", args: []string{"smoke-std", "-node", "missing"}, wantCode: 1,
 			wantOut: "NG NODE: 見つからない: missing: not found\n"},
-		{name: "道具が空", args: []string{"build", "-dir", "bin/wasm", "-tinygo", ""}, wantCode: 1, wantOut: "NG TINYGO: 空\n"},
+		{name: "ツールが空", args: []string{"build", "-dir", "bin/wasm", "-tinygo", ""}, wantCode: 1, wantOut: "NG TINYGO: 空\n"},
 		{name: "go が相対パス", args: []string{"build-std", "-go", "./go"}, wantCode: 1,
-			wantOut: "NG GO: 流す場所がリポジトリの最上位と違うので、絶対パスか PATH 上のコマンド名で渡す: ./go\n"},
+			wantOut: "NG GO: 実行する場所がリポジトリの最上位と違うので、絶対パスか PATH 上のコマンド名で渡す: ./go\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -150,7 +150,7 @@ func TestCLI(t *testing.T) {
 	}
 }
 
-// 道具を決めたら、手順の前に版の出力の形を確かめる（GO=true のようなものを通さない）
+// ツールを決めたら、手順の前にバージョンの出力の形式を確かめる（GO=true のようなものを通さない）
 func TestToolVersion(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -161,17 +161,17 @@ func TestToolVersion(t *testing.T) {
 	}{
 		{
 			name: "TINYGO に go を渡した", args: []string{"build", "-dir", "bin/wasm", "-tinygo", "go"},
-			wantErr: "NG TINYGO: 版の出力の形が違う: /p/go version: \"go version go1.26.0 linux/amd64\"\n",
+			wantErr: "NG TINYGO: バージョンの出力の形式が違う: /p/go version: \"go version go1.26.0 linux/amd64\"\n",
 		},
 		{
 			name: "GO が何も出さない", args: []string{"build-std", "-go", "true"},
 			replies: map[string]reply{": /p/true version": {}},
-			wantErr: "NG GO: 版の出力の形が違う: /p/true version: \"\"\n",
+			wantErr: "NG GO: バージョンの出力の形式が違う: /p/true version: \"\"\n",
 		},
 		{
 			name: "NODE が動かない", args: []string{"smoke-std"},
 			replies: map[string]reply{": /p/node --version": {Err: commandtest.ErrExit}},
-			wantErr: "NG NODE: 版を読めない: exit status 1\n",
+			wantErr: "NG NODE: バージョンを読めない: exit status 1\n",
 		},
 	}
 	for _, tt := range tests {

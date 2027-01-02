@@ -91,7 +91,7 @@ func parseProcesses(lines []string) []process {
 	return list
 }
 
-// 調べるためのシェルと lsof（と、lsof が起こす子）は数えない
+// 調べるためのシェルと lsof（と、lsof が起動する子）は数えない
 func descends(pid, ancestor string, parents map[string]string) bool {
 	for range len(parents) {
 		if pid == ancestor {

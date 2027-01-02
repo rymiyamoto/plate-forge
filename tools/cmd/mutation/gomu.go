@@ -18,7 +18,7 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 )
 
-// gomu の版はここだけで決め、Renovate が上げる（renovate.json の customManagers）
+// gomu のバージョンはここだけで決め、Renovate が上げる（renovate.json の customManagers）
 const gomuPackage = "github.com/sivchari/gomu/cmd/gomu@v0.3.0"
 
 const threshold = 85
@@ -27,12 +27,12 @@ const goMod = "go.mod"
 
 const notIncremental = "--incremental=false"
 
-// 門に掛ける Go のモジュール。どちらも gomu を流す前にテストを流す
+// ゲートの対象にする Go のモジュール。どちらも gomu を実行する前にテストを実行する
 func modules() []string { return []string{"packages/core", "tools"} }
 
-// 取ってくる gomu を sum.golang.org の記録と照らすよう、入れるときだけ照合を外せる設定を
-// 環境変数でも go env のファイル（GOENV）でも効かせない。流すときは手元の環境のままにして、
-// gomu が中で流す go test を、先に流すテストと同じ環境にする
+// 取ってくる gomu を sum.golang.org の記録と照合するよう、入れるときだけ照合を外せる設定を
+// 環境変数でも go env のファイル（GOENV）でも効かせない。実行するときは手元の環境のままにして、
+// gomu が中で実行する go test を、先に実行するテストと同じ環境にする
 func (r *runner) installGomu(ctx context.Context) []string {
 	bin := filepath.Join(r.tmp, "bin")
 	_, err := r.command(ctx, command.Call{
@@ -55,8 +55,8 @@ func (r *runner) installGomu(ctx context.Context) []string {
 	return nil
 }
 
-// テストが落ちたままだと、gomu はどの変異も killed と数えて門を通すので、先に流して止める。
-// ここは GO で渡した go で流すが、gomu の中の go は PATH のものになる（gomuEnv）
+// テストが落ちたままだと、gomu はどの変異も killed と数えてゲートを通すので、先に実行して止める。
+// ここは GO で渡した go で実行するが、gomu の中の go は PATH のものになる（gomuEnv）
 func (r *runner) testModules(ctx context.Context) []string {
 	if err := r.limitTests(ctx); err != nil {
 		return []string{err.Error()}
@@ -75,18 +75,18 @@ func (r *runner) testModules(ctx context.Context) []string {
 }
 
 // 変異で終わらなくなったテストを止める。gomu は --timeout（既定の 30 秒）で go だけを止め、test バイナリは
-// 親を失って go test の既定の 10 分まで動き続ける。止まるまでの間に、増え続ける変異は CI の機械のメモリを
-// 使い切って runner ごと落とす。gomu には go test のフラグを渡す口が無いので GOFLAGS に足す
+// 親を失って go test の既定の 10 分まで動き続ける。止まるまでの間に、増え続ける変異は CI のマシンのメモリを
+// 使い切って runner ごと落とす。gomu には go test のフラグを渡す方法が無いので GOFLAGS に足す
 const (
 	// ビルドの時間を足しても gomu の --timeout より先に来る長さ
 	testTimeout = "20s"
-	// 同時に流す 4 つが 16 GB の機械に収まる大きさ（KiB）。Go は使わなくてもアドレスを 1 GB ほど取る。
-	// macOS は ulimit -v を受けないので、上限なしで流す
+	// 同時に実行する 4 つが 16 GB のマシンに収まる大きさ（KiB）。Go は使わなくてもアドレスを 1 GB ほど取る。
+	// macOS は ulimit -v を受けないので、上限なしで実行する
 	limitScript = "ulimit -v 3145728 2>/dev/null\nexec \"$@\"\n"
 )
 
 // 変異は 1 つのテストが落ちれば killed に決まるので、残りを待たない。
-// 先に流すテストは、落ちたものをすべて見せるので付けない
+// 先に実行するテストは、落ちたものをすべて見せるので付けない
 const stopAtFirst = "-failfast"
 
 func (r *runner) limitTests(ctx context.Context) error {
@@ -108,12 +108,12 @@ func (r *runner) limitTests(ctx context.Context) error {
 
 func (r *runner) abs(rel string) string { return filepath.Join(r.root, filepath.FromSlash(rel)) }
 
-// gomu はこの環境のまま中の go test を流すので、先に流す go test と --dry-run にも同じものを渡して
-// 通り方と対象を揃える。先に流す go test にだけは stopAtFirst を付けない。
+// gomu はこの環境のまま中の go test を実行するので、先に実行する go test と --dry-run にも同じものを渡して
+// 通り方と対象を揃える。先に実行する go test にだけは stopAtFirst を付けない。
 //
-// 揃うのは環境だけで、gomu は中の go build・go test を PATH の go で起こすので、GO に PATH と違う go を
-// 渡すと先に流すテストと go が揃わない。そのときビルドできない変異は not viable と数えられ、
-// 門を誤って通すことはない。
+// 揃うのは環境だけで、gomu は中の go build・go test を PATH の go で起動するので、GO に PATH と違う go を
+// 渡すと先に実行するテストと go が揃わない。そのときビルドできない変異は not viable と数えられ、
+// ゲートを誤って通すことはない。
 //
 // gomu の中の git が ASCII 以外のファイル名を引用符で囲むと、gomu が Go のファイルと見なさずに
 // 黙って飛ばすので core.quotePath を切る（GIT_ で始まるものは外して渡すので、ここで決めたものだけが効く）
@@ -127,7 +127,7 @@ func (r *runner) goEnv(goFlags string) []string {
 }
 
 // gomu の結果のファイル。.gomu_history.json が残っていると前回から変わっていないファイルを飛ばし、
-// 前のレポートが残っていると今回のものと取り違えるので、流す前に消す
+// 前のレポートが残っていると今回のものと取り違えるので、実行する前に消す
 const (
 	historyFile    = ".gomu_history.json"
 	textReportFile = "mutation-report.txt"
@@ -148,9 +148,9 @@ func gomuArgs() []string {
 	return []string{"run", ".", "--ci-mode", "--threshold", strconv.Itoa(threshold), "--workers", "4", "--output", "text"}
 }
 
-// rel で gomu を流し、レポートを書いたかと落ちた理由を返す。
+// rel で gomu を実行し、レポートを書いたかと落ちた理由を返す。
 // --ci-mode を付けないと --threshold を見ずに 0 で終わる。console の出力は数だけなので、
-// 生き残った変異の場所が載る text のレポートも書かせ、門で落ちても見えるよう先に出す。
+// 生き残った変異の場所が載る text のレポートも書かせ、ゲートで落ちても見えるよう先に出す。
 // 対象が無いと gomu はレポートを書かずに 0 で終わるので、そのときは何も確かめない
 func (r *runner) gomuIn(ctx context.Context, rel string, flags ...string) (bool, []string) {
 	dir := r.abs(rel)
@@ -174,7 +174,7 @@ func (r *runner) gomuIn(ctx context.Context, rel string, flags ...string) (bool,
 	case err == nil:
 		problems = append(problems, r.checkFiles(report)...)
 	case wrote:
-		problems = append(problems, jsonReportFile+" が無く、ファイルごとの点を確かめられない")
+		problems = append(problems, jsonReportFile+" が無く、ファイルごとのスコアを確かめられない")
 	default:
 	}
 
@@ -184,16 +184,16 @@ func (r *runner) gomuIn(ctx context.Context, rel string, flags ...string) (bool,
 func (r *runner) checkFiles(report []byte) []string {
 	files, err := parseReport(report)
 	if err != nil {
-		return []string{jsonReportFile + " からファイルごとの点を読めない: " + err.Error()}
+		return []string{jsonReportFile + " からファイルごとのスコアを読めない: " + err.Error()}
 	}
 	// 型や定数だけのファイルのように変異が 1 件も作られなかったときで、確かめるものが無いので通す
 	if len(files) == 0 {
-		_, _ = fmt.Fprintln(r.out, "変異が 0 件だったので、ファイルごとの点は確かめない")
+		_, _ = fmt.Fprintln(r.out, "変異が 0 件だったので、ファイルごとのスコアは確かめない")
 
 		return nil
 	}
 	if low := lowFiles(files); len(low) > 0 {
-		return []string{fmt.Sprintf("ファイルごとの点がしきい値 %d%% を下回る（killed/viable）:\n%s",
+		return []string{fmt.Sprintf("ファイルごとのスコアがしきい値 %d%% を下回る（killed/viable）:\n%s",
 			threshold, strings.Join(low, "\n"))}
 	}
 
@@ -212,8 +212,8 @@ var (
 	errNoNumbers = errors.New("totalMutants・killedMutants・notViable が無い")
 )
 
-// gomu の門は 1 回に流したファイルの合計の点だけを見て、ファイルごとには見ないので、
-// --ci-mode で書く mutation-report.json の files からファイルごとの点を読む
+// gomu のゲートは 1 回に実行したファイルの合計のスコアだけを見て、ファイルごとには見ないので、
+// --ci-mode で書く mutation-report.json の files からファイルごとのスコアを読む
 func parseReport(report []byte) ([]fileScore, error) {
 	var top struct {
 		Files json.RawMessage `json:"files"`
@@ -242,7 +242,7 @@ func parseReport(report []byte) ([]fileScore, error) {
 
 func reaches(killed, viable int) bool { return killed*100 >= threshold*viable }
 
-// 点は killed ÷ (全体 − not viable) で、not viable を除くと 0 になるファイルは見ない
+// スコアは killed ÷ (全体 − not viable) で、not viable を除くと 0 になるファイルは見ない
 func lowFiles(files []fileScore) []string {
 	var low []string
 	for _, f := range files {
@@ -261,7 +261,7 @@ var dryRunFile = regexp.MustCompile(`(?m)^(.*) \(([0-9]+) mutants\)$`)
 // 生成コードの印を見ずに数える
 const includeGenerated = "--include-generated"
 
-// dir で gomu --dry-run を流し、門に掛かるファイル（流した場所からの相対パス）を返す
+// dir で gomu --dry-run を実行し、ゲートの対象になるファイル（実行した場所からの相対パス）を返す
 func (r *runner) dryRun(ctx context.Context, dir string, flags ...string) (map[string]bool, error) {
 	out, err := r.dryRunOutput(ctx, dir, append([]string{notIncremental}, flags...)...)
 	if err != nil {

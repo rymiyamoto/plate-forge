@@ -5,7 +5,7 @@ import path from "node:path";
 
 import type { Env } from "./ui.ts";
 
-// 落ちたときの said は git が標準エラーに書いた理由（無ければ空）、status は終了コード（起こせなかったときは無い）
+// 落ちたときの said は git が標準エラーに書いた理由（無ければ空）、status は終了コード（起動できなかったときは無い）
 export type Run =
   | { ok: true; out: string }
   | { ok: false; why: string; status?: number; said?: string };
@@ -15,7 +15,7 @@ export type Git = (args: string[]) => Run;
 
 // git は hook に GIT_DIR・GIT_INDEX_FILE などを渡す（linked worktree では GIT_DIR が worktree の管理用の
 // ディレクトリを指す）。引き継ぐと今いる場所でなくそのリポジトリを読み、GIT_DIR だけがあると今いる
-// ディレクトリを最上位と取り違えるので外す。どれが効くかは git の版で増えるので GIT_ で始まるものはすべて外す
+// ディレクトリを最上位と取り違えるので外す。どれが効くかは git のバージョンで増えるので GIT_ で始まるものはすべて外す
 export function withoutGitEnv(env: Env): Env {
   return Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith("GIT_")));
 }
@@ -40,7 +40,7 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
 // 既定の 1 MiB では、差分のファイルが多いと git の出力が収まらずに落ちる。単位はバイト
 const gitMaxBuffer = 1024 ** 3;
 
-// テストで見つからないときや読めない出力を作れるよう、起こす git を差し替えられるようにする
+// テストで見つからないときや読めない出力を作れるよう、起動する git を差し替えられるようにする
 export function gitIn(root: string, env: Env, git = "git"): Git {
   const clean = withoutGitEnv(env);
   return (args) => {

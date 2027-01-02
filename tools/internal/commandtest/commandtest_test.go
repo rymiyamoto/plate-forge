@@ -18,7 +18,7 @@ func TestFake(t *testing.T) {
 	}{
 		{name: "最上位で呼ぶ", call: command.Call{Dir: "/r", Name: "/p/go", Args: []string{"version"}}, wantKey: ": /p/go version"},
 		{
-			name: "下の場所で環境を付けて流す",
+			name: "下の場所で環境を付けて実行する",
 			call: command.Call{
 				Dir: "/r/packages/core", Env: []string{"GOOS=js", "GOARCH=wasm"}, Name: "/p/go", Args: []string{"vet"},
 				Stream: true,
@@ -70,7 +70,7 @@ func TestFakeDefault(t *testing.T) {
 	}
 }
 
-// Replies に無いものは空の出力で成功にする（版を尋ねたものなら、版の確かめで落ちる）
+// Replies に無いものは空の出力で成功にする（バージョンを尋ねたものなら、バージョンの確認で落ちる）
 func TestFakeUnknown(t *testing.T) {
 	t.Parallel()
 	f := &commandtest.Fake{
@@ -110,7 +110,7 @@ func TestLookPath(t *testing.T) {
 	}
 }
 
-// 道具のテストは、落ちた理由をこの文言で比べる
+// ツールのテストは、落ちた理由をこの文言で比べる
 func TestErrors(t *testing.T) {
 	t.Parallel()
 	if got := commandtest.ErrNotFound.Error(); got != "not found" {

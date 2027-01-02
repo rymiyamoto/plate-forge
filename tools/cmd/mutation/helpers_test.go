@@ -33,7 +33,7 @@ const (
 const (
 	goVersion    = ": /p/go version"
 	goVersionOut = "go version go1.26.0 linux/amd64\n"
-	// 一時の場所は最上位の下の tmp に作るので、呼んだものの中では {root}/tmp になる
+	// 一時ディレクトリは最上位の下の tmp に作るので、呼んだものの中では {root}/tmp になる
 	tmpEnv     = "TMPDIR={root}/tmp/t"
 	gomuBin    = "{root}/tmp/bin/gomu"
 	installKey = "> : GOENV=off GOSUMDB=sum.golang.org GONOSUMDB= GOPRIVATE= GOINSECURE= GOFLAGS= " +
@@ -61,10 +61,10 @@ func gomuKey(rel string, flags string) string {
 	return "> " + dir + ": " + gomuEnvKey + " " + gomuBin + gomuRunArgs + flags
 }
 
-// 呼ばれたあとにファイルを書くなど、偽物の答えの後で起こすこと
+// 呼ばれたあとにファイルを書くなど、偽物の答えの後で行うこと
 type effect func(t *testing.T, root string)
 
-// 偽物の go install が一時の場所に gomu を置く
+// 偽物の go install が一時ディレクトリに gomu を置く
 func installEffect(t *testing.T, root string) {
 	t.Helper()
 	writeFile(t, filepath.Join(root, "tmp", "bin", "gomu"), "", 0o700)
@@ -112,7 +112,7 @@ func scopeKey(rel string) string {
 // どちらのモジュールも a.go だけが対象だと答える
 const scopeOut = "a.go (1 mutants)\n\nTotal: 1 mutant(s) across 1 file(s)\n"
 
-// 既定の go の版と、対象の抜けの確かめの答えだけを入れておく
+// 既定の go のバージョンと、対象の抜けの確認の答えだけを入れておく
 func newFixture(t *testing.T, replies map[string]reply, effects map[string]effect) *fixture {
 	t.Helper()
 	root := repotest.NewRoot(t)
@@ -189,7 +189,7 @@ func (f *fixture) context() context.Context {
 	return ctx
 }
 
-// 一時の場所を作ったあとの runner（withTemp を通さずに手順を 1 つずつ確かめる）
+// 一時ディレクトリを作ったあとの runner（withTemp を通さずに手順を 1 つずつ確かめる）
 func (f *fixture) runner() (*runner, *bytes.Buffer) {
 	f.t.Helper()
 	var out bytes.Buffer
@@ -222,23 +222,23 @@ func errString(err error) string {
 	return err.Error()
 }
 
-// 本物の gomu と同じく、流した場所の下のすべてか --base-sha からの差分のファイルを対象にする偽物
+// 本物の gomu と同じく、実行した場所の下のすべてか --base-sha からの差分のファイルを対象にする偽物
 type fakeGomu struct {
 	t    *testing.T
 	root string
 	// 最上位からのパスごとの変異の数
 	mutants map[string]int
-	// 流すときだけ黙って飛ばすファイル
+	// 実行するときだけ黙って飛ばすファイル
 	skip string
-	// 最上位から差分だけを流すときに、対象から外れるファイル
+	// 最上位から差分だけを対象にするときに、対象から外れるファイル
 	lostAtRoot string
 	// 生き残らせる変異の数
 	survived map[string]int
-	// 流したファイルごとの回数
+	// 対象にしたファイルごとの回数
 	ran map[string]int
-	// dry-run と流すのを落とす
+	// dry-run と実行するのを落とす
 	dryErr, runErr error
-	// 流す直前に起こすこと
+	// 実行する直前に行うこと
 	beforeRun func()
 }
 
@@ -309,7 +309,7 @@ func (g *fakeGomu) dryRun(dir string, names []string) string {
 	return table.String()
 }
 
-// git は本物で、gomu は g で、ほかは f で起こす
+// git は本物で、gomu は g で、ほかは f で起動する
 func (g *fakeGomu) mixed(f *fixture) command.Func {
 	mixed := mixedCommand(command.New(gitEnv(), nil, nil), f)
 
@@ -317,7 +317,7 @@ func (g *fakeGomu) mixed(f *fixture) command.Func {
 		if filepath.Base(c.Name) != "gomu" {
 			return mixed(ctx, c)
 		}
-		// 外れるファイルの確かめは一時の場所の木で流すので、そこも同じ中身として答える
+		// 外れるファイルの確認は一時ディレクトリのツリーで実行するので、そこも同じ中身として答える
 		if rel, ok := strings.CutPrefix(c.Dir, filepath.Join(f.root, "tmp")+"/"); ok {
 			_, dir, _ := strings.Cut(rel, "/")
 			c.Dir = filepath.Join(f.root, dir)
@@ -345,7 +345,7 @@ func shardFixture(t *testing.T, head map[string]string) (*fixture, *fakeGomu, st
 	}}, base
 }
 
-// git を本物で流す。手元の設定（diff.renames など）が効かないようにする
+// git を本物で実行する。手元の設定（diff.renames など）が効かないようにする
 func gitEnv() []string {
 	return append(command.WithoutGitEnv(os.Environ()),
 		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
@@ -410,7 +410,7 @@ func symlink(t *testing.T, target, p string) {
 	}
 }
 
-// tree の d で流す dry-run の呼び出しと、その答え。gomu に足すフラグは空か --include-generated
+// tree の d で実行する dry-run の呼び出しと、その答え。gomu に足すフラグは空か --include-generated
 func dry(tree, d, flag string, files ...string) (string, reply) {
 	dir := "tmp/" + tree
 	if d != "." {
@@ -447,7 +447,7 @@ func lists(d string, h, b, gi, gn []string) []func() (string, reply) {
 	}
 }
 
-// git を本物で、gomu は偽物で起こす
+// git を本物で、gomu は偽物で起動する
 func mixedCommand(gitCommand command.Func, f *fixture) command.Func {
 	return func(ctx context.Context, c command.Call) (string, error) {
 		if c.Name == "git" {

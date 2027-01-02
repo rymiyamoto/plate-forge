@@ -34,14 +34,14 @@ func TestGovulncheck(t *testing.T) {
 				"[3/3] OK govulncheck（tools、darwin/arm64）\nOK 知られている脆弱性は無い\n",
 		},
 		{
-			name: "js/wasm だけで見つかっても残りを流して落ちる", args: []string{subGovulncheck},
+			name: "js/wasm だけで見つかっても残りを実行して落ちる", args: []string{subGovulncheck},
 			replies: map[string]reply{hostEnv: {Out: darwin}, vulnWasm: failed}, wantCalls: all, wantCode: 1,
 			wantOut: "[1/3] OK govulncheck（packages/core、darwin/arm64）\n[2/3] NG govulncheck（packages/core、js/wasm）\n" +
 				"[3/3] OK govulncheck（tools、darwin/arm64）\n",
 			wantErr: "      exit status 1\nNG 1 個の検査で落ちた\n",
 		},
 		{
-			name: "入れられなければ流さない", args: []string{subGovulncheck},
+			name: "入れられなければ実行しない", args: []string{subGovulncheck},
 			replies:   map[string]reply{hostEnv: {Out: darwin}, installVuln: failed},
 			wantCalls: []string{goVersion, hostEnv, installVuln}, wantCode: 1, wantErr: "NG exit status 1\n",
 		},
@@ -64,7 +64,7 @@ func TestGovulncheckTemp(t *testing.T) {
 	}{
 		{name: "通ったら消す", wantCode: 0},
 		{name: "落ちても消す", installErr: commandtest.ErrExit, wantCode: 1},
-		{name: "作れなければ流さない", mkdirErr: commandtest.ErrExit, wantCode: 1},
+		{name: "作れなければ実行しない", mkdirErr: commandtest.ErrExit, wantCode: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -80,7 +80,7 @@ func TestGovulncheckTemp(t *testing.T) {
 				t.Errorf("run() = %d, want %d", code, tt.wantCode)
 			}
 			if _, err := os.Stat(filepath.Join(root, "tmp")); !errors.Is(err, fs.ErrNotExist) {
-				t.Errorf("一時の場所が残っている: %v", err)
+				t.Errorf("一時ディレクトリが残っている: %v", err)
 			}
 			if got := slices.Contains(f.Calls(), installVuln); got != (tt.mkdirErr == nil) {
 				t.Errorf("入れたか = %v, 呼んだもの: %q", got, f.Calls())

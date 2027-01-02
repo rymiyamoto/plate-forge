@@ -31,7 +31,7 @@ func TestBaseIgnores(t *testing.T) {
 		{name: "ディレクトリ", out: "040000 tree aa\t.gomuignore\x00", wantErr: "base の .gomuignore が通常のファイルでない（mode 040000）"},
 		{name: "ほかの権限", out: "100664 blob aa\t.gomuignore\x00", wantErr: "base の .gomuignore が通常のファイルでない（mode 100664）"},
 		{name: "サブモジュール", out: "160000 commit aa\t.gomuignore\x00", wantErr: "base の .gomuignore が通常のファイルでない（mode 160000）"},
-		{name: "形が違う", out: "100644 blob aa .gomuignore\x00", wantErr: "base の木を読めない: \"100644 blob aa .gomuignore\""},
+		{name: "形が違う", out: "100644 blob aa .gomuignore\x00", wantErr: "base のツリーを読めない: \"100644 blob aa .gomuignore\""},
 		{name: "名前にタブ", out: "100644 blob aa\tx\t/.gomuignore\x00", want: []string{"x\t/.gomuignore"}},
 	}
 	for _, tt := range tests {
@@ -106,11 +106,12 @@ func TestIgnoreFilesOnDisk(t *testing.T) {
 		}
 	}
 	_, err = walkIgnores(filepath.Join(tree, "missing"), func(os.DirEntry) bool { return true })
-	if !strings.HasPrefix(errString(err), "木の .gomuignore を探せない: ") {
-		t.Errorf("無い木を探した = %v", err)
+	if !strings.HasPrefix(errString(err), "ツリーの .gomuignore を探せない: ") {
+		t.Errorf("無いツリーを探した = %v", err)
 	}
-	if err := removeIgnores(filepath.Join(tree, "missing")); !strings.HasPrefix(errString(err), "木の .gomuignore を探せない: ") {
-		t.Errorf("無い木の .gomuignore を消した = %v", err)
+	err = removeIgnores(filepath.Join(tree, "missing"))
+	if !strings.HasPrefix(errString(err), "ツリーの .gomuignore を探せない: ") {
+		t.Errorf("無いツリーの .gomuignore を消した = %v", err)
 	}
 }
 
@@ -177,9 +178,9 @@ func TestPathHelpers(t *testing.T) {
 	})
 }
 
-// 木の下に go.mod を置くかシンボリックリンクにする
+// ツリーの下に go.mod を置くかシンボリックリンクにする
 type goMods struct {
-	// 木（h か g）からの go.mod のあるディレクトリ
+	// ツリー（h か g）からの go.mod のあるディレクトリ
 	files, links []string
 }
 
@@ -202,7 +203,7 @@ func treeChecker(t *testing.T, r *runner, mods map[string]goMods) *ignoreChecker
 	return &ignoreChecker{r: r, t: tr, moved: map[string]string{}, baseLists: map[string]baseList{}}
 }
 
-// モジュールの根を移したときだけ、移る前の根の下の同じ場所で base を流す
+// モジュールのルートを移したときだけ、移る前のルートの下の同じ場所で base を実行する
 func TestMovedRootDir(t *testing.T) {
 	t.Parallel()
 	moved := map[string]goMods{"g": {files: []string{"old"}}, "h": {files: []string{"packages/core"}}}
@@ -212,55 +213,55 @@ func TestMovedRootDir(t *testing.T) {
 		mods    map[string]goMods
 		want    string
 	}{
-		{name: "根を移した", d: "packages/core", x: "a/b.go", o: "old/a/b.go", mods: moved, want: "old"},
-		{name: "根の下の場所", d: "packages/core/a", x: "b.go", o: "old/a/b.go", mods: moved, want: "old/a"},
+		{name: "ルートを移した", d: "packages/core", x: "a/b.go", o: "old/a/b.go", mods: moved, want: "old"},
+		{name: "ルートの下の場所", d: "packages/core/a", x: "b.go", o: "old/a/b.go", mods: moved, want: "old/a"},
 		{
-			name: "最上位から根へ", d: "packages/core", x: "b.go", o: "b.go",
+			name: "最上位からルートへ", d: "packages/core", x: "b.go", o: "b.go",
 			mods: map[string]goMods{"g": {files: []string{"."}}, "h": {files: []string{"packages/core"}}}, want: ".",
 		},
 		{name: "相対パスが違う", d: "packages/core", x: "a/b.go", o: "old/c/b.go", mods: moved},
 		{name: "相対パスの前が同じだけ", d: "packages/core", x: "b.go", o: "old/ab.go", mods: moved},
-		{name: "根の下の場所が違う", d: "packages/core/a", x: "b.go", o: "old/c/b.go", mods: moved},
-		{name: "門に掛けるモジュールの外", d: "apps", x: "b.go", o: "old/b.go", mods: moved},
+		{name: "ルートの下の場所が違う", d: "packages/core/a", x: "b.go", o: "old/c/b.go", mods: moved},
+		{name: "ゲートの対象にするモジュールの外", d: "apps", x: "b.go", o: "old/b.go", mods: moved},
 		{
-			name: "移る前の根が HEAD にもある", d: "packages/core", x: "b.go", o: "old/b.go",
+			name: "移る前のルートが HEAD にもある", d: "packages/core", x: "b.go", o: "old/b.go",
 			mods: map[string]goMods{"g": {files: []string{"old"}}, "h": {files: []string{"packages/core", "old"}}},
 		},
 		{
-			name: "移る前の根が HEAD ではリンク", d: "packages/core", x: "b.go", o: "old/b.go",
+			name: "移る前のルートが HEAD ではリンク", d: "packages/core", x: "b.go", o: "old/b.go",
 			mods: map[string]goMods{
 				"g": {files: []string{"old"}}, "h": {files: []string{"packages/core"}, links: []string{"old"}},
 			},
 		},
 		{
-			name: "移る前の根の go.mod が base でリンク", d: "packages/core", x: "b.go", o: "old/b.go",
+			name: "移る前のルートの go.mod が base でリンク", d: "packages/core", x: "b.go", o: "old/b.go",
 			mods: map[string]goMods{"g": {links: []string{"old"}}, "h": {files: []string{"packages/core"}}},
 		},
 		{
-			name: "移った先の根が base にもある", d: "packages/core", x: "b.go", o: "old/b.go",
+			name: "移った先のルートが base にもある", d: "packages/core", x: "b.go", o: "old/b.go",
 			mods: map[string]goMods{"g": {files: []string{"old", "packages/core"}}, "h": {files: []string{"packages/core"}}},
 		},
 		{
-			name: "移った先の根が base ではリンク", d: "packages/core", x: "b.go", o: "old/b.go",
+			name: "移った先のルートが base ではリンク", d: "packages/core", x: "b.go", o: "old/b.go",
 			mods: map[string]goMods{
 				"g": {files: []string{"old"}, links: []string{"packages/core"}}, "h": {files: []string{"packages/core"}},
 			},
 		},
 		{
-			name: "移った先の根の go.mod が HEAD でリンク", d: "packages/core", x: "b.go", o: "old/b.go",
+			name: "移った先のルートの go.mod が HEAD でリンク", d: "packages/core", x: "b.go", o: "old/b.go",
 			mods: map[string]goMods{"g": {files: []string{"old"}}, "h": {links: []string{"packages/core"}}},
 		},
 		{
-			name: "移した先と相対パスが違うと、移る前の根があっても流さない", d: "packages/core", x: "b.go", o: "old",
+			name: "移した先と相対パスが違うと、移る前のルートがあっても実行しない", d: "packages/core", x: "b.go", o: "old",
 			mods: map[string]goMods{"g": {files: []string{"old"}}, "h": {files: []string{"packages/core"}}},
 		},
 		{
-			name: "門に掛けるモジュールの外は、最上位に go.mod があっても流さない", d: "apps", x: "b.go", o: "old/b.go",
+			name: "ゲートの対象にするモジュールの外は、最上位に go.mod があっても実行しない", d: "apps", x: "b.go", o: "old/b.go",
 			mods: map[string]goMods{"g": {files: []string{"old"}}, "h": {files: []string{"packages/core", "."}}},
 		},
-		{name: "移る前の根が base に無い", d: "packages/core", x: "b.go", o: "old/b.go",
+		{name: "移る前のルートが base に無い", d: "packages/core", x: "b.go", o: "old/b.go",
 			mods: map[string]goMods{"h": {files: []string{"packages/core"}}}},
-		{name: "移った先の根が HEAD に無い", d: "packages/core", x: "b.go", o: "old/b.go",
+		{name: "移った先のルートが HEAD に無い", d: "packages/core", x: "b.go", o: "old/b.go",
 			mods: map[string]goMods{"g": {files: []string{"old"}}}},
 	}
 	for _, tt := range tests {
@@ -281,7 +282,7 @@ func TestGone(t *testing.T) {
 	tests := []struct {
 		name string
 		d    string
-		// 木の下に作るディレクトリ（h・b・g・g0 からのパス）
+		// ツリーの下に作るディレクトリ（h・b・g・g0 からのパス）
 		dirs    []string
 		moved   map[string]string
 		replies map[string]reply
@@ -305,7 +306,7 @@ func TestGone(t *testing.T) {
 			replies: replies(lists(".", nil, a, a, nil)...), wantCalls: 4,
 		},
 		{
-			name: "base で生成コードでなく門に掛かっていた", d: ".", dirs: []string{"h", "b", "g"},
+			name: "base で生成コードでなくゲートの対象になっていた", d: ".", dirs: []string{"h", "b", "g"},
 			replies: replies(lists(".", nil, a, a, a)...), wantCalls: 4, want: a,
 		},
 		{
@@ -344,14 +345,14 @@ func TestGone(t *testing.T) {
 			wantCalls: 6, wantOut: "tools/b.go は base の tools/old/b.go から移ったもので、base でも外れていたので数えない\n",
 		},
 		{
-			name: "移す前は門に掛かっていた", d: "tools", dirs: []string{"h/tools", "b/tools", "g/tools", "g0/tools"},
+			name: "移す前はゲートの対象になっていた", d: "tools", dirs: []string{"h/tools", "b/tools", "g/tools", "g0/tools"},
 			moved: map[string]string{"tools/b.go": "tools/old/b.go"},
 			replies: replies(append(lists("tools", nil, []string{"b.go"}, nil, nil),
 				dr("g0", "tools", includeGenerated, "old/b.go"), dr("g", "tools", "", "old/b.go"))...),
 			wantCalls: 6, want: []string{"b.go"},
 		},
 		{
-			name: "移す前は流す場所の外", d: "tools", dirs: []string{"h/tools", "b/tools", "g/tools"},
+			name: "移す前は実行する場所の外", d: "tools", dirs: []string{"h/tools", "b/tools", "g/tools"},
 			moved:   map[string]string{"tools/b.go": "apps/b.go"},
 			replies: replies(lists("tools", nil, []string{"b.go"}, nil, nil)...), wantCalls: 4, want: []string{"b.go"},
 		},
@@ -395,7 +396,7 @@ func TestGone(t *testing.T) {
 	}
 }
 
-// base の場所ごとの dry-run は 1 度だけ流す
+// base の場所ごとの dry-run は 1 度だけ実行する
 func TestBaseList(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, replies(dr("g0", "a", includeGenerated, "x.go"), dr("g", "a", "")), nil)
@@ -412,7 +413,7 @@ func TestBaseList(t *testing.T) {
 	}
 }
 
-// 途中にリンクがあれば、dry-run を流さずに止める
+// 途中にリンクがあれば、dry-run を実行せずに止める
 func TestBaseListLink(t *testing.T) {
 	t.Parallel()
 	for _, tree := range []string{"g", "g0"} {
@@ -431,7 +432,7 @@ func TestBaseListLink(t *testing.T) {
 	}
 }
 
-// 木を取り出し、b の .gomuignore を base のものに替え、g0 からは除く
+// ツリーを取り出し、b の .gomuignore を base のものに替え、g0 からは除く
 func TestCheckoutTrees(t *testing.T) {
 	t.Parallel()
 	_, r := repoFixture(t, nil)
@@ -476,11 +477,11 @@ func TestCheckoutTreesFail(t *testing.T) {
 	}{
 		{
 			name: "HEAD に packages/core/go.mod が無い", base: withMods(nil), head: map[string]string{"packages/core/go.mod": ""},
-			wantErr: "HEAD の木に packages/core/go.mod が無い",
+			wantErr: "HEAD のツリーに packages/core/go.mod が無い",
 		},
 		{
 			name: "HEAD に tools/go.mod が無い", base: withMods(nil), head: map[string]string{"tools/go.mod": ""},
-			wantErr: "HEAD の木に tools/go.mod が無い",
+			wantErr: "HEAD のツリーに tools/go.mod が無い",
 		},
 		{
 			name: "HEAD の .gomuignore がリンク", base: withMods(nil), head: map[string]string{"x": "a\n"},
@@ -517,20 +518,20 @@ func TestCheckoutTreesFail(t *testing.T) {
 		_, r := repoFixture(t, nil)
 		commit(t, filepath.Dir(r.tmp), withMods(nil))
 		if _, err := r.checkoutTrees(t.Context(), "0000000000000000000000000000000000000000"); err == nil ||
-			!strings.HasPrefix(err.Error(), "0000000000000000000000000000000000000000 の木を読めない: ") {
+			!strings.HasPrefix(err.Error(), "0000000000000000000000000000000000000000 のツリーを読めない: ") {
 			t.Errorf("checkoutTrees() = %v", err)
 		}
 	})
 }
 
-// 門から外れるファイルが増えたかを、本物の git と偽物の gomu で確かめる
+// ゲートの対象から外れるファイルが増えたかを、本物の git と偽物の gomu で確かめる
 func TestIgnoreCheck(t *testing.T) {
 	t.Parallel()
 	ok := func(d string) []func() (string, reply) { return lists(d, []string{"a.go"}, []string{"a.go"}, nil, nil) }
 	gone := func(d string) []func() (string, reply) {
 		return lists(d, []string{"a.go"}, []string{"a.go", "b.go", "c.go"}, nil, nil)
 	}
-	const problem = "で流すときに門から外れるファイル（.gomuignore か生成コードの印）が増えた（外すならレビューで認めてから）:\n"
+	const problem = "で実行するときにゲートの対象から外れるファイル（.gomuignore か生成コードの印）が増えた（外すならレビューで認めてから）:\n"
 	twoDirs := replies(slices.Concat(ok("."), gone("packages/core"), gone("tools"))...)
 	want := []string{"HEAD で、packages/core " + problem + "b.go\nc.go", "HEAD で、tools " + problem + "b.go\nc.go"}
 	none := replies(slices.Concat(ok("."), ok("packages/core"), ok("tools"))...)
@@ -586,18 +587,18 @@ func TestIgnoreCheck(t *testing.T) {
 			t.Errorf("ignoreCheck() = %q", got)
 		}
 	})
-	t.Run("木を取り出せない", func(t *testing.T) {
+	t.Run("ツリーを取り出せない", func(t *testing.T) {
 		t.Parallel()
 		_, r := repoFixture(t, nil)
 		root := filepath.Dir(r.tmp)
 		base := commit(t, root, withMods(nil))
 		commit(t, root, map[string]string{"tools/go.mod": ""})
 		got := r.ignoreCheck(t.Context(), base, nil)
-		checkList(t, "ignoreCheck", got, []string{"HEAD の木に tools/go.mod が無い"})
+		checkList(t, "ignoreCheck", got, []string{"HEAD のツリーに tools/go.mod が無い"})
 	})
 }
 
-// 途中にリンクがあれば、dry-run を流さずに止める
+// 途中にリンクがあれば、dry-run を実行せずに止める
 func TestGoneLink(t *testing.T) {
 	t.Parallel()
 	for _, tree := range []string{"h", "g"} {
@@ -621,7 +622,7 @@ func TestGoneLink(t *testing.T) {
 	}
 }
 
-// 最上位で流すときも、移したファイルは移す前を見る
+// 最上位で実行するときも、移したファイルは移す前を見る
 func TestGoneMovedAtTop(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, replies(append(lists(".", nil, []string{"b.go"}, nil, nil),
@@ -640,7 +641,7 @@ func TestGoneMovedAtTop(t *testing.T) {
 	}
 }
 
-// base の門に掛かるファイルの dry-run が落ちたら止める
+// base のゲートの対象になるファイルの dry-run が落ちたら止める
 func TestBaseListFail(t *testing.T) {
 	t.Parallel()
 	k, _ := dry("g", "a", "")
@@ -675,9 +676,9 @@ func TestCopyBaseIgnores(t *testing.T) {
 	}{
 		{name: "写す", replies: map[string]reply{lsTreeBase: ls, catIgnore: {Out: "x\n"}}, want: "x\n"},
 		{name: "HEAD に無い場所には写さない", replies: map[string]reply{lsTreeBase: ls}, noDir: true},
-		{name: "木を読めない", replies: map[string]reply{lsTreeBase: {Err: commandtest.ErrExit}},
-			wantErr: "base の木を読めない: exit status 1"},
-		{name: "木の形が違う", replies: map[string]reply{lsTreeBase: {Out: "x\x00"}}, wantErr: "base の木を読めない: \"x\""},
+		{name: "ツリーを読めない", replies: map[string]reply{lsTreeBase: {Err: commandtest.ErrExit}},
+			wantErr: "base のツリーを読めない: exit status 1"},
+		{name: "ツリーの形が違う", replies: map[string]reply{lsTreeBase: {Out: "x\x00"}}, wantErr: "base のツリーを読めない: \"x\""},
 		{
 			name: "中身を読めない", replies: map[string]reply{lsTreeBase: ls, catIgnore: {Err: commandtest.ErrExit}},
 			wantErr: "base の a/.gomuignore を読めない: exit status 1",
@@ -713,7 +714,7 @@ func TestCopyBaseIgnores(t *testing.T) {
 	}
 }
 
-// 木を取り出す場所がすでにあれば止める。手元の index は使わない
+// ツリーを取り出す場所がすでにあれば止める。手元の index は使わない
 func TestCheckoutKeepsIndex(t *testing.T) {
 	t.Parallel()
 	_, r := repoFixture(t, nil)
@@ -727,7 +728,7 @@ func TestCheckoutKeepsIndex(t *testing.T) {
 	if got := git(t, root, "diff", "--cached", "--name-only"); got != "staged.txt" {
 		t.Errorf("手元の index が変わった: %q", got)
 	}
-	if _, err := r.checkoutTrees(t.Context(), base); !strings.HasPrefix(errString(err), "木を置く場所を作れない: ") {
+	if _, err := r.checkoutTrees(t.Context(), base); !strings.HasPrefix(errString(err), "ツリーを置く場所を作れない: ") {
 		t.Errorf("2 回目の checkoutTrees() = %v", err)
 	}
 }

@@ -35,7 +35,7 @@ func TestSize(t *testing.T) {
 	}{
 		{
 			name: "0 バイト", size: 0, wantOut: passed + ng3(3, stageSize),
-			wantErr: "bin/wasm/core.wasm が 0 バイト（ビルドに失敗している）。make wasm を流し直す\n", wantCode: 1,
+			wantErr: "bin/wasm/core.wasm が 0 バイト（ビルドに失敗している）。make wasm を再実行する\n", wantCode: 1,
 		},
 		{
 			name: "1 バイト", size: 1,
@@ -72,12 +72,12 @@ func TestSize(t *testing.T) {
 		},
 		{
 			name: "成果物が無い", size: -1, wantOut: ng3(1, stageBuilt),
-			wantErr: "成果物が無い: bin/wasm/core.wasm。先に make wasm を流す\n", wantCode: 1,
+			wantErr: "成果物が無い: bin/wasm/core.wasm。先に make wasm を実行する\n", wantCode: 1,
 		},
 		{
 			name: "成果物が古い", size: 1, newer: map[string]time.Duration{"packages/core/go.mod": time.Nanosecond},
 			wantOut: ok3(1, stageBuilt) + ng3(2, stageFresh),
-			wantErr: "bin/wasm/core.wasm が packages/core のソースより古い。先に make wasm を流す。新しいもの:\n" +
+			wantErr: "bin/wasm/core.wasm が packages/core のソースより古い。先に make wasm を実行する。新しいもの:\n" +
 				"      packages/core/go.mod\n",
 			wantCode: 1,
 		},

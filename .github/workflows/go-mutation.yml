@@ -21,11 +21,11 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     strategy:
-      # 1 台が落ちても、ほかの台の担当で生き残った変異が見えるように最後まで流す
+      # 1 シャードが落ちても、ほかのシャードの担当で生き残った変異が見えるように最後まで実行する
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
-    # .gomuignore を変えると全体を流し、8 台では 1 台に 16〜40 分かかる。変異が増えても収まるように取る
+    # .gomuignore を変えると全体を実行し、8 シャードでは 1 シャードに 16〜40 分かかる。変異が増えても収まるように取る
     timeout-minutes: 60
     permissions:
       contents: read
@@ -48,8 +48,8 @@ jobs:
             echo "HEAD がマージコミットでない（checkout の ref を確かめる）" >&2
             exit 1
           }
-      # 前の push で流したファイルは、結果を左右するものが同じなら流し直さない。台ごとに違うものを
-      # 読んでも、割り当ては記録を見ずに決めるので抜けない。読めなければ全部流す
+      # 前の push で確かめたファイルの変異は、結果を左右するものが同じなら再実行しない。シャードごとに違うものを
+      # 読んでも、割り当ては記録を見ずに決めるので抜けない。読めなければ全部実行する
       - uses: actions/cache/restore@v6.1.0
         continue-on-error: true
         with:
@@ -75,15 +75,15 @@ jobs:
           MUTATION_ALLOW_IGNORE: ${{ steps.label.outputs.reviewed }}
           MUTATION_OUT: ${{ runner.temp }}/mutation
           MUTATION_RECORDS: ${{ runner.temp }}/mutation-records.json
-      # 落ちた台も、割り当ての突き合わせと次の回の記録のために結果を渡す
+      # 落ちたシャードも、割り当ての突き合わせと次回の記録のために結果を渡す
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: mutation-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/mutation/
-          # テストで落ちた台は結果を書かない。足りない台は summary で落とす
+          # テストで落ちたシャードは結果を書かない。足りないシャードは summary で落とす
           if-no-files-found: ignore
-          # 落ちた台だけの流し直しで、前の回の結果を置き換える
+          # 落ちたシャードだけの再実行で、前回の結果を置き換える
           overwrite: true
           retention-days: 7
 
@@ -95,7 +95,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-    # 8 台では 1 台に 16〜40 分かかった。16 台ならその半分ほどになる見込みで、変異が増えても収まるように取る
+    # 8 シャードでは 1 シャードに 16〜40 分かかった。16 シャードならその半分ほどになる見込みで、変異が増えても収まるように取る
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
@@ -103,27 +103,27 @@ jobs:
           persist-credentials: false
       - run: sh .github/scripts/mise-install.sh go
       - run: go version
-      # 記録に頼った見逃しをここで見つけるので、MUTATION_RECORDS は渡さず全部流す
+      # 記録に頼った見逃しをここで見つけるので、MUTATION_RECORDS は渡さず全部実行する
       - run: make mutation
         env:
           MUTATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           MUTATION_OUT: ${{ runner.temp }}/mutation
-      # 落ちた台も、割り当ての突き合わせのために結果を渡す
+      # 落ちたシャードも、割り当ての突き合わせのために結果を渡す
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: mutation-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/mutation/
-          # テストで落ちた台は結果を書かない。足りない台は summary で落とす
+          # テストで落ちたシャードは結果を書かない。足りないシャードは summary で落とす
           if-no-files-found: ignore
-          # 落ちた台だけの流し直しで、前の回の結果を置き換える
+          # 落ちたシャードだけの再実行で、前回の結果を置き換える
           overwrite: true
           retention-days: 7
 
   summary:
     name: gomu (summary)
     needs: [diff, full]
-    # 付けないと、台が落ちたときに skipped になり、足りない台や担当の漏れを見ずに通ったように見える
+    # 付けないと、シャードが落ちたときに skipped になり、足りないシャードや担当の漏れを見ずに通ったように見える
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -137,7 +137,7 @@ jobs:
           pattern: mutation-shard-*
           path: ${{ runner.temp }}/mutation
           merge-multiple: true
-      # 落ちた台の担当は、前の回の記録を引き継ぐ
+      # 落ちたシャードの担当は、前回の記録を引き継ぐ
       - uses: actions/cache/restore@v6.1.0
         if: github.event_name == 'pull_request'
         continue-on-error: true
@@ -150,7 +150,7 @@ jobs:
           MUTATION_OUT: ${{ runner.temp }}/mutation
           MUTATION_RECORDS: ${{ github.event_name == 'pull_request' && format('{0}/mutation-records.json', runner.temp) || '' }}
       # PR で保存したものはその PR からしか読めない（main の毎晩には届かない）。
-      # 突き合わせで落ちても、流せた分は次の回で使う
+      # 突き合わせで落ちても、実行できた分は次回に使う
       - uses: actions/cache/save@v6.1.0
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         continue-on-error: true
@@ -165,7 +165,7 @@ jobs:
           case "$RESULTS" in
             success/skipped | skipped/success) ;;
             *)
-              echo "通っていない台がある（diff/full の結果は $RESULTS）" >&2
+              echo "通っていないシャードがある（diff/full の結果は $RESULTS）" >&2
               exit 1
               ;;
           esac

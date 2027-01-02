@@ -59,7 +59,7 @@ make mutation                        # Go のミューテーションテスト
 make mutation-diff MUTATION_BASE=main
 make web-mutation                    # web のミューテーションテスト
 make web-mutation-diff MUTATION_BASE=main
-                                     # どれも MUTATION_SHARD=1/6 のように付けると、分割した 1 台分だけを実行する
+                                     # どれも MUTATION_SHARD=1/6 のように付けると、分割した 1 シャード分だけを実行する
 
 # 後片付け
 make clean web-clean                 # WASM の成果物と、web の成果物・テストの結果を消す
@@ -153,7 +153,7 @@ make web-install
 
 Go は gomu（`tools/cmd/mutation`）、web は Stryker（`apps/web/scripts/web-mutation.ts`）で実行する。しきい値と、ファイルを対象から外すときの決まりは[決まり](conventions.md#テスト)にある。
 
-- CI では、PR のときは差分だけ、毎日の定期実行（Go は 03:00、web は 03:30 JST）では全体を対象にする。どちらも複数台に分け、最後の summary が、対象に漏れや重複がないかをチェックする
+- CI では、PR のときは差分だけ、毎日の定期実行（Go は 03:00、web は 03:30 JST）では全体を対象にする。どちらも複数シャードに分け、最後の summary が、対象に漏れや重複がないかをチェックする
 - 差分版はコミット済みの変更だけを対象にする
 - Go の差分版は変更した Go のコードだけを対象にするので、テストだけを弱めた変更は見逃す。web の差分版は、モジュールの読み込み時に動くコードの変異をスコアに数えない。どちらも毎日の全体実行で見つける
 - `mutation-ignore-reviewed` のラベルは、付けても外しても自動では再実行されない。付けたら、失敗した `Go mutation` の job を再実行する。外したときは、次の push か再実行まで確認し直されない

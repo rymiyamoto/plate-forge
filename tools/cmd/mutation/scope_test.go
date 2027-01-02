@@ -12,7 +12,7 @@ import (
 
 func missingProblem(names ...string) string {
 	return "gomu の対象に無いファイルがある:\n  " + strings.Join(names, "\n  ") +
-		"\n抜けたのなら、.gomuignore の当たり方（末尾が合えば当たる）・ファイルの名前・生成コードの印・gomu の版を見直す。" +
+		"\n抜けたのなら、.gomuignore の当たり方（末尾が合えば当たる）・ファイルの名前・生成コードの印・gomu のバージョンを見直す。" +
 		"型や定数だけのファイルか、外すと決めたものなら、tools/cmd/mutation/scope.go の noMutantFiles に理由を付けて足す"
 }
 
@@ -87,7 +87,7 @@ func TestGoSources(t *testing.T) {
 	}
 }
 
-// このリポジトリの一覧のファイルが、門に掛けるモジュールの下に在る
+// このリポジトリの一覧のファイルが、ゲートの対象にするモジュールの下に在る
 func TestNoMutantFilesExist(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..")
@@ -106,10 +106,10 @@ func TestNoMutantFilesExist(t *testing.T) {
 	}
 }
 
-// 全体でも差分でも、抜けがあれば gomu を流さない。MUTATION_ALLOW_IGNORE では通さない
+// 全体でも差分でも、抜けがあれば gomu を実行しない。MUTATION_ALLOW_IGNORE では通さない
 func TestScopeStep(t *testing.T) {
 	t.Parallel()
-	const stopped = "NG 門に掛かるファイルを確かめられないので gomu は流さない\n"
+	const stopped = "NG ゲートの対象になるファイルを確かめられないので gomu は実行しない\n"
 	indent := func(s string) string { return "      " + strings.ReplaceAll(s, "\n", "\n      ") + "\n" }
 	tests := []struct {
 		name string
@@ -124,7 +124,7 @@ func TestScopeStep(t *testing.T) {
 		{name: "dry-run が落ちる", dryErr: commandtest.ErrExit, wantErr: "gomu --dry-run: exit status 1"},
 	}
 	for _, tt := range tests {
-		// どちらも 5 手順（全体は確かめのあとに 2 モジュール、差分は外れるファイルの確かめと差分の 1 回）
+		// どちらも 5 手順（全体は確認のあとに 2 モジュール、差分は外れるファイルの確認と差分の 1 回）
 		for _, sub := range []string{"all", subDiff} {
 			t.Run(tt.name+"（"+sub+"）", func(t *testing.T) {
 				t.Parallel()
@@ -136,7 +136,7 @@ func TestScopeStep(t *testing.T) {
 				got := f.runWith(g.mixed(f), sub)
 				wantOut := "[1/5] OK " + installTitle + "\n[2/5] OK " + testTitle + "\n[3/5] NG " + scopeTitle + "\n"
 				if got.code != 1 || got.out != wantOut || got.errOut != indent(tt.wantErr)+stopped || len(g.ran) != 0 {
-					t.Errorf("run(%s) = %d, 標準出力 %q, 標準エラー %q（流した %v）\nwant 1, %q, %q",
+					t.Errorf("run(%s) = %d, 標準出力 %q, 標準エラー %q（実行した %v）\nwant 1, %q, %q",
 						sub, got.code, got.out, got.errOut, g.ran, wantOut, indent(tt.wantErr)+stopped)
 				}
 			})
@@ -158,8 +158,8 @@ func TestScopeCannotWalk(t *testing.T) {
 }
 
 func notTargets(names ...string) string {
-	return "差分のファイルが、最上位から流すと gomu の対象に無い:\n  " + strings.Join(names, "\n  ") +
-		"\n最上位から流したときのパスが .gomuignore の行に当たるか、git が引用する文字（\" や \\ など）が名前にある。" +
+	return "差分のファイルが、最上位から実行すると gomu の対象に無い:\n  " + strings.Join(names, "\n  ") +
+		"\n最上位から実行したときのパスが .gomuignore の行に当たるか、git が引用する文字（\" や \\ など）が名前にある。" +
 		".gomuignore の行かファイルの名前を直す"
 }
 
@@ -232,7 +232,7 @@ func TestExpectedTargets(t *testing.T) {
 	}
 }
 
-// モジュールの場所では対象にあるのに、最上位から差分だけを流すと外れるファイル
+// モジュールの場所では対象にあるのに、最上位から差分だけを対象にすると外れるファイル
 func TestDiffNotTargets(t *testing.T) {
 	t.Parallel()
 	const lost = "tools/lost.go"
@@ -254,7 +254,7 @@ func TestDiffNotTargets(t *testing.T) {
 		},
 		{
 			name: "分けずに、消しただけなら通る", head: map[string]string{lost: "", "tools/c.go": "package y // 1\n"},
-			wantRan: 1, wantOut: "OK ミューテーションテストの門を通った\n",
+			wantRan: 1, wantOut: "OK ミューテーションテストのゲートを通った\n",
 		},
 	}
 	for _, tt := range tests {
@@ -272,11 +272,11 @@ func TestDiffNotTargets(t *testing.T) {
 			got := f.runWith(g.mixed(f), subDiff)
 			wantErr := ""
 			if tt.wantErr != "" {
-				wantErr = "      " + strings.ReplaceAll(tt.wantErr, "\n", "\n      ") + "\nNG ミューテーションテストの門で落ちた\n"
+				wantErr = "      " + strings.ReplaceAll(tt.wantErr, "\n", "\n      ") + "\nNG ミューテーションテストのゲートで落ちた\n"
 			}
 			if (got.code != 0) != (tt.wantErr != "") || !strings.HasSuffix(got.out, tt.wantOut) || got.errOut != wantErr ||
 				len(g.ran) != tt.wantRan {
-				t.Errorf("run(diff) = %d, 標準出力 %q, 標準エラー %q（流した %v）\nwant %q で終わる, %q",
+				t.Errorf("run(diff) = %d, 標準出力 %q, 標準エラー %q（実行した %v）\nwant %q で終わる, %q",
 					got.code, got.out, got.errOut, g.ran, tt.wantOut, wantErr)
 			}
 		})

@@ -37,7 +37,7 @@ describe(runChild, () => {
     );
   });
 
-  it("起こせなければ、その理由を投げる", () => {
+  it("起動できなければ、その理由を投げる", () => {
     expect(() => runChild("/no-such-command", [])).toThrow(/ENOENT/u);
   });
 });

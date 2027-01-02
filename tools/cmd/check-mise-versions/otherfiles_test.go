@@ -32,7 +32,7 @@ func TestCheckOtherMiseFiles(t *testing.T) {
 			},
 		},
 		{
-			name:  "版のファイル",
+			name:  "バージョンのファイル",
 			files: []string{".tool-versions", ".node-version", "apps/web/.node-version", "apps/web/.nvmrc"},
 			want:  []string{".tool-versions", ".node-version", "apps/web/.node-version", "apps/web/.nvmrc"},
 		},

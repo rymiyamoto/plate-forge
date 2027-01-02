@@ -22,7 +22,7 @@ const (
 	subLychee     = "lychee"
 )
 
-// actionlint は shellcheck を起こせないと黙って run: の中を見ないので、版まで確かめたものを絶対パスで渡す。
+// actionlint は shellcheck を起動できないと黙って run: の中を見ないので、バージョンまで確かめたものを絶対パスで渡す。
 // pyflakes は mise で入れていないので、手元にあっても使わせない
 func (c *checker) actionlint(ctx context.Context, _ options) int {
 	bin, err := c.pinned(ctx, subActionlint)
@@ -94,7 +94,7 @@ func (c *checker) tracked(ctx context.Context, tool, pattern, success string, fl
 
 var (
 	errNoFiles       = errors.New("git が追っているファイルが無い")
-	errPinnedVersion = errors.New("mise.toml の版と違う（mise install で入れ、mise exec -- を付けて流す）")
+	errPinnedVersion = errors.New("mise.toml のバージョンと違う（mise install で入れ、mise exec -- を付けて実行する）")
 )
 
 const (
@@ -108,7 +108,7 @@ const (
 func (c *checker) trackedFiles(ctx context.Context, pattern string) ([]string, error) {
 	out, err := c.output(ctx, "", "git", "ls-files", "-s", "-z", "--", pattern)
 	if err != nil {
-		return nil, fmt.Errorf("git ls-files を流せない: %w", err)
+		return nil, fmt.Errorf("git ls-files を実行できない: %w", err)
 	}
 	var files []string
 	for entry := range strings.SplitSeq(out, "\x00") {
@@ -123,11 +123,11 @@ func (c *checker) trackedFiles(ctx context.Context, pattern string) ([]string, e
 	return files, nil
 }
 
-// 版ごとに検査の結果が変わるので、mise.toml と違う版は止める
+// バージョンごとに検査の結果が変わるので、mise.toml と違うバージョンは止める
 func (c *checker) pinned(ctx context.Context, tool string) (string, error) {
 	bin, err := command.Resolve(tool, c.home, c.lookPath)
 	if err != nil {
-		return "", fmt.Errorf("mise で入れる道具を使えない: %w", err)
+		return "", fmt.Errorf("mise で入れるツールを使えない: %w", err)
 	}
 	miseTOML, err := os.ReadFile(filepath.Join(c.root, "mise.toml"))
 	if err != nil {
@@ -141,7 +141,7 @@ func (c *checker) pinned(ctx context.Context, tool string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s を動かせない: %w", bin, err)
 	}
-	// 版の前後に付く文は道具ごとに違うので、語として含むかを見る
+	// バージョンの前後に付く文はツールごとに違うので、語として含むかを見る
 	if !slices.ContainsFunc(strings.Fields(got), func(w string) bool { return strings.TrimPrefix(w, "v") == want }) {
 		return "", fmt.Errorf("%w: %s を使う: %s は %q", errPinnedVersion, want, bin, command.TrimOutput(got))
 	}

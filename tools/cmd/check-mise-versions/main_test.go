@@ -73,7 +73,7 @@ func checkedFiles(t *testing.T, src fs.FS) []string {
 	}, workflows, goFiles)
 }
 
-// hook から GIT_DIR などが渡っても、そのリポジトリでなく dir で流すよう、GIT_ で始まるものは外す
+// hook から GIT_DIR などが渡っても、そのリポジトリでなく dir で実行するよう、GIT_ で始まるものは外す
 func git(t *testing.T, env []string, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), "git", args...)
@@ -95,8 +95,8 @@ func writeFile(t *testing.T, dir *os.Root, name, content string) {
 	}
 }
 
-// git を本物で流すのはここだけにし、壊し方ごとの確かめは偽物を差し込んだテストに任せる。
-// linked worktree の hook は GIT_DIR などを渡してくるので、別のリポジトリを指させたまま流す
+// git を本物で実行するのはここだけにし、壊し方ごとの確認は偽物を差し込んだテストに任せる。
+// linked worktree の hook は GIT_DIR などを渡してくるので、別のリポジトリを指させたまま実行する
 func TestRunWithRealGit(t *testing.T) {
 	t.Parallel()
 	decoy := t.TempDir()
@@ -121,7 +121,7 @@ func TestRunWithRealGit(t *testing.T) {
 	dir := copyRepo(t, env)
 	var out bytes.Buffer
 	code := run(t.Context(), nil, filepath.Join(dir, "tools"), ui.New(&out, &out, false), &out, newCommander(env))
-	const want = "[7/7] OK PR check から呼ぶ検査\nOK mise.toml・mise.lock と CI の道具の入れ方は揃っている\n"
+	const want = "[7/7] OK PR check から呼ぶ検査\nOK mise.toml・mise.lock と CI のツールの入れ方は揃っている\n"
 	if code != 0 || !strings.HasSuffix(out.String(), want) {
 		t.Errorf("run() = %d, want 0 で %q で終わる\n%s", code, want, out.String())
 	}
@@ -143,11 +143,11 @@ func passingFiles(t *testing.T) map[string]string {
 const passingOut = "[1/7] OK mise.toml の形\n" +
 	"[2/7] OK mise.lock の中身\n" +
 	"[3/7] OK mise が読むほかの設定ファイル\n" +
-	"[4/7] OK workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方\n" +
-	"[5/7] OK mise.toml の版とほかのファイルの整合\n" +
+	"[4/7] OK workflow・Makefile・tools/ の Go・go.mod でのバージョンの直書きと入れ方\n" +
+	"[5/7] OK mise.toml のバージョンとほかのファイルの整合\n" +
 	"[6/7] OK lefthook の設定ファイル\n" +
 	"[7/7] OK PR check から呼ぶ検査\n" +
-	"OK mise.toml・mise.lock と CI の道具の入れ方は揃っている\n"
+	"OK mise.toml・mise.lock と CI のツールの入れ方は揃っている\n"
 
 func TestRun(t *testing.T) {
 	t.Parallel()
@@ -173,8 +173,8 @@ func TestRun(t *testing.T) {
 			wantOut: "[1/7] OK mise.toml の形\n" +
 				"[2/7] NG mise.lock の中身\n" +
 				"[3/7] OK mise が読むほかの設定ファイル\n" +
-				"[4/7] OK workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方\n" +
-				"[5/7] OK mise.toml の版とほかのファイルの整合\n" +
+				"[4/7] OK workflow・Makefile・tools/ の Go・go.mod でのバージョンの直書きと入れ方\n" +
+				"[5/7] OK mise.toml のバージョンとほかのファイルの整合\n" +
 				"[6/7] NG lefthook の設定ファイル\n" +
 				"[7/7] OK PR check から呼ぶ検査\n",
 			wantErr: "      mise.lock の go の backend が core:go でない: <nil>\n      " + lockHint + "\n" +
@@ -185,7 +185,7 @@ func TestRun(t *testing.T) {
 		{
 			name:        "1 つの検査で落ちる",
 			lockWithout: goLockBackend,
-			wantOut: strings.Replace(strings.TrimSuffix(passingOut, "OK mise.toml・mise.lock と CI の道具の入れ方は揃っている\n"),
+			wantOut: strings.Replace(strings.TrimSuffix(passingOut, "OK mise.toml・mise.lock と CI のツールの入れ方は揃っている\n"),
 				"[2/7] OK", "[2/7] NG", 1),
 			wantErr: "      mise.lock の go の backend が core:go でない: <nil>\n      " + lockHint +
 				"\nNG 1 個の検査で落ちた\n",
@@ -229,7 +229,7 @@ func TestRunUnreadableMiseTOML(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := dir.ReadFile("mise.toml"); err == nil {
-		t.Skip("権限を外しても読める（root で流している）")
+		t.Skip("権限を外しても読める（root で実行している）")
 	}
 	var out bytes.Buffer
 	code := run(t.Context(), nil, root, ui.New(&out, &out, false), &out,
@@ -244,7 +244,7 @@ func TestRunArgs(t *testing.T) {
 	notRepo := func(context.Context, string, string, ...string) (string, error) {
 		return "", errors.New("not a git repository")
 	}
-	const usage = "使い方: go -C tools run ./cmd/check-mise-versions（引数なし。リポジトリの中のどこからでも流せる）\n"
+	const usage = "使い方: go -C tools run ./cmd/check-mise-versions（引数なし。リポジトリの中のどこからでも実行できる）\n"
 	tests := []struct {
 		name     string
 		args     []string
@@ -277,7 +277,7 @@ func TestCLI(t *testing.T) {
 		name           string
 		args           []string
 		terminalStdout bool
-		// git rev-parse に答える場所。cli は今いるディレクトリ（空）で流す
+		// git rev-parse に答える場所。cli は今いるディレクトリ（空）で実行する
 		gitDir   string
 		wantCode int
 		want     string

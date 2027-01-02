@@ -1,6 +1,6 @@
 // CI はツールを mise-install.sh で mise.toml・mise.lock のとおりに入れるので、
 // ここでは mise.toml の形、mise.lock の中身、mise が読むほかの設定ファイル、
-// workflow・Makefile での版の直書き、mise.toml の版を書き写したファイルとの整合、
+// workflow・Makefile でのバージョンの直書き、mise.toml のバージョンを書き写したファイルとの整合、
 // lefthook の設定ファイル、PR check から呼ぶ検査の書き漏れを見る。git の作業ツリーの中で動かし、最上位は git に聞く
 package main
 
@@ -21,7 +21,7 @@ func main() {
 }
 
 // main から os のものを受け取るだけにして、端末の見分けや引数の扱いもテストで確かめられるようにする。
-// git は今いるディレクトリ（exec.Cmd の Dir が空）で流す
+// git は今いるディレクトリ（exec.Cmd の Dir が空）で実行する
 func cli(
 	ctx context.Context, args []string, stdout, stderr *os.File, getenv func(string) string, command commander,
 ) int {
@@ -42,8 +42,8 @@ func steps(miseTOML string) []step {
 		{"mise.toml の形", func(*repo) []string { return problems }},
 		{"mise.lock の中身", func(r *repo) []string { return checkPins(r, series) }},
 		{"mise が読むほかの設定ファイル", checkOtherMiseFiles},
-		{"workflow・Makefile・tools/ の Go・go.mod での版の直書きと入れ方", checkHardcoded},
-		{"mise.toml の版とほかのファイルの整合", func(r *repo) []string { return checkConsistency(r, series) }},
+		{"workflow・Makefile・tools/ の Go・go.mod でのバージョンの直書きと入れ方", checkHardcoded},
+		{"mise.toml のバージョンとほかのファイルの整合", func(r *repo) []string { return checkConsistency(r, series) }},
 		{"lefthook の設定ファイル", checkLefthookFiles},
 		{"PR check から呼ぶ検査", checkPRCheck},
 	}
@@ -61,7 +61,7 @@ func run(ctx context.Context, args []string, dir string, p *ui.Printer, usage io
 	fs := flag.NewFlagSet("check-mise-versions", flag.ContinueOnError)
 	fs.SetOutput(usage)
 	fs.Usage = func() {
-		_, _ = fmt.Fprintf(usage, "使い方: go -C tools run ./cmd/%s（引数なし。リポジトリの中のどこからでも流せる）\n", fs.Name())
+		_, _ = fmt.Fprintf(usage, "使い方: go -C tools run ./cmd/%s（引数なし。リポジトリの中のどこからでも実行できる）\n", fs.Name())
 	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -114,7 +114,7 @@ func check(r *repo, p *ui.Printer) int {
 
 		return 1
 	}
-	p.Succeed("mise.toml・mise.lock と CI の道具の入れ方は揃っている")
+	p.Succeed("mise.toml・mise.lock と CI のツールの入れ方は揃っている")
 
 	return 0
 }

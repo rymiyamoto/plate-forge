@@ -142,7 +142,7 @@ describe(main, () => {
     },
   );
 
-  // Makefile の dev のレシピから終了コードで分ける所を取り出し、dev-install.ts と make を偽物にして流す。
+  // Makefile の dev のレシピから終了コードで分ける所を取り出し、dev-install.ts と make を偽物にして実行する。
   // 偽物の make は web-install のときだけ install で終わる
   it.each([
     { code: 0, install: 0, status: 0, out: "make web-dev\n" },

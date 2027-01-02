@@ -136,7 +136,7 @@ func readLog(t *testing.T, common string) string {
 
 func discard() *ui.Printer { return ui.New(io.Discard, io.Discard, false) }
 
-// 本物の git で一時のリポジトリに worktree を作る。テストが hook の中で動いても本物のリポジトリに触れないよう、
+// 本物の git で一時的なリポジトリに worktree を作る。テストが hook の中で動いても本物のリポジトリに触れないよう、
 // GIT_ で始まる環境変数を外し、手元の設定も読まない
 type gitRepo struct {
 	t    *testing.T
@@ -172,7 +172,7 @@ func (r *gitRepo) root() string { return filepath.Join(r.base, "repo") }
 
 func (r *gitRepo) path(name string) string { return filepath.Join(r.base, "wt", name) }
 
-// name が空なら最初の checkout で流す
+// name が空なら最初の checkout で実行する
 func (r *gitRepo) git(name string, args ...string) string {
 	r.t.Helper()
 	dir := r.root()
@@ -239,7 +239,7 @@ func (r *gitRepo) branches() []string {
 
 func needLsof(t *testing.T) {
 	t.Helper()
-	// CI で飛ばすと、本物の git を使うテストが流れていないことに気づけない
+	// CI で飛ばすと、本物の git を使うテストが実行されていないことに気づけない
 	skip := t.Skip
 	if os.Getenv("CI") != "" {
 		skip = t.Fatal

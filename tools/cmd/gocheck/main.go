@@ -1,7 +1,7 @@
 // make fmt・vet・golangci・go-build・test・govulncheck と、
 // make ci-lint・sh-fmt・lychee の中身。packages/core と tools/ の Go、
 // GitHub Actions の workflow、シェルスクリプト、Markdown のリンクを検査する。
-// make でも手で流す go -C tools run でも tools/ で動くので、
+// make 経由でも、手動の go -C tools run でも、tools/ で動くので、
 // tools/ の親をリポジトリの最上位として扱う
 package main
 
@@ -24,7 +24,7 @@ import (
 )
 
 func main() {
-	// 道具だけにシグナルが来たときも子を止めるよう、ctx を取り消す（子へは command.New が SIGINT を送る）
+	// ツールだけにシグナルが来たときも子を止めるよう、ctx を取り消す（子へは command.New が SIGINT を送る）
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	home, _ := os.UserHomeDir()
 	code := cli(ctx, os.Args, os.Stdout, os.Stderr, os.Getenv, deps{
@@ -183,7 +183,7 @@ func (c *checker) output(ctx context.Context, dir, name string, args ...string) 
 	return c.command(ctx, command.Call{Dir: c.dir(dir), Name: name, Args: args})
 }
 
-// 1 つの手順。落ちても残りは流し、最後にまとめて落とす
+// 1 つの手順。落ちても残りは実行し、最後にまとめて落とす
 type job struct {
 	title string
 	dir   string
@@ -196,7 +196,7 @@ func (c *checker) jobs(ctx context.Context, all []job, success string) int {
 	return c.finish(ctx, c.runJobs(ctx, c.p.Steps(len(all)), all), success)
 }
 
-// 落ちた手順の数を返す。止められたら残りは流さない
+// 落ちた手順の数を返す。止められたら残りは実行しない
 func (c *checker) runJobs(ctx context.Context, progress *ui.Steps, all []job) int {
 	failed := 0
 	for _, j := range all {
@@ -226,7 +226,7 @@ func fail(ctx context.Context, p *ui.Printer, msg string) int {
 	return 1
 }
 
-// 止められたら、落ちた数でなく止められたことを出す（流さなかった手順は数えていない）
+// 止められたら、落ちた数でなく止められたことを出す（実行しなかった手順は数えていない）
 func (c *checker) finish(ctx context.Context, failed int, success string) int {
 	if ctx.Err() != nil {
 		c.p.Fail("止められた")

@@ -80,8 +80,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # プレビューとコメントを変える job は、web-preview-cleanup.yml のものも含めて、PR ごとに 1 つずつ順に流し、
-    # それぞれが流れる時点の PR に合うことだけをする。run ごと取り消すと、古い run の Re-run が新しい公開や片付けを止める。
+    # プレビューとコメントを変える job は、web-preview-cleanup.yml のものも含めて、PR ごとに 1 つずつ順に実行し、
+    # それぞれが実行される時点の PR に合うことだけをする。run ごと取り消すと、古い run の Re-run が新しい公開や片付けを止める。
     # queue が無いと、待っている job があとから来た job に取り消される
     concurrency:
       group: web-preview-pr-${{ github.event.pull_request.number }}

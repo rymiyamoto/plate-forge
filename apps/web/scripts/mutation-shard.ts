@@ -1,10 +1,10 @@
-// web のミューテーションテストを複数台に分けるときの、割り当てと、台ごとの結果の突き合わせ。
+// web のミューテーションテストを複数シャードに分けるときの、割り当てと、シャードごとの結果の突き合わせ。
 // 渡し方（MUTATION_SHARD・MUTATION_OUT）は Go の tools/cmd/mutation にそろえる。結果の名前は、同じ MUTATION_OUT を
 // 使っても Go の突き合わせが web の結果を読まないように変える
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-// total 台に分けたうちの index 台目（1 始まり）。1/1 は分けない
+// total シャードに分けたうちの index 番目（1 始まり）。1/1 は分けない
 export interface Shard {
   index: number;
   total: number;
@@ -24,7 +24,7 @@ export function parseShard(raw: string): Shard {
     return shard;
   }
   throw new Error(
-    `MUTATION_SHARD は <何台目>/<台数>（1/4 など、1 始まり）で渡す（渡された値は ${JSON.stringify(raw)}）`,
+    `MUTATION_SHARD は <番号>/<シャード数>（1/4 など、1 始まり）で渡す（渡された値は ${JSON.stringify(raw)}）`,
   );
 }
 
@@ -36,8 +36,8 @@ export interface Part {
   files: string[];
 }
 
-// 重いファイルから順に、いちばん軽い台へ割り当てる。台どうしは割り当てを伝え合わないので、
-// 同じ対象からはどの台でも同じ答えになるようにする
+// 重いファイルから順に、いちばん軽いシャードへ割り当てる。シャードどうしは割り当てを伝え合わないので、
+// 同じ対象からはどのシャードでも同じ答えになるようにする
 export function assign(targets: Targets, total: number): Part[] {
   const parts = Array.from({ length: total }, (): Part => ({ load: 0, files: [] }));
   const heaviest = Object.entries(targets);
@@ -53,8 +53,8 @@ export function assign(targets: Targets, total: number): Part[] {
   return parts;
 }
 
-// 台ごとに 1 つ書く。担当は自分で数えた対象から決めるので、数えた対象が台によって違うと、
-// どの台も流さないファイルが出る。全台分を突き合わせて見つける
+// シャードごとに 1 つ書く。担当は自分で数えた対象から決めるので、数えた対象がシャードによって違うと、
+// どのシャードも担当しないファイルが出る。全シャード分を突き合わせて見つける
 export interface ShardResult extends Shard {
   // 分ける前の対象のすべて
   targets: Targets;
@@ -81,7 +81,7 @@ function isShardResult(v: unknown): v is ShardResult {
   );
 }
 
-// 読めない台があっても残りは返す
+// 読めないシャードがあっても残りは返す
 export function readShards(dir: string): { shards: ShardResult[]; problems: string[] } {
   const shards: ShardResult[] = [];
   const problems: string[] = [];
@@ -89,7 +89,10 @@ export function readShards(dir: string): { shards: ShardResult[]; problems: stri
   try {
     names = readdirSync(dir).filter((f) => /^web-shard-.*\.json$/u.test(f));
   } catch (error) {
-    return { shards, problems: [`台の結果の置き場所を読めない: ${(error as Error).message}`] };
+    return {
+      shards,
+      problems: [`シャードの結果の置き場所を読めない: ${(error as Error).message}`],
+    };
   }
   for (const name of names) {
     try {
@@ -112,31 +115,35 @@ function differing(a: Targets, b: Targets): string[] {
   return Object.keys({ ...a, ...b }).filter((name) => a[name] !== b[name]);
 }
 
-// 対象のすべてを、ちょうど 1 台ずつが受け持ったかを確かめる。担当が通ったかは見ない
+// 対象の各ファイルを、ちょうど 1 つのシャードが担当したかを確かめる。担当が通ったかは見ない
 export function checkShards(shards: ShardResult[]): string[] {
   const [first] = shards;
   if (first === undefined) {
-    return ["台の結果が 1 つも無い"];
+    return ["シャードの結果が 1 つも無い"];
   }
   const problems: string[] = [];
   for (const s of shards) {
     if (s.index < 1 || s.index > s.total || s.total !== first.total) {
-      problems.push(`台の番号か台数が合わない: ${shardName(s)}（1 つ目は ${shardName(first)}）`);
+      problems.push(
+        `シャードの番号か総数が合わない: ${shardName(s)}（1 つ目は ${shardName(first)}）`,
+      );
     }
     const wrong = differing(first.targets, s.targets);
     if (wrong.length > 0) {
       problems.push(
-        `${shardName(s)} 台目の対象が ${shardName(first)} 台目と違う: ${wrong.join("・")}`,
+        `シャード ${shardName(s)} の対象がシャード ${shardName(first)} と違う: ${wrong.join("・")}`,
       );
     }
   }
   for (let index = 1; index <= first.total; index++) {
     const found = shards.filter((s) => s.index === index).length;
     if (found !== 1) {
-      problems.push(`${shardName({ index, total: first.total })} 台目の結果が ${found} 個ある`);
+      problems.push(
+        `シャード ${shardName({ index, total: first.total })} の結果が ${found} 個ある`,
+      );
     }
   }
-  // 台が足りないなど、上で落ちたときの担当の過不足はその結果なので出さない
+  // シャードが足りないなど、上で落ちたときの担当の過不足はその結果なので出さない
   return problems.length > 0 ? problems : checkCover(first.targets, shards);
 }
 
@@ -145,6 +152,6 @@ function checkCover(targets: Targets, shards: ShardResult[]): string[] {
   return [...new Set([...Object.keys(targets), ...taken])].flatMap((name) => {
     const want = name in targets ? 1 : 0;
     const got = taken.filter((f) => f === name).length;
-    return got === want ? [] : [`${name}: ${got} 台が受け持った（${want} 台のはず）`];
+    return got === want ? [] : [`${name}: ${got} シャードが担当した（${want} シャードのはず）`];
   });
 }

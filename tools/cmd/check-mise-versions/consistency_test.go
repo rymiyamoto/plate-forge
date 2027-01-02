@@ -140,10 +140,11 @@ func TestCheckConsistency(t *testing.T) {
 		{
 			name:  "min_version を読めない",
 			files: map[string]string{"lefthook.yml": "min_version: '2.3.3'\n"},
-			want:  []string{"lefthook.yml の min_version を 1 つの数字の版として読めない（最上位に引用符なしの min_version: <版> を 1 行で書く）: '2.3.3'"},
+			want: []string{"lefthook.yml の min_version を 1 つの数字のバージョンとして読めない" +
+				"（最上位に引用符なしの min_version: <バージョン> を 1 行で書く）: '2.3.3'"},
 		},
 		{
-			name:   "mise.toml の版を読めない",
+			name:   "mise.toml のバージョンを読めない",
 			series: map[string]string{},
 			want: []string{
 				"mise.toml の [tools] から golangci-lint のバージョンを読めない",

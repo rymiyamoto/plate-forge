@@ -43,7 +43,7 @@ func (b *builder) size(ctx context.Context, o options) int {
 
 func checkSize(wasm string, size int64) error {
 	if size == 0 {
-		return fmt.Errorf("%s が %w。make %s を流し直す", wasm, errEmpty, makeWasm)
+		return fmt.Errorf("%s が %w。make %s を再実行する", wasm, errEmpty, makeWasm)
 	}
 	if size > sizeLimit {
 		return fmt.Errorf("%s が%w: %d バイト（上限 %d バイト、超えた量 %d バイト）\n"+

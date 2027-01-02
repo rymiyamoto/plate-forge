@@ -3,7 +3,7 @@ import type { Git } from "./sys.ts";
 
 const jstOffsetMs = 9 * 60 * 60 * 1000;
 
-// 流す環境の TZ によらず、日本時間の日付（YYYY-MM-DD）にする
+// 実行する環境の TZ によらず、日本時間の日付（YYYY-MM-DD）にする
 export function dateInJapan(at: Date): string {
   return new Date(at.getTime() + jstOffsetMs).toISOString().slice(0, 10);
 }

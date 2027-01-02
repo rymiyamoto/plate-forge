@@ -49,7 +49,7 @@ func TestBuildGC(t *testing.T) {
 		"TinyGo でビルドする（bin/core-gc.wasm）", "wasm_exec.js を写す（bin/wasm_exec-gc.js）",
 	}
 	const changed = "TinyGo の src/runtime/gc_blocks.go が変わっていて書き換えられない。" +
-		"tools/cmd/wasmtool/gc.go の editGC を今の版に合わせる: "
+		"tools/cmd/wasmtool/gc.go の editGC を今のバージョンに合わせる: "
 	tests := []struct {
 		name string
 		// 空なら gc_blocks.go を置かない
@@ -119,7 +119,7 @@ func TestBuildGC(t *testing.T) {
 	}
 }
 
-// 戻す関数を返す。戻さないと一時の場所を消せない
+// 戻す関数を返す。戻さないと一時ディレクトリを消せない
 func lock(t *testing.T, dir string, mode os.FileMode) func() {
 	t.Helper()
 	if os.Geteuid() == 0 {
@@ -157,9 +157,9 @@ func TestCheckGC(t *testing.T) {
 		nodeErr error
 	}{
 		{name: "通る", passed: len(stages)},
-		{name: "調べるコアが無い", missing: "bin/core-gc.wasm", wantErr: "成果物が無い: bin/core-gc.wasm。先に make wasm-gc を流す"},
+		{name: "調べるコアが無い", missing: "bin/core-gc.wasm", wantErr: "成果物が無い: bin/core-gc.wasm。先に make wasm-gc を実行する"},
 		{name: "標準の Go のコアが無い", missing: "bin/core-std.wasm", passed: 2,
-			wantErr: "成果物が無い: bin/core-std.wasm。先に make wasm-std を流す"},
+			wantErr: "成果物が無い: bin/core-std.wasm。先に make wasm-std を実行する"},
 		{name: "形が違う", passed: 4, wantErr: "exit status 1", nodeErr: commandtest.ErrExit},
 	}
 	for _, tt := range tests {
@@ -180,7 +180,7 @@ func TestCheckGC(t *testing.T) {
 			}
 			checkStages(t, got, wantCode, steps5(stages[:tt.passed], failed)+last, tt.wantErr)
 			if ran := slices.Contains(got.calls, nodeGC); ran != (tt.passed >= 4) {
-				t.Errorf("呼んだもの = %q, Node を起こしたか = %v", got.calls, ran)
+				t.Errorf("呼んだもの = %q, Node を起動したか = %v", got.calls, ran)
 			}
 		})
 	}

@@ -23,7 +23,7 @@ func TestCheckPRCheck(t *testing.T) {
 	const trigger = entry + "on は pull_request だけにし、types や paths を付けない"
 	const goTestCall = goTestFile + " は " + prCheckFile + " から呼ぶので、on に workflow_call を書き、pull_request は書かない"
 	const uncalled = " を " + prCheckFile + " から呼んでいない。" +
-		"PR で流さないものなら、tools/cmd/check-mise-versions/prcheck.go の standaloneWorkflows に理由を付けて足す"
+		"PR で実行しないものなら、tools/cmd/check-mise-versions/prcheck.go の standaloneWorkflows に理由を付けて足す"
 	runPRCheckCases(t, []prCheckCase{
 		{name: "そろっている", file: ".github/workflows/sub/a.yml", after: "x"},
 		{

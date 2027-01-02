@@ -21,12 +21,12 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     strategy:
-      # 1 台が落ちても、ほかの台の担当で生き残った変異が見えるように最後まで流す
+      # 1 シャードが落ちても、ほかのシャードの担当で生き残った変異が見えるように最後まで実行する
       fail-fast: false
       matrix:
-        # 毎晩の結果を同じ台が読むので、full と同じ台数にする
+        # 毎晩の結果を同じシャードが読むので、full と同じシャード数にする
         shard: [1, 2, 3, 4, 5, 6]
-    # テストや流し方を変えると、static な変異を外した web 全体を流す。1 台で流すと約 18 分かかった
+    # テストや実行方法を変えると、static な変異を外した web 全体を実行する。1 シャードで実行すると約 18 分かかった
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
@@ -44,15 +44,15 @@ jobs:
             echo "HEAD がマージコミットでない（checkout の ref を確かめる）" >&2
             exit 1
           }
-      # Stryker が前の結果と見比べるのは src とテストのファイルだけなので、ほかに結果を左右するものを鍵に入れる。
-      # 台どうしの結果はテストの id が違って混ぜられないので、何台目かと台数も入れる。
+      # Stryker が前の結果と見比べるのは src とテストのファイルだけなので、ほかに結果を左右するものをキーに入れる。
+      # シャードどうしの結果はテストの id が違って混ぜられないので、シャードの番号と総数も入れる。
       # packages/core の .go はテストが読む。入れたもの（node_modules）や作ったものが混ざらないよう、web-install の前に作る
       - id: results
         env:
           SHARD: ${{ matrix.shard }}-${{ strategy.job-total }}
           HASH: ${{ hashFiles('apps/web/**', '!apps/web/src/**/*.ts', '!apps/web/src/**/*.vue', '!apps/web/test/**/*.test.ts', '!apps/web/e2e/**', '!apps/web/node_modules/**', 'packages/core/**/*.go', 'Makefile', '.github/workflows/web-mutation.yml', '.github/workflows/actions.lock') }}
         run: echo "key=web-mutation-$RUNNER_OS-$RUNNER_ARCH-$(node --version)-$HASH-$SHARD" >> "$GITHUB_OUTPUT"
-      # この PR の前の回が無ければ、main の毎晩の同じ台の結果から始める。読めなければ全部流す
+      # この PR の前回の結果が無ければ、main の毎晩の同じシャードの結果から始める。読めなければ全部実行する
       - uses: actions/cache/restore@v6.1.0
         continue-on-error: true
         with:
@@ -67,7 +67,7 @@ jobs:
           MUTATION_INCREMENTAL: true
           MUTATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           MUTATION_OUT: ${{ runner.temp }}/web-mutation
-      # 点が足りずに落ちた回の結果も残す。生き残りは前の結果のまま数えるので、次の回が通ってしまうことはない。
+      # スコアが足りずに落ちた回の結果も残す。生き残りは前の結果のまま数えるので、次回に通ってしまうことはない。
       # PR で保存したものはその PR からしか読めない（main の毎晩には届かない）
       - uses: actions/cache/save@v6.1.0
         if: ${{ !cancelled() && hashFiles('apps/web/reports/stryker-incremental.json') != '' }}
@@ -75,15 +75,15 @@ jobs:
         with:
           path: apps/web/reports/stryker-incremental.json
           key: ${{ steps.results.outputs.key }}-pr-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # 落ちた台も、割り当ての突き合わせのために結果を渡す
+      # 落ちたシャードも、割り当ての突き合わせのために結果を渡す
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: web-mutation-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/web-mutation/
-          # 台に分ける前に落ちた台は結果を書かない。足りない台は summary で落とす
+          # シャードに分ける前に落ちたシャードは結果を書かない。足りないシャードは summary で落とす
           if-no-files-found: ignore
-          # 落ちた台だけの流し直しで、前の回の結果を置き換える
+          # 落ちたシャードだけの再実行で、前回の結果を置き換える
           overwrite: true
           retention-days: 7
 
@@ -95,7 +95,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
-    # static な変異は 1 件ごとにすべてのテストを流すので、それの多い台が長くなる
+    # static な変異は 1 件ごとにすべてのテストを実行するので、それの多いシャードが長くなる
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
@@ -104,8 +104,8 @@ jobs:
       - run: sh .github/scripts/mise-install.sh node
       - run: node --version
       - run: npm --version
-      # Stryker が前の結果と見比べるのは src とテストのファイルだけなので、ほかに結果を左右するものを鍵に入れる。
-      # 台どうしの結果はテストの id が違って混ぜられないので、何台目かと台数も入れる。
+      # Stryker が前の結果と見比べるのは src とテストのファイルだけなので、ほかに結果を左右するものをキーに入れる。
+      # シャードどうしの結果はテストの id が違って混ぜられないので、シャードの番号と総数も入れる。
       # packages/core の .go はテストが読む。入れたもの（node_modules）や作ったものが混ざらないよう、web-install の前に作る
       - id: results
         env:
@@ -113,7 +113,7 @@ jobs:
           HASH: ${{ hashFiles('apps/web/**', '!apps/web/src/**/*.ts', '!apps/web/src/**/*.vue', '!apps/web/test/**/*.test.ts', '!apps/web/e2e/**', '!apps/web/node_modules/**', 'packages/core/**/*.go', 'Makefile', '.github/workflows/web-mutation.yml', '.github/workflows/actions.lock') }}
         run: echo "key=web-mutation-$RUNNER_OS-$RUNNER_ARCH-$(node --version)-$HASH-$SHARD" >> "$GITHUB_OUTPUT"
       - run: make web-install
-      # 前の結果に頼った見逃しをここで見つけるので、キャッシュは読まずに全部流す
+      # 前の結果に頼った見逃しをここで見つけるので、キャッシュは読まずに全部実行する
       - run: make web-mutation
         env:
           MUTATION_INCREMENTAL: true
@@ -125,22 +125,22 @@ jobs:
         with:
           path: apps/web/reports/stryker-incremental.json
           key: ${{ steps.results.outputs.key }}-full-${{ github.run_id }}-${{ github.run_attempt }}
-      # 落ちた台も、割り当ての突き合わせのために結果を渡す
+      # 落ちたシャードも、割り当ての突き合わせのために結果を渡す
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: web-mutation-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/web-mutation/
-          # 台に分ける前に落ちた台は結果を書かない。足りない台は summary で落とす
+          # シャードに分ける前に落ちたシャードは結果を書かない。足りないシャードは summary で落とす
           if-no-files-found: ignore
-          # 落ちた台だけの流し直しで、前の回の結果を置き換える
+          # 落ちたシャードだけの再実行で、前回の結果を置き換える
           overwrite: true
           retention-days: 7
 
   summary:
     name: Stryker (summary)
     needs: [diff, full]
-    # 付けないと、台が落ちたときに skipped になり、足りない台や担当の漏れを見ずに通ったように見える
+    # 付けないと、シャードが落ちたときに skipped になり、足りないシャードや担当の漏れを見ずに通ったように見える
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -165,7 +165,7 @@ jobs:
           case "$RESULTS" in
             success/skipped | skipped/success) ;;
             *)
-              echo "通っていない台がある（diff/full の結果は $RESULTS）" >&2
+              echo "通っていないシャードがある（diff/full の結果は $RESULTS）" >&2
               exit 1
               ;;
           esac

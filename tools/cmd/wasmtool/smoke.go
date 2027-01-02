@@ -12,7 +12,7 @@ import (
 	"github.com/rymiyamoto/plate-forge/tools/internal/command"
 )
 
-// 古いときに流させる make のターゲット
+// 古いときに実行を促す make のターゲット
 const (
 	makeWasm    = "wasm"
 	makeWasmStd = "wasm-std"
@@ -53,7 +53,7 @@ func (b *builder) builtStage(target string, files ...string) stage {
 	return stage{title: "成果物がある（" + strings.Join(files, "・") + "）", do: func() error {
 		for _, f := range files {
 			if st, err := os.Stat(b.abs(f)); err != nil || !st.Mode().IsRegular() {
-				return fmt.Errorf("%w: %s。先に make %s を流す", errNotBuilt, f, target)
+				return fmt.Errorf("%w: %s。先に make %s を実行する", errNotBuilt, f, target)
 			}
 		}
 
@@ -75,7 +75,7 @@ func (b *builder) freshStage(target, wasm string) stage {
 			shown = append(shown, fmt.Sprintf("ほか %d 件", rest))
 		}
 
-		return fmt.Errorf("%s が %w。先に make %s を流す。新しいもの:\n%s", wasm, errStale, target, strings.Join(shown, "\n"))
+		return fmt.Errorf("%s が %w。先に make %s を実行する。新しいもの:\n%s", wasm, errStale, target, strings.Join(shown, "\n"))
 	}}
 }
 

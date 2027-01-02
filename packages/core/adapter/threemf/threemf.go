@@ -21,7 +21,7 @@ const relationships = xmlHead + `<Relationships xmlns="http://schemas.openxmlfor
 	`Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>
 </Relationships>`
 
-// アプリの名前や版のメタデータは付けない（Bambu Studio が、古い版で作ったファイルという誤った通知を出す）
+// アプリの名前やバージョンのメタデータは付けない（Bambu Studio が、古いバージョンで作ったファイルという誤った通知を出す）
 const modelHead = xmlHead + `<model unit="millimeter" xml:lang="en-US" ` +
 	`xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" ` +
 	`xmlns:BambuStudio="http://schemas.bambulab.com/package/2021"><resources>`

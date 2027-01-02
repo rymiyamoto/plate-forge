@@ -26,19 +26,19 @@ func TestPlanDiff(t *testing.T) {
 		{name: "Go でない", names: []string{"README.md", "packages/core/a.go.txt", "packages/core/go.mod"}},
 		{name: "Go のファイル", names: []string{"packages/core/a.go"}, want: plan{diff: true}},
 		{name: "モジュールの外の Go のファイル", names: []string{"apps/a.go"}, want: plan{diff: true}},
-		{name: "テストと testdata だけなら流さない", names: []string{"packages/core/a_test.go", "tools/x/testdata/a.txt"}},
+		{name: "テストと testdata だけなら実行しない", names: []string{"packages/core/a_test.go", "tools/x/testdata/a.txt"}},
 		{
-			name: "テストも変えたら変えた Go のファイルだけを流す", names: []string{"packages/core/a/b_test.go", "packages/core/c.go"},
+			name: "テストも変えたら変えた Go のファイルだけを対象にする", names: []string{"packages/core/a/b_test.go", "packages/core/c.go"},
 			want: plan{diff: true},
 		},
-		{name: "最上位の .gomuignore はモジュールごと流す", names: []string{".gomuignore"}, want: plan{modules: true}},
+		{name: "最上位の .gomuignore はモジュール全体を対象にする", names: []string{".gomuignore"}, want: plan{modules: true}},
 		{name: "名前が .gomuignore で終わるだけ", names: []string{"packages/core/x.gomuignore"}},
 		{
-			name: "モジュールの中の Go はモジュールごと流すものに入る", names: []string{".gomuignore", "packages/core/a.go", "tools/a.go"},
+			name: "モジュールの中の Go はモジュール全体の対象に入る", names: []string{".gomuignore", "packages/core/a.go", "tools/a.go"},
 			want: plan{modules: true},
 		},
 		{
-			name: "モジュールの外の Go はモジュールごと流しても差分で流す", names: []string{".gomuignore", "packages/coreX/a.go"},
+			name: "モジュールの外の Go はモジュール全体を対象にしても差分で対象にする", names: []string{".gomuignore", "packages/coreX/a.go"},
 			want: plan{diff: true, modules: true},
 		},
 		{
@@ -67,7 +67,7 @@ func TestGomuRuns(t *testing.T) {
 		pl   plan
 		want []gomuRun
 	}{
-		{name: "流すものが無い"},
+		{name: "対象が無い"},
 		{name: "差分", pl: plan{diff: true}, want: []gomuRun{diffRun}},
 		{
 			name: "対象にあるはずのファイル", pl: plan{diff: true, targets: []string{"tools/a.go"}},
@@ -108,21 +108,21 @@ func TestDiffPlan(t *testing.T) {
 	}{
 		{name: "差分を読む", base: "main", replies: ok, want: plan{diff: true, targets: []string{"packages/core/a.go"}}},
 		{name: "MUTATION_BASE が空", wantErr: "MUTATION_BASE が空（make mutation-diff MUTATION_BASE=<ref>）"},
-		{name: ".git が無い", base: "main", noGit: true, wantErr: ".git が無いと gomu が差分でなくすべてを流す"},
+		{name: ".git が無い", base: "main", noGit: true, wantErr: ".git が無いと gomu が差分でなくすべてを対象にする"},
 		{
 			name: "コミットでない", base: "main", replies: with(revParse, reply{Err: commandtest.ErrExit}),
 			wantErr: "MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: main",
 		},
 		{
 			name: "改行を含む名前", base: "main", replies: with(lsHead, reply{Out: "a\nb\x00"}),
-			wantErr: "HEAD の木に改行を含むファイル名があり、移動や門から外れたファイルを名前で突き合わせられない: \"a\\nb\"",
+			wantErr: "HEAD のツリーに改行を含むファイル名があり、移動やゲートの対象から外れたファイルを名前で突き合わせられない: \"a\\nb\"",
 		},
 		{
-			name: "HEAD の木を読めない", base: "main", replies: with(lsTree, reply{Err: commandtest.ErrExit}),
-			wantErr: "HEAD の木を読めない: exit status 1",
+			name: "HEAD のツリーを読めない", base: "main", replies: with(lsTree, reply{Err: commandtest.ErrExit}),
+			wantErr: "HEAD のツリーを読めない: exit status 1",
 		},
 		{
-			name: ".gomuignore も変えたらモジュールごと流すので、最上位からの対象は見ない", base: "main",
+			name: ".gomuignore も変えたらモジュール全体を対象にするので、最上位からの対象は見ない", base: "main",
 			replies: with(diffKey, reply{Out: ".gomuignore\x00packages/core/a.go\x00x.go\x00"}),
 			want:    plan{diff: true, modules: true},
 		},
@@ -173,13 +173,13 @@ func TestDiff(t *testing.T) {
 			wantErr:   "NG MUTATION_BASE がコミットを指していない（浅い clone で取れていないことも）: main\n", wantCode: 1,
 		},
 		{
-			name: "外れるファイルを確かめられなければ gomu は流さない", names: "packages/core/x.go\x00", replies: ignoreFail,
+			name: "外れるファイルを確かめられなければ gomu は実行しない", names: "packages/core/x.go\x00", replies: ignoreFail,
 			effects: map[string]effect{installKey: installEffect},
 			wantCalls: append(append([]string{goVersion}, gitCalls...),
 				installKey, goFlagsKey, testCoreKey, testToolsKey, scopeKey("packages/core"), scopeKey("tools"), renKey),
 			wantOut: preparedOut + "[4/5] NG " + ignoreTitle + "\n",
 			wantErr: "      MUTATION_BASE から HEAD への移動を読めない: exit status 1\n" +
-				"NG 門から外れるファイルが増えたので gomu は流さない\n",
+				"NG ゲートの対象から外れるファイルが増えたので gomu は実行しない\n",
 			wantCode: 1,
 		},
 		{
@@ -188,7 +188,7 @@ func TestDiff(t *testing.T) {
 			effects:   map[string]effect{installKey: installEffect},
 			wantCalls: append(append([]string{goVersion}, gitCalls...), installKey, goFlagsKey, testCoreKey, testToolsKey),
 			wantOut:   "[1/5] OK " + installTitle + "\n[2/5] NG " + testTitle + "\n",
-			wantErr:   "      packages/core: exit status 1\nNG テストが落ちたので gomu は流さない\n", wantCode: 1,
+			wantErr:   "      packages/core: exit status 1\nNG テストが落ちたので gomu は実行しない\n", wantCode: 1,
 		},
 	}
 	for _, tt := range tests {
@@ -209,7 +209,7 @@ func TestDiff(t *testing.T) {
 	}
 }
 
-// gomu を流すところまでは、本物の git と偽物の gomu で確かめる
+// gomu を実行するところまでは、本物の git と偽物の gomu で確かめる
 func TestDiffRuns(t *testing.T) {
 	t.Parallel()
 	ok := func(d string) []func() (string, reply) { return lists(d, []string{"a.go"}, []string{"a.go"}, nil, nil) }
@@ -227,7 +227,7 @@ func TestDiffRuns(t *testing.T) {
 		wantCode int
 	}{
 		{
-			name: "テストを変えても差分のファイルだけを流す",
+			name: "テストを変えても差分のファイルだけを対象にする",
 			head: map[string]string{"packages/core/a.go": "package x // 1\n", "tools/b/b_test.go": "package b\n"},
 			effects: func(base string) map[string]effect {
 				return map[string]effect{
@@ -236,18 +236,18 @@ func TestDiffRuns(t *testing.T) {
 				}
 			},
 			wantOut: []string{
-				"[4/5] OK " + ignoreTitle, "diff report", "[5/5] OK gomu（差分のファイル）", "OK ミューテーションテストの門を通った",
+				"[4/5] OK " + ignoreTitle, "diff report", "[5/5] OK gomu（差分のファイル）", "OK ミューテーションテストのゲートを通った",
 			},
 		},
 		{
-			name: "テストだけを変えたら流さない", head: map[string]string{"tools/b/b_test.go": "package b\n"},
+			name: "テストだけを変えたら実行しない", head: map[string]string{"tools/b/b_test.go": "package b\n"},
 			effects: func(string) map[string]effect { return map[string]effect{installKey: installEffect} },
 			wantOut: []string{
-				"[4/4] OK " + ignoreTitle, "差分に変異の対象の Go ファイルがないので流さない", "OK ミューテーションテストの門を通った",
+				"[4/4] OK " + ignoreTitle, "差分に変異の対象の Go ファイルがないので実行しない", "OK ミューテーションテストのゲートを通った",
 			},
 		},
 		{
-			name: ".gomuignore を変えたらモジュールごと流す",
+			name: ".gomuignore を変えたらモジュール全体を対象にする",
 			head: map[string]string{".gomuignore": "x\n", "packages/core/a.go": "package x // 1\n"},
 			effects: func(string) map[string]effect {
 				return map[string]effect{
@@ -258,29 +258,29 @@ func TestDiffRuns(t *testing.T) {
 			},
 			wantOut: []string{
 				"[4/6] OK " + ignoreTitle, "core report", "[5/6] OK gomu（packages/core）", "tools report",
-				"[6/6] OK gomu（tools）", "OK ミューテーションテストの門を通った",
+				"[6/6] OK gomu（tools）", "OK ミューテーションテストのゲートを通った",
 			},
 		},
 		{
-			name: "止められた gomu が対象なしでも流さなかったとは言わない", head: map[string]string{"packages/core/a.go": "package x // 1\n"},
+			name: "止められた gomu が対象なしでも実行しなかったとは言わない", head: map[string]string{"packages/core/a.go": "package x // 1\n"},
 			effects:  func(string) map[string]effect { return map[string]effect{installKey: installEffect} },
 			cancelAt: func(base string) string { return gomuKey(".", " --base-sha "+base) },
 			wantOut:  []string{"[4/5] OK " + ignoreTitle, "[5/5] OK gomu（差分のファイル）"},
 			wantErr:  "NG 止められた\n", wantCode: 1,
 		},
 		{
-			name: "Go のファイルを変えていなければ流さない", head: map[string]string{"README.md": "x\n"},
+			name: "Go のファイルを変えていなければ実行しない", head: map[string]string{"README.md": "x\n"},
 			effects: func(string) map[string]effect { return map[string]effect{installKey: installEffect} },
 			wantOut: []string{
-				"[4/4] OK " + ignoreTitle, "差分に変異の対象の Go ファイルがないので流さない", "OK ミューテーションテストの門を通った",
+				"[4/4] OK " + ignoreTitle, "差分に変異の対象の Go ファイルがないので実行しない", "OK ミューテーションテストのゲートを通った",
 			},
 		},
 		{
-			name: "対象が無くても落ちたら流さなかったとは言わない", head: map[string]string{"packages/core/a.go": "package x // 1\n"},
+			name: "対象が無くても落ちたら実行しなかったとは言わない", head: map[string]string{"packages/core/a.go": "package x // 1\n"},
 			replies: map[string]reply{}, wantCode: 1,
 			effects: func(string) map[string]effect { return map[string]effect{installKey: installEffect} },
 			wantOut: []string{"[4/5] OK " + ignoreTitle, "[5/5] NG gomu（差分のファイル）"},
-			wantErr: "      exit status 1\nNG ミューテーションテストの門で落ちた\n",
+			wantErr: "      exit status 1\nNG ミューテーションテストのゲートで落ちた\n",
 		},
 	}
 	for _, tt := range tests {

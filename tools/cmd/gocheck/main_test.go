@@ -117,7 +117,7 @@ func TestCLI(t *testing.T) {
 	}
 }
 
-// 止められたら残りの手順を流さず、落ちた数でなく止められたことを出す
+// 止められたら残りの手順を実行せず、落ちた数でなく止められたことを出す
 func TestCanceled(t *testing.T) {
 	t.Parallel()
 	const (
@@ -169,7 +169,7 @@ func TestCanceled(t *testing.T) {
 			wantErr: "NG 止められた\n", wantCode: 1,
 		},
 		{
-			name: "go の版の確かめで止められたら落ちた理由は出さない", args: []string{"test"}, cancelAt: goVersion,
+			name: "go のバージョンの確認で止められたら落ちた理由は出さない", args: []string{"test"}, cancelAt: goVersion,
 			replies:   map[string]reply{goVersion: {Err: commandtest.ErrExit}},
 			wantCalls: []string{goVersion},
 			wantErr:   "NG 止められた\n", wantCode: 1,
@@ -181,7 +181,7 @@ func TestCanceled(t *testing.T) {
 			wantErr:   "NG 止められた\n", wantCode: 1,
 		},
 		{
-			name: "golangci-lint の版の確かめで止められる", args: []string{"golangci", "-golangci-minor", "2"},
+			name: "golangci-lint のバージョンの確認で止められる", args: []string{"golangci", "-golangci-minor", "2"},
 			cancelAt:  "packages/core: /p/golangci-lint version --short",
 			replies:   map[string]reply{"packages/core: /p/golangci-lint version --short": {Err: commandtest.ErrExit}},
 			wantCalls: []string{goVersion, "packages/core: /p/golangci-lint version --short"},

@@ -6,7 +6,7 @@ import { findRepoFiles, readRepoBytes, readRepoFile } from "../support/repo-root
 
 const publicPath = (url: string) => `apps/web/public${url}`;
 
-// 名前に版を入れて長くキャッシュさせるので、名前を変えずに中身が変わったら落とす
+// 名前にバージョンを入れて長くキャッシュさせるので、名前を変えずに中身が変わったら落とす
 describe.each<{ id: FontId; label: string; sha256: string; copyright: string }>([
   {
     id: "mplusRounded1c",

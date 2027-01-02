@@ -28,11 +28,11 @@ const isStatic = {
   statusReason: 'Static mutant (and "ignoreStatic" was enabled)',
 };
 const disabled = { status: "Ignored", statusReason: "Ignored using a comment" };
-// 読み込み時とテスト中の両方で動き、一部のテストだけで流れた変異
+// 読み込み時とテスト中の両方で動き、一部のテストだけで実行された変異
 const hybrid = (status: string) => ({ status, static: true });
 const times = <T>(n: number, m: T): T[] => Array.from({ length: n }, () => m);
 const note = (name: string, statics: number, valid: number) =>
-  `${name}: static な変異 ${statics} 件は点に数えない（毎晩の全体で確かめる）。ほかの有効な変異は ${valid} 件`;
+  `${name}: static な変異 ${statics} 件はスコアに数えない（毎晩の全体で確かめる）。ほかの有効な変異は ${valid} 件`;
 const allInvalid = (name: string) =>
   expect.stringContaining(`${name}: 変異が 0 件（すべて無効）。`) as string;
 
@@ -106,7 +106,7 @@ describe(check, () => {
     expect(notes).toStrictEqual(["src/b.ts: 変異が 0 件（すべて無効）"]);
   });
 
-  it("分けずに流した全体では、canary の変異がすべて無効でも知らせるだけ", () => {
+  it("分けずに実行した全体では、canary の変異がすべて無効でも知らせるだけ", () => {
     const files = { [canary]: file(0, 0, ["Ignored"]), "src/a.ts": file(1, 0) };
     expect(check(report(files), 85)).toStrictEqual({
       errors: [],
@@ -114,14 +114,14 @@ describe(check, () => {
     });
   });
 
-  it("差分で流したファイルの変異がすべて無効なら、門から外れたとして落とす", () => {
+  it("差分で対象にしたファイルの変異がすべて無効なら、ゲートの対象から外れたとして落とす", () => {
     const { errors } = check(
       report({ [canary]: file(1, 0), "src/b.ts": file(0, 0, ["Ignored"]) }),
       85,
       { files: ["src/b.ts"] },
     );
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatch(/^src\/b\.ts: 変異が 0 件（すべて無効）。.*門から外れる/u);
+    expect(errors[0]).toMatch(/^src\/b\.ts: 変異が 0 件（すべて無効）。.*ゲートの対象から外れる/u);
   });
 
   it("差分で canary の変異がすべて無効なら、canary を確かめるよう落とす", () => {
@@ -138,9 +138,9 @@ describe(check, () => {
       others: { [canary]: file(1, 0) } as Report["files"],
     },
     { target: "canary", name: canary, others: {} as Report["files"] },
-  ])("static を外した差分で流した$target", ({ name, others }) => {
+  ])("static を外した差分で実行した$target", ({ name, others }) => {
     it.each([
-      { mix: "流れなかった static だけ", mutants: [isStatic], statics: 1, valid: 0 },
+      { mix: "実行されなかった static だけ", mutants: [isStatic], statics: 1, valid: 0 },
       { mix: "生き残った static だけ", mutants: [hybrid("Survived")], statics: 1, valid: 0 },
       { mix: "殺した static だけ", mutants: [hybrid("Killed")], statics: 1, valid: 0 },
       {
@@ -201,7 +201,7 @@ describe(check, () => {
     );
   });
 
-  it("static を外して web 全体を流したときは、ほかの変異をすべてコメントで外したファイルを知らせる", () => {
+  it("static を外して web 全体を実行したときは、ほかの変異をすべてコメントで外したファイルを知らせる", () => {
     const files = { "src/a.ts": file(1, 0), "src/b.ts": { mutants: [isStatic, disabled] } };
     expect(check(report(files), 85, { ignoreStatic: true })).toStrictEqual({
       errors: [],
@@ -226,7 +226,7 @@ describe(check, () => {
       fails: false,
     },
   ])(
-    "web 全体を流した差分で、変異をすべて外したのが$name なら落とすのは $fails",
+    "web 全体を実行した差分で、変異をすべて外したのが$name なら落とすのは $fails",
     ({ changed, mutants, fails }) => {
       const files = { "src/a.ts": file(1, 0), "src/b.ts": { mutants } };
       const { errors } = check(report(files), 85, { changed, ignoreStatic: true });
@@ -234,7 +234,7 @@ describe(check, () => {
     },
   );
 
-  it("web 全体を流した差分で、変異が無くてよいファイルを変えたら知らせる", () => {
+  it("web 全体を実行した差分で、変異が無くてよいファイルを変えたら知らせる", () => {
     const files = ["src/a.ts", "src/types.ts"];
     const mode = { changed: files, sources: files, exempt: ["src/types.ts"], ignoreStatic: true };
     expect(check(report({ "src/a.ts": file(1, 0) }), 85, mode)).toStrictEqual({
@@ -243,7 +243,7 @@ describe(check, () => {
     });
   });
 
-  it("static を外して web 全体を流したときも、static だけのファイルは落とさずに知らせる", () => {
+  it("static を外して web 全体を実行したときも、static だけのファイルは落とさずに知らせる", () => {
     expect(
       check(report({ "src/a.ts": file(1, 0), "src/b.ts": { mutants: [isStatic] } }), 85, {
         ignoreStatic: true,
@@ -251,7 +251,7 @@ describe(check, () => {
     ).toStrictEqual({ errors: [], notes: [note("src/b.ts", 1, 0)] });
   });
 
-  // static 以外の 100 件に、数えれば点が動く static を 100 件混ぜる
+  // static 以外の 100 件に、数えればスコアが動く static を 100 件混ぜる
   it.each([
     { name: "ちょうど 85", killed: 85, statics: "Survived", errors: [] },
     {
@@ -263,7 +263,7 @@ describe(check, () => {
         "合計: 84.00（84/100）が break の 85 を下回る",
       ],
     },
-  ])("static を外した点が$name なら $errors", ({ killed, statics, errors }) => {
+  ])("static を外したスコアが$name なら $errors", ({ killed, statics, errors }) => {
     const mutants = [...file(killed, 100 - killed).mutants, ...times(100, hybrid(statics))];
     expect(check(report({ "src/a.ts": { mutants } }), 85, { ignoreStatic: true })).toStrictEqual({
       errors,
@@ -334,14 +334,14 @@ describe(check, () => {
 
 const missing = (...names: string[]) =>
   `変異が 0 件のファイルがある:\n${names.map((n) => `  ${n}\n`).join("")}` +
-  "対象から抜けたのなら、stryker.config.ts の mutate・除外の設定と、ファイルの名前（. で始まるものは拾われない）を直す。" +
+  "対象から抜けたのなら、stryker.config.ts の mutate・除外の設定と、ファイルの名前（. で始まるものは対象にならない）を直す。" +
   "型だけのファイルなら、scripts/mutation-per-file.ts の noMutants に理由を付けて足す";
 const hasSome = (name: string) =>
   `${name}: 変異があるので、scripts/mutation-per-file.ts の noMutants から外す`;
 const notFound = (name: string) =>
   `${name}: ファイルが無いので、scripts/mutation-per-file.ts の noMutants から外す`;
 
-describe("門に掛かるはずのファイル", () => {
+describe("ゲートの対象になるはずのファイル", () => {
   const one = file(1, 0);
   const types = "src/types.ts";
 
@@ -418,7 +418,7 @@ describe("門に掛かるはずのファイル", () => {
       errors: [missing("src/a.ts", "src/b.ts")],
     },
     {
-      name: "一覧にあるファイルを流した",
+      name: "一覧にあるファイルを対象にした",
       listed: [types],
       files: {},
       errors: [],
@@ -431,7 +431,7 @@ describe("門に掛かるはずのファイル", () => {
       errors: [hasSome(types)],
     },
     {
-      name: "流していない一覧のファイルに前の結果がある",
+      name: "対象にしていない一覧のファイルに前の結果がある",
       listed: ["src/a.ts"],
       files: { "src/a.ts": one, [types]: one },
       errors: [],
@@ -443,7 +443,7 @@ describe("門に掛かるはずのファイル", () => {
     errors: string[];
     notes?: string[];
   }[])("差分で$name", ({ listed, files, errors, notes = [] }) => {
-    // src/other.ts は流していないので、レポートに無くてもよい
+    // src/other.ts は対象にしていないので、レポートに無くてもよい
     const mode = { files: listed, sources: [...listed, "src/other.ts"], exempt: [types] };
     expect(check(report({ [canary]: one, ...files }), 85, mode)).toStrictEqual({ errors, notes });
   });
@@ -520,7 +520,7 @@ describe("門に掛かるはずのファイル", () => {
   );
 });
 
-describe("web 全体を台に分けたうちの担当", () => {
+describe("web 全体をシャードに分けたうちの担当", () => {
   const one = file(1, 0);
   const off = file(0, 0, ["Ignored"]);
   const types = "src/types.ts";
@@ -529,7 +529,7 @@ describe("web 全体を台に分けたうちの担当", () => {
 
   it.each([
     {
-      name: "ほかの台のファイルは、レポートに無くてよい",
+      name: "ほかのシャードのファイルは、レポートに無くてよい",
       files: { "src/a.ts": one, "src/b.ts": one },
     },
     {
@@ -584,7 +584,7 @@ describe("web 全体を台に分けたうちの担当", () => {
       errors: [hasSome(types)],
     },
     {
-      name: "一覧のファイルが無ければ、どの台でも落とす",
+      name: "一覧のファイルが無ければ、どのシャードでも落とす",
       files: { "src/a.ts": one, "src/b.ts": one },
       mode: { exempt: [types, "src/gone.ts"] },
       errors: [notFound("src/gone.ts")],
@@ -594,7 +594,7 @@ describe("web 全体を台に分けたうちの担当", () => {
       files: { [canary]: undefined, "src/a.ts": one, "src/b.ts": one },
       errors: [expect.stringMatching(/^src\/main\.ts がレポートに無い/u)],
     },
-    // canary が当たっていれば、有効な変異が 0 件の担当でも、分けずに流したときと同じく通す
+    // canary が当たっていれば、有効な変異が 0 件の担当でも、分けずに実行したときと同じく通す
     {
       name: "担当も canary も static だけなら通す",
       files: { [canary]: statics, "src/a.ts": statics, "src/b.ts": statics },
@@ -618,7 +618,7 @@ describe("web 全体を台に分けたうちの担当", () => {
       mode: { ignoreStatic: true },
       notes: [note(canary, 1, 0)],
     },
-    // 除外の設定ですべての変異が無効になったときは、どの台の canary も無効になる
+    // 除外の設定ですべての変異が無効になったときは、どのシャードの canary も無効になる
     {
       name: "canary も担当もすべて無効なら落とす",
       files: { [canary]: off, "src/a.ts": off, "src/b.ts": off },
@@ -715,12 +715,12 @@ describe(sourcesIn, () => {
   });
 });
 
-describe("前の結果を使って流したとき", () => {
+describe("前の結果を使って実行したとき", () => {
   const weak = file(1, 1);
 
   it.each([
     {
-      name: "差分では、流す一覧に無いファイルの前の結果を数えない",
+      name: "差分では、対象の一覧に無いファイルの前の結果を数えない",
       files: { [canary]: file(1, 0), "src/a.ts": file(1, 0), "src/old.ts": weak },
       mode: { files: ["src/a.ts"] },
       errors: [],
@@ -753,7 +753,7 @@ describe("前の結果を使って流したとき", () => {
     },
   );
 
-  it("差分の合計にも、流す一覧に無いファイルを入れない", () => {
+  it("差分の合計にも、対象の一覧に無いファイルを入れない", () => {
     const files = { [canary]: file(1, 0), "src/a.ts": file(90, 10), "src/old.ts": file(0, 100) };
     const mode = { files: ["src/a.ts"], ignoreStatic: true, reused: true };
     expect(check(report(files), 85, mode)).toStrictEqual({ errors: [], notes: [] });

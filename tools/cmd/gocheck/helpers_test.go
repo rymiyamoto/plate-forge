@@ -40,8 +40,8 @@ type reply = commandtest.Reply
 
 const goVersionOut = "go version go1.26.0 linux/amd64\n"
 
-// 既定の go の版だけを答えに入れておく。ほかの go（-go で渡したもの）の版はテストごとに答えを書き、
-// 書き忘れたら空の出力になって版の確かめで落ちるようにする
+// 既定の go のバージョンだけを答えに入れておく。ほかの go（-go で渡したもの）のバージョンはテストごとに答えを書き、
+// 書き忘れたら空の出力になってバージョンの確認で落ちるようにする
 func newFake(root string, replies map[string]reply) *commandtest.Fake {
 	all := map[string]reply{goVersion: {Out: goVersionOut}}
 	maps.Copy(all, replies)
@@ -80,7 +80,7 @@ type runCase struct {
 	wantCode  int
 	// この呼び出しの最中に止められたことにする（空なら止めない）
 	cancelAt string
-	// 空なら版のそろった pinnedTOML を置く
+	// 空ならバージョンのそろった pinnedTOML を置く
 	miseTOML string
 }
 

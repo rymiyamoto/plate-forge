@@ -41,15 +41,15 @@ func (r *runner) resolveBase(ctx context.Context, ref string) (string, error) {
 	return base, nil
 }
 
-var errNewline = errors.New("の木に改行を含むファイル名があり、移動や門から外れたファイルを名前で突き合わせられない")
+var errNewline = errors.New("のツリーに改行を含むファイル名があり、移動やゲートの対象から外れたファイルを名前で突き合わせられない")
 
 // 移動の対・.gomuignore の一覧・gomu --dry-run の出力は 1 行に 1 つの名前として読み比べるので、
-// base か HEAD の木に改行を含む名前があると別のファイルと取り違える。そうなる前に止める
+// base か HEAD のツリーに改行を含む名前があると別のファイルと取り違える。そうなる前に止める
 func (r *runner) noNewlineNames(ctx context.Context, base string) error {
 	for _, c := range []string{base, head} {
 		out, err := r.git(ctx, nil, lsTreeCmd, "-r", "-z", "--name-only", c)
 		if err != nil {
-			return fmt.Errorf("%s の木のファイル名を読めない: %w", c, err)
+			return fmt.Errorf("%s のツリーのファイル名を読めない: %w", c, err)
 		}
 		for _, name := range splitNUL(out) {
 			if strings.Contains(name, "\n") {
@@ -70,7 +70,7 @@ func (r *runner) diffNames(ctx context.Context, base string) ([]string, error) {
 	return splitNUL(out), nil
 }
 
-// HEAD から targets を除いた木を作る。手元の index と作業ツリーを変えないよう、一時の index で作る
+// HEAD から targets を除いたツリーを作る。手元の index と作業ツリーを変えないよう、一時的な index で作る
 func (r *runner) treeWithout(ctx context.Context, targets []target) (string, error) {
 	env := []string{"GIT_INDEX_FILE=" + filepath.Join(r.tmp, "index.shard")}
 	names := make([]string, len(targets))
@@ -82,7 +82,7 @@ func (r *runner) treeWithout(ctx context.Context, targets []target) (string, err
 	for _, args := range [][]string{{"read-tree", head}, remove, {"write-tree"}} {
 		var err error
 		if out, err = r.git(ctx, env, args...); err != nil {
-			return "", fmt.Errorf("HEAD から担当のファイルを除いた木を作れない: %w", err)
+			return "", fmt.Errorf("HEAD から担当のファイルを除いたツリーを作れない: %w", err)
 		}
 	}
 
@@ -106,7 +106,7 @@ func (r *runner) renames(ctx context.Context, base string) (map[string]string, e
 	return parseRenames(out)
 }
 
-// 1 つの移動は「:<mode> <mode> <sha> <sha> R<点>」・移動元・移動先の 3 つ
+// 1 つの移動は「:<mode> <mode> <sha> <sha> R<類似度>」・移動元・移動先の 3 つ
 func parseRenames(out string) (map[string]string, error) {
 	fields := splitNUL(out)
 	if len(fields)%3 != 0 {

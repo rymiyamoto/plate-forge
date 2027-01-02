@@ -10,14 +10,14 @@ import (
 var (
 	golangciMinorLine = regexp.MustCompile(`^override GOLANGCI_LINT_MINOR := ([0-9.]*)$`)
 	goLine            = regexp.MustCompile(`^go ([0-9][0-9.]*)$`)
-	// 引用符なしの数字の版だけを読む（ほかの書き方を読み違えて通さない）
+	// 引用符なしの数字のバージョンだけを読む（ほかの書き方を読み違えて通さない）
 	lefthookMinLine = regexp.MustCompile(`^min_version[ \t]*:`)
 	lefthookMinHead = regexp.MustCompile(`^min_version[ \t]*:[ \t]*`)
 	trailCommentWS  = regexp.MustCompile(`[ \t]+#.*$`)
 	numericVersion  = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 )
 
-// mise.toml の版を書き写したほかのファイルとの整合
+// mise.toml のバージョンを書き写したほかのファイルとの整合
 func checkConsistency(r *repo, all map[string]string) []string {
 	var problems []string
 	problems = append(problems, checkGolangciMinor(r, all)...)
@@ -105,7 +105,7 @@ func majorMinor(v string) ([2]int, bool) {
 }
 
 // lefthook.yml の min_version は PATH の古い lefthook を止めるためのもので、
-// 版の出どころを mise.toml に揃える
+// バージョンの出どころを mise.toml に揃える
 func checkLefthookMinVersion(r *repo, all map[string]string) []string {
 	series, ok := all["lefthook"]
 	if !ok {
@@ -121,8 +121,8 @@ func checkLefthookMinVersion(r *repo, all map[string]string) []string {
 	minVersion, ok := lefthookMinVersion(content)
 	switch {
 	case !ok:
-		return []string{"lefthook.yml の min_version を 1 つの数字の版として読めない" +
-			"（最上位に引用符なしの min_version: <版> を 1 行で書く）: " + minVersion}
+		return []string{"lefthook.yml の min_version を 1 つの数字のバージョンとして読めない" +
+			"（最上位に引用符なしの min_version: <バージョン> を 1 行で書く）: " + minVersion}
 	case minVersion != series:
 		return []string{fmt.Sprintf("lefthook.yml の min_version %s が mise.toml の lefthook %s と違う", minVersion, series)}
 	}
@@ -130,7 +130,7 @@ func checkLefthookMinVersion(r *repo, all map[string]string) []string {
 	return nil
 }
 
-// min_version の行が 1 つだけで、値が数字の版のときだけ ok にする。
+// min_version の行が 1 つだけで、値が数字のバージョンのときだけ ok にする。
 // 読めないときは見えた値を並べて返す
 func lefthookMinVersion(content string) (string, bool) {
 	var values []string

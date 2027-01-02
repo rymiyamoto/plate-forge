@@ -1,12 +1,12 @@
-// make web-mutation・web-mutation-diff の中身。Stryker を流し、mutation-per-file.ts でファイルごとの点を確かめる。
-// 使い方: node apps/web/scripts/web-mutation.ts <all|diff> <npm のコマンド...>（リポジトリの最上位で流す）。
-// 環境変数 MUTATION_SHARD=1/6 のように渡すと、分けた 1 台分だけを流す。MUTATION_OUT に台ごとの結果を書かせると、
-// merge（make web-mutation-merge）が突き合わせる。merge は CI で依存を入れずに流すので、npm のパッケージを読まない。
+// make web-mutation・web-mutation-diff の中身。Stryker を実行し、mutation-per-file.ts でファイルごとのスコアを確かめる。
+// 使い方: node apps/web/scripts/web-mutation.ts <all|diff> <npm のコマンド...>（リポジトリの最上位で実行する）。
+// 環境変数 MUTATION_SHARD=1/6 のように渡すと、分けた 1 シャード分だけを実行する。MUTATION_OUT にシャードごとの結果を書かせると、
+// merge（make web-mutation-merge）が突き合わせる。merge は CI で依存を入れずに実行するので、npm のパッケージを読まない。
 // diff を渡すと、環境変数 MUTATION_BASE と HEAD の分かれ目から HEAD までのコミット済みの差分にある apps/web/src の
-// .ts・.vue だけを流す（MUTATION_BASE が進んでもその変更は入らず、コミットしていない変更は見ない）。
-// diff では、web 全体を流すときも static な変異を外す（理由は stryker.config.ts の ignoreStaticFrom）。
+// .ts・.vue だけを変異の対象にする（MUTATION_BASE が進んでもその変更は入らず、コミットしていない変更は見ない）。
+// diff では、web 全体を実行するときも static な変異を外す（理由は stryker.config.ts の ignoreStaticFrom）。
 // 環境変数 MUTATION_INCREMENTAL=true を渡したときだけ、diff は前の結果（Stryker の incremental）を使って
-// 変わった分だけを流し、all はすべて流して次に使う結果を残す
+// 変わった分だけを実行し、all はすべて実行して次に使う結果を残す
 import { readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -27,7 +27,7 @@ import type { Exec, Git, Run } from "./sys.ts";
 import { stdPrinter } from "./ui.ts";
 import type { Env, Printer, Steps } from "./ui.ts";
 
-// 差分を見る範囲。web の下と、web の流し方を決めるファイル
+// 差分を見る範囲。web の下と、web の実行方法を決めるファイル
 export const diffPaths = [
   "apps/web",
   "Makefile",
@@ -36,9 +36,9 @@ export const diffPaths = [
   ".github/workflows/actions.lock",
 ];
 
-// テスト・Vitest と Stryker の設定・流し方（このスクリプトと、ファイルごとの検査などの scripts）・package の json・
-// Makefile・mise.lock（Node のバージョンが決まる）・web-mutation.yml・actions.lock を変えた差分は、弱めたテストや流し方の変更が
-// 通ってしまわないよう web 全体を流す
+// テスト・Vitest と Stryker の設定・実行方法（このスクリプトと、ファイルごとの検査などの scripts）・package の json・
+// Makefile・mise.lock（Node のバージョンが決まる）・web-mutation.yml・actions.lock を変えた差分は、弱めたテストや実行方法の変更が
+// 通ってしまわないよう web 全体を実行する
 export const fullRun =
   /^apps\/web\/(?:test\/|scripts\/|vitest\.config\.ts$|stryker\.config\.ts$|package(?:-lock)?\.json$)|^(?:Makefile|mise\.lock|\.github\/workflows\/(?:web-mutation\.yml|actions\.lock))$/u;
 const target = /^apps\/web\/src\/.*\.(?:ts|vue)$/u;
@@ -60,7 +60,7 @@ export type Plan =
   | { kind: "none" }
   | { kind: "files"; files: string[] };
 
-// 差分の名前は最上位からの相対パスで受け取る。消えたファイルは流せないので、通常のファイルとして在るものだけを残す
+// 差分の名前は最上位からの相対パスで受け取る。消えたファイルは変異の対象にできないので、通常のファイルとして在るものだけを残す
 export function plan(changed: string[], isFile: (rel: string) => boolean): Plan {
   const files = changed
     .filter((f) => target.test(f) && !f.endsWith(".d.ts") && isFile(f))
@@ -77,7 +77,7 @@ export interface Deps {
   git: Git;
   exec: Exec;
   printer: Printer;
-  // ファイルごとの検査を起こす node に付けるフラグ（make の NODE に付けたものを引き継ぐ）
+  // ファイルごとの検査を起動する node に付けるフラグ（make の NODE に付けたものを引き継ぐ）
   execArgv: string[];
 }
 
@@ -202,11 +202,11 @@ function prepareResults(root: string, reuse: boolean): string[] {
 
 interface StrykerRun {
   npm: string[];
-  // 渡したときはその一覧だけを、渡さなければ web 全体を流す
+  // 渡したときはその一覧だけを、渡さなければ web 全体を変異の対象にする
   files?: string[] | undefined;
-  // files が、web 全体を台に分けたうちの担当
+  // files が、web 全体をシャードに分けたうちの担当
   whole?: boolean;
-  // web 全体を流す差分版で変えた src。流す範囲は変えず、ファイルごとの検査だけに渡す
+  // web 全体を実行する差分版で変えた src。対象の範囲は変えず、ファイルごとの検査だけに渡す
   changed?: string[];
   passed: string;
   ignoreStatic: boolean;
@@ -218,7 +218,7 @@ function runStryker(
   { npm, files, whole = false, changed = [], passed, ignoreStatic, incremental, steps }: StrykerRun,
   d: Deps,
 ): number {
-  // 前のレポートが残っていると今回のものと取り違えるので、流す前に消す
+  // 前のレポートが残っていると今回のものと取り違えるので、実行する前に消す
   if (!steps.report("前のレポートを消す", removeReport(d.root))) {
     return 1;
   }
@@ -228,8 +228,8 @@ function runStryker(
       return 1;
     }
   }
-  // 外から渡ると流す範囲が変わるので、ここで置くとき以外は外す。
-  // Stryker と、流した一覧を確かめるファイルごとの検査の両方に同じものを渡す
+  // 外から渡ると対象の範囲が変わるので、ここで置くとき以外は外す。
+  // Stryker と、対象の一覧を確かめるファイルごとの検査の両方に同じものを渡す
   const env = { ...d.env };
   delete env.STRYKER_MUTATE;
   if (files !== undefined) {
@@ -244,7 +244,7 @@ function runStryker(
     env.STRYKER_INCREMENTAL = ignoreStatic ? "reuse" : "fresh";
   }
   const stryker = d.exec([...npm, "run", "mutation", "--prefix", "./apps/web"], env);
-  if (!steps.report("Stryker を流す", stryker.ok ? [] : [stryker.why])) {
+  if (!steps.report("Stryker を実行する", stryker.ok ? [] : [stryker.why])) {
     return 1;
   }
   // 前の Makefile の $(NODE) と同じく、親に付けたフラグは選ばずに子にも付ける（デバッグのフラグなら子も止めたいとみなす）
@@ -258,14 +258,14 @@ function runStryker(
     ],
     env,
   );
-  if (!steps.report("ファイルごとの点を確かめる", perFile.ok ? [] : [perFile.why])) {
+  if (!steps.report("ファイルごとのスコアを確かめる", perFile.ok ? [] : [perFile.why])) {
     return 1;
   }
   d.printer.succeed(passed);
   return 0;
 }
 
-// Stryker を流す手順の数（前のレポートを消す・Stryker・ファイルごとの点）。MUTATION_INCREMENTAL なら、前の結果を整える手順が増える
+// Stryker を実行する手順の数（前のレポートを消す・Stryker・ファイルごとのスコア）。MUTATION_INCREMENTAL なら、前の結果を整える手順が増える
 const strykerSteps = 3;
 
 // 差分を読む手順の数（MUTATION_BASE の解決・分かれ目・差分のファイル）
@@ -285,7 +285,7 @@ function isFileAt(p: string): boolean {
   }
 }
 
-// 台に分けて流すときの、この台の担当
+// シャードに分けて実行するときの、このシャードの担当
 interface Division {
   shard: Shard;
   // 分ける前の対象のすべて
@@ -293,8 +293,8 @@ interface Division {
   mine: Set<string>;
 }
 
-// 差分だけを流すときも、いつも web の対象のすべてから割り当てる。対象の大きさが変わらなければ同じ台に入り、
-// 台ごとに残した前の結果が効く。大きさが変わって別の台に移ったファイルは流し直す
+// 差分だけを対象にするときも、いつも web の対象のすべてから割り当てる。対象の大きさが変わらなければ同じシャードに入り、
+// シャードごとに残した前の結果が効く。大きさが変わって別のシャードに移ったファイルの変異は再実行する
 function divide(shard: Shard, out: string, d: Deps): Division | { problems: string[] } {
   try {
     const web = path.join(d.root, "apps/web");
@@ -303,18 +303,18 @@ function divide(shard: Shard, out: string, d: Deps): Division | { problems: stri
     if (bad.length > 0) {
       return { problems: bad.map((f) => unsafeNameProblem(f)) };
     }
-    // 担当は glob でなく名前で渡すので、Stryker の設定が止める名前は、どの台でもここで止める
+    // 担当は glob でなく名前で渡すので、Stryker の設定が止める名前は、どのシャードでもここで止める
     mutateFrom(names.join("\n"));
-    // 流すまで時間はわからないので、ファイルの大きさで見積もる
+    // 実行するまで時間はわからないので、ファイルの大きさで見積もる
     const targets = Object.fromEntries(
       names.map((f) => [f, readFileSync(path.join(web, f), "utf8").length]),
     );
     const parts = assign(targets, shard.total);
     const mine = parts[shard.index - 1]?.files ?? [];
     d.printer.say(
-      `対象は ${names.length} ファイル。台ごとの文字数: ${parts.map((p) => p.load).join("・")}`,
+      `対象は ${names.length} ファイル。シャードごとの文字数: ${parts.map((p) => p.load).join("・")}`,
     );
-    d.printer.say(`${shardName(shard)} 台目の担当は ${mine.length} ファイル`);
+    d.printer.say(`シャード ${shardName(shard)} の担当は ${mine.length} ファイル`);
     for (const f of mine) {
       d.printer.say(`  ${f} (${targets[f]})`);
     }
@@ -327,30 +327,30 @@ function divide(shard: Shard, out: string, d: Deps): Division | { problems: stri
   }
 }
 
-// 全台の結果から、対象のすべてをちょうど 1 台ずつが受け持ったかを確かめる。担当が通ったかは各台が決める
+// 全シャードの結果から、対象の各ファイルを、ちょうど 1 つのシャードが担当したかを確かめる。担当が通ったかは各シャードが決める
 function merge(out: string, { printer }: Deps): number {
   if (out === "") {
     printer.fail(
-      "MUTATION_OUT が空（make web-mutation-merge MUTATION_OUT=<台の結果を集めたディレクトリ>）",
+      "MUTATION_OUT が空（make web-mutation-merge MUTATION_OUT=<シャードの結果を集めたディレクトリ>）",
     );
     return 1;
   }
   const steps = printer.steps(2);
   const { shards, problems } = readShards(out);
-  const read = steps.report("台の結果を読む", problems);
-  const crossed = steps.report("台どうしの対象と担当を突き合わせる", checkShards(shards));
+  const read = steps.report("シャードの結果を読む", problems);
+  const crossed = steps.report("シャードどうしの対象と担当を突き合わせる", checkShards(shards));
   if (!read || !crossed) {
-    printer.fail("どの台も流していないファイルがありうる");
+    printer.fail("どのシャードも担当していないファイルがありうる");
     return 1;
   }
   const files = shards.flatMap((s) => s.mine).length;
-  printer.succeed(`${shards.length} 台の担当を合わせると、対象の ${files} ファイルになる`);
+  printer.succeed(`${shards.length} シャードの担当を合わせると、対象の ${files} ファイルになる`);
   return 0;
 }
 
 interface Settings {
   shard: Shard;
-  // 台ごとの結果を書き、merge が読むディレクトリ。空なら書かない
+  // シャードごとの結果を書き、merge が読むディレクトリ。空なら書かない
   out: string;
   incremental: boolean;
 }
@@ -398,7 +398,7 @@ export function main(args: string[], d: Deps): number {
   }
   const split = shard.total > 1;
   if (out !== "" && !split) {
-    d.printer.fail("MUTATION_OUT は、MUTATION_SHARD で 2 台以上に分けたときだけ使える");
+    d.printer.fail("MUTATION_OUT は、MUTATION_SHARD で 2 シャード以上に分けたときだけ使える");
     return 1;
   }
   const base = d.env.MUTATION_BASE ?? "";
@@ -413,7 +413,7 @@ export function main(args: string[], d: Deps): number {
   if (split) {
     const divided = divide(shard, out, d);
     const problems = "problems" in divided ? divided.problems : [];
-    if (!steps.report("対象のファイルを台に分ける", problems) || "problems" in divided) {
+    if (!steps.report("対象のファイルをシャードに分ける", problems) || "problems" in divided) {
       return 1;
     }
     division = divided;
@@ -421,7 +421,7 @@ export function main(args: string[], d: Deps): number {
   // 途中で落ちたように見えないよう、省いた手順を言う
   const skip = (why: string): number => {
     d.printer.succeed(
-      `${why}ので、残りの手順（${total - stryker + 1}〜${total}: Stryker）は流さない`,
+      `${why}ので、残りの手順（${total - stryker + 1}〜${total}: Stryker）は実行しない`,
     );
     return 0;
   };
@@ -430,9 +430,9 @@ export function main(args: string[], d: Deps): number {
     what: string,
   ): number => {
     if (r.files?.length === 0) {
-      return skip(`${shardName(shard)} 台目の担当に流すファイルがない`);
+      return skip(`シャード ${shardName(shard)} の担当に変異の対象のファイルがない`);
     }
-    const passed = `${what}${split ? `（${shardName(shard)} 台目の担当）` : ""}のミューテーションテストが通った`;
+    const passed = `${what}${split ? `（シャード ${shardName(shard)} の担当）` : ""}のミューテーションテストが通った`;
     return runStryker({ npm, passed, incremental, steps, ...r }, d);
   };
   const runWhole = (r: Pick<StrykerRun, "changed" | "ignoreStatic">): number =>
@@ -453,14 +453,14 @@ export function main(args: string[], d: Deps): number {
   }
   switch (p.kind) {
     case "all": {
-      // web 全体の glob も . で始まる名前を拾わない。変えたファイルだけを流すときに Stryker の設定が止める名前は、ここで止める
+      // web 全体の glob も . で始まる名前を対象にしない。変えたファイルだけを対象にするときに Stryker の設定が止める名前は、ここで止める
       try {
         mutateFrom(p.changed.length > 0 ? p.changed.join("\n") : undefined);
       } catch (error) {
         d.printer.fail((error as Error).message);
         return 1;
       }
-      d.printer.say("テスト・設定・流し方を変えたので web 全体を流す");
+      d.printer.say("テスト・設定・実行方法を変えたので web 全体を実行する");
       return runWhole({ changed: p.changed, ignoreStatic: true });
     }
     case "none": {
@@ -469,12 +469,12 @@ export function main(args: string[], d: Deps): number {
     default: {
       const lost = division ? p.files.filter((f) => !division.all.has(f)) : [];
       if (lost.length > 0) {
-        d.printer.fail(`差分のファイルが、台に分けた対象に無い: ${lost.join("・")}`);
+        d.printer.fail(`差分のファイルが、シャードに分けた対象に無い: ${lost.join("・")}`);
         return 1;
       }
       const files = division ? p.files.filter((f) => division.mine.has(f)) : p.files;
       for (const f of files) {
-        d.printer.say(`流す: ${f}`);
+        d.printer.say(`実行対象: ${f}`);
       }
       return run({ files, ignoreStatic: true }, "差分");
     }

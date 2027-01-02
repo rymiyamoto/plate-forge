@@ -16,13 +16,13 @@ const (
 	makeWasmGC = "wasm-gc"
 	gcWasm     = binDir + "/core-gc.wasm"
 	gcJS       = binDir + "/wasm_exec-gc.js"
-	// TinyGo は TINYGOROOT のパスごとに手元のキャッシュを作るので、流すたびに変わる一時の場所にはしない
+	// TinyGo は TINYGOROOT のパスごとに手元のキャッシュを作るので、実行するたびに変わる一時ディレクトリにはしない
 	gcRoot   = binDir + "/tinygo-gc"
 	gcSource = "src/runtime/gc_blocks.go"
 )
 
 var errGCSource = errors.New("TinyGo の " + gcSource + " が変わっていて書き換えられない。" +
-	"tools/cmd/wasmtool/gc.go の editGC を今の版に合わせる")
+	"tools/cmd/wasmtool/gc.go の editGC を今のバージョンに合わせる")
 
 // 使用中のメモリを回収する誤りは、その瞬間に GC が走り、空いた場所が書き換わったときだけ形に出る。
 // GC を 8 KiB の確保ごとに走らせ、解放した塊をすぐ潰して、誤りがあれば出やすくする。

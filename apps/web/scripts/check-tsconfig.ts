@@ -8,7 +8,7 @@ import path from "node:path";
 type Run = { ok: true; out: string } | { ok: false; why: string };
 type Tsc = (args: string[]) => Run;
 
-// tsc は参照ごとに 2 回と最初の 1 回流すので、1 回ごとでなく全体で 1 つの期限にする（CI のジョブの上限より短く）
+// tsc は参照ごとに 2 回と最初の 1 回実行するので、1 回ごとでなく全体で 1 つの期限にする（CI のジョブの上限より短く）
 function tscWithin(tsc: string, budgetMs: number): Tsc {
   const deadline = Date.now() + budgetMs;
   const late = `tsc が全体の期限（${budgetMs / 1000} 秒）までに終わらなかった`;

@@ -67,7 +67,7 @@ func TestNew(t *testing.T) {
 			wantOut: "bc\n",
 		},
 		{
-			name: "流す場所", environ: []string{"PATH=/usr/bin:/bin"},
+			name: "実行する場所", environ: []string{"PATH=/usr/bin:/bin"},
 			call:    command.Call{Dir: "/", Name: "/bin/sh", Args: []string{"-c", "pwd"}},
 			wantOut: "/\n",
 		},
@@ -114,7 +114,7 @@ func TestNewDetach(t *testing.T) {
 	}
 }
 
-// t.Setenv を使うので並べて流さない
+// t.Setenv を使うので並べて実行しない
 func TestNewDoesNotInheritParentEnv(t *testing.T) {
 	t.Setenv("PLATE_FORGE_PARENT_ONLY", "x")
 	out, err := command.New(nil, nil, nil)(t.Context(), command.Call{
@@ -139,9 +139,9 @@ func TestErrorUnwrap(t *testing.T) {
 // 取り消したら子に SIGINT を送り、子が終わらなくても待つ長さを過ぎたら SIGKILL で止めて戻る
 func TestNewCancel(t *testing.T) {
 	t.Parallel()
-	// 親が SIGINT を無視したまま起こされると、子も無視を引き継ぐので確かめられない
+	// 親が SIGINT を無視したまま起動されると、子も無視を引き継ぐので確かめられない
 	if signal.Ignored(os.Interrupt) {
-		t.Skip("SIGINT を無視する環境で起こされた")
+		t.Skip("SIGINT を無視する環境で起動された")
 	}
 	tests := []struct {
 		name   string
@@ -312,50 +312,53 @@ func TestCheckVersion(t *testing.T) {
 	}{
 		{name: "go", probe: command.GoVersion(), out: goOut + "\n"},
 		{
-			name: "go の手元で作った版", probe: command.GoVersion(),
+			name: "go の手元で作ったバージョン", probe: command.GoVersion(),
 			out: "go version devel go1.28-abc Mon Jan 1 2027 +0000 linux/amd64\n",
 		},
-		{name: "go の出力が空（GO=true）", probe: command.GoVersion(), wantErr: `版の出力の形が違う: /x version: ""`},
-		{name: "go の前に何かある", probe: command.GoVersion(), out: "x" + goOut, wantErr: "版の出力の形が違う"},
-		{name: "go の後ろに別の行", probe: command.GoVersion(), out: goOut + "\nx\n", wantErr: "版の出力の形が違う"},
-		{name: "go の版が数字でない", probe: command.GoVersion(), out: "go version gox darwin/arm64", wantErr: "版の出力の形が違う"},
-		{name: "go の向けが無い", probe: command.GoVersion(), out: "go version go1.27.5", wantErr: "版の出力の形が違う"},
-		{name: "go の向けの後ろに何かある", probe: command.GoVersion(), out: goOut + " x", wantErr: "版の出力の形が違う"},
-		{name: "go の向けに / が 2 つ", probe: command.GoVersion(), out: "go version go1.27.5 a/b/c", wantErr: "版の出力の形が違う"},
-		{name: "go が落ちる", probe: command.GoVersion(), err: errLook, wantErr: "版を読めない: not found"},
+		{name: "go の出力が空（GO=true）", probe: command.GoVersion(), wantErr: `バージョンの出力の形式が違う: /x version: ""`},
+		{name: "go の前に何かある", probe: command.GoVersion(), out: "x" + goOut, wantErr: "バージョンの出力の形式が違う"},
+		{name: "go の後ろに別の行", probe: command.GoVersion(), out: goOut + "\nx\n", wantErr: "バージョンの出力の形式が違う"},
+		{name: "go のバージョンが数字でない", probe: command.GoVersion(), out: "go version gox darwin/arm64", wantErr: "バージョンの出力の形式が違う"},
+		{name: "go の向けが無い", probe: command.GoVersion(), out: "go version go1.27.5", wantErr: "バージョンの出力の形式が違う"},
+		{name: "go の向けの後ろに何かある", probe: command.GoVersion(), out: goOut + " x", wantErr: "バージョンの出力の形式が違う"},
+		{name: "go の向けに / が 2 つ", probe: command.GoVersion(), out: "go version go1.27.5 a/b/c", wantErr: "バージョンの出力の形式が違う"},
+		{name: "go が落ちる", probe: command.GoVersion(), err: errLook, wantErr: "バージョンを読めない: not found"},
 		{name: "tinygo", probe: command.TinyGoVersion(), out: tinygoOut + "\n"},
-		{name: "tinygo に go の出力", probe: command.TinyGoVersion(), out: goOut, wantErr: "版の出力の形が違う"},
+		{name: "tinygo に go の出力", probe: command.TinyGoVersion(), out: goOut, wantErr: "バージョンの出力の形式が違う"},
 		{
-			name: "tinygo の版が数字でない", probe: command.TinyGoVersion(),
-			out: "tinygo version x" + tinygoOut[len("tinygo version 0"):], wantErr: "版の出力の形が違う",
+			name: "tinygo のバージョンが数字でない", probe: command.TinyGoVersion(),
+			out: "tinygo version x" + tinygoOut[len("tinygo version 0"):], wantErr: "バージョンの出力の形式が違う",
 		},
 		{name: "tinygo の向けが無い", probe: command.TinyGoVersion(), out: "tinygo version 0.42.0 (using go version go1.27.5)",
-			wantErr: "版の出力の形が違う"},
-		{name: "tinygo の括弧が閉じない", probe: command.TinyGoVersion(), out: tinygoOut[:len(tinygoOut)-1], wantErr: "版の出力の形が違う"},
-		{name: "tinygo の後ろに何かある", probe: command.TinyGoVersion(), out: tinygoOut + "x", wantErr: "版の出力の形が違う"},
+			wantErr: "バージョンの出力の形式が違う"},
+		{
+			name: "tinygo の括弧が閉じない", probe: command.TinyGoVersion(), out: tinygoOut[:len(tinygoOut)-1],
+			wantErr: "バージョンの出力の形式が違う",
+		},
+		{name: "tinygo の後ろに何かある", probe: command.TinyGoVersion(), out: tinygoOut + "x", wantErr: "バージョンの出力の形式が違う"},
 		{name: "node", probe: command.NodeVersion(), out: "v26.15.1\n"},
-		{name: "node の v が無い", probe: command.NodeVersion(), out: "26.15.1", wantErr: "版の出力の形が違う"},
-		{name: "node の数が 2 つ", probe: command.NodeVersion(), out: "v26.15", wantErr: "版の出力の形が違う"},
-		{name: "node の前に何かある", probe: command.NodeVersion(), out: "xv26.15.1", wantErr: "版の出力の形が違う"},
+		{name: "node の v が無い", probe: command.NodeVersion(), out: "26.15.1", wantErr: "バージョンの出力の形式が違う"},
+		{name: "node の数が 2 つ", probe: command.NodeVersion(), out: "v26.15", wantErr: "バージョンの出力の形式が違う"},
+		{name: "node の前に何かある", probe: command.NodeVersion(), out: "xv26.15.1", wantErr: "バージョンの出力の形式が違う"},
 		{name: "node の rc", probe: command.NodeVersion(), out: "v26.0.0-rc.1\n"},
 		{name: "node の pre", probe: command.NodeVersion(), out: "v26.0.0-pre"},
 		{name: "node の nightly", probe: command.NodeVersion(), out: "v26.0.0-nightly20260101a1b2c3d4e5"},
 		{name: "node の後ろの印が 1 文字", probe: command.NodeVersion(), out: "v26.0.0-a"},
-		{name: "node の - の後ろが空", probe: command.NodeVersion(), out: "v26.15.1-", wantErr: "版の出力の形が違う"},
-		{name: "node の - が無く後ろに何かある", probe: command.NodeVersion(), out: "v26.15.1pre", wantErr: "版の出力の形が違う"},
-		{name: "node の後ろの印に使えない文字", probe: command.NodeVersion(), out: "v26.0.0-a_b", wantErr: "版の出力の形が違う"},
-		{name: "node の後ろの印の後ろに空白", probe: command.NodeVersion(), out: "v26.0.0-pre x", wantErr: "版の出力の形が違う"},
-		{name: "node の後ろの印の後ろに別の行", probe: command.NodeVersion(), out: "v26.0.0-pre\nx", wantErr: "版の出力の形が違う"},
+		{name: "node の - の後ろが空", probe: command.NodeVersion(), out: "v26.15.1-", wantErr: "バージョンの出力の形式が違う"},
+		{name: "node の - が無く後ろに何かある", probe: command.NodeVersion(), out: "v26.15.1pre", wantErr: "バージョンの出力の形式が違う"},
+		{name: "node の後ろの印に使えない文字", probe: command.NodeVersion(), out: "v26.0.0-a_b", wantErr: "バージョンの出力の形式が違う"},
+		{name: "node の後ろの印の後ろに空白", probe: command.NodeVersion(), out: "v26.0.0-pre x", wantErr: "バージョンの出力の形式が違う"},
+		{name: "node の後ろの印の後ろに別の行", probe: command.NodeVersion(), out: "v26.0.0-pre\nx", wantErr: "バージョンの出力の形式が違う"},
 		{name: "node の後ろの印の中に -", probe: command.NodeVersion(), out: "v26.0.0-rc.1-x"},
 		{name: "node の v8-canary", probe: command.NodeVersion(), out: "v24.0.0-v8-canary20250101abcdef"},
-		{name: "node の後ろの印が - で終わる", probe: command.NodeVersion(), out: "v26.0.0-rc-", wantErr: "版の出力の形が違う"},
-		{name: "node の後ろの印が - だけ", probe: command.NodeVersion(), out: "v26.0.0--", wantErr: "版の出力の形が違う"},
-		{name: "node の後ろの印が - で始まる", probe: command.NodeVersion(), out: "v26.0.0--x", wantErr: "版の出力の形が違う"},
-		{name: "node の後ろの印が . だけ", probe: command.NodeVersion(), out: "v26.0.0-.", wantErr: "版の出力の形が違う"},
-		{name: "node の後ろの印が . で終わる", probe: command.NodeVersion(), out: "v26.0.0-rc.", wantErr: "版の出力の形が違う"},
+		{name: "node の後ろの印が - で終わる", probe: command.NodeVersion(), out: "v26.0.0-rc-", wantErr: "バージョンの出力の形式が違う"},
+		{name: "node の後ろの印が - だけ", probe: command.NodeVersion(), out: "v26.0.0--", wantErr: "バージョンの出力の形式が違う"},
+		{name: "node の後ろの印が - で始まる", probe: command.NodeVersion(), out: "v26.0.0--x", wantErr: "バージョンの出力の形式が違う"},
+		{name: "node の後ろの印が . だけ", probe: command.NodeVersion(), out: "v26.0.0-.", wantErr: "バージョンの出力の形式が違う"},
+		{name: "node の後ろの印が . で終わる", probe: command.NodeVersion(), out: "v26.0.0-rc.", wantErr: "バージョンの出力の形式が違う"},
 		{name: "node の後ろの印の後ろに改行だけ", probe: command.NodeVersion(), out: "v26.0.0-pre\n"},
-		{name: "node の後ろの印の中に空白", probe: command.NodeVersion(), out: "v26.0.0-rc x-y", wantErr: "版の出力の形が違う"},
-		{name: "node の数が空", probe: command.NodeVersion(), out: "v26..1", wantErr: "版の出力の形が違う"},
+		{name: "node の後ろの印の中に空白", probe: command.NodeVersion(), out: "v26.0.0-rc x-y", wantErr: "バージョンの出力の形式が違う"},
+		{name: "node の数が空", probe: command.NodeVersion(), out: "v26..1", wantErr: "バージョンの出力の形式が違う"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

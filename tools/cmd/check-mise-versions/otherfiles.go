@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// mise は mise.toml のほかにも設定ファイル・版のファイル・タスクのディレクトリを探して読み、[env] の _.source・
-// [hooks]・[tasks] はコマンドを動かせる。名前の一覧で塞ぐのは網羅できない（mise の版で増える）ので、知っているものを
+// mise は mise.toml のほかにも設定ファイル・バージョンのファイル・タスクのディレクトリを探して読み、[env] の _.source・
+// [hooks]・[tasks] はコマンドを動かせる。名前の一覧で塞ぐのは網羅できない（mise のバージョンで増える）ので、知っているものを
 // 落とすだけで、取り込む差分は読む前提にする。改行を含む名前でも . が合うよう (?s) を付ける
 var (
 	miseConfigName = regexp.MustCompile(`(?s)^\.?mise(rc)?(\..*)?\.(toml|lock)$|^\.?rtx(\..*)?\.toml$`)
